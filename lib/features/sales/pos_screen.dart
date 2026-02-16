@@ -1,0 +1,1173 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_desktop/app/router.dart';
+import 'package:pos_desktop/core/models/entities.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/services/barcode_service.dart';
+import 'package:pos_desktop/features/shared/app_shell.dart';
+import 'package:pos_desktop/features/shared/receipt_print_helpers.dart';
+
+class PosScreen extends ConsumerStatefulWidget {
+  const PosScreen({super.key});
+
+  @override
+  ConsumerState<PosScreen> createState() => _PosScreenState();
+}
+
+class _PosScreenState extends ConsumerState<PosScreen> {
+  final _searchCtrl = TextEditingController();
+  final _searchFieldFocus = FocusNode();
+  final _focusNode = FocusNode();
+  late BarcodeService _barcodeService;
+
+  // Checkout fields
+  int? _selectedCustomerId;
+  double _discountAmount = 0;
+  double _taxAmount = 0;
+  String _paymentMethod = 'cash';
+  String? _displayCurrencyCode;
+  bool _isCheckoutPrinting = false;
+  bool _isShiftWorking = false;
+
+  CurrencyEntity? _currencyByCode(List<CurrencyEntity> currencies, String code) {
+    for (final currency in currencies) {
+      if (currency.code == code) return currency;
+    }
+    return null;
+  }
+
+  double _convertAmount({
+    required double amount,
+    required String fromCode,
+    required String toCode,
+    required List<CurrencyEntity> currencies,
+  }) {
+    if (fromCode == toCode) return amount;
+    final from = _currencyByCode(currencies, fromCode);
+    final to = _currencyByCode(currencies, toCode);
+    if (from == null || to == null || from.rateToBase == 0) return amount;
+    return (amount / from.rateToBase) * to.rateToBase;
+  }
+
+  String _displayMoney({
+    required double amount,
+    required String baseCode,
+    required String displayCode,
+    required List<CurrencyEntity> currencies,
+  }) {
+    final converted = _convertAmount(
+      amount: amount,
+      fromCode: baseCode,
+      toCode: displayCode,
+      currencies: currencies,
+    );
+    final currency = _currencyByCode(currencies, displayCode);
+    final prefix = currency?.symbol.isNotEmpty == true
+        ? '${currency!.symbol} '
+        : '$displayCode ';
+    return '$prefix${converted.toStringAsFixed(2)}';
+  }
+
+  Future<void> _pickDisplayCurrency({
+    required String baseCurrency,
+    required List<CurrencyEntity> currencies,
+  }) async {
+    final t = AppLocalizations.of(context);
+    final selected = await showDialog<String?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.tr('chooseCurrency')),
+        content: SizedBox(
+          width: 360,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.home_work_outlined),
+                title: Text(t.tr('useBaseCurrency')),
+                subtitle: Text(baseCurrency),
+                onTap: () => Navigator.pop(ctx, baseCurrency),
+              ),
+              ...currencies.map(
+                (currency) => ListTile(
+                  leading: CircleAvatar(child: Text(currency.symbol)),
+                  title: Text('${currency.code} — ${currency.name}'),
+                  subtitle:
+                      Text('${t.tr('rateToBaseLabel')}: ${currency.rateToBase}'),
+                  onTap: () => Navigator.pop(ctx, currency.code),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _displayCurrencyCode = selected == baseCurrency ? null : selected;
+    });
+  }
+
+  List<ProductEntity> _visibleProducts(
+    List<ProductEntity> allProducts,
+  ) {
+    if (_searchCtrl.text.trim().isEmpty) return allProducts;
+    final query = _searchCtrl.text.trim().toLowerCase();
+    return allProducts
+        .where((p) =>
+            p.name.toLowerCase().contains(query) ||
+            p.sku.toLowerCase().contains(query) ||
+            p.barcode.toLowerCase().contains(query))
+        .toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
+  }
+
+  void _onBarcode(String barcode) async {
+    final product = await ref.read(productServiceProvider).findByBarcode(barcode);
+    if (product != null) {
+      ref.read(cartProvider.notifier).addItem(product);
+      _searchCtrl.clear();
+      setState(() {});
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('${AppLocalizations.of(context).tr('productNotFound')}: $barcode')));
+    }
+  }
+
+  Future<void> _applyDiscountQuick() async {
+    final t = AppLocalizations.of(context);
+    final discountCtrl = TextEditingController(
+      text: _discountAmount == 0 ? '' : _discountAmount.toStringAsFixed(2),
+    );
+
+    final result = await showDialog<double?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.tr('setDiscount')),
+        content: TextField(
+          controller: discountCtrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: t.tr('discountAmount')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t.tr('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              double.tryParse(discountCtrl.text.trim()) ?? 0,
+            ),
+            child: Text(t.tr('confirm')),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null) return;
+    if (!mounted) return;
+    setState(() => _discountAmount = result < 0 ? 0 : result);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(t.tr('discountSaved'))),
+    );
+  }
+
+  Future<void> _cancelSaleShortcut() async {
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) {
+      _searchCtrl.clear();
+      _searchFieldFocus.requestFocus();
+      setState(() {});
+      return;
+    }
+
+    final t = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.tr('cancelCurrentSale')),
+        content: Text(t.tr('cancelSaleWarning')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t.tr('no')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t.tr('yes')),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      ref.read(cartProvider.notifier).clear();
+      setState(() {
+        _discountAmount = 0;
+        _taxAmount = 0;
+      });
+    }
+  }
+
+  Future<void> _addFromSearchInput() async {
+    final query = _searchCtrl.text.trim();
+    if (query.isEmpty) return;
+
+    final productService = ref.read(productServiceProvider);
+    ProductEntity? product = await productService.findByBarcode(query);
+
+    if (product == null) {
+      final products = ref.read(productListProvider).valueOrNull;
+      if (products != null && products.isNotEmpty) {
+        final q = query.toLowerCase();
+        final candidates = products.where((p) =>
+            p.name.toLowerCase().contains(q) ||
+            p.sku.toLowerCase() == q ||
+            p.barcode.toLowerCase() == q);
+        if (candidates.isNotEmpty) {
+          product = candidates.first;
+        }
+      }
+    }
+
+    if (!mounted) return;
+
+    if (product != null) {
+      ref.read(cartProvider.notifier).addItem(product);
+      _searchCtrl.clear();
+      _searchFieldFocus.requestFocus();
+      setState(() {});
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${AppLocalizations.of(context).tr('productNotFound')}: $query')),
+      );
+    }
+  }
+
+  Future<void> _checkout() async {
+    final t = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
+
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) return;
+
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+
+    if (shiftEnabled) {
+      final activeShift = ref.read(activeShiftProvider).value;
+      if (activeShift == null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.tr('shiftOpenRequired'))),
+        );
+        return;
+      }
+    }
+
+    if (_paymentMethod == 'due' && _selectedCustomerId == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(t.tr('guestDueNotAllowed'))),
+      );
+      return;
+    }
+
+    final subtotal = ref.read(cartProvider.notifier).subtotal;
+    final total = subtotal - _discountAmount + _taxAmount;
+    final currencies =
+      ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
+    final shopProfile = await ref.read(shopServiceProvider).getProfile();
+    if (!mounted) return;
+    final baseCurrency = shopProfile.baseCurrency;
+    final paymentCurrency = (_displayCurrencyCode == null ||
+        _displayCurrencyCode == baseCurrency)
+      ? baseCurrency
+      : _displayCurrencyCode!;
+    final totalInPaymentCurrency = _convertAmount(
+      amount: total,
+      fromCode: baseCurrency,
+      toCode: paymentCurrency,
+      currencies: currencies,
+    );
+
+    double paidAmount = total;
+    if (_paymentMethod == 'due') paidAmount = 0;
+
+    // Show payment dialog
+    final result = await showDialog<double?>(
+      context: context,
+      builder: (ctx) {
+        final t = AppLocalizations.of(ctx);
+        final paidCtrl = TextEditingController(
+            text: _paymentMethod == 'due'
+                ? '0'
+                : totalInPaymentCurrency.toStringAsFixed(2));
+        return AlertDialog(
+          title: Text(t.tr('completeSale')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${t.tr('total')}: ${_displayMoney(
+                amount: total,
+                baseCode: baseCurrency,
+                displayCode: paymentCurrency,
+                currencies: currencies,
+              )}',
+                  style: Theme.of(ctx).textTheme.headlineSmall),
+              const SizedBox(height: 6),
+              Text(
+                '${t.tr('displayCurrency')}: $paymentCurrency',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: paidCtrl,
+                decoration: InputDecoration(
+                    labelText: '${t.tr('amountPaid')} ($paymentCurrency)'),
+                keyboardType: TextInputType.number,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(t.tr('cancel'))),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                ctx,
+                _convertAmount(
+                  amount: double.tryParse(paidCtrl.text) ?? 0,
+                  fromCode: paymentCurrency,
+                  toCode: baseCurrency,
+                  currencies: currencies,
+                ),
+              ),
+              child: Text(t.tr('confirm')),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (result == null) return;
+    paidAmount = result;
+
+    late final int saleId;
+    try {
+      saleId = await ref.read(saleServiceProvider).createSale(
+            items: cart,
+            userId: user.id,
+            customerId: _selectedCustomerId,
+            discountAmount: _discountAmount,
+            taxAmount: _taxAmount,
+            paidAmount: paidAmount,
+            paymentMethod: _paymentMethod,
+            currencyCode: baseCurrency,
+            exchangeRate: 1.0,
+          );
+    } on ArgumentError {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.tr('guestDueNotAllowed'))),
+        );
+      }
+      return;
+    }
+
+    ref.read(cartProvider.notifier).clear();
+    setState(() {
+      _discountAmount = 0;
+      _taxAmount = 0;
+      _selectedCustomerId = null;
+      _paymentMethod = 'cash';
+    });
+
+    // Print receipt
+    final sale = await ref.read(saleServiceProvider).getById(saleId);
+    final items = await ref.read(saleServiceProvider).getItems(saleId);
+    final shop = shopProfile;
+    if (!mounted) return;
+    if (sale != null) {
+      setState(() => _isCheckoutPrinting = true);
+      final printService = ref.read(printServiceProvider);
+      try {
+        await printService.printReceipt(
+            sale: sale,
+            items: items,
+            shop: shop,
+            receiptTexts: localizedReceiptTexts(context),
+          );
+        if (mounted && printService.lastUsedFallback) {
+          await showGeneratedReceiptDialog(
+            context,
+            pdfPath: printService.lastFallbackPdfPath,
+            imagePath: printService.lastFallbackImagePath,
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isCheckoutPrinting = false);
+        }
+      }
+    }
+
+    ref.invalidate(productListProvider);
+    ref.invalidate(saleListProvider);
+    ref.invalidate(dueSalesProvider);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).tr('saleCompleted'))));
+    }
+  }
+
+  Future<void> _openShift() async {
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+
+    final t = AppLocalizations.of(context);
+    final openingCtrl = TextEditingController(text: '0');
+    final opening = await showDialog<double?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.tr('openShift')),
+        content: TextField(
+          controller: openingCtrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: t.tr('openingCash')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t.tr('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              double.tryParse(openingCtrl.text.trim()) ?? 0,
+            ),
+            child: Text(t.tr('confirm')),
+          ),
+        ],
+      ),
+    );
+    if (opening == null) return;
+
+    setState(() => _isShiftWorking = true);
+    try {
+      await ref.read(shiftServiceProvider).openShift(
+            userId: user.id,
+            openingCash: opening,
+          );
+      ref.invalidate(activeShiftProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.tr('shiftOpenedSuccess'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isShiftWorking = false);
+    }
+  }
+
+  Future<void> _closeShift(ShiftSessionEntity shift) async {
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+
+    final t = AppLocalizations.of(context);
+    setState(() => _isShiftWorking = true);
+    try {
+      final summary = await ref
+          .read(shiftServiceProvider)
+          .buildCloseSummary(userId: user.id, shift: shift);
+
+      if (!mounted) return;
+
+      final actualCtrl = TextEditingController(
+        text: summary.expectedCash.toStringAsFixed(2),
+      );
+      final notesCtrl = TextEditingController();
+
+      final result = await showDialog<(double, String?)?>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(t.tr('closeShift')),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${t.tr('openingCash')}: ${summary.openingCash.toStringAsFixed(2)}'),
+                Text('${t.tr('cashSales')}: ${summary.cashSales.toStringAsFixed(2)}'),
+                Text('${t.tr('cashDuePayments')}: ${summary.cashDuePayments.toStringAsFixed(2)}'),
+                const SizedBox(height: 8),
+                Text(
+                  '${t.tr('expectedCash')}: ${summary.expectedCash.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: actualCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: t.tr('actualCash')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: InputDecoration(labelText: t.tr('shiftNotes')),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t.tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                ctx,
+                (
+                  double.tryParse(actualCtrl.text.trim()) ?? summary.expectedCash,
+                  notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                ),
+              ),
+              child: Text(t.tr('confirm')),
+            ),
+          ],
+        ),
+      );
+
+      if (result == null) return;
+
+      final closed = await ref.read(shiftServiceProvider).closeShift(
+            userId: user.id,
+            shift: shift,
+            actualCash: result.$1,
+            notes: result.$2,
+          );
+
+      final shop = await ref.read(shopServiceProvider).getProfile();
+      if (!mounted) return;
+
+      final printService = ref.read(printServiceProvider);
+      await printService.printShiftReport(
+        shift: closed,
+        summary: summary,
+        actualCash: result.$1,
+        shop: shop,
+        cashierName: user.username,
+        texts: localizedShiftReportTexts(context),
+      );
+
+      if (mounted && printService.lastUsedFallback) {
+        await showGeneratedReceiptDialog(
+          context,
+          pdfPath: printService.lastFallbackPdfPath,
+          imagePath: printService.lastFallbackImagePath,
+        );
+      }
+
+      ref.invalidate(activeShiftProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${t.tr('shiftClosedSuccess')} ${t.tr('shiftReportPrinted')}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isShiftWorking = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    _searchFieldFocus.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = ref.watch(cartProvider);
+    final cartNotifier = ref.read(cartProvider.notifier);
+    final subtotal = cartNotifier.subtotal;
+    final total = subtotal - _discountAmount + _taxAmount;
+    final customersAsync = ref.watch(customerListProvider);
+    final productsAsync = ref.watch(productListProvider);
+    final currenciesAsync = ref.watch(currencyListProvider);
+    final shopProfileAsync = ref.watch(shopProfileProvider);
+    final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
+    final shiftEnabled = shiftEnabledAsync.value ?? false;
+    final shiftAsync = ref.watch(activeShiftProvider);
+    final currentUser = ref.watch(currentUserProvider);
+    final t = AppLocalizations.of(context);
+    final baseCurrency = shopProfileAsync.valueOrNull?.baseCurrency ?? 'USD';
+    final currencies = currenciesAsync.valueOrNull ?? const <CurrencyEntity>[];
+    final effectiveDisplayCurrency =
+      (_displayCurrencyCode == null || _displayCurrencyCode == baseCurrency)
+        ? baseCurrency
+        : _displayCurrencyCode!;
+
+    return AppShell(
+      currentRoute: Routes.pos,
+      body: Stack(
+        children: [
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.f2): () {
+                _searchFieldFocus.requestFocus();
+              },
+              const SingleActivator(LogicalKeyboardKey.f4): () {
+                _applyDiscountQuick();
+              },
+              const SingleActivator(LogicalKeyboardKey.f8): () {
+                if (ref.read(cartProvider).isNotEmpty) {
+                  _checkout();
+                }
+              },
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                _cancelSaleShortcut();
+              },
+              const SingleActivator(LogicalKeyboardKey.enter): () {
+                if (_searchFieldFocus.hasFocus && _searchCtrl.text.trim().isNotEmpty) {
+                  _addFromSearchInput();
+                }
+              },
+              const SingleActivator(LogicalKeyboardKey.numpadEnter): () {
+                if (_searchFieldFocus.hasFocus && _searchCtrl.text.trim().isNotEmpty) {
+                  _addFromSearchInput();
+                }
+              },
+            },
+            child: KeyboardListener(
+              focusNode: _focusNode,
+              autofocus: true,
+              onKeyEvent: _barcodeService.handleKeyEvent,
+              child: Row(
+          children: [
+            // LEFT: product search + quick add
+            Expanded(
+              flex: 3,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: TextField(
+                      focusNode: _searchFieldFocus,
+                      controller: _searchCtrl,
+                      decoration: InputDecoration(
+                        hintText: t.tr('scanBarcode'),
+                        prefixIcon: const Icon(Icons.qr_code_scanner),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _addFromSearchInput(),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        t.tr('shortcutHintPos'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: productsAsync.when(
+                      loading: () => const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+                      data: (products) {
+                        final visibleProducts = _visibleProducts(products);
+                        if (visibleProducts.isEmpty) {
+                          return Center(child: Text(t.tr('noProducts')));
+                        }
+                        return GridView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 220,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.78,
+                          ),
+                          itemCount: visibleProducts.length,
+                          itemBuilder: (_, i) {
+                            final p = visibleProducts[i];
+                            return Card(
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  cartNotifier.addItem(p);
+                                },
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: _ProductImage(path: p.imagePath),
+                                    ),
+                                    Expanded(
+                                      flex: 2,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              p.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              p.sellPrice.toStringAsFixed(2),
+                                              style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.inventory_2,
+                                                  size: 14,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '${p.stockQty}',
+                                                  style: TextStyle(
+                                                    color: p.isLowStock
+                                                        ? Colors.orange
+                                                        : null,
+                                                  ),
+                                                ),
+                                                const Spacer(),
+                                                const Icon(
+                                                  Icons.add_shopping_cart,
+                                                  size: 16,
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 1),
+
+            // RIGHT: Cart
+            Expanded(
+              flex: 2,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.shopping_cart),
+                        const SizedBox(width: 8),
+                        Text('${t.tr('cart')} (${cart.length})',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold)),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: cart.isEmpty
+                              ? null
+                              : () => cartNotifier.clear(),
+                          child: Text(t.tr('delete')),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Cart items
+                  Expanded(
+                    child: cart.isEmpty
+                        ? Center(child: Text(t.tr('cartEmpty')))
+                        : ListView.builder(
+                            itemCount: cart.length,
+                            itemBuilder: (_, i) {
+                              final item = cart[i];
+                              return ListTile(
+                                dense: true,
+                                title: Text(item.product.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                                subtitle: Text(
+                                    '${item.unitPrice.toStringAsFixed(2)} x ${item.qty}'),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(item.lineTotal.toStringAsFixed(2),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold)),
+                                    const SizedBox(width: 8),
+                                    IconButton(
+                                      icon: const Icon(Icons.remove_circle,
+                                          size: 18),
+                                      onPressed: () => cartNotifier
+                                          .updateQty(item.product.id,
+                                              item.qty - 1),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.add_circle,
+                                          size: 18),
+                                      onPressed: () => cartNotifier
+                                          .updateQty(item.product.id,
+                                              item.qty + 1),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete, size: 18),
+                                      onPressed: () => cartNotifier
+                                          .removeItem(item.product.id),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  const Divider(height: 1),
+
+                  // Totals + checkout
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        // Customer selector
+                        if (shiftEnabled) ...[
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: shiftAsync.when(
+                                loading: () => const SizedBox(
+                                  height: 24,
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    ),
+                                  ),
+                                ),
+                                error: (_, __) => Text(t.tr('error')),
+                                data: (shift) {
+                                  if (shift == null) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          t.tr('shiftOpenRequired'),
+                                          style: const TextStyle(fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: FilledButton.icon(
+                                            onPressed: (_isShiftWorking || currentUser == null)
+                                                ? null
+                                                : _openShift,
+                                            icon: const Icon(Icons.play_circle_outline),
+                                            label: Text(t.tr('openShift')),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  }
+
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.badge, size: 18),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              '${t.tr('shift')}: #${shift.id}',
+                                              style: const TextStyle(fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                          Chip(
+                                            visualDensity: VisualDensity.compact,
+                                            label: Text(t.tr('shiftStatusOpen')),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text('${t.tr('openingCash')}: ${shift.openingCash.toStringAsFixed(2)}'),
+                                      Text('${t.tr('shiftOpenedAt')}: ${shift.openedAt}'),
+                                      const SizedBox(height: 8),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: OutlinedButton.icon(
+                                          onPressed: (_isShiftWorking || currentUser == null)
+                                              ? null
+                                              : () => _closeShift(shift),
+                                          icon: const Icon(Icons.stop_circle_outlined),
+                                          label: Text(t.tr('closeShift')),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+
+                        customersAsync.when(
+                          data: (customers) =>
+                              DropdownButtonFormField<int?>(
+                            initialValue: _selectedCustomerId,
+                            decoration:
+                                InputDecoration(labelText: t.tr('selectCustomer')),
+                            items: [
+                              DropdownMenuItem(
+                                  value: null, child: Text(t.tr('walkIn'))),
+                              ...customers.map((c) => DropdownMenuItem(
+                                  value: c.id, child: Text(c.name))),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _selectedCustomerId = v;
+                              if (_selectedCustomerId == null &&
+                                  _paymentMethod == 'due') {
+                                _paymentMethod = 'cash';
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(t.tr('guestDueNotAllowed')),
+                                  ),
+                                );
+                              }
+                            }),
+                          ),
+                          loading: () => const SizedBox.shrink(),
+                          error: (_, __) => const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 8),
+                        // Payment method
+                        Row(
+                          children: [
+                            Text(
+                              '${t.tr('displayCurrency')}: $effectiveDisplayCurrency',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              tooltip: t.tr('chooseCurrency'),
+                              onPressed: currencies.isEmpty
+                                  ? null
+                                  : () => _pickDisplayCurrency(
+                                        baseCurrency: baseCurrency,
+                                        currencies: currencies,
+                                      ),
+                              icon: const Icon(Icons.currency_exchange, size: 18),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          t.tr('displayCurrencyHint'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<String>(
+                          initialValue: _paymentMethod,
+                          decoration:
+                              InputDecoration(labelText: t.tr('paymentMethod')),
+                          items: [
+                            DropdownMenuItem(
+                                value: 'cash', child: Text(t.tr('cash'))),
+                            DropdownMenuItem(
+                                value: 'card', child: Text(t.tr('card'))),
+                            DropdownMenuItem(
+                                value: 'due',
+                                child: Text(t.tr('due'))),
+                          ],
+                          onChanged: (v) {
+                            final selected = v ?? 'cash';
+                            if (selected == 'due' && _selectedCustomerId == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(t.tr('guestDueNotAllowed'))),
+                              );
+                              return;
+                            }
+                            setState(() => _paymentMethod = selected);
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _totalRow(
+                          t.tr('subtotal'),
+                          _displayMoney(
+                            amount: subtotal,
+                            baseCode: baseCurrency,
+                            displayCode: effectiveDisplayCurrency,
+                            currencies: currencies,
+                          ),
+                        ),
+                        _totalRow(
+                          t.tr('discount'),
+                          _displayMoney(
+                            amount: -_discountAmount,
+                            baseCode: baseCurrency,
+                            displayCode: effectiveDisplayCurrency,
+                            currencies: currencies,
+                          ),
+                        ),
+                        _totalRow(
+                          t.tr('tax'),
+                          _displayMoney(
+                            amount: _taxAmount,
+                            baseCode: baseCurrency,
+                            displayCode: effectiveDisplayCurrency,
+                            currencies: currencies,
+                          ),
+                        ),
+                        const Divider(),
+                        _totalRow(
+                          t.tr('grandTotal'),
+                          _displayMoney(
+                            amount: total,
+                            baseCode: baseCurrency,
+                            displayCode: effectiveDisplayCurrency,
+                            currencies: currencies,
+                          ),
+                          bold: true,
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: FilledButton.icon(
+                            onPressed: (cart.isEmpty || _isShiftWorking) ? null : _checkout,
+                            icon: const Icon(Icons.payment),
+                            label: Text(t.tr('checkout')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+            ),
+          ),
+          if (_isCheckoutPrinting)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black26,
+                child: Center(
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(t.tr('printingReceipt')),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label,
+              style: bold
+                  ? const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)
+                  : null),
+            Text(value,
+              style: bold
+                  ? const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)
+                  : null),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductImage extends StatelessWidget {
+  const _ProductImage({this.path});
+
+  final String? path;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    if (path == null || path!.isEmpty) {
+      return _placeholder(cs);
+    }
+    if (path!.startsWith('assets/')) {
+      return Image.asset(
+        path!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _placeholder(cs),
+      );
+    }
+    return Image.file(
+      File(path!),
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => _placeholder(cs),
+    );
+  }
+
+  Widget _placeholder(ColorScheme cs) {
+    return Container(
+      color: cs.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Icon(Icons.image_outlined, size: 40, color: cs.outline),
+    );
+  }
+}

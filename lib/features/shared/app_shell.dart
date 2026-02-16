@@ -1,0 +1,464 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/shortcuts/shortcut_keys.dart';
+import 'package:pos_desktop/app/router.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'dart:io';
+
+/// Persistent side navigation for the main app shell.
+class AppSidebar extends ConsumerWidget {
+  const AppSidebar({super.key, required this.currentRoute});
+  final String currentRoute;
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.parse(url);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _showCompanyInfoDialog(BuildContext context, AppLocalizations t) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/images/cave_logo.png',
+                width: 28,
+                height: 28,
+                errorBuilder: (_, __, ___) => const Icon(Icons.info),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(t.tr('companyInfo')),
+          ],
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Cave | كهف',
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              _InfoRow(
+                icon: Icons.language,
+                label: t.tr('website'),
+                value: 'https://www.cave.technology',
+                onTap: () => _openUrl('https://www.cave.technology'),
+              ),
+              _InfoRow(
+                icon: Icons.email,
+                label: t.tr('email'),
+                value: 'info@cave.technology',
+                onTap: () => _openUrl('mailto:info@cave.technology'),
+              ),
+              _InfoRow(
+                icon: Icons.phone,
+                label: t.tr('phone'),
+                value: '+96181804403',
+                forceLtr: true,
+                onTap: () => _openUrl('tel:+96181804403'),
+              ),
+              _InfoRow(
+                icon: Icons.chat,
+                label: t.tr('whatsapp'),
+                value: '+96181804403',
+                forceLtr: true,
+                onTap: () => _openUrl('https://wa.me/96181804403'),
+              ),
+              _InfoRow(
+                icon: Icons.alternate_email,
+                label: t.tr('socialMediaHandles'),
+                value: '@cavetechnology',
+                forceLtr: true,
+              ),
+              _InfoRow(
+                icon: Icons.business,
+                label: t.tr('linkedin'),
+                value: '@cavetechnology',
+                forceLtr: true,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _openUrl('https://www.cave.technology/terms'),
+                    icon: const Icon(Icons.gavel, size: 16),
+                    label: Text(t.tr('terms')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _openUrl('https://www.cave.technology/privacy'),
+                    icon: const Icon(Icons.privacy_tip, size: 16),
+                    label: Text(t.tr('privacy')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${t.tr('appVersion')}: v1.0.0',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(
+                const ClipboardData(
+                  text:
+                      'https://www.cave.technology\ninfo@cave.technology\n+96181804403\n@cavetechnology',
+                ),
+              );
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(t.tr('copied'))),
+                );
+              }
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: Text(t.tr('copy')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t.tr('close')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _logoWidget(String? path, {double size = 40}) {
+    bool canReadFile(String? filePath) {
+      if (filePath == null || filePath.isEmpty) return false;
+      try {
+        final file = File(filePath);
+        if (!file.existsSync()) return false;
+        final handle = file.openSync(mode: FileMode.read);
+        handle.closeSync();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (path == null || path.isEmpty) {
+      return Image.asset(
+        'assets/images/cave_logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+      );
+    }
+    if (path.startsWith('assets/')) {
+      return Image.asset(path, width: size, height: size, fit: BoxFit.contain);
+    }
+    if (!canReadFile(path)) {
+      return Image.asset(
+        'assets/images/cave_logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+      );
+    }
+    return Image.file(
+      File(path),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Image.asset(
+        'assets/images/cave_logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
+    final shopAsync = ref.watch(shopProfileProvider);
+    final cs = Theme.of(context).colorScheme;
+    final t = AppLocalizations.of(context);
+    final appBrandName = t.isRtl ? 'نقطة مبيع كهف' : 'Cave POS';
+
+    final shopName = shopAsync.maybeWhen(
+      data: (shop) => shop.name,
+      orElse: () => t.isRtl ? 'المتجر' : 'Shop',
+    );
+
+    final shopLogoPath = shopAsync.maybeWhen(
+      data: (shop) => shop.logoPath,
+      orElse: () => null,
+    );
+
+    final isExtended = MediaQuery.of(context).size.width > 1100;
+    final topLogoSize = isExtended ? 88.0 : 68.0;
+    final bottomLogoSize = isExtended ? 30.0 : 24.0;
+    final topFontSize = isExtended ? 24.0 : 18.0;
+    final bottomFontSize = isExtended ? 11.0 : 10.0;
+
+    return NavigationRail(
+      extended: isExtended,
+      backgroundColor: cs.surfaceContainerHighest,
+      selectedIndex: _indexForRoute(currentRoute),
+      onDestinationSelected: (i) => _navigate(context, i),
+      leading: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _showCompanyInfoDialog(context, t),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: _logoWidget(shopLogoPath, size: topLogoSize),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: isExtended ? 220 : 150,
+                child: Text(
+                  shopName,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: cs.primary,
+                    fontSize: topFontSize,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      trailing: Expanded(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: t.tr('keyboardShortcuts'),
+                      child: IconButton(
+                        icon: const Icon(Icons.keyboard, size: 18),
+                        onPressed: () => showShortcutsDialog(context, t.tr),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Divider(height: 1),
+                    const SizedBox(height: 6),
+                    Text(
+                      user?.username ?? '',
+                      style: Theme.of(context).textTheme.bodySmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.logout, size: 16),
+                      label: Text(t.tr('logout')),
+                      onPressed: () {
+                        ref.read(currentUserProvider.notifier).state = null;
+                        Navigator.of(context).pushReplacementNamed(Routes.login);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _showCompanyInfoDialog(context, t),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: _logoWidget('assets/images/cave_logo.png',
+                          size: bottomLogoSize),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      width: isExtended ? 140 : 90,
+                      child: Text(
+                        appBrandName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                          fontSize: bottomFontSize,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: isExtended ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      'v1.0.0',
+                      style: TextStyle(fontSize: 10, color: cs.outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      destinations: [
+        NavigationRailDestination(icon: const Icon(Icons.dashboard), label: Text(t.tr('navDashboard'))),
+        NavigationRailDestination(icon: const Icon(Icons.point_of_sale), label: Text(t.tr('navPos'))),
+        NavigationRailDestination(icon: const Icon(Icons.inventory_2), label: Text(t.tr('navProducts'))),
+        NavigationRailDestination(icon: const Icon(Icons.category), label: Text(t.tr('navCategories'))),
+        NavigationRailDestination(icon: const Icon(Icons.people), label: Text(t.tr('navCustomers'))),
+        NavigationRailDestination(icon: const Icon(Icons.receipt_long), label: Text(t.tr('navSales'))),
+        NavigationRailDestination(icon: const Icon(Icons.money_off), label: Text(t.tr('navDues'))),
+        NavigationRailDestination(icon: const Icon(Icons.analytics), label: Text(t.tr('navAnalytics'))),
+        NavigationRailDestination(icon: const Icon(Icons.menu_book), label: Text(t.tr('navGuide'))),
+        NavigationRailDestination(icon: const Icon(Icons.settings), label: Text(t.tr('navSettings'))),
+      ],
+    );
+  }
+
+  int _indexForRoute(String route) {
+    switch (route) {
+      case Routes.dashboard: return 0;
+      case Routes.pos: return 1;
+      case Routes.products: return 2;
+      case Routes.categories: return 3;
+      case Routes.customers: return 4;
+      case Routes.saleHistory: return 5;
+      case Routes.dues: return 6;
+      case Routes.analytics: return 7;
+      case Routes.featuresGuide: return 8;
+      case Routes.settings: return 9;
+      default: return 0;
+    }
+  }
+
+  void _navigate(BuildContext context, int index) {
+    final routes = [
+      Routes.dashboard,
+      Routes.pos,
+      Routes.products,
+      Routes.categories,
+      Routes.customers,
+      Routes.saleHistory,
+      Routes.dues,
+      Routes.analytics,
+      Routes.featuresGuide,
+      Routes.settings,
+    ];
+    if (index < routes.length && routes[index] != currentRoute) {
+      Navigator.of(context).pushReplacementNamed(routes[index]);
+    }
+  }
+}
+
+/// Wraps a page body with the sidebar and global keyboard shortcuts.
+class AppShell extends StatelessWidget {
+  const AppShell({super.key, required this.currentRoute, required this.body});
+  final String currentRoute;
+  final Widget body;
+
+  void _handleShortcut(BuildContext context, String route) {
+    if (route != currentRoute) {
+      Navigator.of(context).pushReplacementNamed(route);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return Scaffold(
+      body: CallbackShortcuts(
+        bindings: {
+          PosShortcutKeys.dashboard: () =>
+              _handleShortcut(context, Routes.dashboard),
+          PosShortcutKeys.newSale: () =>
+              _handleShortcut(context, Routes.pos),
+          PosShortcutKeys.products: () =>
+              _handleShortcut(context, Routes.products),
+          PosShortcutKeys.customers: () =>
+              _handleShortcut(context, Routes.customers),
+          PosShortcutKeys.saleHistory: () =>
+              _handleShortcut(context, Routes.saleHistory),
+          PosShortcutKeys.categories: () =>
+              _handleShortcut(context, Routes.categories),
+          PosShortcutKeys.analytics: () =>
+              _handleShortcut(context, Routes.analytics),
+          PosShortcutKeys.dues: () =>
+              _handleShortcut(context, Routes.dues),
+          PosShortcutKeys.settings: () =>
+              _handleShortcut(context, Routes.settings),
+          PosShortcutKeys.shortcutsHelp: () =>
+              showShortcutsDialog(context, t.tr),
+        },
+        child: Focus(
+          autofocus: true,
+          child: HeroMode(
+            enabled: false,
+            child: Row(
+              children: [
+                AppSidebar(currentRoute: currentRoute),
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(child: body),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.forceLtr = false,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool forceLtr;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, size: 18),
+      title: Text(label, style: Theme.of(context).textTheme.labelMedium),
+      subtitle: Directionality(
+        textDirection: forceLtr ? TextDirection.ltr : Directionality.of(context),
+        child: Text(value),
+      ),
+      trailing: onTap == null
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.open_in_new, size: 16),
+              onPressed: onTap,
+            ),
+      onTap: onTap,
+    );
+  }
+}

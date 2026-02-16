@@ -1,0 +1,376 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:pos_desktop/app/router.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/shortcuts/shortcut_keys.dart';
+import 'package:pos_desktop/features/shared/app_shell.dart';
+
+class DashboardScreen extends ConsumerStatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  List<Map<String, dynamic>> _dailyData = [];
+  Map<String, double> _totals = {};
+  bool _chartsLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChartData();
+  }
+
+  Future<void> _loadChartData() async {
+    final analytics = ref.read(analyticsServiceProvider);
+    final now = DateTime.now();
+    final weekAgo = now.subtract(const Duration(days: 7));
+
+    final daily = await analytics.dailyRevenue(from: weekAgo, to: now);
+    final totals = await analytics.salesTotals(from: weekAgo, to: now);
+    if (mounted) {
+      setState(() {
+        _dailyData = daily;
+        _totals = totals;
+        _chartsLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(currentUserProvider);
+    final productsAsync = ref.watch(productListProvider);
+    final duesAsync = ref.watch(dueSalesProvider);
+    final salesAsync = ref.watch(saleListProvider);
+    final cs = Theme.of(context).colorScheme;
+    final t = AppLocalizations.of(context);
+
+    return AppShell(
+      currentRoute: Routes.dashboard,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header with logo
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/images/cave_logo.png',
+                    width: 36,
+                    height: 36,
+                    errorBuilder: (_, __, ___) =>
+                        Icon(Icons.storefront, size: 36, color: cs.primary),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${t.tr('dashboard')} – ${user?.username ?? ''}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                // Shortcuts hint chip
+                ActionChip(
+                  avatar: const Icon(Icons.keyboard, size: 16),
+                  label: Text(t.tr('shortcutsHint')),
+                  onPressed: () =>
+                      showShortcutsDialog(context, t.tr),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // Quick stats row
+            Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                _StatCard(
+                  icon: Icons.inventory_2,
+                  label: t.tr('totalProducts'),
+                  value: productsAsync.when(
+                    data: (p) => '${p.length}',
+                    loading: () => '...',
+                    error: (_, __) => '–',
+                  ),
+                  color: cs.primary,
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.products),
+                ),
+                _StatCard(
+                  icon: Icons.warning_amber,
+                  label: t.tr('lowStockAlerts'),
+                  value: productsAsync.when(
+                    data: (p) => '${p.where((x) => x.isLowStock).length}',
+                    loading: () => '...',
+                    error: (_, __) => '–',
+                  ),
+                  color: Colors.orange,
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.products),
+                ),
+                _StatCard(
+                  icon: Icons.money_off,
+                  label: t.tr('openDues'),
+                  value: duesAsync.when(
+                    data: (d) => '${d.length}',
+                    loading: () => '...',
+                    error: (_, __) => '–',
+                  ),
+                  color: Colors.red,
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.dues),
+                ),
+                _StatCard(
+                  icon: Icons.receipt_long,
+                  label: t.tr('totalSalesCount'),
+                  value: salesAsync.when(
+                    data: (s) => '${s.length}',
+                    loading: () => '...',
+                    error: (_, __) => '–',
+                  ),
+                  color: Colors.green,
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.saleHistory),
+                ),
+                _StatCard(
+                  icon: Icons.attach_money,
+                  label: t.tr('weeklyRevenue'),
+                  value: _chartsLoading
+                      ? '...'
+                      : (_totals['total_revenue'] ?? 0).toStringAsFixed(2),
+                  color: cs.tertiary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+
+            // Daily Revenue Chart
+            Text(t.tr('dailyRevenue'),
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 250,
+              child: _chartsLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _dailyData.isEmpty
+                      ? Center(child: Text(t.tr('noSalesData')))
+                      : _DailyRevenueChart(data: _dailyData, cs: cs),
+            ),
+            const SizedBox(height: 32),
+
+            // Quick actions
+            Text(t.tr('quickActions'), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _ActionChip(
+                  icon: Icons.point_of_sale,
+                  label: '${t.tr('newSale')} (F2)',
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.pos),
+                ),
+                _ActionChip(
+                  icon: Icons.add_box,
+                  label: t.tr('addProduct'),
+                  onTap: () => Navigator.of(context).pushNamed(Routes.productForm),
+                ),
+                _ActionChip(
+                  icon: Icons.person_add,
+                  label: t.tr('addCustomer'),
+                  onTap: () => Navigator.of(context).pushNamed(Routes.customerForm),
+                ),
+                _ActionChip(
+                  icon: Icons.analytics,
+                  label: t.tr('analytics'),
+                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.analytics),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        child: Container(
+          width: 180,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: color, size: 28),
+              const SizedBox(height: 12),
+              Text(value,
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionChip extends StatelessWidget {
+  const _ActionChip({required this.icon, required this.label, this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: Icon(icon, size: 18),
+      label: Text(label),
+      onPressed: onTap,
+    );
+  }
+}
+
+// ── Daily Revenue Chart ─────────────────────
+
+class _DailyRevenueChart extends StatelessWidget {
+  const _DailyRevenueChart({required this.data, required this.cs});
+  final List<Map<String, dynamic>> data;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    final spots = <FlSpot>[];
+    final labels = <String>[];
+
+    for (int i = 0; i < data.length; i++) {
+      final revenue = (data[i]['revenue'] as num?)?.toDouble() ?? 0;
+      spots.add(FlSpot(i.toDouble(), revenue));
+      final day = data[i]['day']?.toString() ?? '';
+      // Show short date: MM/DD
+      labels.add(day.length >= 10 ? '${day.substring(5, 7)}/${day.substring(8, 10)}' : day);
+    }
+
+    if (spots.isEmpty) {
+      return const Center(child: Text('No data'));
+    }
+
+    final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: LineChart(
+          LineChartData(
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: maxY > 0 ? maxY / 4 : 1,
+            ),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 30,
+                  interval: 1,
+                  getTitlesWidget: (value, meta) {
+                    final idx = value.toInt();
+                    if (idx < 0 || idx >= labels.length) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(labels[idx],
+                          style: const TextStyle(fontSize: 10)),
+                    );
+                  },
+                ),
+              ),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 50,
+                  getTitlesWidget: (value, meta) {
+                    return Text(value.toStringAsFixed(0),
+                        style: const TextStyle(fontSize: 10));
+                  },
+                ),
+              ),
+            ),
+            borderData: FlBorderData(show: false),
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: true,
+                color: cs.primary,
+                barWidth: 3,
+                dotData: FlDotData(
+                  show: true,
+                  getDotPainter: (spot, percent, barData, index) =>
+                      FlDotCirclePainter(
+                    radius: 4,
+                    color: cs.primary,
+                    strokeWidth: 2,
+                    strokeColor: cs.surface,
+                  ),
+                ),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: cs.primary.withValues(alpha: 0.1),
+                ),
+              ),
+            ],
+            lineTouchData: LineTouchData(
+              touchTooltipData: LineTouchTooltipData(
+                getTooltipItems: (touchedSpots) {
+                  return touchedSpots.map((spot) {
+                    return LineTooltipItem(
+                      '${labels[spot.spotIndex]}\n\$${spot.y.toStringAsFixed(2)}',
+                      TextStyle(
+                        color: cs.onPrimary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    );
+                  }).toList();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

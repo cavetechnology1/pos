@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:pos_desktop/core/models/entities.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+
+class CustomerFormScreen extends ConsumerStatefulWidget {
+  const CustomerFormScreen({super.key, this.customerId});
+  final int? customerId;
+
+  @override
+  ConsumerState<CustomerFormScreen> createState() => _CustomerFormScreenState();
+}
+
+class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _creditCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  bool _loading = true;
+
+  bool get _isEdit => widget.customerId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (_isEdit) {
+      final c =
+          await ref.read(customerServiceProvider).getById(widget.customerId!);
+      if (c != null) {
+        _nameCtrl.text = c.name;
+        _phoneCtrl.text = c.phone ?? '';
+        _emailCtrl.text = c.email ?? '';
+        _addressCtrl.text = c.address ?? '';
+        _creditCtrl.text = c.creditLimit?.toString() ?? '';
+        _notesCtrl.text = c.notes ?? '';
+      }
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final customer = CustomerEntity(
+      id: widget.customerId ?? 0,
+      name: _nameCtrl.text.trim(),
+      phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
+      email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
+      address:
+          _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
+      creditLimit: double.tryParse(_creditCtrl.text),
+      notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+    );
+
+    final svc = ref.read(customerServiceProvider);
+    if (_isEdit) {
+      await svc.update(customer);
+    } else {
+      await svc.create(customer);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    _addressCtrl.dispose();
+    _creditCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final t = AppLocalizations.of(context);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(_isEdit ? t.tr('editCustomer') : t.tr('newCustomer'))),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _nameCtrl,
+                    decoration: InputDecoration(labelText: t.tr('name')),
+                    validator: (v) =>
+                        v == null || v.isEmpty ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _phoneCtrl,
+                    decoration: InputDecoration(labelText: t.tr('phone')),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emailCtrl,
+                    decoration: InputDecoration(labelText: t.tr('email')),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _addressCtrl,
+                    decoration: InputDecoration(labelText: t.tr('address')),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _creditCtrl,
+                    decoration:
+                        InputDecoration(labelText: t.tr('creditLimit')),
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _notesCtrl,
+                    decoration: InputDecoration(labelText: t.tr('notes')),
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      onPressed: _save,
+                      child: Text(t.tr('save')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

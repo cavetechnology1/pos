@@ -1,0 +1,294 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:pos_desktop/core/models/entities.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+
+class ProductFormScreen extends ConsumerStatefulWidget {
+  const ProductFormScreen({super.key, this.productId});
+  final int? productId;
+
+  @override
+  ConsumerState<ProductFormScreen> createState() => _ProductFormScreenState();
+}
+
+class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _skuCtrl = TextEditingController();
+  final _barcodeCtrl = TextEditingController();
+  final _costPriceCtrl = TextEditingController(text: '0');
+  final _sellPriceCtrl = TextEditingController();
+  final _stockCtrl = TextEditingController(text: '0');
+  final _lowStockCtrl = TextEditingController(text: '5');
+  String _currency = 'USD';
+  int? _categoryId;
+  String? _imagePath;
+  bool _loading = true;
+
+  bool get _isEdit => widget.productId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (_isEdit) {
+      final rows = await ref
+          .read(productServiceProvider)
+          .listProducts(activeOnly: false);
+      final p = rows.firstWhere((x) => x.id == widget.productId);
+      _nameCtrl.text = p.name;
+      _skuCtrl.text = p.sku;
+      _barcodeCtrl.text = p.barcode;
+      _costPriceCtrl.text = p.costPrice.toString();
+      _sellPriceCtrl.text = p.sellPrice.toString();
+      _stockCtrl.text = p.stockQty.toString();
+      _lowStockCtrl.text = p.lowStockThreshold.toString();
+      _currency = p.currencyCode;
+      _categoryId = p.categoryId;
+      _imagePath = p.imagePath;
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _pickImage() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.image);
+    if (result == null || result.files.isEmpty) return;
+    final picked = result.files.first;
+    if (picked.path == null) return;
+
+    // Copy to app support dir
+    final supportDir = await getApplicationSupportDirectory();
+    final imgDir = Directory(p.join(supportDir.path, 'product_images'));
+    if (!await imgDir.exists()) await imgDir.create(recursive: true);
+
+    final ext = p.extension(picked.path!);
+    final destName = '${DateTime.now().millisecondsSinceEpoch}$ext';
+    final dest = p.join(imgDir.path, destName);
+    await File(picked.path!).copy(dest);
+
+    setState(() => _imagePath = dest);
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final product = ProductEntity(
+      id: widget.productId ?? 0,
+      name: _nameCtrl.text.trim(),
+      sku: _skuCtrl.text.trim(),
+      barcode: _barcodeCtrl.text.trim(),
+      costPrice: double.tryParse(_costPriceCtrl.text) ?? 0,
+      sellPrice: double.tryParse(_sellPriceCtrl.text) ?? 0,
+      stockQty: int.tryParse(_stockCtrl.text) ?? 0,
+      lowStockThreshold: int.tryParse(_lowStockCtrl.text) ?? 5,
+      currencyCode: _currency,
+      categoryId: _categoryId,
+      imagePath: _imagePath,
+    );
+
+    final svc = ref.read(productServiceProvider);
+    if (_isEdit) {
+      await svc.update(product);
+    } else {
+      await svc.create(product);
+    }
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _skuCtrl.dispose();
+    _barcodeCtrl.dispose();
+    _costPriceCtrl.dispose();
+    _sellPriceCtrl.dispose();
+    _stockCtrl.dispose();
+    _lowStockCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+
+    final currencies = ref.watch(currencyListProvider);
+    final categories = ref.watch(categoryListProvider);
+    final t = AppLocalizations.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEdit ? t.tr('editProduct') : t.tr('newProduct')),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Image column
+              Column(
+                children: [
+                  Container(
+                    width: 180,
+                    height: 180,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _imagePath != null
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(File(_imagePath!),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    const Icon(Icons.broken_image, size: 64)),
+                          )
+                        : const Icon(Icons.image, size: 64, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _pickImage,
+                    icon: const Icon(Icons.upload),
+                    label: Text(t.tr('pickImage')),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 32),
+
+              // Fields column
+              Expanded(
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _nameCtrl,
+                      decoration: InputDecoration(labelText: t.tr('productName')),
+                      validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _skuCtrl,
+                            decoration: InputDecoration(labelText: t.tr('sku')),
+                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _barcodeCtrl,
+                            decoration: InputDecoration(labelText: t.tr('barcode')),
+                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _costPriceCtrl,
+                            decoration: InputDecoration(labelText: t.tr('costPrice')),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _sellPriceCtrl,
+                            decoration: InputDecoration(labelText: t.tr('sellPrice')),
+                            keyboardType: TextInputType.number,
+                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _stockCtrl,
+                            decoration: InputDecoration(labelText: t.tr('stock')),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _lowStockCtrl,
+                            decoration: InputDecoration(labelText: t.tr('lowStockThreshold')),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: currencies.when(
+                            data: (list) => DropdownButtonFormField<String>(
+                              initialValue: _currency,
+                              decoration: InputDecoration(labelText: t.tr('currency')),
+                              items: list
+                                  .map((c) => DropdownMenuItem(
+                                      value: c.code,
+                                      child: Text('${c.code} (${c.symbol})')))
+                                  .toList(),
+                              onChanged: (v) => setState(() => _currency = v ?? 'USD'),
+                            ),
+                            loading: () => const SizedBox.shrink(),
+                            error: (_, __) => const SizedBox.shrink(),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: categories.when(
+                            data: (list) => DropdownButtonFormField<int?>(
+                              initialValue: _categoryId,
+                              decoration: InputDecoration(labelText: t.tr('category')),
+                              items: [
+                                const DropdownMenuItem(value: null, child: Text('None')),
+                                ...list.map((c) => DropdownMenuItem(
+                                    value: c.id, child: Text(c.name))),
+                              ],
+                              onChanged: (v) => setState(() => _categoryId = v),
+                            ),
+                            loading: () => const SizedBox.shrink(),
+                            error: (_, __) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _save,
+                        child: Text(_isEdit ? t.tr('save') : t.tr('save')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

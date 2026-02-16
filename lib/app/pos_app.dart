@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:pos_desktop/app/theme.dart';
+import 'package:pos_desktop/app/router.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/providers/providers.dart';
+
+class PosApp extends ConsumerWidget {
+  const PosApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(localeProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final fontFamily = ref.watch(fontFamilyProvider);
+    final fontSizeOffset = ref.watch(fontSizeOffsetProvider);
+    final fontBold = ref.watch(fontBoldProvider);
+    final textScale = (1 + fontSizeOffset).clamp(0.85, 1.40);
+
+    return MaterialApp(
+      title: locale.languageCode == 'ar' ? 'نقطة مبيع كهف' : 'Cave POS',
+      debugShowCheckedModeBanner: false,
+      theme: PosTheme.light(
+        fontFamily: fontFamily == 'Default' ? null : fontFamily,
+        fontSizeOffset: fontSizeOffset,
+        fontBold: fontBold,
+      ),
+      darkTheme: PosTheme.dark(
+        fontFamily: fontFamily == 'Default' ? null : fontFamily,
+        fontSizeOffset: fontSizeOffset,
+        fontBold: fontBold,
+      ),
+      themeMode: themeMode,
+      locale: locale,
+      supportedLocales: supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      initialRoute: Routes.login,
+      onGenerateRoute: generateRoute,
+    );
+  }
+}

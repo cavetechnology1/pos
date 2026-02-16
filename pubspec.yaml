@@ -1,0 +1,86 @@
+name: pos_desktop
+description: "Offline desktop POS system for shops."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management
+  flutter_riverpod: ^2.6.1
+
+  # SQLite
+  sqflite_common_ffi: ^2.3.4+4
+
+  # File / path
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+  # Formatting
+  intl: ^0.20.2
+
+  # Images
+  image_picker: ^1.1.2
+  file_picker: ^10.1.9
+
+  # Barcode scanning (camera)
+  mobile_scanner: ^7.1.2
+
+  # Printing / PDF
+  printing: ^5.14.2
+  pdf: ^3.11.3
+
+  # Security
+  crypto: ^3.0.6
+  flutter_secure_storage: ^9.2.4
+
+  # Backup / archive
+  archive: ^4.0.7
+
+  # Utilities
+  uuid: ^4.5.1
+  fl_chart: ^0.70.2
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/fonts/
+  fonts:
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans-Regular.ttf
+        - asset: assets/fonts/NotoSans-Bold.ttf
+          weight: 700
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
+        - asset: assets/fonts/NotoNaskhArabic-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  image_path: assets/images/cave_logo.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+  macos:
+    generate: true
+  windows:
+    generate: true
