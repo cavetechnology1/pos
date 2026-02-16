@@ -38,7 +38,7 @@ const translationsEn = <String, String>{
   'loginTitle': 'Cave POS',
   'loginSubtitle': 'Sign in to your account',
   'loginButton': 'Sign In',
-  'loginHint': 'Default: admin / admin',
+  'loginHint': r'Default: admin / P@$$w0rd2026#',
   'loginError': 'Invalid username or password',
   'brandShort': 'Cave',
   'brandDisplay': 'Cave | كهف',
@@ -158,6 +158,8 @@ const translationsEn = <String, String>{
   'currency': 'Currency',
   'receiptNumber': 'Receipt #',
   'selectCustomer': 'Select Customer',
+  'welcomeUser': 'Welcome, {name}',
+  'guest': 'Guest',
 
   // ── Sale History ───────────────────────────
   'saleHistory': 'Sale History',
@@ -184,6 +186,9 @@ const translationsEn = <String, String>{
   'enableShiftFeature': 'Enable Shift Management',
   'enableShiftFeatureDesc':
       'Require shift open/close workflow before checkout.',
+  'showProductImages': 'Show Product Images',
+  'showProductImagesDesc':
+      'Display product photos in POS and products screens.',
 
   // ── Dues ───────────────────────────────────
   'dueList': 'Due List',
@@ -249,6 +254,7 @@ const translationsEn = <String, String>{
 
   // ── Currencies ─────────────────────────────
   'addCurrency': 'Add Currency',
+  'editCurrency': 'Edit Currency',
   'currencyCode': 'Code (e.g. EUR)',
   'currencyName': 'Name (e.g. Euro)',
   'currencySymbol': 'Symbol (e.g. €)',
@@ -260,6 +266,13 @@ const translationsEn = <String, String>{
   'userManagement': 'User Management',
   'addUser': 'Add User',
   'editUser': 'Edit User',
+  'usernameAlreadyExists': 'Username already exists.',
+  'deleteUser': 'Delete User',
+  'deleteUserConfirm': 'Delete this user? This cannot be undone.',
+  'userDeleted': 'User deleted.',
+  'userDeactivatedDueToReferences':
+      'User has records and was deactivated instead.',
+  'cannotDeleteLastOwner': 'Cannot delete the last owner.',
   'newPasswordOptional': 'New Password (optional)',
   'fullName': 'Full Name',
   'noUsers': 'No users found.',
@@ -288,6 +301,17 @@ const translationsEn = <String, String>{
   'autoBackupTime': 'Automatic Backup Time',
   'backupDestination': 'Backup Destination',
   'backupDestinationDefault': 'Default app backup folder',
+  'previewDb': 'Preview DB',
+  'backupDbPreviewTitle': 'Backup DB Preview',
+  'backupDbPreviewTables': 'Tables',
+  'backupDbPreviewMissing': 'Missing tables',
+  'backupDbPreviewFailed': 'Unable to preview the database.',
+  'backupDbPickFailed': 'Unable to access files. Paste the DB path instead.',
+  'backupDbPathTitle': 'Enter DB Path',
+  'backupDbPathLabel': 'Database file path',
+  'backupDbPathHint': '/path/to/pos_desktop.db or /path/to/backup.zip',
+  'autoBackupDbFolder': 'Auto DB Backup Folder',
+  'openFolderFailed': 'Unable to open folder.',
   'chooseFolder': 'Choose Folder',
   'useDefaultLocation': 'Use Default Location',
   'change': 'Change',

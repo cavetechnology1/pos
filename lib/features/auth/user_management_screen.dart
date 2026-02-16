@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_desktop/core/providers/providers.dart';
 import 'package:pos_desktop/core/models/entities.dart';
 import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/services/auth_service.dart';
 
 class UserManagementScreen extends ConsumerStatefulWidget {
   const UserManagementScreen({super.key});
@@ -133,6 +134,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   void _showEditDialog(UserEntity user) {
+    final userCtrl = TextEditingController(text: user.username);
     final nameCtrl = TextEditingController(text: user.displayName);
     final passCtrl = TextEditingController();
     var role = user.role;
@@ -149,6 +151,13 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      TextField(
+                        controller: userCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('username'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: nameCtrl,
                         decoration: InputDecoration(
@@ -200,18 +209,44 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     ),
                     FilledButton(
                       onPressed: () async {
-                        await ref
-                            .read(authServiceProvider)
-                            .updateUser(
-                              user.id,
-                              displayName: nameCtrl.text.trim(),
-                              role: role,
-                              isActive: isActive,
+                        final nextUsername = userCtrl.text.trim();
+                        final nextDisplayName = nameCtrl.text.trim();
+                        final nextRole = role;
+                        try {
+                          await ref
+                              .read(authServiceProvider)
+                              .updateUser(
+                                user.id,
+                                username: nextUsername,
+                                displayName: nextDisplayName,
+                                role: nextRole,
+                                isActive: isActive,
+                              );
+                        } catch (_) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(
+                                content: Text(t.tr('usernameAlreadyExists')),
+                              ),
                             );
+                          }
+                          return;
+                        }
                         if (passCtrl.text.trim().isNotEmpty) {
                           await ref
                               .read(authServiceProvider)
                               .changePassword(user.id, passCtrl.text.trim());
+                        }
+                        final current = ref.read(currentUserProvider);
+                        if (current != null && current.id == user.id) {
+                          ref
+                              .read(currentUserProvider.notifier)
+                              .state = UserSession(
+                            id: current.id,
+                            username: nextUsername,
+                            displayName: nextDisplayName,
+                            role: nextRole,
+                          );
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                         _load();
@@ -224,11 +259,49 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     );
   }
 
+  Future<void> _deleteUser(UserEntity user) async {
+    final t = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('deleteUser')),
+            content: Text(t.tr('deleteUserConfirm')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('delete')),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true) return;
+
+    final result = await ref.read(authServiceProvider).deleteUser(user.id);
+    if (!mounted) return;
+
+    final message = switch (result) {
+      DeleteUserResult.deleted => t.tr('userDeleted'),
+      DeleteUserResult.deactivated => t.tr('userDeactivatedDueToReferences'),
+      DeleteUserResult.blockedLastOwner => t.tr('cannotDeleteLastOwner'),
+    };
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
     final t = AppLocalizations.of(context);
+    final currentUser = ref.watch(currentUserProvider);
 
     return Scaffold(
       appBar: AppBar(title: Text(t.tr('userManagement'))),
@@ -257,6 +330,12 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     icon: const Icon(Icons.edit, size: 18),
                     tooltip: t.tr('edit'),
                     onPressed: () => _showEditDialog(u),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    tooltip: t.tr('delete'),
+                    onPressed:
+                        currentUser?.id == u.id ? null : () => _deleteUser(u),
                   ),
                   if (!u.isActive) Chip(label: Text(t.tr('disabled'))),
                   Switch(

@@ -659,7 +659,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final currenciesAsync = ref.watch(currencyListProvider);
     final shopProfileAsync = ref.watch(shopProfileProvider);
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
+    final imagesEnabledAsync = ref.watch(productImagesEnabledProvider);
     final shiftEnabled = shiftEnabledAsync.value ?? false;
+    final showImages = imagesEnabledAsync.value ?? true;
     final shiftAsync = ref.watch(activeShiftProvider);
     final currentUser = ref.watch(currentUserProvider);
     final t = AppLocalizations.of(context);
@@ -760,11 +762,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   vertical: 8,
                                 ),
                                 gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    SliverGridDelegateWithMaxCrossAxisExtent(
                                       maxCrossAxisExtent: 220,
                                       mainAxisSpacing: 12,
                                       crossAxisSpacing: 12,
-                                      childAspectRatio: 0.78,
+                                      childAspectRatio:
+                                          showImages ? 0.78 : 1.28,
                                     ),
                                 itemCount: visibleProducts.length,
                                 itemBuilder: (_, i) {
@@ -779,71 +782,171 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          Expanded(
-                                            flex: 3,
-                                            child: _ProductImage(
-                                              path: p.imagePath,
+                                          if (showImages)
+                                            Expanded(
+                                              flex: 3,
+                                              child: _ProductImage(
+                                                path: p.imagePath,
+                                              ),
                                             ),
-                                          ),
                                           Expanded(
-                                            flex: 2,
+                                            flex: showImages ? 2 : 3,
                                             child: Padding(
                                               padding: const EdgeInsets.all(8),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    p.name,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                    p.sellPrice.toStringAsFixed(
-                                                      2,
-                                                    ),
-                                                    style: TextStyle(
-                                                      color:
-                                                          Theme.of(
-                                                            context,
-                                                          ).colorScheme.primary,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                  const Spacer(),
-                                                  Row(
-                                                    children: [
-                                                      const Icon(
-                                                        Icons.inventory_2,
-                                                        size: 14,
+                                              child:
+                                                  showImages
+                                                      ? Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            p.name,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style:
+                                                                const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 4,
+                                                          ),
+                                                          Text(
+                                                            p.sellPrice
+                                                                .toStringAsFixed(
+                                                                  2,
+                                                                ),
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Theme.of(
+                                                                        context,
+                                                                      )
+                                                                      .colorScheme
+                                                                      .primary,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                            ),
+                                                          ),
+                                                          const Spacer(),
+                                                          Row(
+                                                            children: [
+                                                              const Icon(
+                                                                Icons
+                                                                    .inventory_2,
+                                                                size: 14,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 4,
+                                                              ),
+                                                              Text(
+                                                                '${p.stockQty}',
+                                                                style: TextStyle(
+                                                                  color:
+                                                                      p.isLowStock
+                                                                          ? Colors
+                                                                              .orange
+                                                                          : null,
+                                                                ),
+                                                              ),
+                                                              const Spacer(),
+                                                              const Icon(
+                                                                Icons
+                                                                    .add_shopping_cart,
+                                                                size: 16,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ],
+                                                      )
+                                                      : Row(
+                                                        children: [
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              mainAxisAlignment:
+                                                                  MainAxisAlignment
+                                                                      .center,
+                                                              children: [
+                                                                Text(
+                                                                  p.name,
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style: const TextStyle(
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold,
+                                                                  ),
+                                                                ),
+                                                                const SizedBox(
+                                                                  height: 4,
+                                                                ),
+                                                                Text(
+                                                                  p.sellPrice
+                                                                      .toStringAsFixed(
+                                                                        2,
+                                                                      ),
+                                                                  style: TextStyle(
+                                                                    color:
+                                                                        Theme.of(
+                                                                          context,
+                                                                        ).colorScheme.primary,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold,
+                                                                  ),
+                                                                ),
+                                                                const SizedBox(
+                                                                  height: 4,
+                                                                ),
+                                                                Row(
+                                                                  children: [
+                                                                    Icon(
+                                                                      Icons
+                                                                          .inventory_2,
+                                                                      size: 13,
+                                                                      color:
+                                                                          p.isLowStock
+                                                                              ? Colors.orange
+                                                                              : Theme.of(
+                                                                                context,
+                                                                              ).colorScheme.onSurfaceVariant,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 4,
+                                                                    ),
+                                                                    Text(
+                                                                      '${p.stockQty}',
+                                                                      style: TextStyle(
+                                                                        color:
+                                                                            p.isLowStock
+                                                                                ? Colors.orange
+                                                                                : Theme.of(
+                                                                                  context,
+                                                                                ).colorScheme.onSurfaceVariant,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          const Icon(
+                                                            Icons
+                                                                .add_shopping_cart,
+                                                            size: 18,
+                                                          ),
+                                                        ],
                                                       ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        '${p.stockQty}',
-                                                        style: TextStyle(
-                                                          color:
-                                                              p.isLowStock
-                                                                  ? Colors
-                                                                      .orange
-                                                                  : null,
-                                                        ),
-                                                      ),
-                                                      const Spacer(),
-                                                      const Icon(
-                                                        Icons.add_shopping_cart,
-                                                        size: 16,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
                                             ),
                                           ),
                                         ],

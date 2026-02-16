@@ -48,11 +48,13 @@ class UserSession {
   const UserSession({
     required this.id,
     required this.username,
+    required this.displayName,
     required this.role,
   });
 
   final int id;
   final String username;
+  final String displayName;
   final String role;
 }
 

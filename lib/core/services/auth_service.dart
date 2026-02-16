@@ -19,7 +19,12 @@ class AuthService {
     if (rows.isEmpty) return null;
     final u = UserEntity.fromMap(rows.first);
     await _log(u.id, 'login', 'User logged in');
-    return UserSession(id: u.id, username: u.username, role: u.role);
+    return UserSession(
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      role: u.role,
+    );
   }
 
   Future<List<UserEntity>> listUsers() async {
@@ -44,11 +49,13 @@ class AuthService {
 
   Future<void> updateUser(
     int id, {
+    String? username,
     String? displayName,
     String? role,
     bool? isActive,
   }) async {
     final map = <String, Object?>{};
+    if (username != null) map['username'] = username;
     if (displayName != null) map['display_name'] = displayName;
     if (role != null) map['role'] = role;
     if (isActive != null) map['is_active'] = isActive ? 1 : 0;
@@ -66,6 +73,49 @@ class AuthService {
     );
   }
 
+  Future<DeleteUserResult> deleteUser(int userId) async {
+    final rows = await _db.db.query(
+      'users',
+      where: 'id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return DeleteUserResult.deleted;
+    final role = rows.first['role'] as String? ?? 'cashier';
+
+    if (role == 'owner') {
+      final owners = await _db.db.rawQuery(
+        "SELECT COUNT(*) AS c FROM users WHERE role = 'owner' AND is_active = 1",
+      );
+      final ownerCount = (owners.first['c'] as int?) ?? 0;
+      if (ownerCount <= 1) {
+        return DeleteUserResult.blockedLastOwner;
+      }
+    }
+
+    final hasRefs = await _hasUserReferences(userId);
+    if (hasRefs) {
+      await updateUser(userId, isActive: false);
+      return DeleteUserResult.deactivated;
+    }
+
+    await _db.db.delete('users', where: 'id = ?', whereArgs: [userId]);
+    return DeleteUserResult.deleted;
+  }
+
+  Future<bool> _hasUserReferences(int userId) async {
+    final tables = ['sales', 'due_payments', 'shift_sessions', 'audit_log'];
+    for (final table in tables) {
+      final result = await _db.db.rawQuery(
+        'SELECT COUNT(*) AS c FROM $table WHERE user_id = ?',
+        [userId],
+      );
+      final count = (result.first['c'] as int?) ?? 0;
+      if (count > 0) return true;
+    }
+    return false;
+  }
+
   Future<void> _log(int userId, String action, String detail) async {
     await _db.db.insert('audit_log', {
       'user_id': userId,
@@ -74,3 +124,5 @@ class AuthService {
     });
   }
 }
+
+enum DeleteUserResult { deleted, deactivated, blockedLastOwner }

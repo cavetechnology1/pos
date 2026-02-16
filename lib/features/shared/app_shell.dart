@@ -203,6 +203,19 @@ class AppSidebar extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final appBrandName = t.isRtl ? 'نقطة مبيع كهف' : 'Cave POS';
 
+    String roleLabel(String? role) {
+      switch (role) {
+        case 'owner':
+          return t.tr('adminRole');
+        case 'manager':
+          return t.tr('shopAdminRole');
+        case 'cashier':
+          return t.tr('cashier');
+        default:
+          return role ?? '';
+      }
+    }
+
     final shopName = shopAsync.maybeWhen(
       data: (shop) => shop.name,
       orElse: () => t.isRtl ? 'المتجر' : 'Shop',
@@ -274,10 +287,15 @@ class AppSidebar extends ConsumerWidget {
                     const Divider(height: 1),
                     const SizedBox(height: 6),
                     Text(
-                      user?.username ?? '',
+                      user?.displayName ?? '',
                       style: Theme.of(context).textTheme.bodySmall,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (user != null)
+                      Text(
+                        roleLabel(user.role),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     TextButton.icon(
                       icon: const Icon(Icons.logout, size: 16),
                       label: Text(t.tr('logout')),

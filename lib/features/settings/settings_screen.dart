@@ -398,6 +398,71 @@ class _CurrencyTabState extends ConsumerState<_CurrencyTab> {
     );
   }
 
+  void _showEditDialog(CurrencyEntity currency) {
+    final nameCtrl = TextEditingController(text: currency.name);
+    final symbolCtrl = TextEditingController(text: currency.symbol);
+    final rateCtrl = TextEditingController(
+      text: currency.rateToBase.toString(),
+    );
+    final t = AppLocalizations.of(context);
+
+    showDialog(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('editCurrency')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  readOnly: true,
+                  controller: TextEditingController(text: currency.code),
+                  decoration: InputDecoration(labelText: t.tr('currencyCode')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: t.tr('currencyName')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: symbolCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('currencySymbol'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: rateCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: t.tr('rateToBase')),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final updated = CurrencyEntity(
+                    code: currency.code,
+                    name: nameCtrl.text.trim(),
+                    symbol: symbolCtrl.text.trim(),
+                    rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                  );
+                  await ref.read(currencyServiceProvider).upsert(updated);
+                  ref.invalidate(currencyListProvider);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: Text(t.tr('save')),
+              ),
+            ],
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currenciesAsync = ref.watch(currencyListProvider);
@@ -427,12 +492,24 @@ class _CurrencyTabState extends ConsumerState<_CurrencyTab> {
                   leading: CircleAvatar(child: Text(c.symbol)),
                   title: Text('${c.code} – ${c.name}'),
                   subtitle: Text('${t.tr('rateToBaseLabel')}: ${c.rateToBase}'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete),
-                    onPressed: () async {
-                      await ref.read(currencyServiceProvider).delete(c.code);
-                      ref.invalidate(currencyListProvider);
-                    },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit),
+                        tooltip: t.tr('edit'),
+                        onPressed: () => _showEditDialog(c),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete),
+                        onPressed: () async {
+                          await ref
+                              .read(currencyServiceProvider)
+                              .delete(c.code);
+                          ref.invalidate(currencyListProvider);
+                        },
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -526,26 +603,160 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
   }
 
   Future<void> _loadBackups() async {
-    final backupService = ref.read(backupServiceProvider);
-    final prefs = ref.read(preferencesServiceProvider);
-    await backupService.ensureScheduledAutoBackup(prefs);
+    try {
+      final backupService = ref.read(backupServiceProvider);
+      final prefs = ref.read(preferencesServiceProvider);
+      await backupService.ensureScheduledAutoBackup(prefs);
 
-    final settings = await backupService.loadSettings(prefs);
+      final settings = await backupService.loadSettings(prefs);
 
-    final lastAuto = await ref
-        .read(preferencesServiceProvider)
-        .getString(BackupService.lastAutoBackupDateKey);
-    final backups = await backupService.listBackups(
-      destinationPath: settings.backupDestinationPath,
-    );
-    if (mounted) {
-      setState(() {
-        _lastAutoBackupDate = lastAuto;
-        _backupSettings = settings;
-        _backups = backups;
-        _loading = false;
-      });
+      final lastAuto = await ref
+          .read(preferencesServiceProvider)
+          .getString(BackupService.lastAutoBackupDateKey);
+      final backups = await backupService.listBackups(
+        destinationPath: settings.backupDestinationPath,
+      );
+      if (mounted) {
+        setState(() {
+          _lastAutoBackupDate = lastAuto;
+          _backupSettings = settings;
+          _backups = backups;
+          _loading = false;
+        });
+      }
+    } catch (e, st) {
+      debugPrint('[Settings][Backup] Failed to load backups: $e');
+      debugPrint(st.toString());
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
+  }
+
+  Future<void> _previewBackupDb() async {
+    final t = AppLocalizations.of(context);
+    String? path;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['db', 'zip'],
+      );
+      if (result == null || result.files.first.path == null) return;
+      path = result.files.first.path!;
+    } catch (e, st) {
+      debugPrint('[Settings][Backup] DB picker failed: $e');
+      debugPrint(st.toString());
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(t.tr('backupDbPickFailed'))));
+      }
+      path = await _promptDbPath(t);
+      if (path == null || path.isEmpty) return;
+    }
+    setState(() => _working = true);
+    try {
+      final preview = await ref
+          .read(backupServiceProvider)
+          .previewDatabase(path);
+      if (!mounted) return;
+
+      final entries =
+          preview.tableCounts.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key));
+
+      await showDialog(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(t.tr('backupDbPreviewTitle')),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.basename(preview.path)),
+                      const SizedBox(height: 12),
+                      Text(
+                        t.tr('backupDbPreviewTables'),
+                        style: Theme.of(ctx).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      ...entries.map(
+                        (e) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(e.key)),
+                              Text(e.value.toString()),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (preview.missingTables.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          t.tr('backupDbPreviewMissing'),
+                          style: Theme.of(ctx).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(preview.missingTables.join(', ')),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(t.tr('close')),
+                ),
+              ],
+            ),
+      );
+    } catch (e, st) {
+      debugPrint('[Settings][Backup] DB preview failed for "$path": $e');
+      debugPrint(st.toString());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${t.tr('backupDbPreviewFailed')} (${e.toString()})'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<String?> _promptDbPath(AppLocalizations t) async {
+    final ctrl = TextEditingController();
+    final result = await showDialog<String?>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('backupDbPathTitle')),
+            content: TextField(
+              controller: ctrl,
+              decoration: InputDecoration(
+                labelText: t.tr('backupDbPathLabel'),
+                hintText: t.tr('backupDbPathHint'),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                child: Text(t.tr('previewDb')),
+              ),
+            ],
+          ),
+    );
+    return result?.trim();
   }
 
   Future<void> _createBackup() async {
@@ -788,6 +999,12 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
                 icon: const Icon(Icons.upload_file),
                 label: Text(t.tr('importBackup')),
               ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: _working ? null : _previewBackupDb,
+                icon: const Icon(Icons.visibility_outlined),
+                label: Text(t.tr('previewDb')),
+              ),
               if (_working) ...[
                 const SizedBox(width: 16),
                 const SizedBox(
@@ -987,6 +1204,8 @@ class _OthersTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
     final shiftEnabled = shiftEnabledAsync.value ?? false;
+    final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
+    final productImagesEnabled = productImagesEnabledAsync.value ?? true;
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
@@ -1012,6 +1231,20 @@ class _OthersTab extends ConsumerWidget {
                         .read(preferencesServiceProvider)
                         .setBool('shift_feature_enabled', v);
                     ref.invalidate(shiftFeatureEnabledProvider);
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: SwitchListTile(
+                  title: Text(t.tr('showProductImages')),
+                  subtitle: Text(t.tr('showProductImagesDesc')),
+                  value: productImagesEnabled,
+                  onChanged: (v) async {
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setBool('product_images_enabled', v);
+                    ref.invalidate(productImagesEnabledProvider);
                   },
                 ),
               ),

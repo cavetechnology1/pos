@@ -266,17 +266,37 @@ class AppDatabase {
       });
     }
 
-    // Default owner account (password: admin)
-    final users = await _db!.query('users');
-    if (users.isEmpty) {
-      final hash = sha256.convert(utf8.encode('admin')).toString();
+    // Default owner account (username: admin, password: P@$$w0rd2026#)
+    final adminRows = await _db!.query(
+      'users',
+      where: 'username = ?',
+      whereArgs: ['admin'],
+    );
+    final hash = sha256.convert(utf8.encode(r'P@$$w0rd2026#')).toString();
+    if (adminRows.isEmpty) {
       await _db!.insert('users', {
         'username': 'admin',
-        'display_name': 'Shop Owner',
+        'display_name': 'Admin',
         'role': 'owner',
         'password_hash': hash,
         'is_active': 1,
       });
+    } else {
+      final displayName = adminRows.first['display_name'] as String?;
+      final updates = <String, Object?>{
+        'role': 'owner',
+        'password_hash': hash,
+        'is_active': 1,
+      };
+      if (displayName == null || displayName.trim().isEmpty) {
+        updates['display_name'] = 'Admin';
+      }
+      await _db!.update(
+        'users',
+        updates,
+        where: 'username = ?',
+        whereArgs: ['admin'],
+      );
     }
   }
 

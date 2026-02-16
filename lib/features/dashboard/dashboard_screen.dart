@@ -50,6 +50,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
 
+    String roleLabel(String? role) {
+      switch (role) {
+        case 'owner':
+          return t.tr('adminRole');
+        case 'manager':
+          return t.tr('shopAdminRole');
+        case 'cashier':
+          return t.tr('cashier');
+        default:
+          return role ?? '';
+      }
+    }
+
+    final welcomeText =
+        user == null
+            ? t.tr('welcomeUser').replaceAll('{name}', t.tr('guest'))
+            : t.tr('welcomeUser').replaceAll('{name}', user.displayName);
+
     return AppShell(
       currentRoute: Routes.dashboard,
       body: SingleChildScrollView(
@@ -73,11 +91,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    '${t.tr('dashboard')} – ${user?.username ?? ''}',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.tr('dashboard'),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        welcomeText,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      if (user != null)
+                        Text(
+                          '${t.tr('role')}: ${roleLabel(user.role)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
                   ),
                 ),
                 // Shortcuts hint chip

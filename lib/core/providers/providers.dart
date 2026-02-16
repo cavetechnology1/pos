@@ -38,6 +38,13 @@ final shiftFeatureEnabledProvider = FutureProvider<bool>((ref) async {
   return enabled ?? false;
 });
 
+final productImagesEnabledProvider = FutureProvider<bool>((ref) async {
+  final enabled = await ref
+      .read(preferencesServiceProvider)
+      .getBool('product_images_enabled');
+  return enabled ?? true;
+});
+
 // ── Locale state ────────────────────────────
 
 final localeProvider = StateProvider<Locale>((ref) => const Locale('en'));

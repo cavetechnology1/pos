@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pos_desktop/core/database/app_database.dart';
 import 'package:pos_desktop/core/services/preferences_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class BackupSettings {
   final bool autoBackupEnabled;
@@ -19,6 +21,18 @@ class BackupSettings {
   });
 }
 
+class BackupDbPreview {
+  const BackupDbPreview({
+    required this.path,
+    required this.tableCounts,
+    required this.missingTables,
+  });
+
+  final String path;
+  final Map<String, int> tableCounts;
+  final List<String> missingTables;
+}
+
 class BackupService {
   static const lastAutoBackupDateKey = 'last_auto_backup_date';
   static const autoBackupEnabledKey = 'backup_auto_enabled';
@@ -26,21 +40,52 @@ class BackupService {
   static const backupDestinationPathKey = 'backup_destination_path';
   static const autoBackupRetentionDaysKey = 'backup_auto_retention_days';
 
-  Future<Directory> _resolvedBackupDirectory(String? destinationPath) async {
-    if (destinationPath != null && destinationPath.trim().isNotEmpty) {
-      final dir = Directory(destinationPath);
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      return dir;
-    }
+  void _log(String message) {
+    debugPrint('[BackupService] $message');
+  }
 
+  Future<Directory> _defaultBackupDirectory() async {
     final supportDir = await getApplicationSupportDirectory();
     final backupDir = Directory(p.join(supportDir.path, 'backups'));
     if (!await backupDir.exists()) {
       await backupDir.create(recursive: true);
     }
     return backupDir;
+  }
+
+  Future<Directory> _resolvedBackupDirectory(String? destinationPath) async {
+    if (destinationPath != null && destinationPath.trim().isNotEmpty) {
+      try {
+        final dir = Directory(destinationPath);
+        if (!await dir.exists()) {
+          await dir.create(recursive: true);
+        }
+        await dir.list().take(1).drain<void>();
+        return dir;
+      } catch (e) {
+        _log(
+          'Cannot access destination "$destinationPath". Falling back to app backup folder. Error: $e',
+        );
+      }
+    }
+
+    return _defaultBackupDirectory();
+  }
+
+  Future<Directory> resolveBackupDirectory({String? destinationPath}) async {
+    return _resolvedBackupDirectory(destinationPath);
+  }
+
+  Future<Directory> resolveAutoBackupDirectory({
+    String? destinationPath,
+    bool ensureExists = true,
+  }) async {
+    final root = await _resolvedBackupDirectory(destinationPath);
+    final autoDir = Directory(p.join(root.path, 'auto'));
+    if (ensureExists && !await autoDir.exists()) {
+      await autoDir.create(recursive: true);
+    }
+    return autoDir;
   }
 
   ({int hour, int minute}) _parseAutoTime(String raw) {
@@ -148,52 +193,177 @@ class BackupService {
   }
 
   Future<void> ensureScheduledAutoBackup(PreferencesService preferences) async {
-    final settings = await loadSettings(preferences);
-    if (!settings.autoBackupEnabled) return;
+    try {
+      final settings = await loadSettings(preferences);
+      if (!settings.autoBackupEnabled) return;
 
-    final now = DateTime.now();
-    final today = _dateKey(now);
-    final todayDate = DateTime(now.year, now.month, now.day);
-    final schedule = _parseAutoTime(settings.autoBackupTime);
-    final scheduledToday = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      schedule.hour,
-      schedule.minute,
-    );
+      final now = DateTime.now();
+      final today = _dateKey(now);
+      final todayDate = DateTime(now.year, now.month, now.day);
+      final schedule = _parseAutoTime(settings.autoBackupTime);
+      final scheduledToday = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        schedule.hour,
+        schedule.minute,
+      );
 
-    final lastDate = await preferences.getString(lastAutoBackupDateKey);
-    if (lastDate == today) return;
+      final lastDate = await preferences.getString(lastAutoBackupDateKey);
+      if (lastDate == today) return;
 
-    final lastRunDate = _dateFromKey(lastDate);
-    var shouldRun = !now.isBefore(scheduledToday);
-    if (!shouldRun && lastRunDate != null) {
-      final daysSinceLast = todayDate.difference(lastRunDate).inDays;
-      if (daysSinceLast > 1) {
-        shouldRun = true;
+      final lastRunDate = _dateFromKey(lastDate);
+      var shouldRun = !now.isBefore(scheduledToday);
+      if (!shouldRun && lastRunDate != null) {
+        final daysSinceLast = todayDate.difference(lastRunDate).inDays;
+        if (daysSinceLast > 1) {
+          shouldRun = true;
+        }
       }
+      if (!shouldRun) return;
+
+      final rootBackupDir = await _resolvedBackupDirectory(
+        settings.backupDestinationPath,
+      );
+      final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
+      if (!await autoDir.exists()) {
+        await autoDir.create(recursive: true);
+      }
+
+      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+
+      final dbPath = await AppDatabase.instance.databasePath;
+      final stamp =
+          '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+      final backupPath = p.join(autoDir.path, 'pos_${today}_$stamp.db');
+      await File(dbPath).copy(backupPath);
+
+      await _pruneAutoDbBackups(
+        autoDir,
+        keep: settings.autoBackupRetentionDays,
+      );
+      await preferences.setString(lastAutoBackupDateKey, today);
+    } catch (e, st) {
+      _log('Auto backup skipped due to error: $e');
+      _log(st.toString());
     }
-    if (!shouldRun) return;
+  }
 
-    final rootBackupDir = await _resolvedBackupDirectory(
-      settings.backupDestinationPath,
-    );
-    final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
-    if (!await autoDir.exists()) {
-      await autoDir.create(recursive: true);
+  Future<BackupDbPreview> previewDatabase(String dbPath) async {
+    final normalized = dbPath.trim();
+    if (normalized.isEmpty) {
+      throw FileSystemException('Database path is empty', dbPath);
     }
 
-    await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    final localPreviewDbPath = await _preparePreviewDatabase(normalized);
+    _log('Previewing database from local copy: $localPreviewDbPath');
 
-    final dbPath = await AppDatabase.instance.databasePath;
-    final stamp =
-        '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-    final backupPath = p.join(autoDir.path, 'pos_${today}_$stamp.db');
-    await File(dbPath).copy(backupPath);
+    sqfliteFfiInit();
+    final db = await databaseFactoryFfi
+        .openDatabase(
+          localPreviewDbPath,
+          options: OpenDatabaseOptions(readOnly: true),
+        )
+        .catchError((e) {
+          _log('Failed to open preview DB "$localPreviewDbPath": $e');
+          throw e;
+        });
 
-    await _pruneAutoDbBackups(autoDir, keep: settings.autoBackupRetentionDays);
-    await preferences.setString(lastAutoBackupDateKey, today);
+    try {
+      final tablesRaw = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table'",
+      );
+      final existingTables =
+          tablesRaw.map((row) => row['name'] as String).toSet();
+
+      const expectedTables = [
+        'users',
+        'shop_profile',
+        'currencies',
+        'categories',
+        'products',
+        'customers',
+        'sales',
+        'sale_items',
+        'due_payments',
+        'audit_log',
+        'shift_sessions',
+        'app_settings',
+      ];
+
+      final counts = <String, int>{};
+      final missing = <String>[];
+
+      for (final table in expectedTables) {
+        if (!existingTables.contains(table)) {
+          missing.add(table);
+          continue;
+        }
+        final res = await db.rawQuery('SELECT COUNT(*) AS c FROM $table');
+        final count = (res.first['c'] as int?) ?? 0;
+        counts[table] = count;
+      }
+
+      return BackupDbPreview(
+        path: normalized,
+        tableCounts: counts,
+        missingTables: missing,
+      );
+    } finally {
+      await db.close();
+    }
+  }
+
+  Future<String> _preparePreviewDatabase(String sourcePath) async {
+    final supportDir = await getApplicationSupportDirectory();
+    final previewDir = Directory(p.join(supportDir.path, 'backups', 'preview'));
+    if (!await previewDir.exists()) {
+      await previewDir.create(recursive: true);
+    }
+
+    final tempDbPath = p.join(previewDir.path, 'preview_pos_desktop.db');
+    final sourceLower = sourcePath.toLowerCase();
+
+    if (sourceLower.endsWith('.zip')) {
+      final zipFile = File(sourcePath);
+      if (!await zipFile.exists()) {
+        throw FileSystemException('Backup zip file not found', sourcePath);
+      }
+      final zipBytes = await zipFile.readAsBytes();
+      final archive = ZipDecoder().decodeBytes(zipBytes);
+      ArchiveFile? dbEntry;
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final name = entry.name.toLowerCase();
+        if (name == 'pos_desktop.db' || name.endsWith('/pos_desktop.db')) {
+          dbEntry = entry;
+          break;
+        }
+      }
+      if (dbEntry == null) {
+        throw FileSystemException(
+          'No pos_desktop.db found inside zip',
+          sourcePath,
+        );
+      }
+      await File(tempDbPath).writeAsBytes(dbEntry.content as List<int>);
+      return tempDbPath;
+    }
+
+    final dbFile = File(sourcePath);
+    if (!await dbFile.exists()) {
+      throw FileSystemException('DB file not found', sourcePath);
+    }
+    try {
+      final handle = dbFile.openSync(mode: FileMode.read);
+      handle.closeSync();
+    } catch (e) {
+      _log('Database file is not readable: $sourcePath. Error: $e');
+      throw FileSystemException('DB file is not readable', sourcePath);
+    }
+
+    await dbFile.copy(tempDbPath);
+    return tempDbPath;
   }
 
   /// Restore from a backup .zip file.
@@ -220,42 +390,55 @@ class BackupService {
 
   /// List available backup files.
   Future<List<FileSystemEntity>> listBackups({String? destinationPath}) async {
-    final backupDir = await _resolvedBackupDirectory(destinationPath);
-    if (!await backupDir.exists()) return [];
-    final files =
-        await backupDir
-            .list()
-            .where((e) => e is File && e.path.endsWith('.zip'))
-            .toList();
-    files.sort((a, b) => b.path.compareTo(a.path));
-    return files;
+    try {
+      final backupDir = await _resolvedBackupDirectory(destinationPath);
+      if (!await backupDir.exists()) return [];
+      final files =
+          await backupDir
+              .list()
+              .where((e) => e is File && e.path.endsWith('.zip'))
+              .toList();
+      files.sort((a, b) => b.path.compareTo(a.path));
+      return files;
+    } catch (e) {
+      _log('Failed to list backups: $e');
+      return [];
+    }
   }
 
   Future<void> _pruneBackups(Directory dir) async {
-    final files =
-        await dir
-            .list()
-            .where((e) => e is File && e.path.endsWith('.zip'))
-            .toList();
-    files.sort((a, b) => b.path.compareTo(a.path));
-    if (files.length > 10) {
-      for (final old in files.sublist(10)) {
-        await old.delete();
+    try {
+      final files =
+          await dir
+              .list()
+              .where((e) => e is File && e.path.endsWith('.zip'))
+              .toList();
+      files.sort((a, b) => b.path.compareTo(a.path));
+      if (files.length > 10) {
+        for (final old in files.sublist(10)) {
+          await old.delete();
+        }
       }
+    } catch (e) {
+      _log('Failed to prune zip backups: $e');
     }
   }
 
   Future<void> _pruneAutoDbBackups(Directory dir, {required int keep}) async {
-    final files =
-        await dir
-            .list()
-            .where((e) => e is File && e.path.endsWith('.db'))
-            .toList();
-    files.sort((a, b) => b.path.compareTo(a.path));
-    if (files.length > keep) {
-      for (final old in files.sublist(keep)) {
-        await old.delete();
+    try {
+      final files =
+          await dir
+              .list()
+              .where((e) => e is File && e.path.endsWith('.db'))
+              .toList();
+      files.sort((a, b) => b.path.compareTo(a.path));
+      if (files.length > keep) {
+        for (final old in files.sublist(keep)) {
+          await old.delete();
+        }
       }
+    } catch (e) {
+      _log('Failed to prune auto DB backups: $e');
     }
   }
 }

@@ -52,6 +52,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productListProvider);
+    final imagesEnabledAsync = ref.watch(productImagesEnabledProvider);
+    final showImages = imagesEnabledAsync.value ?? true;
     final t = AppLocalizations.of(context);
 
     return AppShell(
@@ -234,8 +236,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 }
 
                 return _gridView
-                    ? _buildGridView(context, filtered, t)
-                    : _buildTableView(context, filtered, t);
+                    ? _buildGridView(context, filtered, t, showImages)
+                    : _buildTableView(context, filtered, t, showImages);
               },
             ),
           ),
@@ -248,14 +250,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     BuildContext context,
     List<ProductEntity> products,
     AppLocalizations t,
+    bool showImages,
   ) {
+    final cardRatio = showImages ? 0.72 : 1.28;
     return GridView.builder(
       padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 220,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.72,
+        childAspectRatio: cardRatio,
       ),
       itemCount: products.length,
       itemBuilder: (_, i) {
@@ -272,6 +276,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             await ref.read(productServiceProvider).deactivate(p.id);
             ref.invalidate(productListProvider);
           },
+          showImages: showImages,
         );
       },
     );
@@ -281,6 +286,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     BuildContext context,
     List<ProductEntity> products,
     AppLocalizations t,
+    bool showImages,
   ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -314,7 +320,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         DataCell(
                           Row(
                             children: [
-                              if (p.imagePath != null)
+                              if (showImages && p.imagePath != null)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ClipRRect(
@@ -397,11 +403,13 @@ class _ProductCard extends StatelessWidget {
     required this.product,
     required this.onEdit,
     required this.onDelete,
+    required this.showImages,
   });
 
   final ProductEntity product;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final bool showImages;
 
   @override
   Widget build(BuildContext context) {
@@ -414,70 +422,137 @@ class _ProductCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Image area
-            Expanded(
-              flex: 3,
-              child: Container(
-                color: cs.surfaceContainerHighest,
-                child:
-                    product.imagePath != null
-                        ? Image.file(
-                          File(product.imagePath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _placeholder(cs),
-                        )
-                        : _placeholder(cs),
+            if (showImages)
+              Expanded(
+                flex: 3,
+                child: Container(
+                  color: cs.surfaceContainerHighest,
+                  child:
+                      product.imagePath != null
+                          ? Image.file(
+                            File(product.imagePath!),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _placeholder(cs),
+                          )
+                          : _placeholder(cs),
+                ),
               ),
-            ),
             // Info area
             Expanded(
-              flex: 2,
+              flex: showImages ? 2 : 3,
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.name,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      product.sellPrice.toStringAsFixed(2),
-                      style: TextStyle(
-                        color: cs.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.inventory_2,
-                          size: 14,
-                          color:
-                              product.isLowStock ? Colors.orange : Colors.grey,
+                child:
+                    showImages
+                        ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              product.name,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              product.sellPrice.toStringAsFixed(2),
+                              style: TextStyle(
+                                color: cs.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const Spacer(),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.inventory_2,
+                                  size: 14,
+                                  color:
+                                      product.isLowStock
+                                          ? Colors.orange
+                                          : Colors.grey,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${product.stockQty}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color:
+                                        product.isLowStock
+                                            ? Colors.orange
+                                            : null,
+                                  ),
+                                ),
+                                const Spacer(),
+                                InkWell(
+                                  onTap: onDelete,
+                                  child: const Icon(
+                                    Icons.delete_outline,
+                                    size: 16,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        )
+                        : Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    product.name,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    product.sellPrice.toStringAsFixed(2),
+                                    style: TextStyle(
+                                      color: cs.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.inventory_2,
+                                        size: 13,
+                                        color:
+                                            product.isLowStock
+                                                ? Colors.orange
+                                                : cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${product.stockQty}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color:
+                                              product.isLowStock
+                                                  ? Colors.orange
+                                                  : cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: onDelete,
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${product.stockQty}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: product.isLowStock ? Colors.orange : null,
-                          ),
-                        ),
-                        const Spacer(),
-                        InkWell(
-                          onTap: onDelete,
-                          child: const Icon(Icons.delete_outline, size: 16),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
             ),
           ],
