@@ -10,7 +10,7 @@ class FeaturesGuideScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final sections = t.isRtl ? _arabicSections() : _englishSections();
+    final sections = _sections(t);
 
     return AppShell(
       currentRoute: Routes.featuresGuide,
@@ -66,112 +66,52 @@ class FeaturesGuideScreen extends StatelessWidget {
     );
   }
 
-  List<_GuideSection> _englishSections() {
-    return const [
+  List<_GuideSection> _sections(AppLocalizations t) {
+    return [
       _GuideSection(
-        title: 'Fast Sales Screen',
-        benefit:
-            'Use scanner + keyboard shortcuts for fast cashier operation with low-latency product lookup.',
+        title: t.tr('guideFastSalesTitle'),
+        benefit: t.tr('guideFastSalesBenefit'),
         steps: [
-          'Open POS from sidebar.',
-          'Scan barcode or search by name/SKU/barcode.',
-          'Use F2 (search), F4 (discount), F8 (checkout), Esc (cancel sale).',
+          t.tr('guideFastSalesStep1'),
+          t.tr('guideFastSalesStep2'),
+          t.tr('guideFastSalesStep3'),
         ],
       ),
       _GuideSection(
-        title: 'Shift Management (Optional) & Reconciliation',
-        benefit:
-            'Optional control layer for cashier accountability: when enabled it enforces shifts, tracks expected vs actual cash, and helps detect differences at day close.',
+        title: t.tr('guideShiftTitle'),
+        benefit: t.tr('guideShiftBenefit'),
         steps: [
-          'Enable Shift feature from Settings → Appearance when your operation needs shift control.',
-          'Open shift before first sale and enter opening cash.',
-          'Close shift at day end and enter actual counted cash.',
-          'Review difference and keep printed shift report.',
+          t.tr('guideShiftStep1'),
+          t.tr('guideShiftStep2'),
+          t.tr('guideShiftStep3'),
+          t.tr('guideShiftStep4'),
         ],
       ),
       _GuideSection(
-        title: 'Receipt & Shift Report Printing',
-        benefit:
-            'Thermal-first printing with PDF/image fallback when printer is unavailable.',
+        title: t.tr('guidePrintTitle'),
+        benefit: t.tr('guidePrintBenefit'),
         steps: [
-          'Complete sale to print receipt.',
-          'Close shift to print Z-report.',
-          'If fallback appears, use Preview/Open PDF/Open Folder actions.',
+          t.tr('guidePrintStep1'),
+          t.tr('guidePrintStep2'),
+          t.tr('guidePrintStep3'),
         ],
       ),
       _GuideSection(
-        title: 'Backup & Restore',
-        benefit:
-            'Automatic daily backup protects data; manual backup/restore is available in settings.',
+        title: t.tr('guideBackupTitle'),
+        benefit: t.tr('guideBackupBenefit'),
         steps: [
-          'Go to Settings → Backup & Restore.',
-          'Use Create Backup Now for manual backup.',
-          'Use Restore/Import to recover when needed.',
+          t.tr('guideBackupStep1'),
+          t.tr('guideBackupStep2'),
+          t.tr('guideBackupStep3'),
         ],
       ),
       _GuideSection(
-        title: 'Products, Customers, Dues',
-        benefit:
-            'Manage products with stock, manage customers, and settle due payments safely.',
+        title: t.tr('guideProductsTitle'),
+        benefit: t.tr('guideProductsBenefit'),
         steps: [
-          'Manage items in Products/Categories screens.',
-          'Select customer during checkout when needed.',
-          'Use Dues screen to record partial/full due payments.',
-        ],
-      ),
-    ];
-  }
-
-  List<_GuideSection> _arabicSections() {
-    return const [
-      _GuideSection(
-        title: 'شاشة بيع سريعة',
-        benefit:
-            'تشغيل سريع للكاشير باستخدام الماسح والاختصارات مع بحث فوري عن المنتجات.',
-        steps: [
-          'افتح نقطة البيع من الشريط الجانبي.',
-          'امسح الباركود أو ابحث بالاسم/الرمز.',
-          'استخدم F2 للبحث، F4 للخصم، F8 للدفع، Esc لإلغاء البيع.',
-        ],
-      ),
-      _GuideSection(
-        title: 'إدارة الورديات (اختياري) ومطابقة الصندوق',
-        benefit:
-            'طبقة تحكم اختيارية لمحاسبة الكاشير: عند التفعيل تفرض الوردية وتطابق الرصيد المتوقع مع الفعلي وتكشف الفروقات بنهاية اليوم.',
-        steps: [
-          'فعّل ميزة الوردية من الإعدادات ← المظهر عندما تحتاج تشغيل بنظام الورديات.',
-          'افتح وردية قبل أول عملية بيع وأدخل رصيد البداية.',
-          'أغلق الوردية في نهاية اليوم وأدخل الرصيد الفعلي.',
-          'راجع الفرق واحتفظ بتقرير الوردية المطبوع.',
-        ],
-      ),
-      _GuideSection(
-        title: 'طباعة الإيصالات وتقارير الوردية',
-        benefit:
-            'الطباعة الحرارية أولاً مع بديل PDF/صورة عند عدم توفر الطابعة.',
-        steps: [
-          'أتمم البيع لطباعة الإيصال.',
-          'أغلق الوردية لطباعة تقرير Z.',
-          'عند ظهور البديل استخدم المعاينة أو فتح PDF أو فتح المجلد.',
-        ],
-      ),
-      _GuideSection(
-        title: 'النسخ الاحتياطي والاستعادة',
-        benefit:
-            'نسخة احتياطية تلقائية يومية مع إمكانية النسخ اليدوي والاستعادة من الإعدادات.',
-        steps: [
-          'اذهب إلى الإعدادات ← النسخ الاحتياطي والاستعادة.',
-          'استخدم إنشاء نسخة احتياطية الآن للنسخ اليدوي.',
-          'استخدم الاستعادة/الاستيراد عند الحاجة.',
-        ],
-      ),
-      _GuideSection(
-        title: 'المنتجات والعملاء والمستحقات',
-        benefit: 'إدارة المنتجات والمخزون والعملاء وتحصيل المستحقات بشكل منظم.',
-        steps: [
-          'أدر المنتجات والفئات من شاشات المنتجات والفئات.',
-          'اختر العميل أثناء البيع عند الحاجة.',
-          'استخدم شاشة المستحقات لتسجيل الدفعات الجزئية أو الكاملة.',
+          t.tr('guideProductsStep1'),
+          t.tr('guideProductsStep2'),
+          t.tr('guideProductsStep3'),
         ],
       ),
     ];

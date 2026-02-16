@@ -101,7 +101,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       await svc.create(product);
     }
 
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -118,8 +120,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading)
+    if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     final currencies = ref.watch(currencyListProvider);
     final categories = ref.watch(categoryListProvider);
@@ -306,9 +309,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                     labelText: t.tr('category'),
                                   ),
                                   items: [
-                                    const DropdownMenuItem(
+                                    DropdownMenuItem(
                                       value: null,
-                                      child: Text('None'),
+                                      child: Text(t.tr('none')),
                                     ),
                                     ...list.map(
                                       (c) => DropdownMenuItem(

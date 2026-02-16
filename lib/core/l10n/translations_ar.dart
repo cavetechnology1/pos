@@ -16,6 +16,7 @@ const translationsAr = <String, String>{
   'ok': 'حسناً',
   'create': 'إنشاء',
   'close': 'إغلاق',
+  'requiredField': 'حقل مطلوب',
   'actions': 'إجراءات',
   'name': 'الاسم',
   'phone': 'الهاتف',
@@ -39,6 +40,8 @@ const translationsAr = <String, String>{
   'loginButton': 'دخول',
   'loginHint': 'الافتراضي: admin / admin',
   'loginError': 'اسم المستخدم أو كلمة المرور غير صحيحة',
+  'brandShort': 'كهف',
+  'brandDisplay': 'Cave | كهف',
   'role': 'الدور',
   'owner': 'مالك',
   'manager': 'مدير',
@@ -239,6 +242,8 @@ const translationsAr = <String, String>{
   'boldTextDesc': 'جعل جميع النصوص عريضة في التطبيق',
   'preview': 'معاينة',
   'fontPreviewText': 'الثعلب البني السريع يقفز فوق الكلب الكسول. ١٢٣٤٥٦٧٨٩٠',
+  'fontPreviewBrandAr': 'كهف - نظام نقطة البيع',
+  'fontPreviewBrandEn': 'Cave POS - Point of Sale System',
 
   // ── Currencies ─────────────────────────────
   'addCurrency': 'إضافة عملة',
@@ -329,6 +334,49 @@ const translationsAr = <String, String>{
   'copied': 'تم النسخ',
   'featuresGuide': 'دليل الميزات',
   'howToUse': 'طريقة الاستخدام',
+
+  // ── Statement Printing ───────────────────
+  'statementTitle': 'كشف حساب العميل',
+  'statementCustomerLabel': 'العميل',
+  'statementPhoneLabel': 'الهاتف',
+  'statementTotalOutstanding': 'إجمالي المستحق',
+
+  // ── Features Guide ───────────────────────
+  'guideFastSalesTitle': 'شاشة بيع سريعة',
+  'guideFastSalesBenefit':
+      'تشغيل سريع للكاشير باستخدام الماسح والاختصارات مع بحث فوري عن المنتجات.',
+  'guideFastSalesStep1': 'افتح نقطة البيع من الشريط الجانبي.',
+  'guideFastSalesStep2': 'امسح الباركود أو ابحث بالاسم/الرمز.',
+  'guideFastSalesStep3':
+      'استخدم F2 للبحث، F4 للخصم، F8 للدفع، Esc لإلغاء البيع.',
+  'guideShiftTitle': 'إدارة الورديات (اختياري) ومطابقة الصندوق',
+  'guideShiftBenefit':
+      'طبقة تحكم اختيارية لمحاسبة الكاشير: عند التفعيل تفرض الوردية وتطابق الرصيد المتوقع مع الفعلي وتكشف الفروقات بنهاية اليوم.',
+  'guideShiftStep1':
+      'فعّل ميزة الوردية من الإعدادات ← أخرى عندما تحتاج تشغيل بنظام الورديات.',
+  'guideShiftStep2': 'افتح وردية قبل أول عملية بيع وأدخل رصيد البداية.',
+  'guideShiftStep3': 'أغلق الوردية في نهاية اليوم وأدخل الرصيد الفعلي.',
+  'guideShiftStep4': 'راجع الفرق واحتفظ بتقرير الوردية المطبوع.',
+  'guidePrintTitle': 'طباعة الإيصالات وتقارير الوردية',
+  'guidePrintBenefit':
+      'الطباعة الحرارية أولاً مع بديل PDF/صورة عند عدم توفر الطابعة.',
+  'guidePrintStep1': 'أتمم البيع لطباعة الإيصال.',
+  'guidePrintStep2': 'أغلق الوردية لطباعة تقرير Z.',
+  'guidePrintStep3':
+      'عند ظهور البديل استخدم المعاينة أو فتح PDF أو فتح المجلد.',
+  'guideBackupTitle': 'النسخ الاحتياطي والاستعادة',
+  'guideBackupBenefit':
+      'نسخة احتياطية تلقائية يومية مع إمكانية النسخ اليدوي والاستعادة من الإعدادات.',
+  'guideBackupStep1': 'اذهب إلى الإعدادات ← النسخ الاحتياطي والاستعادة.',
+  'guideBackupStep2': 'استخدم إنشاء نسخة احتياطية الآن للنسخ اليدوي.',
+  'guideBackupStep3': 'استخدم الاستعادة/الاستيراد عند الحاجة.',
+  'guideProductsTitle': 'المنتجات والعملاء والمستحقات',
+  'guideProductsBenefit':
+      'إدارة المنتجات والمخزون والعملاء وتحصيل المستحقات بشكل منظم.',
+  'guideProductsStep1': 'أدر المنتجات والفئات من شاشات المنتجات والفئات.',
+  'guideProductsStep2': 'اختر العميل أثناء البيع عند الحاجة.',
+  'guideProductsStep3':
+      'استخدم شاشة المستحقات لتسجيل الدفعات الجزئية أو الكاملة.',
 
   // ── Shift ─────────────────────────────────
   'shift': 'الوردية',

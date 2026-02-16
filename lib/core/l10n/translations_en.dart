@@ -16,6 +16,7 @@ const translationsEn = <String, String>{
   'ok': 'OK',
   'create': 'Create',
   'close': 'Close',
+  'requiredField': 'Required',
   'actions': 'Actions',
   'name': 'Name',
   'phone': 'Phone',
@@ -39,6 +40,8 @@ const translationsEn = <String, String>{
   'loginButton': 'Sign In',
   'loginHint': 'Default: admin / admin',
   'loginError': 'Invalid username or password',
+  'brandShort': 'Cave',
+  'brandDisplay': 'Cave | كهف',
   'role': 'Role',
   'owner': 'Owner',
   'manager': 'Manager',
@@ -241,6 +244,8 @@ const translationsEn = <String, String>{
   'boldTextDesc': 'Make all text bold throughout the app',
   'preview': 'Preview',
   'fontPreviewText': 'The quick brown fox jumps over the lazy dog. 1234567890',
+  'fontPreviewBrandAr': 'كهف - نظام نقطة البيع',
+  'fontPreviewBrandEn': 'Cave POS - Point of Sale System',
 
   // ── Currencies ─────────────────────────────
   'addCurrency': 'Add Currency',
@@ -332,6 +337,48 @@ const translationsEn = <String, String>{
   'copied': 'Copied',
   'featuresGuide': 'Features Guide',
   'howToUse': 'How to use',
+
+  // ── Statement Printing ───────────────────
+  'statementTitle': 'Customer Statement',
+  'statementCustomerLabel': 'Customer',
+  'statementPhoneLabel': 'Phone',
+  'statementTotalOutstanding': 'Total Outstanding',
+
+  // ── Features Guide ───────────────────────
+  'guideFastSalesTitle': 'Fast Sales Screen',
+  'guideFastSalesBenefit':
+      'Use scanner + keyboard shortcuts for fast cashier operation with low-latency product lookup.',
+  'guideFastSalesStep1': 'Open POS from sidebar.',
+  'guideFastSalesStep2': 'Scan barcode or search by name/SKU/barcode.',
+  'guideFastSalesStep3':
+      'Use F2 (search), F4 (discount), F8 (checkout), Esc (cancel sale).',
+  'guideShiftTitle': 'Shift Management (Optional) & Reconciliation',
+  'guideShiftBenefit':
+      'Optional control layer for cashier accountability: when enabled it enforces shifts, tracks expected vs actual cash, and helps detect differences at day close.',
+  'guideShiftStep1':
+      'Enable Shift feature from Settings → Others when your operation needs shift control.',
+  'guideShiftStep2': 'Open shift before first sale and enter opening cash.',
+  'guideShiftStep3': 'Close shift at day end and enter actual counted cash.',
+  'guideShiftStep4': 'Review difference and keep printed shift report.',
+  'guidePrintTitle': 'Receipt & Shift Report Printing',
+  'guidePrintBenefit':
+      'Thermal-first printing with PDF/image fallback when printer is unavailable.',
+  'guidePrintStep1': 'Complete sale to print receipt.',
+  'guidePrintStep2': 'Close shift to print Z-report.',
+  'guidePrintStep3':
+      'If fallback appears, use Preview/Open PDF/Open Folder actions.',
+  'guideBackupTitle': 'Backup & Restore',
+  'guideBackupBenefit':
+      'Automatic daily backup protects data; manual backup/restore is available in settings.',
+  'guideBackupStep1': 'Go to Settings → Backup & Restore.',
+  'guideBackupStep2': 'Use Create Backup Now for manual backup.',
+  'guideBackupStep3': 'Use Restore/Import to recover when needed.',
+  'guideProductsTitle': 'Products, Customers, Dues',
+  'guideProductsBenefit':
+      'Manage products with stock, manage customers, and settle due payments safely.',
+  'guideProductsStep1': 'Manage items in Products/Categories screens.',
+  'guideProductsStep2': 'Select customer during checkout when needed.',
+  'guideProductsStep3': 'Use Dues screen to record partial/full due payments.',
 
   // ── Shift ─────────────────────────────────
   'shift': 'Shift',

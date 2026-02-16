@@ -168,8 +168,9 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                                                                   shopServiceProvider,
                                                                 )
                                                                 .getProfile();
-                                                        if (!context.mounted)
+                                                        if (!context.mounted) {
                                                           return;
+                                                        }
                                                         final printService = ref
                                                             .read(
                                                               printServiceProvider,

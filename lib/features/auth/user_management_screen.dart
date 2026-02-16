@@ -37,11 +37,12 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
   Future<void> _load() async {
     final users = await ref.read(authServiceProvider).listUsers();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _users = users;
         _loading = false;
       });
+    }
   }
 
   void _showAddDialog() {

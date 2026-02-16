@@ -315,7 +315,7 @@ class _DailyRevenueChart extends StatelessWidget {
     }
 
     if (spots.isEmpty) {
-      return const Center(child: Text('No data'));
+      return Center(child: Text(AppLocalizations.of(context).tr('noData')));
     }
 
     final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);

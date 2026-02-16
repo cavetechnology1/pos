@@ -89,7 +89,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                   Text(
-                    'كهف',
+                    t.tr('brandShort'),
                     style: Theme.of(
                       context,
                     ).textTheme.titleMedium?.copyWith(color: cs.primary),
@@ -103,7 +103,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     textInputAction: TextInputAction.next,
                     validator:
-                        (v) => v == null || v.isEmpty ? 'Required' : null,
+                        (v) =>
+                            v == null || v.isEmpty
+                                ? t.tr('requiredField')
+                                : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -116,7 +119,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _login(),
                     validator:
-                        (v) => v == null || v.isEmpty ? 'Required' : null,
+                        (v) =>
+                            v == null || v.isEmpty
+                                ? t.tr('requiredField')
+                                : null,
                   ),
                   const SizedBox(height: 8),
                   if (_error != null)
@@ -149,7 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'v1.0.0',
+                    '${t.tr('appVersion')}: v1.0.0',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: cs.outline),

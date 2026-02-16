@@ -1146,12 +1146,12 @@ class _FontSettingsTab extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'كهف - نظام نقطة البيع',
+                        t.tr('fontPreviewBrandAr'),
                         style: Theme.of(context).textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Cave POS - Point of Sale System',
+                        t.tr('fontPreviewBrandEn'),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
