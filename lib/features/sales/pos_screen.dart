@@ -29,7 +29,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   double _discountAmount = 0;
   double _taxAmount = 0;
   String _paymentMethod = 'cash';
-  String? _displayCurrencyCode;
   bool _isCheckoutPrinting = false;
   bool _isShiftWorking = false;
 
@@ -76,46 +75,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     return '$prefix${converted.toStringAsFixed(2)}';
   }
 
-  Future<void> _pickDisplayCurrency({
-    required String baseCurrency,
-    required List<CurrencyEntity> currencies,
-  }) async {
-    final t = AppLocalizations.of(context);
-    final selected = await showDialog<String?>(
-      context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('chooseCurrency')),
-            content: SizedBox(
-              width: 360,
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.home_work_outlined),
-                    title: Text(t.tr('useBaseCurrency')),
-                    subtitle: Text(baseCurrency),
-                    onTap: () => Navigator.pop(ctx, baseCurrency),
-                  ),
-                  ...currencies.map(
-                    (currency) => ListTile(
-                      leading: CircleAvatar(child: Text(currency.symbol)),
-                      title: Text('${currency.code} — ${currency.name}'),
-                      subtitle: Text(
-                        '${t.tr('rateToBaseLabel')}: ${currency.rateToBase}',
-                      ),
-                      onTap: () => Navigator.pop(ctx, currency.code),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+  String _productPriceLabel(
+    ProductEntity product,
+    List<CurrencyEntity> currencies,
+    String displayCode,
+  ) {
+    final converted = _convertAmount(
+      amount: product.sellPrice,
+      fromCode: product.currencyCode,
+      toCode: displayCode,
+      currencies: currencies,
     );
-    if (!mounted || selected == null) return;
-    setState(() {
-      _displayCurrencyCode = selected == baseCurrency ? null : selected;
-    });
+    final displayCurrency = _currencyByCode(currencies, displayCode);
+    final symbol =
+        displayCurrency?.symbol.isNotEmpty == true
+            ? displayCurrency!.symbol
+            : displayCode;
+    return '$symbol ${converted.toStringAsFixed(2)}';
   }
 
   List<ProductEntity> _visibleProducts(List<ProductEntity> allProducts) {
@@ -309,13 +285,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final total = subtotal - _discountAmount + _taxAmount;
     final currencies =
         ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
+    final selectedDisplayCurrency =
+        ref.read(posDisplayCurrencyProvider).valueOrNull;
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     final baseCurrency = shopProfile.baseCurrency;
     final paymentCurrency =
-        (_displayCurrencyCode == null || _displayCurrencyCode == baseCurrency)
+        (selectedDisplayCurrency == null ||
+                selectedDisplayCurrency == baseCurrency)
             ? baseCurrency
-            : _displayCurrencyCode!;
+            : selectedDisplayCurrency;
     final totalInPaymentCurrency = _convertAmount(
       amount: total,
       fromCode: baseCurrency,
@@ -657,6 +636,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final customersAsync = ref.watch(customerListProvider);
     final productsAsync = ref.watch(productListProvider);
     final currenciesAsync = ref.watch(currencyListProvider);
+    final posDisplayCurrencyAsync = ref.watch(posDisplayCurrencyProvider);
     final shopProfileAsync = ref.watch(shopProfileProvider);
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
     final imagesEnabledAsync = ref.watch(productImagesEnabledProvider);
@@ -667,10 +647,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final t = AppLocalizations.of(context);
     final baseCurrency = shopProfileAsync.valueOrNull?.baseCurrency ?? 'USD';
     final currencies = currenciesAsync.valueOrNull ?? const <CurrencyEntity>[];
+    final selectedDisplayCurrency = posDisplayCurrencyAsync.valueOrNull;
     final effectiveDisplayCurrency =
-        (_displayCurrencyCode == null || _displayCurrencyCode == baseCurrency)
+        (selectedDisplayCurrency == null ||
+                selectedDisplayCurrency == baseCurrency)
             ? baseCurrency
-            : _displayCurrencyCode!;
+            : selectedDisplayCurrency;
 
     return AppShell(
       currentRoute: Routes.pos,
@@ -817,10 +799,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                             height: 4,
                                                           ),
                                                           Text(
-                                                            p.sellPrice
-                                                                .toStringAsFixed(
-                                                                  2,
-                                                                ),
+                                                            _productPriceLabel(
+                                                              p,
+                                                              currencies,
+                                                              effectiveDisplayCurrency,
+                                                            ),
                                                             style: TextStyle(
                                                               color:
                                                                   Theme.of(
@@ -891,10 +874,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                   height: 4,
                                                                 ),
                                                                 Text(
-                                                                  p.sellPrice
-                                                                      .toStringAsFixed(
-                                                                        2,
-                                                                      ),
+                                                                  _productPriceLabel(
+                                                                    p,
+                                                                    currencies,
+                                                                    effectiveDisplayCurrency,
+                                                                  ),
                                                                   style: TextStyle(
                                                                     color:
                                                                         Theme.of(
@@ -1230,21 +1214,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     '${t.tr('displayCurrency')}: $effectiveDisplayCurrency',
                                     style:
                                         Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                  const Spacer(),
-                                  IconButton(
-                                    tooltip: t.tr('chooseCurrency'),
-                                    onPressed:
-                                        currencies.isEmpty
-                                            ? null
-                                            : () => _pickDisplayCurrency(
-                                              baseCurrency: baseCurrency,
-                                              currencies: currencies,
-                                            ),
-                                    icon: const Icon(
-                                      Icons.currency_exchange,
-                                      size: 18,
-                                    ),
                                   ),
                                 ],
                               ),

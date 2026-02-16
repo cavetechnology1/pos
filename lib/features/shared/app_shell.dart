@@ -6,12 +6,130 @@ import 'package:pos_desktop/core/l10n/app_localizations.dart';
 import 'package:pos_desktop/core/shortcuts/shortcut_keys.dart';
 import 'package:pos_desktop/app/router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:window_manager/window_manager.dart';
 import 'dart:io';
 
 /// Persistent side navigation for the main app shell.
-class AppSidebar extends ConsumerWidget {
+class AppSidebar extends ConsumerStatefulWidget {
   const AppSidebar({super.key, required this.currentRoute});
   final String currentRoute;
+
+  @override
+  ConsumerState<AppSidebar> createState() => _AppSidebarState();
+}
+
+class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
+  bool _isFullscreen = false;
+  bool _collapsedManually = false;
+
+  bool get _canUseWindowManager =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_canUseWindowManager) {
+      windowManager.addListener(this);
+      _syncFullscreenState();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_canUseWindowManager) {
+      windowManager.removeListener(this);
+    }
+    super.dispose();
+  }
+
+  Future<void> _syncFullscreenState() async {
+    if (!_canUseWindowManager) return;
+    final value = await windowManager.isFullScreen();
+    if (mounted) {
+      setState(() => _isFullscreen = value);
+    }
+  }
+
+  @override
+  void onWindowEnterFullScreen() {
+    if (mounted) {
+      setState(() => _isFullscreen = true);
+    }
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    if (mounted) {
+      setState(() => _isFullscreen = false);
+    }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    if (!_canUseWindowManager) return;
+    final isFull = await windowManager.isFullScreen();
+    await windowManager.setFullScreen(!isFull);
+    if (mounted) {
+      setState(() => _isFullscreen = !isFull);
+    }
+  }
+
+  Future<void> _toggleThemeMode() async {
+    final current = ref.read(themeModeProvider);
+    final next = current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    ref.read(themeModeProvider.notifier).state = next;
+    final modeStr = next == ThemeMode.dark ? 'dark' : 'light';
+    await ref.read(preferencesServiceProvider).setString('theme_mode', modeStr);
+  }
+
+  Future<void> _pickPosDisplayCurrency(AppLocalizations t) async {
+    final currencies = await ref.read(currencyListProvider.future);
+    final shop = await ref.read(shopProfileProvider.future);
+    final selectedRaw = await ref.read(posDisplayCurrencyProvider.future);
+    final selected = selectedRaw ?? shop.baseCurrency;
+
+    if (!mounted) return;
+
+    final next = await showDialog<String?>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('chooseCurrency')),
+            content: SizedBox(
+              width: 360,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.home_work_outlined),
+                    title: Text(t.tr('useBaseCurrency')),
+                    subtitle: Text(shop.baseCurrency),
+                    selected: selected == shop.baseCurrency,
+                    onTap: () => Navigator.pop(ctx, shop.baseCurrency),
+                  ),
+                  ...currencies.map(
+                    (currency) => ListTile(
+                      leading: CircleAvatar(child: Text(currency.symbol)),
+                      title: Text('${currency.code} — ${currency.name}'),
+                      subtitle: Text(
+                        '${t.tr('rateToBaseLabel')}: ${currency.rateToBase}',
+                      ),
+                      selected: selected == currency.code,
+                      onTap: () => Navigator.pop(ctx, currency.code),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+    );
+
+    if (next == null) return;
+    final valueToStore = next == shop.baseCurrency ? '' : next;
+    await ref
+        .read(preferencesServiceProvider)
+        .setString('pos_display_currency', valueToStore);
+    ref.invalidate(posDisplayCurrencyProvider);
+  }
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.parse(url);
@@ -196,7 +314,7 @@ class AppSidebar extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final shopAsync = ref.watch(shopProfileProvider);
     final cs = Theme.of(context).colorScheme;
@@ -226,7 +344,8 @@ class AppSidebar extends ConsumerWidget {
       orElse: () => null,
     );
 
-    final isExtended = MediaQuery.of(context).size.width > 1100;
+    final wideScreen = MediaQuery.of(context).size.width > 1100;
+    final isExtended = wideScreen && !_collapsedManually;
     final topLogoSize = isExtended ? 88.0 : 68.0;
     final bottomLogoSize = isExtended ? 30.0 : 24.0;
     final topFontSize = isExtended ? 24.0 : 18.0;
@@ -235,7 +354,14 @@ class AppSidebar extends ConsumerWidget {
     return NavigationRail(
       extended: isExtended,
       backgroundColor: cs.surfaceContainerHighest,
-      selectedIndex: _indexForRoute(currentRoute),
+      selectedIconTheme: IconThemeData(color: cs.primary),
+      unselectedIconTheme: IconThemeData(color: cs.onSurfaceVariant),
+      selectedLabelTextStyle: TextStyle(
+        color: cs.primary,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelTextStyle: TextStyle(color: cs.onSurfaceVariant),
+      selectedIndex: _indexForRoute(widget.currentRoute),
       onDestinationSelected: (i) => _navigate(context, i),
       leading: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -273,40 +399,124 @@ class AppSidebar extends ConsumerWidget {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tooltip(
-                      message: t.tr('keyboardShortcuts'),
-                      child: IconButton(
-                        icon: const Icon(Icons.keyboard, size: 18),
-                        onPressed: () => showShortcutsDialog(context, t.tr),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            children: [
+                              Tooltip(
+                                message: t.tr('keyboardShortcuts'),
+                                child: IconButton(
+                                  icon: const Icon(Icons.keyboard, size: 18),
+                                  onPressed:
+                                      () => showShortcutsDialog(context, t.tr),
+                                ),
+                              ),
+                              Tooltip(
+                                message: t.tr('chooseCurrency'),
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.currency_exchange,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => _pickPosDisplayCurrency(t),
+                                ),
+                              ),
+                              Tooltip(
+                                message: t.tr('toggleFullscreen'),
+                                child: IconButton(
+                                  icon: Icon(
+                                    _isFullscreen
+                                        ? Icons.fullscreen_exit
+                                        : Icons.fullscreen,
+                                    size: 18,
+                                  ),
+                                  onPressed: _toggleFullscreen,
+                                ),
+                              ),
+                              Tooltip(
+                                message: t.tr('appearance'),
+                                child: IconButton(
+                                  icon: Icon(
+                                    ref.watch(themeModeProvider) ==
+                                            ThemeMode.dark
+                                        ? Icons.dark_mode
+                                        : Icons.light_mode,
+                                    size: 18,
+                                  ),
+                                  onPressed: _toggleThemeMode,
+                                ),
+                              ),
+                              if (wideScreen)
+                                Tooltip(
+                                  message:
+                                      _collapsedManually
+                                          ? t.tr('expandDrawer')
+                                          : t.tr('collapseDrawer'),
+                                  child: IconButton(
+                                    icon: Icon(
+                                      _collapsedManually
+                                          ? Icons.chevron_right
+                                          : Icons.chevron_left,
+                                      size: 18,
+                                    ),
+                                    onPressed:
+                                        () => setState(
+                                          () =>
+                                              _collapsedManually =
+                                                  !_collapsedManually,
+                                        ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Divider(height: 1),
-                    const SizedBox(height: 6),
-                    Text(
-                      user?.displayName ?? '',
-                      style: Theme.of(context).textTheme.bodySmall,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (user != null)
-                      Text(
-                        roleLabel(user.role),
-                        style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: 8),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                user?.displayName ?? '',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: cs.onSurface),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (user != null)
+                                Text(
+                                  roleLabel(user.role),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: cs.onSurfaceVariant),
+                                ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.logout, size: 16),
+                                label: Text(t.tr('logout')),
+                                onPressed: () {
+                                  ref.read(currentUserProvider.notifier).state =
+                                      null;
+                                  Navigator.of(
+                                    context,
+                                  ).pushReplacementNamed(Routes.login);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.logout, size: 16),
-                      label: Text(t.tr('logout')),
-                      onPressed: () {
-                        ref.read(currentUserProvider.notifier).state = null;
-                        Navigator.of(
-                          context,
-                        ).pushReplacementNamed(Routes.login);
-                      },
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -343,6 +553,7 @@ class AppSidebar extends ConsumerWidget {
                       'v1.0.0',
                       style: TextStyle(fontSize: 10, color: cs.outline),
                     ),
+                    const SizedBox(height: 10),
                   ],
                 ),
               ),
@@ -435,7 +646,7 @@ class AppSidebar extends ConsumerWidget {
       Routes.featuresGuide,
       Routes.settings,
     ];
-    if (index < routes.length && routes[index] != currentRoute) {
+    if (index < routes.length && routes[index] != widget.currentRoute) {
       Navigator.of(context).pushReplacementNamed(routes[index]);
     }
   }
@@ -451,6 +662,12 @@ class AppShell extends StatelessWidget {
     if (route != currentRoute) {
       Navigator.of(context).pushReplacementNamed(route);
     }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return;
+    final isFull = await windowManager.isFullScreen();
+    await windowManager.setFullScreen(!isFull);
   }
 
   @override
@@ -475,6 +692,9 @@ class AppShell extends StatelessWidget {
           PosShortcutKeys.dues: () => _handleShortcut(context, Routes.dues),
           PosShortcutKeys.settings:
               () => _handleShortcut(context, Routes.settings),
+          PosShortcutKeys.fullscreen: () {
+            _toggleFullscreen();
+          },
           PosShortcutKeys.shortcutsHelp:
               () => showShortcutsDialog(context, t.tr),
         },

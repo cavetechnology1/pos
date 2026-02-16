@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:window_manager/window_manager.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -55,9 +56,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               Tab(text: t.tr('backupRestore')),
               Tab(text: t.tr('language')),
               Tab(text: t.tr('appearance')),
-              Tab(text: t.tr('others')),
               Tab(text: t.tr('fontSettings')),
               Tab(text: t.tr('receiptCustomization')),
+              Tab(text: t.tr('others')),
             ],
           ),
           Expanded(
@@ -70,13 +71,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 _BackupTab(),
                 _LanguageTab(),
                 _AppearanceTab(),
-                _OthersTab(),
                 _FontSettingsTab(),
                 _ReceiptCustomizationTab(),
+                _OthersTab(),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+const _kSettingsPagePadding = EdgeInsets.all(24);
+const _kSettingsSectionGap = SizedBox(height: 16);
+
+class _SettingsSectionCard extends StatelessWidget {
+  const _SettingsSectionCard({required this.child, this.title, this.subtitle});
+
+  final Widget child;
+  final String? title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title != null) ...[
+              Text(
+                title!,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+              ],
+              const SizedBox(height: 12),
+            ],
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -96,8 +136,8 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
   final _addressCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _taxIdCtrl = TextEditingController();
-  final _footerCtrl = TextEditingController();
   String _baseCurrency = 'USD';
+  String? _receiptFooter;
   String? _logoPath;
   bool _loading = true;
 
@@ -113,7 +153,7 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
     _addressCtrl.text = profile.address ?? '';
     _phoneCtrl.text = profile.phone ?? '';
     _taxIdCtrl.text = profile.taxId ?? '';
-    _footerCtrl.text = profile.receiptFooter ?? '';
+    _receiptFooter = profile.receiptFooter;
     _baseCurrency = profile.baseCurrency;
     _logoPath = _isValidLogoPath(profile.logoPath) ? profile.logoPath : null;
     if (mounted) setState(() => _loading = false);
@@ -178,8 +218,7 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
       phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
       taxId: _taxIdCtrl.text.trim().isEmpty ? null : _taxIdCtrl.text.trim(),
       logoPath: _logoPath,
-      receiptFooter:
-          _footerCtrl.text.trim().isEmpty ? null : _footerCtrl.text.trim(),
+      receiptFooter: _receiptFooter,
       baseCurrency: _baseCurrency,
     );
     await ref.read(shopServiceProvider).updateProfile(profile);
@@ -199,7 +238,6 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
     _taxIdCtrl.dispose();
-    _footerCtrl.dispose();
     super.dispose();
   }
 
@@ -207,108 +245,99 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
-    final currencies = ref.watch(currencyListProvider);
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
           child: Column(
             children: [
-              // Logo
-              GestureDetector(
-                onTap: _pickLogo,
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade300),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child:
-                      _logoPath != null
-                          ? ClipRRect(
+              _SettingsSectionCard(
+                title: t.tr('uploadLogo'),
+                child: Center(
+                  child: Column(
+                    children: [
+                      GestureDetector(
+                        onTap: _pickLogo,
+                        child: Container(
+                          width: 120,
+                          height: 120,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade300),
                             borderRadius: BorderRadius.circular(12),
-                            child:
-                                _logoPath!.startsWith('assets/')
-                                    ? Image.asset(
-                                      _logoPath!,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, __, ___) =>
-                                              const Icon(Icons.store, size: 48),
-                                    )
-                                    : _isReadableFile(_logoPath!)
-                                    ? Image.file(
-                                      File(_logoPath!),
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, __, ___) =>
-                                              const Icon(Icons.store, size: 48),
-                                    )
-                                    : const Icon(Icons.store, size: 48),
-                          )
-                          : const Icon(
-                            Icons.store,
-                            size: 48,
-                            color: Colors.grey,
                           ),
+                          child:
+                              _logoPath != null
+                                  ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child:
+                                        _logoPath!.startsWith('assets/')
+                                            ? Image.asset(
+                                              _logoPath!,
+                                              fit: BoxFit.cover,
+                                              errorBuilder:
+                                                  (_, __, ___) => const Icon(
+                                                    Icons.store,
+                                                    size: 48,
+                                                  ),
+                                            )
+                                            : _isReadableFile(_logoPath!)
+                                            ? Image.file(
+                                              File(_logoPath!),
+                                              fit: BoxFit.cover,
+                                              errorBuilder:
+                                                  (_, __, ___) => const Icon(
+                                                    Icons.store,
+                                                    size: 48,
+                                                  ),
+                                            )
+                                            : const Icon(Icons.store, size: 48),
+                                  )
+                                  : const Icon(
+                                    Icons.store,
+                                    size: 48,
+                                    color: Colors.grey,
+                                  ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _pickLogo,
+                        child: Text(t.tr('uploadLogo')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              TextButton(onPressed: _pickLogo, child: Text(t.tr('uploadLogo'))),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _nameCtrl,
-                decoration: InputDecoration(labelText: t.tr('shopName')),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _addressCtrl,
-                decoration: InputDecoration(labelText: t.tr('address')),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _phoneCtrl,
-                decoration: InputDecoration(labelText: t.tr('phone')),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _taxIdCtrl,
-                decoration: InputDecoration(labelText: t.tr('taxId')),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _footerCtrl,
-                decoration: InputDecoration(labelText: t.tr('receiptFooter')),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 12),
-              currencies.when(
-                data:
-                    (list) => DropdownButtonFormField<String>(
-                      initialValue: _baseCurrency,
-                      decoration: InputDecoration(
-                        labelText: t.tr('baseCurrency'),
-                      ),
-                      items:
-                          list
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c.code,
-                                  child: Text('${c.code} (${c.symbol})'),
-                                ),
-                              )
-                              .toList(),
-                      onChanged:
-                          (v) => setState(() => _baseCurrency = v ?? 'USD'),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _nameCtrl,
+                      decoration: InputDecoration(labelText: t.tr('shopName')),
                     ),
-                loading: () => const SizedBox.shrink(),
-                error: (_, __) => const SizedBox.shrink(),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _addressCtrl,
+                      decoration: InputDecoration(labelText: t.tr('address')),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _phoneCtrl,
+                      decoration: InputDecoration(labelText: t.tr('phone')),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _taxIdCtrl,
+                      decoration: InputDecoration(labelText: t.tr('taxId')),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -466,6 +495,7 @@ class _CurrencyTabState extends ConsumerState<_CurrencyTab> {
   @override
   Widget build(BuildContext context) {
     final currenciesAsync = ref.watch(currencyListProvider);
+    final shopAsync = ref.watch(shopProfileProvider);
     final t = AppLocalizations.of(context);
 
     return Scaffold(
@@ -482,38 +512,71 @@ class _CurrencyTabState extends ConsumerState<_CurrencyTab> {
           if (currencies.isEmpty) {
             return Center(child: Text(t.tr('noCurrencies')));
           }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: currencies.length,
-            itemBuilder: (_, i) {
-              final c = currencies[i];
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(child: Text(c.symbol)),
-                  title: Text('${c.code} – ${c.name}'),
-                  subtitle: Text('${t.tr('rateToBaseLabel')}: ${c.rateToBase}'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit),
-                        tooltip: t.tr('edit'),
-                        onPressed: () => _showEditDialog(c),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete),
-                        onPressed: () async {
-                          await ref
-                              .read(currencyServiceProvider)
-                              .delete(c.code);
-                          ref.invalidate(currencyListProvider);
-                        },
-                      ),
-                    ],
-                  ),
+          final baseCurrency = shopAsync.valueOrNull?.baseCurrency ?? 'USD';
+
+          return ListView(
+            padding: _kSettingsPagePadding,
+            children: [
+              _SettingsSectionCard(
+                title: t.tr('baseCurrency'),
+                child: DropdownButtonFormField<String>(
+                  initialValue: baseCurrency,
+                  decoration: InputDecoration(labelText: t.tr('baseCurrency')),
+                  items:
+                      currencies
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.code,
+                              child: Text('${c.code} (${c.symbol})'),
+                            ),
+                          )
+                          .toList(),
+                  onChanged: (v) async {
+                    if (v == null || v == baseCurrency) return;
+                    final currentProfile =
+                        await ref.read(shopServiceProvider).getProfile();
+                    await ref
+                        .read(shopServiceProvider)
+                        .updateProfile(
+                          currentProfile.copyWith(baseCurrency: v),
+                        );
+                    ref.invalidate(shopProfileProvider);
+                    ref.invalidate(posDisplayCurrencyProvider);
+                  },
                 ),
-              );
-            },
+              ),
+              _kSettingsSectionGap,
+              ...currencies.map((c) {
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(child: Text(c.symbol)),
+                    title: Text('${c.code} – ${c.name}'),
+                    subtitle: Text(
+                      '${t.tr('rateToBaseLabel')}: ${c.rateToBase}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          tooltip: t.tr('edit'),
+                          onPressed: () => _showEditDialog(c),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete),
+                          onPressed: () async {
+                            await ref
+                                .read(currencyServiceProvider)
+                                .delete(c.code);
+                            ref.invalidate(currencyListProvider);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
           );
         },
       ),
@@ -829,115 +892,110 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
     final backupTime = _timeFromStoredValue(_backupSettings.autoBackupTime);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(t.tr('autoBackupEnabled')),
-                    subtitle: Text(t.tr('autoBackupEnabledDesc')),
-                    value: _backupSettings.autoBackupEnabled,
-                    onChanged:
-                        _working
-                            ? null
-                            : (v) => _saveBackupSettings(
-                              BackupSettings(
-                                autoBackupEnabled: v,
-                                autoBackupTime: _backupSettings.autoBackupTime,
-                                backupDestinationPath:
-                                    _backupSettings.backupDestinationPath,
-                                autoBackupRetentionDays:
-                                    _backupSettings.autoBackupRetentionDays,
-                              ),
+          _SettingsSectionCard(
+            title: t.tr('autoBackupEnabled'),
+            subtitle: t.tr('autoBackupEnabledDesc'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t.tr('autoBackupEnabled')),
+                  subtitle: Text(t.tr('autoBackupEnabledDesc')),
+                  value: _backupSettings.autoBackupEnabled,
+                  onChanged:
+                      _working
+                          ? null
+                          : (v) => _saveBackupSettings(
+                            BackupSettings(
+                              autoBackupEnabled: v,
+                              autoBackupTime: _backupSettings.autoBackupTime,
+                              backupDestinationPath:
+                                  _backupSettings.backupDestinationPath,
+                              autoBackupRetentionDays:
+                                  _backupSettings.autoBackupRetentionDays,
                             ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(t.tr('autoBackupTime')),
-                          subtitle: Text(
-                            MaterialLocalizations.of(
-                              context,
-                            ).formatTimeOfDay(backupTime),
                           ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(t.tr('autoBackupTime')),
+                        subtitle: Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatTimeOfDay(backupTime),
                         ),
                       ),
-                      OutlinedButton(
-                        onPressed:
-                            !_backupSettings.autoBackupEnabled || _working
-                                ? null
-                                : () async {
-                                  final picked = await showTimePicker(
-                                    context: context,
-                                    initialTime: backupTime,
-                                  );
-                                  if (picked == null) return;
-                                  await _saveBackupSettings(
-                                    BackupSettings(
-                                      autoBackupEnabled:
-                                          _backupSettings.autoBackupEnabled,
-                                      autoBackupTime: _timeToStoredValue(
-                                        picked,
-                                      ),
-                                      backupDestinationPath:
-                                          _backupSettings.backupDestinationPath,
-                                      autoBackupRetentionDays:
-                                          _backupSettings
-                                              .autoBackupRetentionDays,
-                                    ),
-                                  );
-                                },
-                        child: Text(t.tr('change')),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    t.tr('backupDestination'),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _backupSettings.backupDestinationPath ??
-                        t.tr('backupDestinationDefault'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _working ? null : _pickBackupDestination,
-                        icon: const Icon(Icons.folder_open),
-                        label: Text(t.tr('chooseFolder')),
-                      ),
-                      OutlinedButton(
-                        onPressed:
-                            _working ||
-                                    _backupSettings.backupDestinationPath ==
-                                        null
-                                ? null
-                                : _clearBackupDestination,
-                        child: Text(t.tr('useDefaultLocation')),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    OutlinedButton(
+                      onPressed:
+                          !_backupSettings.autoBackupEnabled || _working
+                              ? null
+                              : () async {
+                                final picked = await showTimePicker(
+                                  context: context,
+                                  initialTime: backupTime,
+                                );
+                                if (picked == null) return;
+                                await _saveBackupSettings(
+                                  BackupSettings(
+                                    autoBackupEnabled:
+                                        _backupSettings.autoBackupEnabled,
+                                    autoBackupTime: _timeToStoredValue(picked),
+                                    backupDestinationPath:
+                                        _backupSettings.backupDestinationPath,
+                                    autoBackupRetentionDays:
+                                        _backupSettings.autoBackupRetentionDays,
+                                  ),
+                                );
+                              },
+                      child: Text(t.tr('change')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  t.tr('backupDestination'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _backupSettings.backupDestinationPath ??
+                      t.tr('backupDestinationDefault'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _working ? null : _pickBackupDestination,
+                      icon: const Icon(Icons.folder_open),
+                      label: Text(t.tr('chooseFolder')),
+                    ),
+                    OutlinedButton(
+                      onPressed:
+                          _working ||
+                                  _backupSettings.backupDestinationPath == null
+                              ? null
+                              : _clearBackupDestination,
+                      child: Text(t.tr('useDefaultLocation')),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          _kSettingsSectionGap,
           Card(
             color: cs.secondaryContainer.withValues(alpha: 0.45),
             child: Padding(
@@ -985,60 +1043,63 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              FilledButton.icon(
-                onPressed: _working ? null : _createBackup,
-                icon: const Icon(Icons.backup),
-                label: Text(t.tr('createBackup')),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: _working ? null : _importBackup,
-                icon: const Icon(Icons.upload_file),
-                label: Text(t.tr('importBackup')),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: _working ? null : _previewBackupDb,
-                icon: const Icon(Icons.visibility_outlined),
-                label: Text(t.tr('previewDb')),
-              ),
-              if (_working) ...[
-                const SizedBox(width: 16),
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+          _kSettingsSectionGap,
+          _SettingsSectionCard(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: _working ? null : _createBackup,
+                  icon: const Icon(Icons.backup),
+                  label: Text(t.tr('createBackup')),
                 ),
+                OutlinedButton.icon(
+                  onPressed: _working ? null : _importBackup,
+                  icon: const Icon(Icons.upload_file),
+                  label: Text(t.tr('importBackup')),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _working ? null : _previewBackupDb,
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: Text(t.tr('previewDb')),
+                ),
+                if (_working)
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 24),
-          Text(
-            t.tr('availableBackups'),
-            style: Theme.of(context).textTheme.titleLarge,
+          _SettingsSectionCard(
+            title: t.tr('availableBackups'),
+            child:
+                _loading
+                    ? const CircularProgressIndicator()
+                    : _backups.isEmpty
+                    ? Text(t.tr('noBackups'))
+                    : Column(
+                      children:
+                          _backups.map((b) {
+                            final name = b.path.split('/').last;
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                leading: const Icon(Icons.archive),
+                                title: Text(name),
+                                trailing: TextButton(
+                                  onPressed: () => _restoreBackup(b.path),
+                                  child: Text(t.tr('restore')),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                    ),
           ),
-          const SizedBox(height: 8),
-          if (_loading)
-            const CircularProgressIndicator()
-          else if (_backups.isEmpty)
-            Text(t.tr('noBackups'))
-          else
-            ...(_backups.map((b) {
-              final name = b.path.split('/').last;
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.archive),
-                  title: Text(name),
-                  trailing: TextButton(
-                    onPressed: () => _restoreBackup(b.path),
-                    child: Text(t.tr('restore')),
-                  ),
-                ),
-              );
-            })),
         ],
       ),
     );
@@ -1056,56 +1117,65 @@ class _LanguageTab extends ConsumerWidget {
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                t.tr('selectLanguage'),
-                style: Theme.of(context).textTheme.titleLarge,
+              _SettingsSectionCard(
+                title: t.tr('selectLanguage'),
+                child: Column(
+                  children:
+                      supportedLocales.map((locale) {
+                        final isSelected =
+                            locale.languageCode == currentLocale.languageCode;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          color:
+                              isSelected
+                                  ? Theme.of(
+                                    context,
+                                  ).colorScheme.primaryContainer
+                                  : null,
+                          child: ListTile(
+                            leading: Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              color:
+                                  isSelected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                            ),
+                            title: Text(
+                              localeNames[locale.languageCode] ??
+                                  locale.languageCode,
+                              style: TextStyle(
+                                fontWeight:
+                                    isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                              ),
+                            ),
+                            subtitle: Text(locale.languageCode.toUpperCase()),
+                            onTap: () {
+                              ref.read(localeProvider.notifier).state = locale;
+                              ref
+                                  .read(preferencesServiceProvider)
+                                  .setString('locale', locale.languageCode);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(t.tr('languageChanged')),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      }).toList(),
+                ),
               ),
-              const SizedBox(height: 16),
-              ...supportedLocales.map((locale) {
-                final isSelected =
-                    locale.languageCode == currentLocale.languageCode;
-                return Card(
-                  color:
-                      isSelected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
-                  child: ListTile(
-                    leading: Icon(
-                      isSelected
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color:
-                          isSelected
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
-                    ),
-                    title: Text(
-                      localeNames[locale.languageCode] ?? locale.languageCode,
-                      style: TextStyle(
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                    subtitle: Text(locale.languageCode.toUpperCase()),
-                    onTap: () {
-                      ref.read(localeProvider.notifier).state = locale;
-                      ref
-                          .read(preferencesServiceProvider)
-                          .setString('locale', locale.languageCode);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(t.tr('languageChanged'))),
-                      );
-                    },
-                  ),
-                );
-              }),
             ],
           ),
         ),
@@ -1129,64 +1199,86 @@ class _AppearanceTab extends ConsumerWidget {
       (ThemeMode.dark, t.tr('darkMode'), Icons.dark_mode),
       (ThemeMode.system, t.tr('systemMode'), Icons.settings_brightness),
     ];
+    final canUseWindowManager =
+        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                t.tr('appearance'),
-                style: Theme.of(context).textTheme.titleLarge,
+              _SettingsSectionCard(
+                title: t.tr('appearance'),
+                child: Column(
+                  children:
+                      modes.map((entry) {
+                        final (mode, label, icon) = entry;
+                        final isSelected = currentMode == mode;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          color:
+                              isSelected
+                                  ? Theme.of(
+                                    context,
+                                  ).colorScheme.primaryContainer
+                                  : null,
+                          child: ListTile(
+                            leading: Icon(
+                              icon,
+                              color:
+                                  isSelected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : null,
+                            ),
+                            title: Text(
+                              label,
+                              style: TextStyle(
+                                fontWeight:
+                                    isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                              ),
+                            ),
+                            trailing:
+                                isSelected
+                                    ? Icon(
+                                      Icons.check_circle,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    )
+                                    : null,
+                            onTap: () {
+                              ref.read(themeModeProvider.notifier).state = mode;
+                              final modeStr = switch (mode) {
+                                ThemeMode.dark => 'dark',
+                                ThemeMode.system => 'system',
+                                _ => 'light',
+                              };
+                              ref
+                                  .read(preferencesServiceProvider)
+                                  .setString('theme_mode', modeStr);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                ),
               ),
-              const SizedBox(height: 16),
-              ...modes.map((entry) {
-                final (mode, label, icon) = entry;
-                final isSelected = currentMode == mode;
-                return Card(
-                  color:
-                      isSelected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
-                  child: ListTile(
-                    leading: Icon(
-                      icon,
-                      color:
-                          isSelected
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
-                    ),
-                    title: Text(
-                      label,
-                      style: TextStyle(
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                    trailing:
-                        isSelected
-                            ? Icon(
-                              Icons.check_circle,
-                              color: Theme.of(context).colorScheme.primary,
-                            )
-                            : null,
-                    onTap: () {
-                      ref.read(themeModeProvider.notifier).state = mode;
-                      final modeStr = switch (mode) {
-                        ThemeMode.dark => 'dark',
-                        ThemeMode.system => 'system',
-                        _ => 'light',
-                      };
-                      ref
-                          .read(preferencesServiceProvider)
-                          .setString('theme_mode', modeStr);
+              if (canUseWindowManager) ...[
+                _kSettingsSectionGap,
+                _SettingsSectionCard(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final isFull = await windowManager.isFullScreen();
+                      await windowManager.setFullScreen(!isFull);
                     },
+                    icon: const Icon(Icons.fullscreen),
+                    label: Text(t.tr('toggleFullscreen')),
                   ),
-                );
-              }),
+                ),
+              ],
             ],
           ),
         ),
@@ -1209,20 +1301,17 @@ class _OthersTab extends ConsumerWidget {
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                t.tr('others'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Card(
+              _SettingsSectionCard(
+                title: t.tr('others'),
                 child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: Text(t.tr('enableShiftFeature')),
                   subtitle: Text(t.tr('enableShiftFeatureDesc')),
                   value: shiftEnabled,
@@ -1234,9 +1323,10 @@ class _OthersTab extends ConsumerWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
-              Card(
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
                 child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: Text(t.tr('showProductImages')),
                   subtitle: Text(t.tr('showProductImagesDesc')),
                   value: productImagesEnabled,
@@ -1279,116 +1369,102 @@ class _FontSettingsTab extends ConsumerWidget {
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: _kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                t.tr('fontSettings'),
-                style: Theme.of(context).textTheme.titleLarge,
+              _SettingsSectionCard(
+                title: t.tr('fontSettings'),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children:
+                      _fontFamilies.map((fontEntry) {
+                        final (fontValue, fontLabel) = fontEntry;
+                        final isSelected = fontValue == effectiveCurrentFont;
+                        return ChoiceChip(
+                          label: Text(fontLabel),
+                          selected: isSelected,
+                          onSelected: (_) {
+                            ref.read(fontFamilyProvider.notifier).state =
+                                fontValue;
+                            ref
+                                .read(preferencesServiceProvider)
+                                .setString('font_family', fontValue);
+                          },
+                        );
+                      }).toList(),
+                ),
               ),
-              const SizedBox(height: 20),
-
-              // Font family
-              Text(
-                t.tr('fontFamily'),
-                style: Theme.of(context).textTheme.titleMedium,
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                title: t.tr('fontSize'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${t.tr('fontScale')}: ${((1 + currentSizeOffset) * 100).round()}%',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    Slider(
+                      min: -0.15,
+                      max: 0.40,
+                      divisions: 11,
+                      value: currentSizeOffset.clamp(-0.15, 0.40).toDouble(),
+                      label: '${((1 + currentSizeOffset) * 100).round()}%',
+                      onChanged: (v) {
+                        ref.read(fontSizeOffsetProvider.notifier).state = v;
+                        ref
+                            .read(preferencesServiceProvider)
+                            .setDouble('font_size_offset', v);
+                      },
+                    ),
+                    Text(
+                      t.tr('fontScaleHint'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children:
-                    _fontFamilies.map((fontEntry) {
-                      final (fontValue, fontLabel) = fontEntry;
-                      final isSelected = fontValue == effectiveCurrentFont;
-                      return ChoiceChip(
-                        label: Text(fontLabel),
-                        selected: isSelected,
-                        onSelected: (_) {
-                          ref.read(fontFamilyProvider.notifier).state =
-                              fontValue;
-                          ref
-                              .read(preferencesServiceProvider)
-                              .setString('font_family', fontValue);
-                        },
-                      );
-                    }).toList(),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t.tr('boldText')),
+                  subtitle: Text(t.tr('boldTextDesc')),
+                  value: currentBold,
+                  onChanged: (v) {
+                    ref.read(fontBoldProvider.notifier).state = v;
+                    ref
+                        .read(preferencesServiceProvider)
+                        .setBool('font_bold', v);
+                  },
+                ),
               ),
-              const SizedBox(height: 24),
-
-              // Font size
-              Text(
-                t.tr('fontSize'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${t.tr('fontScale')}: ${((1 + currentSizeOffset) * 100).round()}%',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              Slider(
-                min: -0.15,
-                max: 0.40,
-                divisions: 11,
-                value: currentSizeOffset.clamp(-0.15, 0.40).toDouble(),
-                label: '${((1 + currentSizeOffset) * 100).round()}%',
-                onChanged: (v) {
-                  ref.read(fontSizeOffsetProvider.notifier).state = v;
-                  ref
-                      .read(preferencesServiceProvider)
-                      .setDouble('font_size_offset', v);
-                },
-              ),
-              Text(
-                t.tr('fontScaleHint'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 24),
-
-              // Bold toggle
-              SwitchListTile(
-                title: Text(t.tr('boldText')),
-                subtitle: Text(t.tr('boldTextDesc')),
-                value: currentBold,
-                onChanged: (v) {
-                  ref.read(fontBoldProvider.notifier).state = v;
-                  ref.read(preferencesServiceProvider).setBool('font_bold', v);
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // Preview
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.tr('preview'),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        t.tr('fontPreviewText'),
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        t.tr('fontPreviewBrandAr'),
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        t.tr('fontPreviewBrandEn'),
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                title: t.tr('preview'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.tr('fontPreviewText'),
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      t.tr('fontPreviewBrandAr'),
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      t.tr('fontPreviewBrandEn'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1421,6 +1497,7 @@ class _ReceiptCustomizationTabState
   final _cf1ValueCtrl = TextEditingController();
   final _cf2LabelCtrl = TextEditingController();
   final _cf2ValueCtrl = TextEditingController();
+  final _footerCtrl = TextEditingController();
   final _thankYouCtrl = TextEditingController();
 
   @override
@@ -1442,6 +1519,8 @@ class _ReceiptCustomizationTabState
     _cf2LabelCtrl.text = s.customField2Label ?? '';
     _cf2ValueCtrl.text = s.customField2Value ?? '';
     _thankYouCtrl.text = s.thankYouMessage ?? 'Thank you!';
+    final profile = await ref.read(shopServiceProvider).getProfile();
+    _footerCtrl.text = profile.receiptFooter ?? '';
     if (mounted) setState(() => _loading = false);
   }
 
@@ -1465,6 +1544,18 @@ class _ReceiptCustomizationTabState
           _thankYouCtrl.text.trim().isEmpty ? null : _thankYouCtrl.text.trim(),
     );
     await ref.read(receiptSettingsServiceProvider).save(settings);
+    final profile = await ref.read(shopServiceProvider).getProfile();
+    await ref
+        .read(shopServiceProvider)
+        .updateProfile(
+          profile.copyWith(
+            receiptFooter:
+                _footerCtrl.text.trim().isEmpty
+                    ? null
+                    : _footerCtrl.text.trim(),
+          ),
+        );
+    ref.invalidate(shopProfileProvider);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1483,6 +1574,7 @@ class _ReceiptCustomizationTabState
     _cf1ValueCtrl.dispose();
     _cf2LabelCtrl.dispose();
     _cf2ValueCtrl.dispose();
+    _footerCtrl.dispose();
     _thankYouCtrl.dispose();
     super.dispose();
   }
@@ -1622,6 +1714,12 @@ class _ReceiptCustomizationTabState
               TextField(
                 controller: _thankYouCtrl,
                 decoration: InputDecoration(labelText: t.tr('thankYouMessage')),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _footerCtrl,
+                decoration: InputDecoration(labelText: t.tr('receiptFooter')),
+                maxLines: 2,
               ),
               const SizedBox(height: 24),
 

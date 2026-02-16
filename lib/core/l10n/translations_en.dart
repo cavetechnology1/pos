@@ -342,6 +342,9 @@ const translationsEn = <String, String>{
 
   // ── Keyboard Shortcuts ─────────────────────
   'keyboardShortcuts': 'Keyboard Shortcuts',
+  'toggleFullscreen': 'Toggle Full Screen',
+  'collapseDrawer': 'Collapse Drawer',
+  'expandDrawer': 'Expand Drawer',
   'shortcutsHint': 'F12 for shortcuts',
 
   // ── Dashboard Charts ───────────────────────

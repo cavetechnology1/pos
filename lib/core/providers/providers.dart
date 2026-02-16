@@ -45,6 +45,14 @@ final productImagesEnabledProvider = FutureProvider<bool>((ref) async {
   return enabled ?? true;
 });
 
+final posDisplayCurrencyProvider = FutureProvider<String?>((ref) async {
+  final raw = await ref
+      .read(preferencesServiceProvider)
+      .getString('pos_display_currency');
+  if (raw == null || raw.trim().isEmpty) return null;
+  return raw.trim().toUpperCase();
+});
+
 // ── Locale state ────────────────────────────
 
 final localeProvider = StateProvider<Locale>((ref) => const Locale('en'));

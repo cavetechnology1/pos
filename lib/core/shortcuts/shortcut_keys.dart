@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 /// F8  → Checkout (only on POS screen)
 /// F9  → Dues
 /// F10 → Settings
-/// F11 → Toggle Full Screen (handled by OS)
+/// F11 → Toggle Full Screen
 /// F12 → Keyboard Shortcuts Help
 class PosShortcutKeys {
   PosShortcutKeys._();
@@ -27,6 +27,7 @@ class PosShortcutKeys {
   static const checkout = SingleActivator(LogicalKeyboardKey.f8);
   static const dues = SingleActivator(LogicalKeyboardKey.f9);
   static const settings = SingleActivator(LogicalKeyboardKey.f10);
+  static const fullscreen = SingleActivator(LogicalKeyboardKey.f11);
   static const shortcutsHelp = SingleActivator(LogicalKeyboardKey.f12);
 
   /// Returns the shortcut map label → key name for display.
@@ -44,6 +45,7 @@ class PosShortcutKeys {
       ('F8', tr('checkout')),
       ('F9', tr('navDues')),
       ('F10', tr('navSettings')),
+      ('F11', tr('toggleFullscreen')),
       ('F12', tr('keyboardShortcuts')),
     ];
   }

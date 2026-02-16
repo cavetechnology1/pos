@@ -337,6 +337,9 @@ const translationsAr = <String, String>{
 
   // ── Keyboard Shortcuts ─────────────────────
   'keyboardShortcuts': 'اختصارات لوحة المفاتيح',
+  'toggleFullscreen': 'تبديل وضع ملء الشاشة',
+  'collapseDrawer': 'طي الشريط الجانبي',
+  'expandDrawer': 'توسيع الشريط الجانبي',
   'shortcutsHint': 'F12 للاختصارات',
 
   // ── Dashboard Charts ───────────────────────

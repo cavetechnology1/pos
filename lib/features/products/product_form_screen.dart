@@ -25,7 +25,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _sellPriceCtrl = TextEditingController();
   final _stockCtrl = TextEditingController(text: '0');
   final _lowStockCtrl = TextEditingController(text: '5');
-  String _currency = 'USD';
   int? _categoryId;
   String? _imagePath;
   bool _loading = true;
@@ -51,7 +50,6 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       _sellPriceCtrl.text = p.sellPrice.toString();
       _stockCtrl.text = p.stockQty.toString();
       _lowStockCtrl.text = p.lowStockThreshold.toString();
-      _currency = p.currencyCode;
       _categoryId = p.categoryId;
       _imagePath = p.imagePath;
     }
@@ -79,6 +77,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    final shopProfile = await ref.read(shopServiceProvider).getProfile();
+    final baseCurrency = shopProfile.baseCurrency;
 
     final product = ProductEntity(
       id: widget.productId ?? 0,
@@ -89,7 +89,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       sellPrice: double.tryParse(_sellPriceCtrl.text) ?? 0,
       stockQty: int.tryParse(_stockCtrl.text) ?? 0,
       lowStockThreshold: int.tryParse(_lowStockCtrl.text) ?? 5,
-      currencyCode: _currency,
+      currencyCode: baseCurrency,
       categoryId: _categoryId,
       imagePath: _imagePath,
     );
@@ -124,8 +124,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final currencies = ref.watch(currencyListProvider);
     final categories = ref.watch(categoryListProvider);
+    final shopProfileAsync = ref.watch(shopProfileProvider);
+    final baseCurrency = shopProfileAsync.valueOrNull?.baseCurrency ?? 'USD';
     final t = AppLocalizations.of(context);
 
     return Scaffold(
@@ -272,31 +273,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: currencies.when(
-                            data:
-                                (list) => DropdownButtonFormField<String>(
-                                  initialValue: _currency,
-                                  decoration: InputDecoration(
-                                    labelText: t.tr('currency'),
-                                  ),
-                                  items:
-                                      list
-                                          .map(
-                                            (c) => DropdownMenuItem(
-                                              value: c.code,
-                                              child: Text(
-                                                '${c.code} (${c.symbol})',
-                                              ),
-                                            ),
-                                          )
-                                          .toList(),
-                                  onChanged:
-                                      (v) => setState(
-                                        () => _currency = v ?? 'USD',
-                                      ),
-                                ),
-                            loading: () => const SizedBox.shrink(),
-                            error: (_, __) => const SizedBox.shrink(),
+                          child: TextFormField(
+                            initialValue: baseCurrency,
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: t.tr('baseCurrency'),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),

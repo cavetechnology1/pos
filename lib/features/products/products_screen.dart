@@ -1,11 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_desktop/app/router.dart';
+import 'package:pos_desktop/core/l10n/app_localizations.dart';
 import 'package:pos_desktop/core/models/entities.dart';
 import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
 import 'package:pos_desktop/features/shared/app_shell.dart';
-import 'dart:io';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -18,6 +19,48 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   String _search = '';
   String _sortBy = 'name_asc';
   bool _gridView = false;
+
+  CurrencyEntity? _currencyByCode(
+    List<CurrencyEntity> currencies,
+    String code,
+  ) {
+    for (final currency in currencies) {
+      if (currency.code == code) return currency;
+    }
+    return null;
+  }
+
+  double _convertAmount({
+    required double amount,
+    required String fromCode,
+    required String toCode,
+    required List<CurrencyEntity> currencies,
+  }) {
+    if (fromCode == toCode) return amount;
+    final from = _currencyByCode(currencies, fromCode);
+    final to = _currencyByCode(currencies, toCode);
+    if (from == null || to == null || from.rateToBase == 0) return amount;
+    return (amount / from.rateToBase) * to.rateToBase;
+  }
+
+  String _displayPrice({
+    required ProductEntity product,
+    required String displayCode,
+    required List<CurrencyEntity> currencies,
+  }) {
+    final value = _convertAmount(
+      amount: product.sellPrice,
+      fromCode: product.currencyCode,
+      toCode: displayCode,
+      currencies: currencies,
+    );
+    final displayCurrency = _currencyByCode(currencies, displayCode);
+    final symbol =
+        displayCurrency?.symbol.isNotEmpty == true
+            ? displayCurrency!.symbol
+            : displayCode;
+    return '$symbol ${value.toStringAsFixed(2)}';
+  }
 
   List<ProductEntity> _sortAndFilter(List<ProductEntity> products) {
     var filtered =
@@ -53,14 +96,26 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(productListProvider);
     final imagesEnabledAsync = ref.watch(productImagesEnabledProvider);
+    final currenciesAsync = ref.watch(currencyListProvider);
+    final shopProfileAsync = ref.watch(shopProfileProvider);
+    final posDisplayCurrencyAsync = ref.watch(posDisplayCurrencyProvider);
+
     final showImages = imagesEnabledAsync.value ?? true;
+    final currencies = currenciesAsync.valueOrNull ?? const <CurrencyEntity>[];
+    final baseCurrency = shopProfileAsync.valueOrNull?.baseCurrency ?? 'USD';
+    final selectedDisplayCurrency = posDisplayCurrencyAsync.valueOrNull;
+    final effectiveDisplayCurrency =
+        (selectedDisplayCurrency == null ||
+                selectedDisplayCurrency == baseCurrency)
+            ? baseCurrency
+            : selectedDisplayCurrency;
+
     final t = AppLocalizations.of(context);
 
     return AppShell(
       currentRoute: Routes.products,
       body: Column(
         children: [
-          // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
             child: LayoutBuilder(
@@ -222,8 +277,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-
-          // Content
           Expanded(
             child: productsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -236,8 +289,21 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 }
 
                 return _gridView
-                    ? _buildGridView(context, filtered, t, showImages)
-                    : _buildTableView(context, filtered, t, showImages);
+                    ? _buildGridView(
+                      context,
+                      filtered,
+                      showImages,
+                      currencies,
+                      effectiveDisplayCurrency,
+                    )
+                    : _buildTableView(
+                      context,
+                      filtered,
+                      t,
+                      showImages,
+                      currencies,
+                      effectiveDisplayCurrency,
+                    );
               },
             ),
           ),
@@ -249,8 +315,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   Widget _buildGridView(
     BuildContext context,
     List<ProductEntity> products,
-    AppLocalizations t,
     bool showImages,
+    List<CurrencyEntity> currencies,
+    String effectiveDisplayCurrency,
   ) {
     final cardRatio = showImages ? 0.72 : 1.28;
     return GridView.builder(
@@ -263,17 +330,22 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       ),
       itemCount: products.length,
       itemBuilder: (_, i) {
-        final p = products[i];
+        final product = products[i];
         return _ProductCard(
-          product: p,
+          product: product,
+          formattedPrice: _displayPrice(
+            product: product,
+            displayCode: effectiveDisplayCurrency,
+            currencies: currencies,
+          ),
           onEdit: () async {
             await Navigator.of(
               context,
-            ).pushNamed(Routes.productForm, arguments: p.id);
+            ).pushNamed(Routes.productForm, arguments: product.id);
             ref.invalidate(productListProvider);
           },
           onDelete: () async {
-            await ref.read(productServiceProvider).deactivate(p.id);
+            await ref.read(productServiceProvider).deactivate(product.id);
             ref.invalidate(productListProvider);
           },
           showImages: showImages,
@@ -287,6 +359,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     List<ProductEntity> products,
     AppLocalizations t,
     bool showImages,
+    List<CurrencyEntity> currencies,
+    String effectiveDisplayCurrency,
   ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -306,27 +380,27 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     DataColumn(label: Text(t.tr('stock')), numeric: true),
                     DataColumn(label: Text(t.tr('actions'))),
                   ],
-                  rows: List.generate(products.length, (i) {
-                    final p = products[i];
+                  rows: List.generate(products.length, (index) {
+                    final product = products[index];
                     return DataRow(
                       color:
-                          p.isLowStock
+                          product.isLowStock
                               ? WidgetStatePropertyAll(
                                 Colors.orange.withValues(alpha: 0.08),
                               )
                               : null,
                       cells: [
-                        DataCell(Text('${i + 1}')),
+                        DataCell(Text('${index + 1}')),
                         DataCell(
                           Row(
                             children: [
-                              if (showImages && p.imagePath != null)
+                              if (showImages && product.imagePath != null)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(4),
                                     child: Image.file(
-                                      File(p.imagePath!),
+                                      File(product.imagePath!),
                                       width: 32,
                                       height: 32,
                                       fit: BoxFit.cover,
@@ -336,27 +410,42 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                     ),
                                   ),
                                 ),
-                              Flexible(child: Text(p.name)),
+                              Flexible(child: Text(product.name)),
                             ],
                           ),
                         ),
-                        DataCell(Text(p.sku)),
-                        DataCell(Text(p.barcode)),
-                        DataCell(Text(p.sellPrice.toStringAsFixed(2))),
+                        DataCell(Text(product.sku)),
+                        DataCell(Text(product.barcode)),
                         DataCell(
-                          Row(
-                            children: [
-                              Text('${p.stockQty}'),
-                              if (p.isLowStock)
-                                const Padding(
-                                  padding: EdgeInsets.only(left: 4),
-                                  child: Icon(
-                                    Icons.warning,
-                                    size: 14,
-                                    color: Colors.orange,
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              _displayPrice(
+                                product: product,
+                                displayCode: effectiveDisplayCurrency,
+                                currencies: currencies,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('${product.stockQty}'),
+                                if (product.isLowStock)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.warning,
+                                      size: 14,
+                                      color: Colors.orange,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         DataCell(
@@ -368,7 +457,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                 onPressed: () async {
                                   await Navigator.of(context).pushNamed(
                                     Routes.productForm,
-                                    arguments: p.id,
+                                    arguments: product.id,
                                   );
                                   ref.invalidate(productListProvider);
                                 },
@@ -378,7 +467,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                 onPressed: () async {
                                   await ref
                                       .read(productServiceProvider)
-                                      .deactivate(p.id);
+                                      .deactivate(product.id);
                                   ref.invalidate(productListProvider);
                                 },
                               ),
@@ -396,17 +485,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   }
 }
 
-// ── Product Card (Grid View) ────────────────────
-
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
+    required this.formattedPrice,
     required this.onEdit,
     required this.onDelete,
     required this.showImages,
   });
 
   final ProductEntity product;
+  final String formattedPrice;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final bool showImages;
@@ -421,7 +510,6 @@ class _ProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image area
             if (showImages)
               Expanded(
                 flex: 3,
@@ -437,7 +525,6 @@ class _ProductCard extends StatelessWidget {
                           : _placeholder(cs),
                 ),
               ),
-            // Info area
             Expanded(
               flex: showImages ? 2 : 3,
               child: Padding(
@@ -456,7 +543,7 @@ class _ProductCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              product.sellPrice.toStringAsFixed(2),
+                              formattedPrice,
                               style: TextStyle(
                                 color: cs.primary,
                                 fontWeight: FontWeight.bold,
@@ -514,7 +601,7 @@ class _ProductCard extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    product.sellPrice.toStringAsFixed(2),
+                                    formattedPrice,
                                     style: TextStyle(
                                       color: cs.primary,
                                       fontWeight: FontWeight.bold,
