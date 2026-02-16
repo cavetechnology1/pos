@@ -118,7 +118,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_loading)
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
     final currencies = ref.watch(currencyListProvider);
     final categories = ref.watch(categoryListProvider);
@@ -145,15 +146,25 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       border: Border.all(color: Colors.grey.shade300),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: _imagePath != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.file(File(_imagePath!),
+                    child:
+                        _imagePath != null
+                            ? ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(_imagePath!),
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    const Icon(Icons.broken_image, size: 64)),
-                          )
-                        : const Icon(Icons.image, size: 64, color: Colors.grey),
+                                errorBuilder:
+                                    (_, __, ___) => const Icon(
+                                      Icons.broken_image,
+                                      size: 64,
+                                    ),
+                              ),
+                            )
+                            : const Icon(
+                              Icons.image,
+                              size: 64,
+                              color: Colors.grey,
+                            ),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
@@ -171,8 +182,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   children: [
                     TextFormField(
                       controller: _nameCtrl,
-                      decoration: InputDecoration(labelText: t.tr('productName')),
-                      validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                      decoration: InputDecoration(
+                        labelText: t.tr('productName'),
+                      ),
+                      validator:
+                          (v) => v == null || v.isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -181,15 +195,21 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           child: TextFormField(
                             controller: _skuCtrl,
                             decoration: InputDecoration(labelText: t.tr('sku')),
-                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                            validator:
+                                (v) =>
+                                    v == null || v.isEmpty ? 'Required' : null,
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextFormField(
                             controller: _barcodeCtrl,
-                            decoration: InputDecoration(labelText: t.tr('barcode')),
-                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                            decoration: InputDecoration(
+                              labelText: t.tr('barcode'),
+                            ),
+                            validator:
+                                (v) =>
+                                    v == null || v.isEmpty ? 'Required' : null,
                           ),
                         ),
                       ],
@@ -200,7 +220,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _costPriceCtrl,
-                            decoration: InputDecoration(labelText: t.tr('costPrice')),
+                            decoration: InputDecoration(
+                              labelText: t.tr('costPrice'),
+                            ),
                             keyboardType: TextInputType.number,
                           ),
                         ),
@@ -208,9 +230,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _sellPriceCtrl,
-                            decoration: InputDecoration(labelText: t.tr('sellPrice')),
+                            decoration: InputDecoration(
+                              labelText: t.tr('sellPrice'),
+                            ),
                             keyboardType: TextInputType.number,
-                            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+                            validator:
+                                (v) =>
+                                    v == null || v.isEmpty ? 'Required' : null,
                           ),
                         ),
                       ],
@@ -221,7 +247,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _stockCtrl,
-                            decoration: InputDecoration(labelText: t.tr('stock')),
+                            decoration: InputDecoration(
+                              labelText: t.tr('stock'),
+                            ),
                             keyboardType: TextInputType.number,
                           ),
                         ),
@@ -229,7 +257,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _lowStockCtrl,
-                            decoration: InputDecoration(labelText: t.tr('lowStockThreshold')),
+                            decoration: InputDecoration(
+                              labelText: t.tr('lowStockThreshold'),
+                            ),
                             keyboardType: TextInputType.number,
                           ),
                         ),
@@ -240,16 +270,28 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       children: [
                         Expanded(
                           child: currencies.when(
-                            data: (list) => DropdownButtonFormField<String>(
-                              initialValue: _currency,
-                              decoration: InputDecoration(labelText: t.tr('currency')),
-                              items: list
-                                  .map((c) => DropdownMenuItem(
-                                      value: c.code,
-                                      child: Text('${c.code} (${c.symbol})')))
-                                  .toList(),
-                              onChanged: (v) => setState(() => _currency = v ?? 'USD'),
-                            ),
+                            data:
+                                (list) => DropdownButtonFormField<String>(
+                                  initialValue: _currency,
+                                  decoration: InputDecoration(
+                                    labelText: t.tr('currency'),
+                                  ),
+                                  items:
+                                      list
+                                          .map(
+                                            (c) => DropdownMenuItem(
+                                              value: c.code,
+                                              child: Text(
+                                                '${c.code} (${c.symbol})',
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                  onChanged:
+                                      (v) => setState(
+                                        () => _currency = v ?? 'USD',
+                                      ),
+                                ),
                             loading: () => const SizedBox.shrink(),
                             error: (_, __) => const SizedBox.shrink(),
                           ),
@@ -257,16 +299,27 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: categories.when(
-                            data: (list) => DropdownButtonFormField<int?>(
-                              initialValue: _categoryId,
-                              decoration: InputDecoration(labelText: t.tr('category')),
-                              items: [
-                                const DropdownMenuItem(value: null, child: Text('None')),
-                                ...list.map((c) => DropdownMenuItem(
-                                    value: c.id, child: Text(c.name))),
-                              ],
-                              onChanged: (v) => setState(() => _categoryId = v),
-                            ),
+                            data:
+                                (list) => DropdownButtonFormField<int?>(
+                                  initialValue: _categoryId,
+                                  decoration: InputDecoration(
+                                    labelText: t.tr('category'),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem(
+                                      value: null,
+                                      child: Text('None'),
+                                    ),
+                                    ...list.map(
+                                      (c) => DropdownMenuItem(
+                                        value: c.id,
+                                        child: Text(c.name),
+                                      ),
+                                    ),
+                                  ],
+                                  onChanged:
+                                      (v) => setState(() => _categoryId = v),
+                                ),
                             loading: () => const SizedBox.shrink(),
                             error: (_, __) => const SizedBox.shrink(),
                           ),

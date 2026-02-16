@@ -26,8 +26,7 @@ class SaleService {
       throw ArgumentError('Guest customer cannot use due payment.');
     }
 
-    final subtotal =
-        items.fold<double>(0, (sum, item) => sum + item.lineTotal);
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.lineTotal);
     final totalAmount = subtotal - discountAmount + taxAmount;
     final dueAmount = totalAmount - paidAmount;
     final status = dueAmount > 0 ? 'due' : 'completed';
@@ -110,8 +109,11 @@ class SaleService {
   }
 
   Future<List<SaleItemEntity>> getItems(int saleId) async {
-    final rows = await _db.db.query('sale_items',
-        where: 'sale_id = ?', whereArgs: [saleId]);
+    final rows = await _db.db.query(
+      'sale_items',
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+    );
     return rows.map(SaleItemEntity.fromMap).toList();
   }
 
@@ -152,8 +154,12 @@ class SaleService {
   }
 
   Future<List<DuePaymentEntity>> getDuePayments(int saleId) async {
-    final rows = await _db.db.query('due_payments',
-        where: 'sale_id = ?', whereArgs: [saleId], orderBy: 'paid_at DESC');
+    final rows = await _db.db.query(
+      'due_payments',
+      where: 'sale_id = ?',
+      whereArgs: [saleId],
+      orderBy: 'paid_at DESC',
+    );
     return rows.map(DuePaymentEntity.fromMap).toList();
   }
 }

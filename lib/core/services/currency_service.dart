@@ -11,8 +11,11 @@ class CurrencyService {
   }
 
   Future<CurrencyEntity?> getByCode(String code) async {
-    final rows = await _db.db
-        .query('currencies', where: 'code = ?', whereArgs: [code]);
+    final rows = await _db.db.query(
+      'currencies',
+      where: 'code = ?',
+      whereArgs: [code],
+    );
     return rows.isEmpty ? null : CurrencyEntity.fromMap(rows.first);
   }
 
@@ -34,8 +37,7 @@ class CurrencyService {
   }
 
   /// Convert [amount] from [fromCode] to [toCode] using stored rates.
-  Future<double> convert(
-      double amount, String fromCode, String toCode) async {
+  Future<double> convert(double amount, String fromCode, String toCode) async {
     if (fromCode == toCode) return amount;
     final from = await getByCode(fromCode);
     final to = await getByCode(toCode);

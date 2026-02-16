@@ -109,7 +109,8 @@ const translationsEn = <String, String>{
   'categoryNameHint': 'e.g. Beverages, Electronics...',
   'noCategories': 'No categories yet.',
   'searchCategories': 'Search categories...',
-  'deleteCategoryWarning': 'This category has products. They will be uncategorized.',
+  'deleteCategoryWarning':
+      'This category has products. They will be uncategorized.',
   'deleteCategoryConfirm': 'Delete category',
 
   // ── Customers ──────────────────────────────
@@ -137,8 +138,10 @@ const translationsEn = <String, String>{
   'displayCurrency': 'Display Currency',
   'chooseCurrency': 'Choose Currency',
   'useBaseCurrency': 'Use Shop Base Currency',
-  'displayCurrencyHint': 'UI-only display conversion. Saved sale values remain in base currency.',
-  'guestDueNotAllowed': 'Due payment is allowed only for a selected customer (not Walk-in).',
+  'displayCurrencyHint':
+      'UI-only display conversion. Saved sale values remain in base currency.',
+  'guestDueNotAllowed':
+      'Due payment is allowed only for a selected customer (not Walk-in).',
   'cash': 'Cash',
   'card': 'Card',
   'due': 'Due',
@@ -166,7 +169,8 @@ const translationsEn = <String, String>{
   'receiptTotalCaps': 'TOTAL',
   'receiptThankYou': 'Thank you!',
   'receiptGeneratedTitle': 'Receipt Generated',
-  'receiptGeneratedMessage': 'No thermal printer is available. A receipt file has been generated successfully.',
+  'receiptGeneratedMessage':
+      'No thermal printer is available. A receipt file has been generated successfully.',
   'receiptPreviewTitle': 'Receipt Preview',
   'openFolder': 'Open Folder',
   'openPdf': 'Open PDF',
@@ -175,7 +179,8 @@ const translationsEn = <String, String>{
   'statusDue': 'Due',
   'statusRefunded': 'Refunded',
   'enableShiftFeature': 'Enable Shift Management',
-  'enableShiftFeatureDesc': 'Require shift open/close workflow before checkout.',
+  'enableShiftFeatureDesc':
+      'Require shift open/close workflow before checkout.',
 
   // ── Dues ───────────────────────────────────
   'dueList': 'Due List',
@@ -230,7 +235,8 @@ const translationsEn = <String, String>{
   'fontFamily': 'Font Family',
   'fontSize': 'Font Size',
   'fontScale': 'Zoom',
-  'fontScaleHint': 'Use this slider like Office zoom to scale all app text globally.',
+  'fontScaleHint':
+      'Use this slider like Office zoom to scale all app text globally.',
   'boldText': 'Bold Text',
   'boldTextDesc': 'Make all text bold throughout the app',
   'preview': 'Preview',
@@ -264,13 +270,16 @@ const translationsEn = <String, String>{
   'backupRestored': 'Backup restored. Restart recommended.',
   'noBackups': 'No backups found.',
   'backupHintTitle': 'Data Safety',
-  'backupHintBody': 'Automatic backup runs once daily on app start and keeps the last 7 daily copies.',
+  'backupHintBody':
+      'Automatic backup runs once daily on app start and keeps the last 7 daily copies.',
   'backupTodayDone': 'Today\'s auto backup is completed.',
-  'backupTodayPending': 'Today\'s auto backup is pending. Restart app to trigger it.',
+  'backupTodayPending':
+      'Today\'s auto backup is pending. Restart app to trigger it.',
   'backupLastAutoDate': 'Last auto backup date',
   'backupNever': 'Never',
   'autoBackupEnabled': 'Automatic Backup',
-  'autoBackupEnabledDesc': 'Run automatic backups using the configured schedule.',
+  'autoBackupEnabledDesc':
+      'Run automatic backups using the configured schedule.',
   'autoBackupTime': 'Automatic Backup Time',
   'backupDestination': 'Backup Destination',
   'backupDestinationDefault': 'Default app backup folder',

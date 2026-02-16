@@ -48,9 +48,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           Expanded(
                             child: Text(
                               t.tr('customers'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
+                              style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ),
@@ -63,7 +61,8 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           hintText: t.tr('searchCustomers'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                     ],
                   );
@@ -73,9 +72,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                   children: [
                     Text(
                       t.tr('customers'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
@@ -86,7 +83,8 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           hintText: t.tr('searchCustomers'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -102,13 +100,17 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
               data: (customers) {
-                final filtered = _search.isEmpty
-                    ? customers
-                    : customers
-                        .where((c) =>
-                            c.name.toLowerCase().contains(_search) ||
-                            (c.phone?.toLowerCase().contains(_search) ?? false))
-                        .toList();
+                final filtered =
+                    _search.isEmpty
+                        ? customers
+                        : customers
+                            .where(
+                              (c) =>
+                                  c.name.toLowerCase().contains(_search) ||
+                                  (c.phone?.toLowerCase().contains(_search) ??
+                                      false),
+                            )
+                            .toList();
 
                 if (filtered.isEmpty) {
                   return Center(child: Text(t.tr('noCustomers')));
@@ -117,55 +119,83 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                        child: DataTable(
-                          columns: [
-                            const DataColumn(label: Text('#')),
-                            DataColumn(label: Text(t.tr('name'))),
-                            DataColumn(label: Text(t.tr('phone'))),
-                            DataColumn(label: Text(t.tr('email'))),
-                            DataColumn(label: Text(t.tr('creditLimit')), numeric: true),
-                            DataColumn(label: Text(t.tr('actions'))),
-                          ],
-                          rows: List.generate(filtered.length, (i) {
-                            final c = filtered[i];
-                            return DataRow(cells: [
-                              DataCell(Text('${i + 1}')),
-                              DataCell(Text(c.name)),
-                              DataCell(Text(c.phone ?? '–')),
-                              DataCell(Text(c.email ?? '–')),
-                              DataCell(Text(c.creditLimit?.toStringAsFixed(2) ?? '–')),
-                              DataCell(Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit, size: 18),
-                                    onPressed: () async {
-                                      await Navigator.of(context).pushNamed(
-                                          Routes.customerForm,
-                                          arguments: c.id);
-                                      ref.invalidate(customerListProvider);
-                                    },
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete, size: 18),
-                                    onPressed: () async {
-                                      await ref
-                                          .read(customerServiceProvider)
-                                          .delete(c.id);
-                                      ref.invalidate(customerListProvider);
-                                    },
-                                  ),
-                                ],
-                              )),
-                            ]);
-                          }),
+                    builder:
+                        (context, constraints) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: constraints.maxWidth,
+                            ),
+                            child: DataTable(
+                              columns: [
+                                const DataColumn(label: Text('#')),
+                                DataColumn(label: Text(t.tr('name'))),
+                                DataColumn(label: Text(t.tr('phone'))),
+                                DataColumn(label: Text(t.tr('email'))),
+                                DataColumn(
+                                  label: Text(t.tr('creditLimit')),
+                                  numeric: true,
+                                ),
+                                DataColumn(label: Text(t.tr('actions'))),
+                              ],
+                              rows: List.generate(filtered.length, (i) {
+                                final c = filtered[i];
+                                return DataRow(
+                                  cells: [
+                                    DataCell(Text('${i + 1}')),
+                                    DataCell(Text(c.name)),
+                                    DataCell(Text(c.phone ?? '–')),
+                                    DataCell(Text(c.email ?? '–')),
+                                    DataCell(
+                                      Text(
+                                        c.creditLimit?.toStringAsFixed(2) ??
+                                            '–',
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.edit,
+                                              size: 18,
+                                            ),
+                                            onPressed: () async {
+                                              await Navigator.of(
+                                                context,
+                                              ).pushNamed(
+                                                Routes.customerForm,
+                                                arguments: c.id,
+                                              );
+                                              ref.invalidate(
+                                                customerListProvider,
+                                              );
+                                            },
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete,
+                                              size: 18,
+                                            ),
+                                            onPressed: () async {
+                                              await ref
+                                                  .read(customerServiceProvider)
+                                                  .delete(c.id);
+                                              ref.invalidate(
+                                                customerListProvider,
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
                   ),
                 );
               },

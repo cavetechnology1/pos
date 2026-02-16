@@ -21,12 +21,7 @@ Future<void> main() async {
   unawaited(ProductService().warmUpCache());
   unawaited(BackupService().ensureScheduledAutoBackup(prefs));
 
-  runApp(
-    ProviderScope(
-      overrides: savedPrefs,
-      child: const PosApp(),
-    ),
-  );
+  runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
 }
 
 Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
@@ -49,9 +44,10 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
 
   final fontSizeOffset = await prefs.getDouble('font_size_offset');
   if (fontSizeOffset != null) {
-    final normalized = fontSizeOffset.abs() > 1
-        ? (fontSizeOffset / 10.0).clamp(-0.15, 0.40)
-        : fontSizeOffset.clamp(-0.15, 0.40);
+    final normalized =
+        fontSizeOffset.abs() > 1
+            ? (fontSizeOffset / 10.0).clamp(-0.15, 0.40)
+            : fontSizeOffset.clamp(-0.15, 0.40);
     overrides.add(fontSizeOffsetProvider.overrideWith((ref) => normalized));
   }
 
@@ -67,5 +63,3 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
 
   return overrides;
 }
-
-

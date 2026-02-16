@@ -10,8 +10,11 @@ class CustomerService {
   }
 
   Future<CustomerEntity?> getById(int id) async {
-    final rows =
-        await _db.db.query('customers', where: 'id = ?', whereArgs: [id]);
+    final rows = await _db.db.query(
+      'customers',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return rows.isEmpty ? null : CustomerEntity.fromMap(rows.first);
   }
 

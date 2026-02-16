@@ -23,35 +23,40 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isEdit ? t.tr('editCategory') : t.tr('addCategory')),
-        content: SizedBox(
-          width: 360,
-          child: TextField(
-            controller: nameCtrl,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: t.tr('categoryName'),
-              hintText: t.tr('categoryNameHint'),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(isEdit ? t.tr('editCategory') : t.tr('addCategory')),
+            content: SizedBox(
+              width: 360,
+              child: TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: t.tr('categoryName'),
+                  hintText: t.tr('categoryNameHint'),
+                ),
+                onSubmitted: (_) => _submitCategory(ctx, nameCtrl, category),
+              ),
             ),
-            onSubmitted: (_) => _submitCategory(ctx, nameCtrl, category),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => _submitCategory(ctx, nameCtrl, category),
+                child: Text(t.tr('save')),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(t.tr('cancel'))),
-          FilledButton(
-            onPressed: () => _submitCategory(ctx, nameCtrl, category),
-            child: Text(t.tr('save')),
-          ),
-        ],
-      ),
     );
   }
 
   Future<void> _submitCategory(
-      BuildContext ctx, TextEditingController ctrl, CategoryEntity? existing) async {
+    BuildContext ctx,
+    TextEditingController ctrl,
+    CategoryEntity? existing,
+  ) async {
     final name = ctrl.text.trim();
     if (name.isEmpty) return;
     final nav = Navigator.of(ctx);
@@ -67,31 +72,35 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
   Future<void> _deleteCategory(CategoryEntity category) async {
     final t = AppLocalizations.of(context);
-    final count =
-        await ref.read(productServiceProvider).productCountForCategory(category.id);
+    final count = await ref
+        .read(productServiceProvider)
+        .productCountForCategory(category.id);
     if (!mounted) return;
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.tr('delete')),
-        content: Text(
-          count > 0
-              ? '${t.tr('deleteCategoryWarning')} ($count ${t.tr('products').toLowerCase()})'
-              : '${t.tr('deleteCategoryConfirm')} "${category.name}"?',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(t.tr('cancel'))),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            child: Text(t.tr('delete')),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('delete')),
+            content: Text(
+              count > 0
+                  ? '${t.tr('deleteCategoryWarning')} ($count ${t.tr('products').toLowerCase()})'
+                  : '${t.tr('deleteCategoryConfirm')} "${category.name}"?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                ),
+                child: Text(t.tr('delete')),
+              ),
+            ],
           ),
-        ],
-      ),
     );
     if (confirm != true) return;
 
@@ -131,9 +140,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           Expanded(
                             child: Text(
                               t.tr('categories'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
+                              style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ),
@@ -146,7 +153,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           hintText: t.tr('searchCategories'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                     ],
                   );
@@ -156,9 +164,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   children: [
                     Text(
                       t.tr('categories'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
@@ -169,7 +175,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           hintText: t.tr('searchCategories'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -187,20 +194,25 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
               data: (categories) {
-                final filtered = _search.isEmpty
-                    ? categories
-                    : categories
-                        .where(
-                            (c) => c.name.toLowerCase().contains(_search))
-                        .toList();
+                final filtered =
+                    _search.isEmpty
+                        ? categories
+                        : categories
+                            .where(
+                              (c) => c.name.toLowerCase().contains(_search),
+                            )
+                            .toList();
 
                 if (filtered.isEmpty) {
                   return Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.category,
-                            size: 64, color: Colors.grey.shade300),
+                        Icon(
+                          Icons.category,
+                          size: 64,
+                          color: Colors.grey.shade300,
+                        ),
                         const SizedBox(height: 12),
                         Text(t.tr('noCategories')),
                       ],
@@ -218,13 +230,18 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         leading: CircleAvatar(
                           backgroundColor:
                               Theme.of(context).colorScheme.primaryContainer,
-                          child: Icon(Icons.category,
-                              color:
-                                  Theme.of(context).colorScheme.onPrimaryContainer),
+                          child: Icon(
+                            Icons.category,
+                            color:
+                                Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
+                          ),
                         ),
-                        title: Text(cat.name,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
+                        title: Text(
+                          cat.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         subtitle: FutureBuilder<int>(
                           future: ref
                               .read(productServiceProvider)
@@ -232,7 +249,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           builder: (_, snap) {
                             final count = snap.data ?? 0;
                             return Text(
-                                '$count ${t.tr('products').toLowerCase()}');
+                              '$count ${t.tr('products').toLowerCase()}',
+                            );
                           },
                         ),
                         trailing: Row(
@@ -241,8 +259,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                             IconButton(
                               icon: const Icon(Icons.edit, size: 20),
                               tooltip: t.tr('edit'),
-                              onPressed: () =>
-                                  _showAddEditDialog(category: cat),
+                              onPressed:
+                                  () => _showAddEditDialog(category: cat),
                             ),
                             IconButton(
                               icon: const Icon(Icons.delete, size: 20),

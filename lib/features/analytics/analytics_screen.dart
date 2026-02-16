@@ -39,8 +39,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final daily = await svc.dailyRevenue(from: _range.start, to: _range.end);
     final topProd = await svc.topProducts();
     final topCust = await svc.topCustomers();
-    final payMix =
-        await svc.paymentMethodBreakdown(from: _range.start, to: _range.end);
+    final payMix = await svc.paymentMethodBreakdown(
+      from: _range.start,
+      to: _range.end,
+    );
 
     if (mounted) {
       setState(() {
@@ -72,189 +74,236 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final t = AppLocalizations.of(context);
     return AppShell(
       currentRoute: Routes.analytics,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header
-                  Row(
-                    children: [
-                      Text(t.tr('analytics'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.bold)),
-                      const Spacer(),
-                      OutlinedButton.icon(
-                        onPressed: _pickRange,
-                        icon: const Icon(Icons.calendar_today, size: 16),
-                        label: Text(
-                            '${_fmtDate(_range.start)} – ${_fmtDate(_range.end)}'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Summary cards
-                  if (_totals != null) ...[
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 16,
+      body:
+          _loading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
                       children: [
-                        _SummaryCard(
+                        Text(
+                          t.tr('analytics'),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const Spacer(),
+                        OutlinedButton.icon(
+                          onPressed: _pickRange,
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text(
+                            '${_fmtDate(_range.start)} – ${_fmtDate(_range.end)}',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Summary cards
+                    if (_totals != null) ...[
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 16,
+                        children: [
+                          _SummaryCard(
                             label: t.tr('salesCount2'),
                             value: '${_totals!['sale_count']?.toInt() ?? 0}',
-                            icon: Icons.receipt),
-                        _SummaryCard(
+                            icon: Icons.receipt,
+                          ),
+                          _SummaryCard(
                             label: t.tr('revenue'),
                             value:
                                 '\$${_totals!['total_revenue']?.toStringAsFixed(2) ?? '0'}',
-                            icon: Icons.attach_money),
-                        _SummaryCard(
+                            icon: Icons.attach_money,
+                          ),
+                          _SummaryCard(
                             label: t.tr('paid'),
                             value:
                                 '\$${_totals!['total_paid']?.toStringAsFixed(2) ?? '0'}',
-                            icon: Icons.payments),
-                        _SummaryCard(
+                            icon: Icons.payments,
+                          ),
+                          _SummaryCard(
                             label: t.tr('outstanding'),
                             value:
                                 '\$${_totals!['total_due']?.toStringAsFixed(2) ?? '0'}',
                             icon: Icons.money_off,
-                            color: Colors.red),
-                      ],
-                    ),
-                    const SizedBox(height: 32),
-                  ],
+                            color: Colors.red,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                    ],
 
-                  // Daily revenue chart
-                  if (_daily != null && _daily!.isNotEmpty) ...[
-                    Text(t.tr('dailyRevenue'),
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 250,
-                      child: BarChart(
-                        BarChartData(
-                          barGroups: _daily!.asMap().entries.map((e) {
-                            final rev = (e.value['revenue'] as num?)?.toDouble() ?? 0;
-                            return BarChartGroupData(x: e.key, barRods: [
-                              BarChartRodData(
-                                  toY: rev,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  width: 12,
-                                  borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(4))),
-                            ]);
-                          }).toList(),
-                          titlesData: FlTitlesData(
-                            bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                getTitlesWidget: (value, _) {
-                                  final idx = value.toInt();
-                                  if (idx < 0 || idx >= _daily!.length) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  final day =
-                                      _daily![idx]['day']?.toString() ?? '';
-                                  return Text(day.length >= 10 ? day.substring(5) : day,
-                                      style: const TextStyle(fontSize: 9));
-                                },
+                    // Daily revenue chart
+                    if (_daily != null && _daily!.isNotEmpty) ...[
+                      Text(
+                        t.tr('dailyRevenue'),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 250,
+                        child: BarChart(
+                          BarChartData(
+                            barGroups:
+                                _daily!.asMap().entries.map((e) {
+                                  final rev =
+                                      (e.value['revenue'] as num?)
+                                          ?.toDouble() ??
+                                      0;
+                                  return BarChartGroupData(
+                                    x: e.key,
+                                    barRods: [
+                                      BarChartRodData(
+                                        toY: rev,
+                                        color:
+                                            Theme.of(
+                                              context,
+                                            ).colorScheme.primary,
+                                        width: 12,
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(4),
+                                            ),
+                                      ),
+                                    ],
+                                  );
+                                }).toList(),
+                            titlesData: FlTitlesData(
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  getTitlesWidget: (value, _) {
+                                    final idx = value.toInt();
+                                    if (idx < 0 || idx >= _daily!.length) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final day =
+                                        _daily![idx]['day']?.toString() ?? '';
+                                    return Text(
+                                      day.length >= 10 ? day.substring(5) : day,
+                                      style: const TextStyle(fontSize: 9),
+                                    );
+                                  },
+                                ),
+                              ),
+                              leftTitles: const AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 60,
+                                ),
+                              ),
+                              topTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false),
+                              ),
+                              rightTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false),
                               ),
                             ),
-                            leftTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: true, reservedSize: 60)),
-                            topTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            rightTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
+                            gridData: const FlGridData(show: true),
+                            borderData: FlBorderData(show: false),
                           ),
-                          gridData: const FlGridData(show: true),
-                          borderData: FlBorderData(show: false),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 32),
-                  ],
+                      const SizedBox(height: 32),
+                    ],
 
-                  // Top products + Top customers side by side
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Top Products
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.tr('topProducts'),
-                                style: Theme.of(context).textTheme.titleLarge),
-                            const SizedBox(height: 8),
-                            if (_topProducts != null)
-                              ...(_topProducts!.map((p) => ListTile(
+                    // Top products + Top customers side by side
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top Products
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t.tr('topProducts'),
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              if (_topProducts != null)
+                                ...(_topProducts!.map(
+                                  (p) => ListTile(
                                     dense: true,
                                     title: Text(
-                                        p['product_name']?.toString() ?? ''),
+                                      p['product_name']?.toString() ?? '',
+                                    ),
                                     trailing: Text(
-                                        'Qty: ${p['total_qty']}  •  \$${(p['total_revenue'] as num?)?.toStringAsFixed(2) ?? '0'}'),
-                                  ))),
-                          ],
+                                      'Qty: ${p['total_qty']}  •  \$${(p['total_revenue'] as num?)?.toStringAsFixed(2) ?? '0'}',
+                                    ),
+                                  ),
+                                )),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 24),
-                      // Top Customers
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.tr('topCustomers'),
-                                style: Theme.of(context).textTheme.titleLarge),
-                            const SizedBox(height: 8),
-                            if (_topCustomers != null)
-                              ...(_topCustomers!.map((c) => ListTile(
+                        const SizedBox(width: 24),
+                        // Top Customers
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                t.tr('topCustomers'),
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              if (_topCustomers != null)
+                                ...(_topCustomers!.map(
+                                  (c) => ListTile(
                                     dense: true,
                                     title: Text(c['name']?.toString() ?? ''),
                                     trailing: Text(
-                                        'Spend: \$${(c['total_spend'] as num?)?.toStringAsFixed(2) ?? '0'}'),
-                                  ))),
-                          ],
+                                      'Spend: \$${(c['total_spend'] as num?)?.toStringAsFixed(2) ?? '0'}',
+                                    ),
+                                  ),
+                                )),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 32),
+
+                    // Payment method mix
+                    if (_paymentMix != null && _paymentMix!.isNotEmpty) ...[
+                      Text(
+                        t.tr('paymentMethods'),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 200,
+                        child: PieChart(
+                          PieChartData(
+                            sections:
+                                _paymentMix!.map((m) {
+                                  final total =
+                                      (m['total'] as num?)?.toDouble() ?? 0;
+                                  final method =
+                                      m['payment_method']?.toString() ?? '';
+                                  return PieChartSectionData(
+                                    value: total,
+                                    title:
+                                        '$method\n\$${total.toStringAsFixed(0)}',
+                                    titleStyle: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    radius: 80,
+                                  );
+                                }).toList(),
+                            sectionsSpace: 2,
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Payment method mix
-                  if (_paymentMix != null && _paymentMix!.isNotEmpty) ...[
-                    Text(t.tr('paymentMethods'),
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 200,
-                      child: PieChart(
-                        PieChartData(
-                          sections: _paymentMix!.map((m) {
-                            final total =
-                                (m['total'] as num?)?.toDouble() ?? 0;
-                            final method = m['payment_method']?.toString() ?? '';
-                            return PieChartSectionData(
-                              value: total,
-                              title: '$method\n\$${total.toStringAsFixed(0)}',
-                              titleStyle: const TextStyle(
-                                  fontSize: 10, fontWeight: FontWeight.bold),
-                              radius: 80,
-                            );
-                          }).toList(),
-                          sectionsSpace: 2,
-                        ),
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
     );
   }
 
@@ -263,11 +312,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard(
-      {required this.label,
-      required this.value,
-      required this.icon,
-      this.color});
+  const _SummaryCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.color,
+  });
   final String label;
   final String value;
   final IconData icon;
@@ -285,11 +335,12 @@ class _SummaryCard extends StatelessWidget {
           children: [
             Icon(icon, color: c),
             const SizedBox(height: 8),
-            Text(value,
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.bold)),
+            Text(
+              value,
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
             Text(label),
           ],
         ),

@@ -31,7 +31,11 @@ class ShiftService {
       'status': 'open',
     });
 
-    await _log(userId, 'shift_open', 'Opened shift #$shiftId with cash $openingCash');
+    await _log(
+      userId,
+      'shift_open',
+      'Opened shift #$shiftId with cash $openingCash',
+    );
 
     final rows = await _db.db.query(
       'shift_sessions',

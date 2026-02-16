@@ -73,21 +73,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       'assets/images/cave_logo.png',
                       width: 80,
                       height: 80,
-                      errorBuilder: (_, __, ___) =>
-                          Icon(Icons.storefront, size: 64, color: cs.primary),
+                      errorBuilder:
+                          (_, __, ___) => Icon(
+                            Icons.storefront,
+                            size: 64,
+                            color: cs.primary,
+                          ),
                     ),
                   ),
                   const SizedBox(height: 8),
-                    Text(t.tr('appTitle'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold)),
-                  Text('كهف',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(color: cs.primary)),
+                  Text(
+                    t.tr('appTitle'),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    'كهف',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleMedium?.copyWith(color: cs.primary),
+                  ),
                   const SizedBox(height: 24),
                   TextFormField(
                     controller: _usernameCtrl,
@@ -96,8 +102,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       prefixIcon: const Icon(Icons.person),
                     ),
                     textInputAction: TextInputAction.next,
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    validator:
+                        (v) => v == null || v.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -109,15 +115,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     obscureText: true,
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _login(),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    validator:
+                        (v) => v == null || v.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 8),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child:
-                          Text(_error!, style: TextStyle(color: cs.error)),
+                      child: Text(_error!, style: TextStyle(color: cs.error)),
                     ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -125,23 +130,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     height: 48,
                     child: FilledButton(
                       onPressed: _loading ? null : _login,
-                      child: _loading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(t.tr('loginButton')),
+                      child:
+                          _loading
+                              ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : Text(t.tr('loginButton')),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(t.tr('loginHint'),
-                      style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    t.tr('loginHint'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   const SizedBox(height: 8),
-                  Text('v1.0.0',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: cs.outline,
-                          )),
+                  Text(
+                    'v1.0.0',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: cs.outline),
+                  ),
                 ],
               ),
             ),

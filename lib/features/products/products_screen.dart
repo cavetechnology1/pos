@@ -20,14 +20,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   bool _gridView = false;
 
   List<ProductEntity> _sortAndFilter(List<ProductEntity> products) {
-    var filtered = _search.isEmpty
-        ? products.toList()
-        : products
-            .where((p) =>
-                p.name.toLowerCase().contains(_search) ||
-                p.sku.toLowerCase().contains(_search) ||
-                p.barcode.toLowerCase().contains(_search))
-            .toList();
+    var filtered =
+        _search.isEmpty
+            ? products.toList()
+            : products
+                .where(
+                  (p) =>
+                      p.name.toLowerCase().contains(_search) ||
+                      p.sku.toLowerCase().contains(_search) ||
+                      p.barcode.toLowerCase().contains(_search),
+                )
+                .toList();
 
     switch (_sortBy) {
       case 'name_asc':
@@ -71,12 +74,30 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       prefixIcon: Icon(Icons.sort),
                     ),
                     items: [
-                      DropdownMenuItem(value: 'name_asc', child: Text(t.tr('sortNameAsc'))),
-                      DropdownMenuItem(value: 'name_desc', child: Text(t.tr('sortNameDesc'))),
-                      DropdownMenuItem(value: 'price_asc', child: Text(t.tr('sortPriceAsc'))),
-                      DropdownMenuItem(value: 'price_desc', child: Text(t.tr('sortPriceDesc'))),
-                      DropdownMenuItem(value: 'stock_asc', child: Text(t.tr('sortStockAsc'))),
-                      DropdownMenuItem(value: 'stock_desc', child: Text(t.tr('sortStockDesc'))),
+                      DropdownMenuItem(
+                        value: 'name_asc',
+                        child: Text(t.tr('sortNameAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'name_desc',
+                        child: Text(t.tr('sortNameDesc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'price_asc',
+                        child: Text(t.tr('sortPriceAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'price_desc',
+                        child: Text(t.tr('sortPriceDesc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'stock_asc',
+                        child: Text(t.tr('sortStockAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'stock_desc',
+                        child: Text(t.tr('sortStockDesc')),
+                      ),
                     ],
                     onChanged: (v) => setState(() => _sortBy = v ?? 'name_asc'),
                   ),
@@ -105,12 +126,30 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       prefixIcon: Icon(Icons.sort),
                     ),
                     items: [
-                      DropdownMenuItem(value: 'name_asc', child: Text(t.tr('sortNameAsc'))),
-                      DropdownMenuItem(value: 'name_desc', child: Text(t.tr('sortNameDesc'))),
-                      DropdownMenuItem(value: 'price_asc', child: Text(t.tr('sortPriceAsc'))),
-                      DropdownMenuItem(value: 'price_desc', child: Text(t.tr('sortPriceDesc'))),
-                      DropdownMenuItem(value: 'stock_asc', child: Text(t.tr('sortStockAsc'))),
-                      DropdownMenuItem(value: 'stock_desc', child: Text(t.tr('sortStockDesc'))),
+                      DropdownMenuItem(
+                        value: 'name_asc',
+                        child: Text(t.tr('sortNameAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'name_desc',
+                        child: Text(t.tr('sortNameDesc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'price_asc',
+                        child: Text(t.tr('sortPriceAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'price_desc',
+                        child: Text(t.tr('sortPriceDesc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'stock_asc',
+                        child: Text(t.tr('sortStockAsc')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'stock_desc',
+                        child: Text(t.tr('sortStockDesc')),
+                      ),
                     ],
                     onChanged: (v) => setState(() => _sortBy = v ?? 'name_asc'),
                   );
@@ -123,9 +162,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           Expanded(
                             child: Text(
                               t.tr('products'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
+                              style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ),
@@ -138,7 +175,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           hintText: t.tr('searchProducts'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                       const SizedBox(height: 8),
                       compactSortControl,
@@ -155,9 +193,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   children: [
                     Text(
                       t.tr('products'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
+                      style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
@@ -168,8 +204,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           hintText: t.tr('searchProducts'),
                           prefixIcon: const Icon(Icons.search),
                         ),
-                        onChanged: (v) =>
-                            setState(() => _search = v.toLowerCase()),
+                        onChanged:
+                            (v) => setState(() => _search = v.toLowerCase()),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -208,7 +244,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  Widget _buildGridView(BuildContext context, List<ProductEntity> products, AppLocalizations t) {
+  Widget _buildGridView(
+    BuildContext context,
+    List<ProductEntity> products,
+    AppLocalizations t,
+  ) {
     return GridView.builder(
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -223,7 +263,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         return _ProductCard(
           product: p,
           onEdit: () async {
-            await Navigator.of(context).pushNamed(Routes.productForm, arguments: p.id);
+            await Navigator.of(
+              context,
+            ).pushNamed(Routes.productForm, arguments: p.id);
             ref.invalidate(productListProvider);
           },
           onDelete: () async {
@@ -235,94 +277,114 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  Widget _buildTableView(BuildContext context, List<ProductEntity> products, AppLocalizations t) {
+  Widget _buildTableView(
+    BuildContext context,
+    List<ProductEntity> products,
+    AppLocalizations t,
+  ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: DataTable(
-              columns: [
-                const DataColumn(label: Text('#')),
-                DataColumn(label: Text(t.tr('name'))),
-                DataColumn(label: Text(t.tr('sku'))),
-                DataColumn(label: Text(t.tr('barcode'))),
-                DataColumn(label: Text(t.tr('price')), numeric: true),
-                DataColumn(label: Text(t.tr('stock')), numeric: true),
-                DataColumn(label: Text(t.tr('actions'))),
-              ],
-              rows: List.generate(products.length, (i) {
-                final p = products[i];
-                return DataRow(
-                  color: p.isLowStock
-                      ? WidgetStatePropertyAll(
-                          Colors.orange.withValues(alpha: 0.08))
-                      : null,
-                  cells: [
-                    DataCell(Text('${i + 1}')),
-                    DataCell(Row(
-                      children: [
-                        if (p.imagePath != null)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: Image.file(File(p.imagePath!),
-                                  width: 32,
-                                  height: 32,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) =>
-                                      const Icon(Icons.image, size: 32)),
-                            ),
-                          ),
-                        Flexible(child: Text(p.name)),
-                      ],
-                    )),
-                    DataCell(Text(p.sku)),
-                    DataCell(Text(p.barcode)),
-                    DataCell(Text(p.sellPrice.toStringAsFixed(2))),
-                    DataCell(Row(
-                      children: [
-                        Text('${p.stockQty}'),
-                        if (p.isLowStock)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4),
-                            child: Icon(Icons.warning,
-                                size: 14, color: Colors.orange),
-                          ),
-                      ],
-                    )),
-                    DataCell(Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit, size: 18),
-                          onPressed: () async {
-                            await Navigator.of(context).pushNamed(
-                                Routes.productForm,
-                                arguments: p.id);
-                            ref.invalidate(productListProvider);
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete, size: 18),
-                          onPressed: () async {
-                            await ref
-                                .read(productServiceProvider)
-                                .deactivate(p.id);
-                            ref.invalidate(productListProvider);
-                          },
-                        ),
-                      ],
-                    )),
+        builder:
+            (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: DataTable(
+                  columns: [
+                    const DataColumn(label: Text('#')),
+                    DataColumn(label: Text(t.tr('name'))),
+                    DataColumn(label: Text(t.tr('sku'))),
+                    DataColumn(label: Text(t.tr('barcode'))),
+                    DataColumn(label: Text(t.tr('price')), numeric: true),
+                    DataColumn(label: Text(t.tr('stock')), numeric: true),
+                    DataColumn(label: Text(t.tr('actions'))),
                   ],
-                );
-              }),
+                  rows: List.generate(products.length, (i) {
+                    final p = products[i];
+                    return DataRow(
+                      color:
+                          p.isLowStock
+                              ? WidgetStatePropertyAll(
+                                Colors.orange.withValues(alpha: 0.08),
+                              )
+                              : null,
+                      cells: [
+                        DataCell(Text('${i + 1}')),
+                        DataCell(
+                          Row(
+                            children: [
+                              if (p.imagePath != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: Image.file(
+                                      File(p.imagePath!),
+                                      width: 32,
+                                      height: 32,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, __, ___) =>
+                                              const Icon(Icons.image, size: 32),
+                                    ),
+                                  ),
+                                ),
+                              Flexible(child: Text(p.name)),
+                            ],
+                          ),
+                        ),
+                        DataCell(Text(p.sku)),
+                        DataCell(Text(p.barcode)),
+                        DataCell(Text(p.sellPrice.toStringAsFixed(2))),
+                        DataCell(
+                          Row(
+                            children: [
+                              Text('${p.stockQty}'),
+                              if (p.isLowStock)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 4),
+                                  child: Icon(
+                                    Icons.warning,
+                                    size: 14,
+                                    color: Colors.orange,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit, size: 18),
+                                onPressed: () async {
+                                  await Navigator.of(context).pushNamed(
+                                    Routes.productForm,
+                                    arguments: p.id,
+                                  );
+                                  ref.invalidate(productListProvider);
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete, size: 18),
+                                onPressed: () async {
+                                  await ref
+                                      .read(productServiceProvider)
+                                      .deactivate(p.id);
+                                  ref.invalidate(productListProvider);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ),
+              ),
             ),
-          ),
-        ),
       ),
     );
   }
@@ -356,13 +418,14 @@ class _ProductCard extends StatelessWidget {
               flex: 3,
               child: Container(
                 color: cs.surfaceContainerHighest,
-                child: product.imagePath != null
-                    ? Image.file(
-                        File(product.imagePath!),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _placeholder(cs),
-                      )
-                    : _placeholder(cs),
+                child:
+                    product.imagePath != null
+                        ? Image.file(
+                          File(product.imagePath!),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _placeholder(cs),
+                        )
+                        : _placeholder(cs),
               ),
             ),
             // Info area
@@ -376,8 +439,8 @@ class _ProductCard extends StatelessWidget {
                     Text(
                       product.name,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -395,7 +458,8 @@ class _ProductCard extends StatelessWidget {
                         Icon(
                           Icons.inventory_2,
                           size: 14,
-                          color: product.isLowStock ? Colors.orange : Colors.grey,
+                          color:
+                              product.isLowStock ? Colors.orange : Colors.grey,
                         ),
                         const SizedBox(width: 4),
                         Text(

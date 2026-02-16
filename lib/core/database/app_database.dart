@@ -205,8 +205,12 @@ class AppDatabase {
         FOREIGN KEY (user_id) REFERENCES users(id)
       )
     ''');
-    batch.execute('CREATE INDEX idx_shift_user_status ON shift_sessions(user_id, status)');
-    batch.execute('CREATE INDEX idx_shift_opened_at ON shift_sessions(opened_at)');
+    batch.execute(
+      'CREATE INDEX idx_shift_user_status ON shift_sessions(user_id, status)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_shift_opened_at ON shift_sessions(opened_at)',
+    );
 
     await batch.commit(noResult: true);
   }
@@ -229,9 +233,11 @@ class AppDatabase {
         )
       ''');
       await db.execute(
-          'CREATE INDEX IF NOT EXISTS idx_shift_user_status ON shift_sessions(user_id, status)');
+        'CREATE INDEX IF NOT EXISTS idx_shift_user_status ON shift_sessions(user_id, status)',
+      );
       await db.execute(
-          'CREATE INDEX IF NOT EXISTS idx_shift_opened_at ON shift_sessions(opened_at)');
+        'CREATE INDEX IF NOT EXISTS idx_shift_opened_at ON shift_sessions(opened_at)',
+      );
     }
   }
 
@@ -263,8 +269,7 @@ class AppDatabase {
     // Default owner account (password: admin)
     final users = await _db!.query('users');
     if (users.isEmpty) {
-      final hash =
-          sha256.convert(utf8.encode('admin')).toString();
+      final hash = sha256.convert(utf8.encode('admin')).toString();
       await _db!.insert('users', {
         'username': 'admin',
         'display_name': 'Shop Owner',

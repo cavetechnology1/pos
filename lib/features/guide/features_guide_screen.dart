@@ -33,9 +33,7 @@ class FeaturesGuideScreen extends StatelessWidget {
                       children: [
                         Text(
                           section.title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
@@ -46,9 +44,7 @@ class FeaturesGuideScreen extends StatelessWidget {
                         const SizedBox(height: 10),
                         Text(
                           t.tr('howToUse'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .labelLarge
+                          style: Theme.of(context).textTheme.labelLarge
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
@@ -171,8 +167,7 @@ class FeaturesGuideScreen extends StatelessWidget {
       ),
       _GuideSection(
         title: 'المنتجات والعملاء والمستحقات',
-        benefit:
-            'إدارة المنتجات والمخزون والعملاء وتحصيل المستحقات بشكل منظم.',
+        benefit: 'إدارة المنتجات والمخزون والعملاء وتحصيل المستحقات بشكل منظم.',
         steps: [
           'أدر المنتجات والفئات من شاشات المنتجات والفئات.',
           'اختر العميل أثناء البيع عند الحاجة.',

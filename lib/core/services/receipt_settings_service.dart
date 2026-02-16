@@ -45,18 +45,20 @@ class ReceiptSettingsService {
 
   Future<String?> _get(String key) async {
     await _ensureTable();
-    final rows = await _db.db.query('app_settings',
-        where: 'key = ?', whereArgs: ['$_prefix$key']);
+    final rows = await _db.db.query(
+      'app_settings',
+      where: 'key = ?',
+      whereArgs: ['$_prefix$key'],
+    );
     return rows.isEmpty ? null : rows.first['value'] as String;
   }
 
   Future<void> _set(String key, String value) async {
     await _ensureTable();
-    await _db.db.insert(
-      'app_settings',
-      {'key': '$_prefix$key', 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.db.insert('app_settings', {
+      'key': '$_prefix$key',
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<ReceiptSettings> load() async {

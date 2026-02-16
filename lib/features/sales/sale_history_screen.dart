@@ -54,93 +54,167 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                        child: DataTable(
-                          columns: [
-                            DataColumn(label: Text(t.tr('receipt'))),
-                            DataColumn(label: Text(t.tr('date'))),
-                            DataColumn(label: Text(t.tr('total')), numeric: true),
-                            DataColumn(label: Text(t.tr('paid')), numeric: true),
-                            DataColumn(label: Text(t.tr('due')), numeric: true),
-                            DataColumn(label: Text(t.tr('method'))),
-                            DataColumn(label: Text(t.tr('status'))),
-                            DataColumn(label: Text(t.tr('actions'))),
-                          ],
-                          rows: sales.map((s) {
-                            final statusColor = s.status == 'due'
-                                ? Colors.orange
-                                : s.status == 'refunded'
-                                    ? Colors.red
-                                    : Colors.green;
-                            final isPrinting = _printingSaleId == s.id;
-                            return DataRow(cells: [
-                              DataCell(Text(s.receiptNumber)),
-                              DataCell(Text(s.createdAt)),
-                              DataCell(
-                                  Text(s.totalAmount.toStringAsFixed(2))),
-                              DataCell(
-                                  Text(s.paidAmount.toStringAsFixed(2))),
-                              DataCell(
-                                  Text(s.dueAmount.toStringAsFixed(2))),
-                              DataCell(Text(_localizedMethod(t, s.paymentMethod))),
-                              DataCell(Chip(
-                                label: Text(localizedSaleStatus(t, s.status),
-                                    style: const TextStyle(fontSize: 11)),
-                                backgroundColor:
-                                    statusColor.withValues(alpha: 0.15),
-                                labelStyle: TextStyle(color: statusColor),
-                                visualDensity: VisualDensity.compact,
-                              )),
-                              DataCell(IconButton(
-                                icon: isPrinting
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.print, size: 18),
-                                tooltip: t.tr('reprintReceipt'),
-                                onPressed: isPrinting
-                                    ? null
-                                    : () async {
-                                  setState(() => _printingSaleId = s.id);
-                                  try {
-                                  final items = await ref
-                                      .read(saleServiceProvider)
-                                      .getItems(s.id);
-                                  final shop = await ref
-                                      .read(shopServiceProvider)
-                                      .getProfile();
-                                  if (!context.mounted) return;
-                                  final printService = ref.read(printServiceProvider);
-                                  await printService.printReceipt(
-                                        sale: s,
-                                        items: items,
-                                        shop: shop,
-                                        receiptTexts: localizedReceiptTexts(context),
-                                      );
-                                  if (context.mounted && printService.lastUsedFallback) {
-                                    await showGeneratedReceiptDialog(
-                                      context,
-                                      pdfPath: printService.lastFallbackPdfPath,
-                                      imagePath: printService.lastFallbackImagePath,
+                    builder:
+                        (context, constraints) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: constraints.maxWidth,
+                            ),
+                            child: DataTable(
+                              columns: [
+                                DataColumn(label: Text(t.tr('receipt'))),
+                                DataColumn(label: Text(t.tr('date'))),
+                                DataColumn(
+                                  label: Text(t.tr('total')),
+                                  numeric: true,
+                                ),
+                                DataColumn(
+                                  label: Text(t.tr('paid')),
+                                  numeric: true,
+                                ),
+                                DataColumn(
+                                  label: Text(t.tr('due')),
+                                  numeric: true,
+                                ),
+                                DataColumn(label: Text(t.tr('method'))),
+                                DataColumn(label: Text(t.tr('status'))),
+                                DataColumn(label: Text(t.tr('actions'))),
+                              ],
+                              rows:
+                                  sales.map((s) {
+                                    final statusColor =
+                                        s.status == 'due'
+                                            ? Colors.orange
+                                            : s.status == 'refunded'
+                                            ? Colors.red
+                                            : Colors.green;
+                                    final isPrinting = _printingSaleId == s.id;
+                                    return DataRow(
+                                      cells: [
+                                        DataCell(Text(s.receiptNumber)),
+                                        DataCell(Text(s.createdAt)),
+                                        DataCell(
+                                          Text(
+                                            s.totalAmount.toStringAsFixed(2),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          Text(s.paidAmount.toStringAsFixed(2)),
+                                        ),
+                                        DataCell(
+                                          Text(s.dueAmount.toStringAsFixed(2)),
+                                        ),
+                                        DataCell(
+                                          Text(
+                                            _localizedMethod(
+                                              t,
+                                              s.paymentMethod,
+                                            ),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          Chip(
+                                            label: Text(
+                                              localizedSaleStatus(t, s.status),
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            backgroundColor: statusColor
+                                                .withValues(alpha: 0.15),
+                                            labelStyle: TextStyle(
+                                              color: statusColor,
+                                            ),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                          ),
+                                        ),
+                                        DataCell(
+                                          IconButton(
+                                            icon:
+                                                isPrinting
+                                                    ? const SizedBox(
+                                                      width: 18,
+                                                      height: 18,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                          ),
+                                                    )
+                                                    : const Icon(
+                                                      Icons.print,
+                                                      size: 18,
+                                                    ),
+                                            tooltip: t.tr('reprintReceipt'),
+                                            onPressed:
+                                                isPrinting
+                                                    ? null
+                                                    : () async {
+                                                      setState(
+                                                        () =>
+                                                            _printingSaleId =
+                                                                s.id,
+                                                      );
+                                                      try {
+                                                        final items = await ref
+                                                            .read(
+                                                              saleServiceProvider,
+                                                            )
+                                                            .getItems(s.id);
+                                                        final shop =
+                                                            await ref
+                                                                .read(
+                                                                  shopServiceProvider,
+                                                                )
+                                                                .getProfile();
+                                                        if (!context.mounted)
+                                                          return;
+                                                        final printService = ref
+                                                            .read(
+                                                              printServiceProvider,
+                                                            );
+                                                        await printService
+                                                            .printReceipt(
+                                                              sale: s,
+                                                              items: items,
+                                                              shop: shop,
+                                                              receiptTexts:
+                                                                  localizedReceiptTexts(
+                                                                    context,
+                                                                  ),
+                                                            );
+                                                        if (context.mounted &&
+                                                            printService
+                                                                .lastUsedFallback) {
+                                                          await showGeneratedReceiptDialog(
+                                                            context,
+                                                            pdfPath:
+                                                                printService
+                                                                    .lastFallbackPdfPath,
+                                                            imagePath:
+                                                                printService
+                                                                    .lastFallbackImagePath,
+                                                          );
+                                                        }
+                                                      } finally {
+                                                        if (mounted) {
+                                                          setState(
+                                                            () =>
+                                                                _printingSaleId =
+                                                                    null,
+                                                          );
+                                                        }
+                                                      }
+                                                    },
+                                          ),
+                                        ),
+                                      ],
                                     );
-                                  }
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _printingSaleId = null);
-                                    }
-                                  }
-                                },
-                              )),
-                            ]);
-                          }).toList(),
+                                  }).toList(),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
                   ),
                 );
               },

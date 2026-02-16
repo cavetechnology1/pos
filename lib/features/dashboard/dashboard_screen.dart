@@ -66,26 +66,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     'assets/images/cave_logo.png',
                     width: 36,
                     height: 36,
-                    errorBuilder: (_, __, ___) =>
-                        Icon(Icons.storefront, size: 36, color: cs.primary),
+                    errorBuilder:
+                        (_, __, ___) =>
+                            Icon(Icons.storefront, size: 36, color: cs.primary),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     '${t.tr('dashboard')} – ${user?.username ?? ''}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 // Shortcuts hint chip
                 ActionChip(
                   avatar: const Icon(Icons.keyboard, size: 16),
                   label: Text(t.tr('shortcutsHint')),
-                  onPressed: () =>
-                      showShortcutsDialog(context, t.tr),
+                  onPressed: () => showShortcutsDialog(context, t.tr),
                 ),
               ],
             ),
@@ -105,7 +104,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     error: (_, __) => '–',
                   ),
                   color: cs.primary,
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.products),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.products),
                 ),
                 _StatCard(
                   icon: Icons.warning_amber,
@@ -116,7 +118,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     error: (_, __) => '–',
                   ),
                   color: Colors.orange,
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.products),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.products),
                 ),
                 _StatCard(
                   icon: Icons.money_off,
@@ -127,7 +132,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     error: (_, __) => '–',
                   ),
                   color: Colors.red,
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.dues),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.dues),
                 ),
                 _StatCard(
                   icon: Icons.receipt_long,
@@ -138,14 +146,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     error: (_, __) => '–',
                   ),
                   color: Colors.green,
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.saleHistory),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.saleHistory),
                 ),
                 _StatCard(
                   icon: Icons.attach_money,
                   label: t.tr('weeklyRevenue'),
-                  value: _chartsLoading
-                      ? '...'
-                      : (_totals['total_revenue'] ?? 0).toStringAsFixed(2),
+                  value:
+                      _chartsLoading
+                          ? '...'
+                          : (_totals['total_revenue'] ?? 0).toStringAsFixed(2),
                   color: cs.tertiary,
                 ),
               ],
@@ -153,21 +165,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 32),
 
             // Daily Revenue Chart
-            Text(t.tr('dailyRevenue'),
-                style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              t.tr('dailyRevenue'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             SizedBox(
               height: 250,
-              child: _chartsLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _dailyData.isEmpty
+              child:
+                  _chartsLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _dailyData.isEmpty
                       ? Center(child: Text(t.tr('noSalesData')))
                       : _DailyRevenueChart(data: _dailyData, cs: cs),
             ),
             const SizedBox(height: 32),
 
             // Quick actions
-            Text(t.tr('quickActions'), style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              t.tr('quickActions'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 12,
@@ -176,22 +194,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 _ActionChip(
                   icon: Icons.point_of_sale,
                   label: '${t.tr('newSale')} (F2)',
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.pos),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.pos),
                 ),
                 _ActionChip(
                   icon: Icons.add_box,
                   label: t.tr('addProduct'),
-                  onTap: () => Navigator.of(context).pushNamed(Routes.productForm),
+                  onTap:
+                      () => Navigator.of(context).pushNamed(Routes.productForm),
                 ),
                 _ActionChip(
                   icon: Icons.person_add,
                   label: t.tr('addCustomer'),
-                  onTap: () => Navigator.of(context).pushNamed(Routes.customerForm),
+                  onTap:
+                      () =>
+                          Navigator.of(context).pushNamed(Routes.customerForm),
                 ),
                 _ActionChip(
                   icon: Icons.analytics,
                   label: t.tr('analytics'),
-                  onTap: () => Navigator.of(context).pushReplacementNamed(Routes.analytics),
+                  onTap:
+                      () => Navigator.of(
+                        context,
+                      ).pushReplacementNamed(Routes.analytics),
                 ),
               ],
             ),
@@ -231,11 +258,12 @@ class _StatCard extends StatelessWidget {
             children: [
               Icon(icon, color: color, size: 28),
               const SizedBox(height: 12),
-              Text(value,
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold)),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(label, style: Theme.of(context).textTheme.bodyMedium),
             ],
@@ -279,7 +307,11 @@ class _DailyRevenueChart extends StatelessWidget {
       spots.add(FlSpot(i.toDouble(), revenue));
       final day = data[i]['day']?.toString() ?? '';
       // Show short date: MM/DD
-      labels.add(day.length >= 10 ? '${day.substring(5, 7)}/${day.substring(8, 10)}' : day);
+      labels.add(
+        day.length >= 10
+            ? '${day.substring(5, 7)}/${day.substring(8, 10)}'
+            : day,
+      );
     }
 
     if (spots.isEmpty) {
@@ -299,8 +331,12 @@ class _DailyRevenueChart extends StatelessWidget {
               horizontalInterval: maxY > 0 ? maxY / 4 : 1,
             ),
             titlesData: FlTitlesData(
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
               bottomTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
@@ -313,8 +349,10 @@ class _DailyRevenueChart extends StatelessWidget {
                     }
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(labels[idx],
-                          style: const TextStyle(fontSize: 10)),
+                      child: Text(
+                        labels[idx],
+                        style: const TextStyle(fontSize: 10),
+                      ),
                     );
                   },
                 ),
@@ -324,8 +362,10 @@ class _DailyRevenueChart extends StatelessWidget {
                   showTitles: true,
                   reservedSize: 50,
                   getTitlesWidget: (value, meta) {
-                    return Text(value.toStringAsFixed(0),
-                        style: const TextStyle(fontSize: 10));
+                    return Text(
+                      value.toStringAsFixed(0),
+                      style: const TextStyle(fontSize: 10),
+                    );
                   },
                 ),
               ),
@@ -339,13 +379,13 @@ class _DailyRevenueChart extends StatelessWidget {
                 barWidth: 3,
                 dotData: FlDotData(
                   show: true,
-                  getDotPainter: (spot, percent, barData, index) =>
-                      FlDotCirclePainter(
-                    radius: 4,
-                    color: cs.primary,
-                    strokeWidth: 2,
-                    strokeColor: cs.surface,
-                  ),
+                  getDotPainter:
+                      (spot, percent, barData, index) => FlDotCirclePainter(
+                        radius: 4,
+                        color: cs.primary,
+                        strokeWidth: 2,
+                        strokeColor: cs.surface,
+                      ),
                 ),
                 belowBarData: BarAreaData(
                   show: true,

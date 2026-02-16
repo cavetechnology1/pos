@@ -31,7 +31,8 @@ class PosShortcutKeys {
 
   /// Returns the shortcut map label → key name for display.
   static List<(String, String)> shortcutDescriptions(
-      String Function(String) tr) {
+    String Function(String) tr,
+  ) {
     return [
       ('F1', tr('navDashboard')),
       ('F2', tr('newSale')),
@@ -66,35 +67,45 @@ void showShortcutsDialog(BuildContext context, String Function(String) tr) {
           width: 360,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: descriptions.map((entry) {
-              final (key, action) = entry;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Theme.of(ctx).colorScheme.outline.withValues(alpha: 0.3),
+            children:
+                descriptions.map((entry) {
+                  final (key, action) = entry;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                Theme.of(
+                                  ctx,
+                                ).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Theme.of(
+                                ctx,
+                              ).colorScheme.outline.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Text(
+                            key,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'monospace',
+                              color: Theme.of(ctx).colorScheme.primary,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Text(key,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace',
-                            color: Theme.of(ctx).colorScheme.primary,
-                          )),
+                        const SizedBox(width: 16),
+                        Expanded(child: Text(action)),
+                      ],
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(child: Text(action)),
-                  ],
-                ),
-              );
-            }).toList(),
+                  );
+                }).toList(),
           ),
         ),
         actions: [

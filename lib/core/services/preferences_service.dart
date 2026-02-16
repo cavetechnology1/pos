@@ -25,11 +25,10 @@ class PreferencesService {
   }
 
   Future<void> setString(String key, String value) async {
-    await _db.db.insert(
-      'app_settings',
-      {'key': key, 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.db.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<double?> getDouble(String key) async {

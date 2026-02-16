@@ -97,17 +97,19 @@ class PosTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: _oceanBlue,
         selectedIconTheme: const IconThemeData(color: _textLight),
-        unselectedIconTheme: IconThemeData(color: _textLight.withValues(alpha: 0.78)),
+        unselectedIconTheme: IconThemeData(
+          color: _textLight.withValues(alpha: 0.78),
+        ),
         selectedLabelTextStyle: const TextStyle(color: _textLight),
-        unselectedLabelTextStyle: TextStyle(color: _textLight.withValues(alpha: 0.78)),
+        unselectedLabelTextStyle: TextStyle(
+          color: _textLight.withValues(alpha: 0.78),
+        ),
         indicatorColor: _deepTeal,
       ),
       cardTheme: CardThemeData(
         elevation: 1,
         color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       chipTheme: base.chipTheme.copyWith(
         selectedColor: _selectedRow,
@@ -120,7 +122,9 @@ class PosTheme {
           backgroundColor: _primaryTeal,
           foregroundColor: Colors.white,
         ).copyWith(
-          overlayColor: WidgetStatePropertyAll(_midTeal.withValues(alpha: 0.16)),
+          overlayColor: WidgetStatePropertyAll(
+            _midTeal.withValues(alpha: 0.16),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -140,9 +144,7 @@ class PosTheme {
         color: _primaryTeal,
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         filled: true,
         fillColor: Colors.white,
         isDense: true,
@@ -215,17 +217,19 @@ class PosTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: _oceanBlue,
         selectedIconTheme: const IconThemeData(color: _textLight),
-        unselectedIconTheme: IconThemeData(color: _textLight.withValues(alpha: 0.76)),
+        unselectedIconTheme: IconThemeData(
+          color: _textLight.withValues(alpha: 0.76),
+        ),
         selectedLabelTextStyle: const TextStyle(color: _textLight),
-        unselectedLabelTextStyle: TextStyle(color: _textLight.withValues(alpha: 0.76)),
+        unselectedLabelTextStyle: TextStyle(
+          color: _textLight.withValues(alpha: 0.76),
+        ),
         indicatorColor: _deepTeal,
       ),
       cardTheme: CardThemeData(
         elevation: 1,
         color: _deepTeal,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       chipTheme: base.chipTheme.copyWith(
         selectedColor: _deepTeal,
@@ -238,7 +242,9 @@ class PosTheme {
           backgroundColor: _primaryTeal,
           foregroundColor: _textLight,
         ).copyWith(
-          overlayColor: WidgetStatePropertyAll(_softAqua.withValues(alpha: 0.12)),
+          overlayColor: WidgetStatePropertyAll(
+            _softAqua.withValues(alpha: 0.12),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -258,16 +264,15 @@ class PosTheme {
         color: _primaryTeal,
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         filled: true,
         fillColor: _oceanBlue,
         isDense: true,
       ),
       dataTableTheme: DataTableThemeData(
-        headingRowColor:
-            WidgetStatePropertyAll(_deepTeal.withValues(alpha: 0.8)),
+        headingRowColor: WidgetStatePropertyAll(
+          _deepTeal.withValues(alpha: 0.8),
+        ),
         headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
       ),
       textSelectionTheme: const TextSelectionThemeData(

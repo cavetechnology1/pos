@@ -9,7 +9,8 @@ class AnalyticsService {
     required DateTime from,
     required DateTime to,
   }) async {
-    final rows = await _db.db.rawQuery('''
+    final rows = await _db.db.rawQuery(
+      '''
       SELECT
         COUNT(*)           as sale_count,
         COALESCE(SUM(total_amount), 0)  as total_revenue,
@@ -19,7 +20,9 @@ class AnalyticsService {
         COALESCE(SUM(due_amount), 0)    as total_due
       FROM sales
       WHERE created_at >= ? AND created_at <= ?
-    ''', [from.toIso8601String(), to.toIso8601String()]);
+    ''',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
 
     final r = rows.first;
     return {
@@ -37,37 +40,46 @@ class AnalyticsService {
     required DateTime from,
     required DateTime to,
   }) async {
-    return await _db.db.rawQuery('''
+    return await _db.db.rawQuery(
+      '''
       SELECT date(created_at) as day, SUM(total_amount) as revenue
       FROM sales
       WHERE created_at >= ? AND created_at <= ?
       GROUP BY date(created_at)
       ORDER BY day
-    ''', [from.toIso8601String(), to.toIso8601String()]);
+    ''',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
   }
 
   /// Top selling products (by quantity).
   Future<List<Map<String, dynamic>>> topProducts({int limit = 10}) async {
-    return await _db.db.rawQuery('''
+    return await _db.db.rawQuery(
+      '''
       SELECT product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue
       FROM sale_items si
       JOIN sales s ON si.sale_id = s.id
       GROUP BY product_id
       ORDER BY total_qty DESC
       LIMIT ?
-    ''', [limit]);
+    ''',
+      [limit],
+    );
   }
 
   /// Top customers by spend.
   Future<List<Map<String, dynamic>>> topCustomers({int limit = 10}) async {
-    return await _db.db.rawQuery('''
+    return await _db.db.rawQuery(
+      '''
       SELECT c.name, SUM(s.total_amount) as total_spend, SUM(s.due_amount) as total_due
       FROM sales s
       JOIN customers c ON s.customer_id = c.id
       GROUP BY s.customer_id
       ORDER BY total_spend DESC
       LIMIT ?
-    ''', [limit]);
+    ''',
+      [limit],
+    );
   }
 
   /// Payment method breakdown.
@@ -75,12 +87,15 @@ class AnalyticsService {
     required DateTime from,
     required DateTime to,
   }) async {
-    return await _db.db.rawQuery('''
+    return await _db.db.rawQuery(
+      '''
       SELECT payment_method, COUNT(*) as count, SUM(total_amount) as total
       FROM sales
       WHERE created_at >= ? AND created_at <= ?
       GROUP BY payment_method
-    ''', [from.toIso8601String(), to.toIso8601String()]);
+    ''',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
   }
 
   /// Sales by cashier / user.
@@ -88,13 +103,16 @@ class AnalyticsService {
     required DateTime from,
     required DateTime to,
   }) async {
-    return await _db.db.rawQuery('''
+    return await _db.db.rawQuery(
+      '''
       SELECT u.display_name, COUNT(*) as sale_count, SUM(s.total_amount) as total
       FROM sales s
       JOIN users u ON s.user_id = u.id
       WHERE s.created_at >= ? AND s.created_at <= ?
       GROUP BY s.user_id
       ORDER BY total DESC
-    ''', [from.toIso8601String(), to.toIso8601String()]);
+    ''',
+      [from.toIso8601String(), to.toIso8601String()],
+    );
   }
 }

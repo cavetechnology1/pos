@@ -80,7 +80,9 @@ class BackupService {
       autoBackupEnabled: enabled,
       autoBackupTime: time,
       backupDestinationPath:
-          destination == null || destination.trim().isEmpty ? null : destination,
+          destination == null || destination.trim().isEmpty
+              ? null
+              : destination,
       autoBackupRetentionDays: retention.clamp(1, 60),
     );
   }
@@ -174,8 +176,9 @@ class BackupService {
     }
     if (!shouldRun) return;
 
-    final rootBackupDir =
-        await _resolvedBackupDirectory(settings.backupDestinationPath);
+    final rootBackupDir = await _resolvedBackupDirectory(
+      settings.backupDestinationPath,
+    );
     final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
     if (!await autoDir.exists()) {
       await autoDir.create(recursive: true);
@@ -189,10 +192,7 @@ class BackupService {
     final backupPath = p.join(autoDir.path, 'pos_${today}_$stamp.db');
     await File(dbPath).copy(backupPath);
 
-    await _pruneAutoDbBackups(
-      autoDir,
-      keep: settings.autoBackupRetentionDays,
-    );
+    await _pruneAutoDbBackups(autoDir, keep: settings.autoBackupRetentionDays);
     await preferences.setString(lastAutoBackupDateKey, today);
   }
 
@@ -222,19 +222,21 @@ class BackupService {
   Future<List<FileSystemEntity>> listBackups({String? destinationPath}) async {
     final backupDir = await _resolvedBackupDirectory(destinationPath);
     if (!await backupDir.exists()) return [];
-    final files = await backupDir
-        .list()
-        .where((e) => e is File && e.path.endsWith('.zip'))
-        .toList();
+    final files =
+        await backupDir
+            .list()
+            .where((e) => e is File && e.path.endsWith('.zip'))
+            .toList();
     files.sort((a, b) => b.path.compareTo(a.path));
     return files;
   }
 
   Future<void> _pruneBackups(Directory dir) async {
-    final files = await dir
-        .list()
-        .where((e) => e is File && e.path.endsWith('.zip'))
-        .toList();
+    final files =
+        await dir
+            .list()
+            .where((e) => e is File && e.path.endsWith('.zip'))
+            .toList();
     files.sort((a, b) => b.path.compareTo(a.path));
     if (files.length > 10) {
       for (final old in files.sublist(10)) {
@@ -244,10 +246,11 @@ class BackupService {
   }
 
   Future<void> _pruneAutoDbBackups(Directory dir, {required int keep}) async {
-    final files = await dir
-        .list()
-        .where((e) => e is File && e.path.endsWith('.db'))
-        .toList();
+    final files =
+        await dir
+            .list()
+            .where((e) => e is File && e.path.endsWith('.db'))
+            .toList();
     files.sort((a, b) => b.path.compareTo(a.path));
     if (files.length > keep) {
       for (final old in files.sublist(keep)) {

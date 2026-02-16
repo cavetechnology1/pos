@@ -160,7 +160,9 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
 
   Future<void> _pickLogo() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.image);
-    if (result != null && result.files.isNotEmpty && result.files.first.path != null) {
+    if (result != null &&
+        result.files.isNotEmpty &&
+        result.files.first.path != null) {
       final storedPath = await _persistLogoFile(result.files.first.path!);
       if (storedPath != null) {
         setState(() => _logoPath = storedPath);
@@ -171,7 +173,8 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
   Future<void> _save() async {
     final profile = ShopProfile(
       name: _nameCtrl.text.trim(),
-      address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
+      address:
+          _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
       phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
       taxId: _taxIdCtrl.text.trim().isEmpty ? null : _taxIdCtrl.text.trim(),
       logoPath: _logoPath,
@@ -182,8 +185,11 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
     await ref.read(shopServiceProvider).updateProfile(profile);
     ref.invalidate(shopProfileProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).tr('shopProfileSaved'))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).tr('shopProfileSaved')),
+        ),
+      );
     }
   }
 
@@ -221,26 +227,34 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
                     border: Border.all(color: Colors.grey.shade300),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                    child: _logoPath != null
-                      ? ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: _logoPath!.startsWith('assets/')
-                          ? Image.asset(
-                            _logoPath!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                              const Icon(Icons.store, size: 48),
+                  child:
+                      _logoPath != null
+                          ? ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child:
+                                _logoPath!.startsWith('assets/')
+                                    ? Image.asset(
+                                      _logoPath!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, __, ___) =>
+                                              const Icon(Icons.store, size: 48),
+                                    )
+                                    : _isReadableFile(_logoPath!)
+                                    ? Image.file(
+                                      File(_logoPath!),
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, __, ___) =>
+                                              const Icon(Icons.store, size: 48),
+                                    )
+                                    : const Icon(Icons.store, size: 48),
                           )
-                          : _isReadableFile(_logoPath!)
-                            ? Image.file(
-                              File(_logoPath!),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                const Icon(Icons.store, size: 48),
-                            )
-                            : const Icon(Icons.store, size: 48),
-                      )
-                      : const Icon(Icons.store, size: 48, color: Colors.grey),
+                          : const Icon(
+                            Icons.store,
+                            size: 48,
+                            color: Colors.grey,
+                          ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -273,17 +287,24 @@ class _BrandingTabState extends ConsumerState<_BrandingTab> {
               ),
               const SizedBox(height: 12),
               currencies.when(
-                data: (list) => DropdownButtonFormField<String>(
-                  initialValue: _baseCurrency,
-                  decoration: InputDecoration(labelText: t.tr('baseCurrency')),
-                  items: list
-                      .map((c) => DropdownMenuItem(
-                          value: c.code,
-                          child: Text('${c.code} (${c.symbol})')))
-                      .toList(),
-                  onChanged: (v) =>
-                      setState(() => _baseCurrency = v ?? 'USD'),
-                ),
+                data:
+                    (list) => DropdownButtonFormField<String>(
+                      initialValue: _baseCurrency,
+                      decoration: InputDecoration(
+                        labelText: t.tr('baseCurrency'),
+                      ),
+                      items:
+                          list
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c.code,
+                                  child: Text('${c.code} (${c.symbol})'),
+                                ),
+                              )
+                              .toList(),
+                      onChanged:
+                          (v) => setState(() => _baseCurrency = v ?? 'USD'),
+                    ),
                 loading: () => const SizedBox.shrink(),
                 error: (_, __) => const SizedBox.shrink(),
               ),
@@ -323,50 +344,57 @@ class _CurrencyTabState extends ConsumerState<_CurrencyTab> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.tr('addCurrency')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: codeCtrl,
-                decoration: InputDecoration(labelText: t.tr('currencyCode'))),
-            const SizedBox(height: 8),
-            TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: t.tr('currencyName'))),
-            const SizedBox(height: 8),
-            TextField(
-                controller: symbolCtrl,
-                decoration:
-                    InputDecoration(labelText: t.tr('currencySymbol'))),
-            const SizedBox(height: 8),
-            TextField(
-                controller: rateCtrl,
-                decoration:
-                    InputDecoration(labelText: t.tr('rateToBase')),
-                keyboardType: TextInputType.number),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(t.tr('cancel'))),
-          FilledButton(
-            onPressed: () async {
-              final c = CurrencyEntity(
-                code: codeCtrl.text.trim().toUpperCase(),
-                name: nameCtrl.text.trim(),
-                symbol: symbolCtrl.text.trim(),
-                rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
-              );
-              await ref.read(currencyServiceProvider).upsert(c);
-              ref.invalidate(currencyListProvider);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(t.tr('save')),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('addCurrency')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: codeCtrl,
+                  decoration: InputDecoration(labelText: t.tr('currencyCode')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: t.tr('currencyName')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: symbolCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('currencySymbol'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: rateCtrl,
+                  decoration: InputDecoration(labelText: t.tr('rateToBase')),
+                  keyboardType: TextInputType.number,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final c = CurrencyEntity(
+                    code: codeCtrl.text.trim().toUpperCase(),
+                    name: nameCtrl.text.trim(),
+                    symbol: symbolCtrl.text.trim(),
+                    rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                  );
+                  await ref.read(currencyServiceProvider).upsert(c);
+                  ref.invalidate(currencyListProvider);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: Text(t.tr('save')),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -522,14 +550,19 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
 
   Future<void> _createBackup() async {
     setState(() => _working = true);
-    final path = await ref.read(backupServiceProvider).createBackup(
-          destinationPath: _backupSettings.backupDestinationPath,
-        );
+    final path = await ref
+        .read(backupServiceProvider)
+        .createBackup(destinationPath: _backupSettings.backupDestinationPath);
     await _loadBackups();
     setState(() => _working = false);
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('${AppLocalizations.of(context).tr('backupCreated')}: $path')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${AppLocalizations.of(context).tr('backupCreated')}: $path',
+          ),
+        ),
+      );
     }
   }
 
@@ -537,18 +570,21 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
     final t = AppLocalizations.of(context);
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.tr('restoreBackup')),
-        content: Text(t.tr('restoreWarning')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(t.tr('cancel'))),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(t.tr('restore'))),
-        ],
-      ),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('restoreBackup')),
+            content: Text(t.tr('restoreWarning')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('restore')),
+              ),
+            ],
+          ),
     );
     if (confirm != true) return;
 
@@ -557,13 +593,18 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
     setState(() => _working = false);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context).tr('backupRestored'))));
+        SnackBar(
+          content: Text(AppLocalizations.of(context).tr('backupRestored')),
+        ),
+      );
     }
   }
 
   Future<void> _importBackup() async {
-    final result = await FilePicker.platform
-        .pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
     if (result != null && result.files.first.path != null) {
       await _restoreBackup(result.files.first.path!);
     }
@@ -592,9 +633,10 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
                     title: Text(t.tr('autoBackupEnabled')),
                     subtitle: Text(t.tr('autoBackupEnabledDesc')),
                     value: _backupSettings.autoBackupEnabled,
-                    onChanged: _working
-                        ? null
-                        : (v) => _saveBackupSettings(
+                    onChanged:
+                        _working
+                            ? null
+                            : (v) => _saveBackupSettings(
                               BackupSettings(
                                 autoBackupEnabled: v,
                                 autoBackupTime: _backupSettings.autoBackupTime,
@@ -612,31 +654,38 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
                         child: ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(t.tr('autoBackupTime')),
-                          subtitle: Text(MaterialLocalizations.of(context)
-                              .formatTimeOfDay(backupTime)),
+                          subtitle: Text(
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatTimeOfDay(backupTime),
+                          ),
                         ),
                       ),
                       OutlinedButton(
-                        onPressed: !_backupSettings.autoBackupEnabled || _working
-                            ? null
-                            : () async {
-                                final picked = await showTimePicker(
-                                  context: context,
-                                  initialTime: backupTime,
-                                );
-                                if (picked == null) return;
-                                await _saveBackupSettings(
-                                  BackupSettings(
-                                    autoBackupEnabled:
-                                        _backupSettings.autoBackupEnabled,
-                                    autoBackupTime: _timeToStoredValue(picked),
-                                    backupDestinationPath:
-                                        _backupSettings.backupDestinationPath,
-                                    autoBackupRetentionDays:
-                                        _backupSettings.autoBackupRetentionDays,
-                                  ),
-                                );
-                              },
+                        onPressed:
+                            !_backupSettings.autoBackupEnabled || _working
+                                ? null
+                                : () async {
+                                  final picked = await showTimePicker(
+                                    context: context,
+                                    initialTime: backupTime,
+                                  );
+                                  if (picked == null) return;
+                                  await _saveBackupSettings(
+                                    BackupSettings(
+                                      autoBackupEnabled:
+                                          _backupSettings.autoBackupEnabled,
+                                      autoBackupTime: _timeToStoredValue(
+                                        picked,
+                                      ),
+                                      backupDestinationPath:
+                                          _backupSettings.backupDestinationPath,
+                                      autoBackupRetentionDays:
+                                          _backupSettings
+                                              .autoBackupRetentionDays,
+                                    ),
+                                  );
+                                },
                         child: Text(t.tr('change')),
                       ),
                     ],
@@ -663,10 +712,12 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
                         label: Text(t.tr('chooseFolder')),
                       ),
                       OutlinedButton(
-                        onPressed: _working ||
-                                _backupSettings.backupDestinationPath == null
-                            ? null
-                            : _clearBackupDestination,
+                        onPressed:
+                            _working ||
+                                    _backupSettings.backupDestinationPath ==
+                                        null
+                                ? null
+                                : _clearBackupDestination,
                         child: Text(t.tr('useDefaultLocation')),
                       ),
                     ],
@@ -689,9 +740,7 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
                       const SizedBox(width: 8),
                       Text(
                         t.tr('backupHintTitle'),
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
+                        style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -742,15 +791,18 @@ class _BackupTabState extends ConsumerState<_BackupTab> {
               if (_working) ...[
                 const SizedBox(width: 16),
                 const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ],
             ],
           ),
           const SizedBox(height: 24),
-          Text(t.tr('availableBackups'),
-              style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            t.tr('availableBackups'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 8),
           if (_loading)
             const CircularProgressIndicator()
@@ -794,26 +846,28 @@ class _LanguageTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.tr('selectLanguage'),
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                t.tr('selectLanguage'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               ...supportedLocales.map((locale) {
                 final isSelected =
                     locale.languageCode == currentLocale.languageCode;
                 return Card(
-                  color: isSelected
-                      ? Theme.of(context)
-                          .colorScheme
-                          .primaryContainer
-                      : null,
+                  color:
+                      isSelected
+                          ? Theme.of(context).colorScheme.primaryContainer
+                          : null,
                   child: ListTile(
                     leading: Icon(
                       isSelected
                           ? Icons.radio_button_checked
                           : Icons.radio_button_unchecked,
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
+                      color:
+                          isSelected
+                              ? Theme.of(context).colorScheme.primary
+                              : null,
                     ),
                     title: Text(
                       localeNames[locale.languageCode] ?? locale.languageCode,
@@ -825,10 +879,11 @@ class _LanguageTab extends ConsumerWidget {
                     subtitle: Text(locale.languageCode.toUpperCase()),
                     onTap: () {
                       ref.read(localeProvider.notifier).state = locale;
-                      ref.read(preferencesServiceProvider).setString('locale', locale.languageCode);
+                      ref
+                          .read(preferencesServiceProvider)
+                          .setString('locale', locale.languageCode);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(t.tr('languageChanged'))),
+                        SnackBar(content: Text(t.tr('languageChanged'))),
                       );
                     },
                   ),
@@ -866,32 +921,41 @@ class _AppearanceTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.tr('appearance'),
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                t.tr('appearance'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 16),
               ...modes.map((entry) {
                 final (mode, label, icon) = entry;
                 final isSelected = currentMode == mode;
                 return Card(
-                  color: isSelected
-                      ? Theme.of(context).colorScheme.primaryContainer
-                      : null,
+                  color:
+                      isSelected
+                          ? Theme.of(context).colorScheme.primaryContainer
+                          : null,
                   child: ListTile(
                     leading: Icon(
                       icon,
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
+                      color:
+                          isSelected
+                              ? Theme.of(context).colorScheme.primary
+                              : null,
                     ),
-                    title: Text(label,
-                        style: TextStyle(
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.normal,
-                        )),
-                    trailing: isSelected
-                        ? Icon(Icons.check_circle,
-                            color: Theme.of(context).colorScheme.primary)
-                        : null,
+                    title: Text(
+                      label,
+                      style: TextStyle(
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    trailing:
+                        isSelected
+                            ? Icon(
+                              Icons.check_circle,
+                              color: Theme.of(context).colorScheme.primary,
+                            )
+                            : null,
                     onTap: () {
                       ref.read(themeModeProvider.notifier).state = mode;
                       final modeStr = switch (mode) {
@@ -899,7 +963,9 @@ class _AppearanceTab extends ConsumerWidget {
                         ThemeMode.system => 'system',
                         _ => 'light',
                       };
-                      ref.read(preferencesServiceProvider).setString('theme_mode', modeStr);
+                      ref
+                          .read(preferencesServiceProvider)
+                          .setString('theme_mode', modeStr);
                     },
                   ),
                 );
@@ -931,7 +997,10 @@ class _OthersTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.tr('others'), style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                t.tr('others'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 12),
               Card(
                 child: SwitchListTile(
@@ -969,9 +1038,9 @@ class _FontSettingsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currentFont = ref.watch(fontFamilyProvider);
     final effectiveCurrentFont =
-      _fontFamilies.any((entry) => entry.$1 == currentFont)
-        ? currentFont
-        : 'Default';
+        _fontFamilies.any((entry) => entry.$1 == currentFont)
+            ? currentFont
+            : 'Default';
     final currentSizeOffset = ref.watch(fontSizeOffsetProvider);
     final currentBold = ref.watch(fontBoldProvider);
     final t = AppLocalizations.of(context);
@@ -984,37 +1053,45 @@ class _FontSettingsTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.tr('fontSettings'),
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                t.tr('fontSettings'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 20),
 
               // Font family
-              Text(t.tr('fontFamily'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                t.tr('fontFamily'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _fontFamilies.map((fontEntry) {
-                  final (fontValue, fontLabel) = fontEntry;
-                  final isSelected = fontValue == effectiveCurrentFont;
-                  return ChoiceChip(
-                    label: Text(fontLabel),
-                    selected: isSelected,
-                    onSelected: (_) {
-                      ref.read(fontFamilyProvider.notifier).state = fontValue;
-                      ref
-                          .read(preferencesServiceProvider)
-                          .setString('font_family', fontValue);
-                    },
-                  );
-                }).toList(),
+                children:
+                    _fontFamilies.map((fontEntry) {
+                      final (fontValue, fontLabel) = fontEntry;
+                      final isSelected = fontValue == effectiveCurrentFont;
+                      return ChoiceChip(
+                        label: Text(fontLabel),
+                        selected: isSelected,
+                        onSelected: (_) {
+                          ref.read(fontFamilyProvider.notifier).state =
+                              fontValue;
+                          ref
+                              .read(preferencesServiceProvider)
+                              .setString('font_family', fontValue);
+                        },
+                      );
+                    }).toList(),
               ),
               const SizedBox(height: 24),
 
               // Font size
-              Text(t.tr('fontSize'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                t.tr('fontSize'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Text(
                 '${t.tr('fontScale')}: ${((1 + currentSizeOffset) * 100).round()}%',
@@ -1058,17 +1135,25 @@ class _FontSettingsTab extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(t.tr('preview'),
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        t.tr('preview'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 8),
-                      Text(t.tr('fontPreviewText'),
-                          style: Theme.of(context).textTheme.bodyLarge),
+                      Text(
+                        t.tr('fontPreviewText'),
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
                       const SizedBox(height: 4),
-                      Text('كهف - نظام نقطة البيع',
-                          style: Theme.of(context).textTheme.bodyLarge),
+                      Text(
+                        'كهف - نظام نقطة البيع',
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
                       const SizedBox(height: 4),
-                      Text('Cave POS - Point of Sale System',
-                          style: Theme.of(context).textTheme.bodyMedium),
+                      Text(
+                        'Cave POS - Point of Sale System',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
                     ],
                   ),
                 ),
@@ -1133,17 +1218,27 @@ class _ReceiptCustomizationTabState
       fontSize: _fontSize,
       showTaxId: _showTaxId,
       showCustomerInfo: _showCustomerInfo,
-      socialMedia: _socialCtrl.text.trim().isEmpty ? null : _socialCtrl.text.trim(),
-      customField1Label: _cf1LabelCtrl.text.trim().isEmpty ? null : _cf1LabelCtrl.text.trim(),
-      customField1Value: _cf1ValueCtrl.text.trim().isEmpty ? null : _cf1ValueCtrl.text.trim(),
-      customField2Label: _cf2LabelCtrl.text.trim().isEmpty ? null : _cf2LabelCtrl.text.trim(),
-      customField2Value: _cf2ValueCtrl.text.trim().isEmpty ? null : _cf2ValueCtrl.text.trim(),
-      thankYouMessage: _thankYouCtrl.text.trim().isEmpty ? null : _thankYouCtrl.text.trim(),
+      socialMedia:
+          _socialCtrl.text.trim().isEmpty ? null : _socialCtrl.text.trim(),
+      customField1Label:
+          _cf1LabelCtrl.text.trim().isEmpty ? null : _cf1LabelCtrl.text.trim(),
+      customField1Value:
+          _cf1ValueCtrl.text.trim().isEmpty ? null : _cf1ValueCtrl.text.trim(),
+      customField2Label:
+          _cf2LabelCtrl.text.trim().isEmpty ? null : _cf2LabelCtrl.text.trim(),
+      customField2Value:
+          _cf2ValueCtrl.text.trim().isEmpty ? null : _cf2ValueCtrl.text.trim(),
+      thankYouMessage:
+          _thankYouCtrl.text.trim().isEmpty ? null : _thankYouCtrl.text.trim(),
     );
     await ref.read(receiptSettingsServiceProvider).save(settings);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).tr('receiptSettingsSaved'))),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).tr('receiptSettingsSaved'),
+          ),
+        ),
       );
     }
   }
@@ -1172,13 +1267,17 @@ class _ReceiptCustomizationTabState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.tr('receiptCustomization'),
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                t.tr('receiptCustomization'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 20),
 
               // Logo position
-              Text(t.tr('logoPosition'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                t.tr('logoPosition'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               SegmentedButton<String>(
                 segments: [
@@ -1187,24 +1286,27 @@ class _ReceiptCustomizationTabState
                   ButtonSegment(value: 'none', label: Text(t.tr('none'))),
                 ],
                 selected: {_logoPosition},
-                onSelectionChanged: (v) =>
-                    setState(() => _logoPosition = v.first),
+                onSelectionChanged:
+                    (v) => setState(() => _logoPosition = v.first),
               ),
               const SizedBox(height: 20),
 
               // Font size
-              Text(t.tr('receiptFontSize'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                t.tr('receiptFontSize'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: [7.0, 8.0, 9.0, 10.0, 11.0, 12.0].map((size) {
-                  return ChoiceChip(
-                    label: Text('${size.toInt()}pt'),
-                    selected: _fontSize == size,
-                    onSelected: (_) => setState(() => _fontSize = size),
-                  );
-                }).toList(),
+                children:
+                    [7.0, 8.0, 9.0, 10.0, 11.0, 12.0].map((size) {
+                      return ChoiceChip(
+                        label: Text('${size.toInt()}pt'),
+                        selected: _fontSize == size,
+                        onSelected: (_) => setState(() => _fontSize = size),
+                      );
+                    }).toList(),
               ),
               const SizedBox(height: 20),
 
@@ -1233,22 +1335,28 @@ class _ReceiptCustomizationTabState
               const SizedBox(height: 12),
 
               // Custom fields
-              Text(t.tr('customFields'),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                t.tr('customFields'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _cf1LabelCtrl,
-                      decoration: InputDecoration(labelText: '${t.tr('label')} 1'),
+                      decoration: InputDecoration(
+                        labelText: '${t.tr('label')} 1',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _cf1ValueCtrl,
-                      decoration: InputDecoration(labelText: '${t.tr('value')} 1'),
+                      decoration: InputDecoration(
+                        labelText: '${t.tr('value')} 1',
+                      ),
                     ),
                   ),
                 ],
@@ -1259,14 +1367,18 @@ class _ReceiptCustomizationTabState
                   Expanded(
                     child: TextField(
                       controller: _cf2LabelCtrl,
-                      decoration: InputDecoration(labelText: '${t.tr('label')} 2'),
+                      decoration: InputDecoration(
+                        labelText: '${t.tr('label')} 2',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _cf2ValueCtrl,
-                      decoration: InputDecoration(labelText: '${t.tr('value')} 2'),
+                      decoration: InputDecoration(
+                        labelText: '${t.tr('value')} 2',
+                      ),
                     ),
                   ),
                 ],
@@ -1276,9 +1388,7 @@ class _ReceiptCustomizationTabState
               // Thank you message
               TextField(
                 controller: _thankYouCtrl,
-                decoration: InputDecoration(
-                  labelText: t.tr('thankYouMessage'),
-                ),
+                decoration: InputDecoration(labelText: t.tr('thankYouMessage')),
               ),
               const SizedBox(height: 24),
 

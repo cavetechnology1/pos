@@ -16,10 +16,9 @@ class ResponsivePageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final titleWidget = Text(
       title,
-      style: Theme.of(context)
-          .textTheme
-          .headlineSmall
-          ?.copyWith(fontWeight: FontWeight.bold),
+      style: Theme.of(
+        context,
+      ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
       overflow: TextOverflow.ellipsis,
       maxLines: 1,
     );
@@ -31,11 +30,7 @@ class ResponsivePageHeader extends StatelessWidget {
           final isCompact = constraints.maxWidth < 760;
 
           if (actions.isEmpty) {
-            return Row(
-              children: [
-                Expanded(child: titleWidget),
-              ],
-            );
+            return Row(children: [Expanded(child: titleWidget)]);
           }
 
           if (isCompact) {
@@ -44,11 +39,7 @@ class ResponsivePageHeader extends StatelessWidget {
               children: [
                 titleWidget,
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: actions,
-                ),
+                Wrap(spacing: 8, runSpacing: 8, children: actions),
               ],
             );
           }

@@ -137,8 +137,10 @@ const translationsAr = <String, String>{
   'displayCurrency': 'عملة العرض',
   'chooseCurrency': 'اختيار العملة',
   'useBaseCurrency': 'استخدام عملة المتجر الأساسية',
-  'displayCurrencyHint': 'تحويل عرض فقط في الواجهة، ويتم حفظ قيم البيع بعملة الأساس.',
-  'guestDueNotAllowed': 'الدفع الآجل مسموح فقط عند اختيار عميل وليس العميل العابر.',
+  'displayCurrencyHint':
+      'تحويل عرض فقط في الواجهة، ويتم حفظ قيم البيع بعملة الأساس.',
+  'guestDueNotAllowed':
+      'الدفع الآجل مسموح فقط عند اختيار عميل وليس العميل العابر.',
   'cash': 'نقد',
   'card': 'بطاقة',
   'due': 'آجل',
@@ -166,7 +168,8 @@ const translationsAr = <String, String>{
   'receiptTotalCaps': 'الإجمالي',
   'receiptThankYou': 'شكراً لزيارتكم!',
   'receiptGeneratedTitle': 'تم إنشاء الإيصال',
-  'receiptGeneratedMessage': 'لا توجد طابعة حرارية متاحة. تم إنشاء ملف الإيصال بنجاح.',
+  'receiptGeneratedMessage':
+      'لا توجد طابعة حرارية متاحة. تم إنشاء ملف الإيصال بنجاح.',
   'receiptPreviewTitle': 'معاينة الإيصال',
   'openFolder': 'فتح المجلد',
   'openPdf': 'فتح PDF',
@@ -230,7 +233,8 @@ const translationsAr = <String, String>{
   'fontFamily': 'نوع الخط',
   'fontSize': 'حجم الخط',
   'fontScale': 'التكبير',
-  'fontScaleHint': 'استخدم هذا الشريط مثل تكبير Office لتغيير حجم نصوص التطبيق بالكامل.',
+  'fontScaleHint':
+      'استخدم هذا الشريط مثل تكبير Office لتغيير حجم نصوص التطبيق بالكامل.',
   'boldText': 'نص عريض',
   'boldTextDesc': 'جعل جميع النصوص عريضة في التطبيق',
   'preview': 'معاينة',
@@ -264,9 +268,11 @@ const translationsAr = <String, String>{
   'backupRestored': 'تم استعادة النسخة. يُنصح بإعادة التشغيل.',
   'noBackups': 'لا توجد نسخ احتياطية.',
   'backupHintTitle': 'سلامة البيانات',
-  'backupHintBody': 'يتم إنشاء نسخة احتياطية تلقائياً مرة يومياً عند بدء التطبيق مع الاحتفاظ بآخر 7 نسخ يومية.',
+  'backupHintBody':
+      'يتم إنشاء نسخة احتياطية تلقائياً مرة يومياً عند بدء التطبيق مع الاحتفاظ بآخر 7 نسخ يومية.',
   'backupTodayDone': 'تم إنشاء النسخة الاحتياطية التلقائية لليوم.',
-  'backupTodayPending': 'نسخة اليوم التلقائية لم تُنشأ بعد. أعد تشغيل التطبيق لتفعيلها.',
+  'backupTodayPending':
+      'نسخة اليوم التلقائية لم تُنشأ بعد. أعد تشغيل التطبيق لتفعيلها.',
   'backupLastAutoDate': 'تاريخ آخر نسخة تلقائية',
   'backupNever': 'أبداً',
   'autoBackupEnabled': 'النسخ الاحتياطي التلقائي',

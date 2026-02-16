@@ -57,8 +57,12 @@ class ProductService {
   }
 
   Future<void> updateCategory(int id, String name) async {
-    await _db.db.update('categories', {'name': name},
-        where: 'id = ?', whereArgs: [id]);
+    await _db.db.update(
+      'categories',
+      {'name': name},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<void> deleteCategory(int id) async {

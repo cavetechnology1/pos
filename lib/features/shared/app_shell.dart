@@ -18,124 +18,132 @@ class AppSidebar extends ConsumerWidget {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _showCompanyInfoDialog(BuildContext context, AppLocalizations t) async {
+  Future<void> _showCompanyInfoDialog(
+    BuildContext context,
+    AppLocalizations t,
+  ) async {
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                'assets/images/cave_logo.png',
-                width: 28,
-                height: 28,
-                errorBuilder: (_, __, ___) => const Icon(Icons.info),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(t.tr('companyInfo')),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Cave | كهف',
-                  style: Theme.of(ctx)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              _InfoRow(
-                icon: Icons.language,
-                label: t.tr('website'),
-                value: 'https://www.cave.technology',
-                onTap: () => _openUrl('https://www.cave.technology'),
-              ),
-              _InfoRow(
-                icon: Icons.email,
-                label: t.tr('email'),
-                value: 'info@cave.technology',
-                onTap: () => _openUrl('mailto:info@cave.technology'),
-              ),
-              _InfoRow(
-                icon: Icons.phone,
-                label: t.tr('phone'),
-                value: '+96181804403',
-                forceLtr: true,
-                onTap: () => _openUrl('tel:+96181804403'),
-              ),
-              _InfoRow(
-                icon: Icons.chat,
-                label: t.tr('whatsapp'),
-                value: '+96181804403',
-                forceLtr: true,
-                onTap: () => _openUrl('https://wa.me/96181804403'),
-              ),
-              _InfoRow(
-                icon: Icons.alternate_email,
-                label: t.tr('socialMediaHandles'),
-                value: '@cavetechnology',
-                forceLtr: true,
-              ),
-              _InfoRow(
-                icon: Icons.business,
-                label: t.tr('linkedin'),
-                value: '@cavetechnology',
-                forceLtr: true,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _openUrl('https://www.cave.technology/terms'),
-                    icon: const Icon(Icons.gavel, size: 16),
-                    label: Text(t.tr('terms')),
+      builder:
+          (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/images/cave_logo.png',
+                    width: 28,
+                    height: 28,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.info),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _openUrl('https://www.cave.technology/privacy'),
-                    icon: const Icon(Icons.privacy_tip, size: 16),
-                    label: Text(t.tr('privacy')),
+                ),
+                const SizedBox(width: 8),
+                Text(t.tr('companyInfo')),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Cave | كهف',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _InfoRow(
+                    icon: Icons.language,
+                    label: t.tr('website'),
+                    value: 'https://www.cave.technology',
+                    onTap: () => _openUrl('https://www.cave.technology'),
+                  ),
+                  _InfoRow(
+                    icon: Icons.email,
+                    label: t.tr('email'),
+                    value: 'info@cave.technology',
+                    onTap: () => _openUrl('mailto:info@cave.technology'),
+                  ),
+                  _InfoRow(
+                    icon: Icons.phone,
+                    label: t.tr('phone'),
+                    value: '+96181804403',
+                    forceLtr: true,
+                    onTap: () => _openUrl('tel:+96181804403'),
+                  ),
+                  _InfoRow(
+                    icon: Icons.chat,
+                    label: t.tr('whatsapp'),
+                    value: '+96181804403',
+                    forceLtr: true,
+                    onTap: () => _openUrl('https://wa.me/96181804403'),
+                  ),
+                  _InfoRow(
+                    icon: Icons.alternate_email,
+                    label: t.tr('socialMediaHandles'),
+                    value: '@cavetechnology',
+                    forceLtr: true,
+                  ),
+                  _InfoRow(
+                    icon: Icons.business,
+                    label: t.tr('linkedin'),
+                    value: '@cavetechnology',
+                    forceLtr: true,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed:
+                            () => _openUrl('https://www.cave.technology/terms'),
+                        icon: const Icon(Icons.gavel, size: 16),
+                        label: Text(t.tr('terms')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed:
+                            () =>
+                                _openUrl('https://www.cave.technology/privacy'),
+                        icon: const Icon(Icons.privacy_tip, size: 16),
+                        label: Text(t.tr('privacy')),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${t.tr('appVersion')}: v1.0.0',
+                    style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                '${t.tr('appVersion')}: v1.0.0',
-                style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(
+                    const ClipboardData(
+                      text:
+                          'https://www.cave.technology\ninfo@cave.technology\n+96181804403\n@cavetechnology',
+                    ),
+                  );
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(
+                      ctx,
+                    ).showSnackBar(SnackBar(content: Text(t.tr('copied'))));
+                  }
+                },
+                icon: const Icon(Icons.copy, size: 16),
+                label: Text(t.tr('copy')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('close')),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(
-                const ClipboardData(
-                  text:
-                      'https://www.cave.technology\ninfo@cave.technology\n+96181804403\n@cavetechnology',
-                ),
-              );
-              if (ctx.mounted) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(content: Text(t.tr('copied'))),
-                );
-              }
-            },
-            icon: const Icon(Icons.copy, size: 16),
-            label: Text(t.tr('copy')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(t.tr('close')),
-          ),
-        ],
-      ),
     );
   }
 
@@ -177,12 +185,13 @@ class AppSidebar extends ConsumerWidget {
       width: size,
       height: size,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => Image.asset(
-        'assets/images/cave_logo.png',
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-      ),
+      errorBuilder:
+          (_, __, ___) => Image.asset(
+            'assets/images/cave_logo.png',
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+          ),
     );
   }
 
@@ -274,7 +283,9 @@ class AppSidebar extends ConsumerWidget {
                       label: Text(t.tr('logout')),
                       onPressed: () {
                         ref.read(currentUserProvider.notifier).state = null;
-                        Navigator.of(context).pushReplacementNamed(Routes.login);
+                        Navigator.of(
+                          context,
+                        ).pushReplacementNamed(Routes.login);
                       },
                     ),
                   ],
@@ -290,8 +301,10 @@ class AppSidebar extends ConsumerWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: _logoWidget('assets/images/cave_logo.png',
-                          size: bottomLogoSize),
+                      child: _logoWidget(
+                        'assets/images/cave_logo.png',
+                        size: bottomLogoSize,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     SizedBox(
@@ -320,33 +333,74 @@ class AppSidebar extends ConsumerWidget {
         ),
       ),
       destinations: [
-        NavigationRailDestination(icon: const Icon(Icons.dashboard), label: Text(t.tr('navDashboard'))),
-        NavigationRailDestination(icon: const Icon(Icons.point_of_sale), label: Text(t.tr('navPos'))),
-        NavigationRailDestination(icon: const Icon(Icons.inventory_2), label: Text(t.tr('navProducts'))),
-        NavigationRailDestination(icon: const Icon(Icons.category), label: Text(t.tr('navCategories'))),
-        NavigationRailDestination(icon: const Icon(Icons.people), label: Text(t.tr('navCustomers'))),
-        NavigationRailDestination(icon: const Icon(Icons.receipt_long), label: Text(t.tr('navSales'))),
-        NavigationRailDestination(icon: const Icon(Icons.money_off), label: Text(t.tr('navDues'))),
-        NavigationRailDestination(icon: const Icon(Icons.analytics), label: Text(t.tr('navAnalytics'))),
-        NavigationRailDestination(icon: const Icon(Icons.menu_book), label: Text(t.tr('navGuide'))),
-        NavigationRailDestination(icon: const Icon(Icons.settings), label: Text(t.tr('navSettings'))),
+        NavigationRailDestination(
+          icon: const Icon(Icons.dashboard),
+          label: Text(t.tr('navDashboard')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.point_of_sale),
+          label: Text(t.tr('navPos')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.inventory_2),
+          label: Text(t.tr('navProducts')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.category),
+          label: Text(t.tr('navCategories')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.people),
+          label: Text(t.tr('navCustomers')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.receipt_long),
+          label: Text(t.tr('navSales')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.money_off),
+          label: Text(t.tr('navDues')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.analytics),
+          label: Text(t.tr('navAnalytics')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.menu_book),
+          label: Text(t.tr('navGuide')),
+        ),
+        NavigationRailDestination(
+          icon: const Icon(Icons.settings),
+          label: Text(t.tr('navSettings')),
+        ),
       ],
     );
   }
 
   int _indexForRoute(String route) {
     switch (route) {
-      case Routes.dashboard: return 0;
-      case Routes.pos: return 1;
-      case Routes.products: return 2;
-      case Routes.categories: return 3;
-      case Routes.customers: return 4;
-      case Routes.saleHistory: return 5;
-      case Routes.dues: return 6;
-      case Routes.analytics: return 7;
-      case Routes.featuresGuide: return 8;
-      case Routes.settings: return 9;
-      default: return 0;
+      case Routes.dashboard:
+        return 0;
+      case Routes.pos:
+        return 1;
+      case Routes.products:
+        return 2;
+      case Routes.categories:
+        return 3;
+      case Routes.customers:
+        return 4;
+      case Routes.saleHistory:
+        return 5;
+      case Routes.dues:
+        return 6;
+      case Routes.analytics:
+        return 7;
+      case Routes.featuresGuide:
+        return 8;
+      case Routes.settings:
+        return 9;
+      default:
+        return 0;
     }
   }
 
@@ -387,26 +441,24 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       body: CallbackShortcuts(
         bindings: {
-          PosShortcutKeys.dashboard: () =>
-              _handleShortcut(context, Routes.dashboard),
-          PosShortcutKeys.newSale: () =>
-              _handleShortcut(context, Routes.pos),
-          PosShortcutKeys.products: () =>
-              _handleShortcut(context, Routes.products),
-          PosShortcutKeys.customers: () =>
-              _handleShortcut(context, Routes.customers),
-          PosShortcutKeys.saleHistory: () =>
-              _handleShortcut(context, Routes.saleHistory),
-          PosShortcutKeys.categories: () =>
-              _handleShortcut(context, Routes.categories),
-          PosShortcutKeys.analytics: () =>
-              _handleShortcut(context, Routes.analytics),
-          PosShortcutKeys.dues: () =>
-              _handleShortcut(context, Routes.dues),
-          PosShortcutKeys.settings: () =>
-              _handleShortcut(context, Routes.settings),
-          PosShortcutKeys.shortcutsHelp: () =>
-              showShortcutsDialog(context, t.tr),
+          PosShortcutKeys.dashboard:
+              () => _handleShortcut(context, Routes.dashboard),
+          PosShortcutKeys.newSale: () => _handleShortcut(context, Routes.pos),
+          PosShortcutKeys.products:
+              () => _handleShortcut(context, Routes.products),
+          PosShortcutKeys.customers:
+              () => _handleShortcut(context, Routes.customers),
+          PosShortcutKeys.saleHistory:
+              () => _handleShortcut(context, Routes.saleHistory),
+          PosShortcutKeys.categories:
+              () => _handleShortcut(context, Routes.categories),
+          PosShortcutKeys.analytics:
+              () => _handleShortcut(context, Routes.analytics),
+          PosShortcutKeys.dues: () => _handleShortcut(context, Routes.dues),
+          PosShortcutKeys.settings:
+              () => _handleShortcut(context, Routes.settings),
+          PosShortcutKeys.shortcutsHelp:
+              () => showShortcutsDialog(context, t.tr),
         },
         child: Focus(
           autofocus: true,
@@ -449,15 +501,17 @@ class _InfoRow extends StatelessWidget {
       leading: Icon(icon, size: 18),
       title: Text(label, style: Theme.of(context).textTheme.labelMedium),
       subtitle: Directionality(
-        textDirection: forceLtr ? TextDirection.ltr : Directionality.of(context),
+        textDirection:
+            forceLtr ? TextDirection.ltr : Directionality.of(context),
         child: Text(value),
       ),
-      trailing: onTap == null
-          ? null
-          : IconButton(
-              icon: const Icon(Icons.open_in_new, size: 16),
-              onPressed: onTap,
-            ),
+      trailing:
+          onTap == null
+              ? null
+              : IconButton(
+                icon: const Icon(Icons.open_in_new, size: 16),
+                onPressed: onTap,
+              ),
       onTap: onTap,
     );
   }

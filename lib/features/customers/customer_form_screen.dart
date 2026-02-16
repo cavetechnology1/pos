@@ -32,8 +32,9 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
 
   Future<void> _loadData() async {
     if (_isEdit) {
-      final c =
-          await ref.read(customerServiceProvider).getById(widget.customerId!);
+      final c = await ref
+          .read(customerServiceProvider)
+          .getById(widget.customerId!);
       if (c != null) {
         _nameCtrl.text = c.name;
         _phoneCtrl.text = c.phone ?? '';
@@ -89,7 +90,9 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     final t = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? t.tr('editCustomer') : t.tr('newCustomer'))),
+      appBar: AppBar(
+        title: Text(_isEdit ? t.tr('editCustomer') : t.tr('newCustomer')),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Center(
@@ -102,8 +105,8 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                   TextFormField(
                     controller: _nameCtrl,
                     decoration: InputDecoration(labelText: t.tr('name')),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    validator:
+                        (v) => v == null || v.isEmpty ? 'Required' : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -124,8 +127,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _creditCtrl,
-                    decoration:
-                        InputDecoration(labelText: t.tr('creditLimit')),
+                    decoration: InputDecoration(labelText: t.tr('creditLimit')),
                     keyboardType: TextInputType.number,
                   ),
                   const SizedBox(height: 12),

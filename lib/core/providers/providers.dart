@@ -26,12 +26,15 @@ final backupServiceProvider = Provider((_) => BackupService());
 final analyticsServiceProvider = Provider((_) => AnalyticsService());
 final shopServiceProvider = Provider((_) => ShopService());
 final preferencesServiceProvider = Provider((_) => PreferencesService());
-final receiptSettingsServiceProvider = Provider((_) => ReceiptSettingsService());
+final receiptSettingsServiceProvider = Provider(
+  (_) => ReceiptSettingsService(),
+);
 final shiftServiceProvider = Provider((_) => ShiftService());
 
 final shiftFeatureEnabledProvider = FutureProvider<bool>((ref) async {
-  final enabled =
-      await ref.read(preferencesServiceProvider).getBool('shift_feature_enabled');
+  final enabled = await ref
+      .read(preferencesServiceProvider)
+      .getBool('shift_feature_enabled');
   return enabled ?? false;
 });
 
@@ -46,7 +49,9 @@ final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 // ── Font settings ───────────────────────────
 
 final fontFamilyProvider = StateProvider<String>((ref) => 'Default');
-final fontSizeOffsetProvider = StateProvider<double>((ref) => 0); // -2, 0, +2, +4
+final fontSizeOffsetProvider = StateProvider<double>(
+  (ref) => 0,
+); // -2, 0, +2, +4
 final fontBoldProvider = StateProvider<bool>((ref) => false);
 
 // ── Auth state ──────────────────────────────
@@ -65,15 +70,13 @@ final categoryListProvider = FutureProvider<List<CategoryEntity>>((ref) async {
 
 // ── Customers ───────────────────────────────
 
-final customerListProvider =
-    FutureProvider<List<CustomerEntity>>((ref) async {
+final customerListProvider = FutureProvider<List<CustomerEntity>>((ref) async {
   return ref.read(customerServiceProvider).listCustomers();
 });
 
 // ── Currencies ──────────────────────────────
 
-final currencyListProvider =
-    FutureProvider<List<CurrencyEntity>>((ref) async {
+final currencyListProvider = FutureProvider<List<CurrencyEntity>>((ref) async {
   return ref.read(currencyServiceProvider).listCurrencies();
 });
 

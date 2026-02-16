@@ -3,16 +3,10 @@ import 'translations_en.dart';
 import 'translations_ar.dart';
 
 /// Supported locales for the POS app.
-const supportedLocales = [
-  Locale('en'),
-  Locale('ar'),
-];
+const supportedLocales = [Locale('en'), Locale('ar')];
 
 /// Language display names for the settings UI.
-const localeNames = {
-  'en': 'English',
-  'ar': 'العربية',
-};
+const localeNames = {'en': 'English', 'ar': 'العربية'};
 
 /// Simple string-key based localization.
 class AppLocalizations {

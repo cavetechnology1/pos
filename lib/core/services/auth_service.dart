@@ -42,8 +42,12 @@ class AuthService {
     });
   }
 
-  Future<void> updateUser(int id,
-      {String? displayName, String? role, bool? isActive}) async {
+  Future<void> updateUser(
+    int id, {
+    String? displayName,
+    String? role,
+    bool? isActive,
+  }) async {
     final map = <String, Object?>{};
     if (displayName != null) map['display_name'] = displayName;
     if (role != null) map['role'] = role;

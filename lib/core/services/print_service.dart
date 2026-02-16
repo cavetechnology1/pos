@@ -121,14 +121,18 @@ class PrintService {
   Future<(pw.Font, pw.Font, pw.Font, pw.Font)> _loadPdfFonts() {
     _fontsFuture ??= () async {
       try {
-        final arabicRegularData =
-            await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
-        final arabicBoldData =
-            await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf');
-        final latinRegularData =
-            await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
-        final latinBoldData =
-            await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+        final arabicRegularData = await rootBundle.load(
+          'assets/fonts/NotoNaskhArabic-Regular.ttf',
+        );
+        final arabicBoldData = await rootBundle.load(
+          'assets/fonts/NotoNaskhArabic-Bold.ttf',
+        );
+        final latinRegularData = await rootBundle.load(
+          'assets/fonts/NotoSans-Regular.ttf',
+        );
+        final latinBoldData = await rootBundle.load(
+          'assets/fonts/NotoSans-Bold.ttf',
+        );
 
         final arabicRegular = pw.Font.ttf(arabicRegularData);
         final arabicBold = pw.Font.ttf(arabicBoldData);
@@ -181,16 +185,16 @@ class PrintService {
 
       final safeName = receiptNumber.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final stamp = DateTime.now().millisecondsSinceEpoch;
-      final pdfPath = p.join(receiptsDir.path, 'receipt_${safeName}_$stamp.pdf');
+      final pdfPath = p.join(
+        receiptsDir.path,
+        'receipt_${safeName}_$stamp.pdf',
+      );
       await File(pdfPath).writeAsBytes(pdfBytes, flush: true);
 
       String? imagePath;
       try {
-        final raster = await Printing.raster(
-          pdfBytes,
-          pages: const [0],
-          dpi: 96,
-        ).first;
+        final raster =
+            await Printing.raster(pdfBytes, pages: const [0], dpi: 96).first;
         final pngBytes = await raster.toPng();
         imagePath = p.join(receiptsDir.path, 'receipt_${safeName}_$stamp.png');
         await File(imagePath).writeAsBytes(pngBytes, flush: true);
@@ -245,10 +249,10 @@ class PrintService {
     // 1) Best effort: direct thermal print if a thermal printer exists.
     try {
       final printers = await Printing.listPrinters();
-      final thermal = printers.where(_isThermalPrinter).cast<Printer?>().firstWhere(
-            (printer) => printer != null,
-            orElse: () => null,
-          );
+      final thermal = printers
+          .where(_isThermalPrinter)
+          .cast<Printer?>()
+          .firstWhere((printer) => printer != null, orElse: () => null);
 
       if (thermal != null) {
         try {
@@ -354,17 +358,16 @@ class PrintService {
       fontFallback: [bold ? fallbackBold : fallbackRegular, fallbackRegular],
     );
 
-    final direction = forceLtr
-        ? pw.TextDirection.ltr
-        : (hasArabic && isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr);
+    final direction =
+        forceLtr
+            ? pw.TextDirection.ltr
+            : (hasArabic && isRtl
+                ? pw.TextDirection.rtl
+                : pw.TextDirection.ltr);
 
     return pw.Directionality(
       textDirection: direction,
-      child: pw.Text(
-        text,
-        textAlign: textAlign,
-        style: style,
-      ),
+      child: pw.Text(text, textAlign: textAlign, style: style),
     );
   }
 
@@ -433,10 +436,14 @@ class PrintService {
         pageFormat: PdfPageFormat.roll80,
         build: (pw.Context context) {
           return pw.Directionality(
-            textDirection: texts.isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+            textDirection:
+                texts.isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
             child: pw.Container(
               color: PdfColors.white,
-              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
+              ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
@@ -535,14 +542,17 @@ class PrintService {
                       fontFallback: [fallbackRegular],
                     ),
                     headers: [texts.item, texts.qty, texts.price, texts.total],
-                    data: items
-                        .map((i) => [
-                              i.productName,
-                              '${i.qty}',
-                              i.unitPrice.toStringAsFixed(2),
-                              i.lineTotal.toStringAsFixed(2),
-                            ])
-                        .toList(),
+                    data:
+                        items
+                            .map(
+                              (i) => [
+                                i.productName,
+                                '${i.qty}',
+                                i.unitPrice.toStringAsFixed(2),
+                                i.lineTotal.toStringAsFixed(2),
+                              ],
+                            )
+                            .toList(),
                   ),
                   pw.Divider(),
                   _summaryRow(
@@ -623,7 +633,8 @@ class PrintService {
                     textAlign: pw.TextAlign.center,
                   ),
                   pw.Divider(),
-                  if (rs.customField1Label != null && rs.customField1Value != null)
+                  if (rs.customField1Label != null &&
+                      rs.customField1Value != null)
                     _keyValueLine(
                       label: rs.customField1Label!,
                       value: rs.customField1Value!,
@@ -634,7 +645,8 @@ class PrintService {
                       fontSize: fs,
                       isRtl: texts.isRtl,
                     ),
-                  if (rs.customField2Label != null && rs.customField2Value != null)
+                  if (rs.customField2Label != null &&
+                      rs.customField2Value != null)
                     _keyValueLine(
                       label: rs.customField2Label!,
                       value: rs.customField2Value!,
@@ -682,11 +694,7 @@ class PrintService {
                   ),
                   pw.Divider(),
                   if (brandingLogo != null)
-                    pw.Image(
-                      brandingLogo,
-                      height: 30,
-                      fit: pw.BoxFit.contain,
-                    ),
+                    pw.Image(brandingLogo, height: 30, fit: pw.BoxFit.contain),
                   if (brandingLogo != null) pw.SizedBox(height: 4),
                   _scriptText(
                     text: _brandName,
@@ -733,40 +741,47 @@ class PrintService {
     return doc;
   }
 
-  pw.Widget _summaryRow(String label, double amount,
-      {
-      bool bold = false,
-      double fontSize = 9,
-      required pw.Font regularFont,
-      required pw.Font boldFont,
-      required pw.Font fallbackRegular,
-      required pw.Font fallbackBold,
-      required bool isRtl,
-      }) {
+  pw.Widget _summaryRow(
+    String label,
+    double amount, {
+    bool bold = false,
+    double fontSize = 9,
+    required pw.Font regularFont,
+    required pw.Font boldFont,
+    required pw.Font fallbackRegular,
+    required pw.Font fallbackBold,
+    required bool isRtl,
+  }) {
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
         pw.Expanded(
           child: pw.Directionality(
             textDirection: isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-            child: pw.Text(label,
-                textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
-                style: pw.TextStyle(
-                    font: bold ? boldFont : regularFont,
-                    fontSize: fontSize,
-                    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-                    fontFallback: [bold ? fallbackBold : fallbackRegular])),
+            child: pw.Text(
+              label,
+              textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
+              style: pw.TextStyle(
+                font: bold ? boldFont : regularFont,
+                fontSize: fontSize,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                fontFallback: [bold ? fallbackBold : fallbackRegular],
+              ),
+            ),
           ),
         ),
         pw.SizedBox(width: 8),
         pw.Directionality(
           textDirection: pw.TextDirection.ltr,
-          child: pw.Text(amount.toStringAsFixed(2),
-              style: pw.TextStyle(
-                  font: bold ? boldFont : regularFont,
-                  fontSize: fontSize,
-                  fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-                  fontFallback: [bold ? fallbackBold : fallbackRegular])),
+          child: pw.Text(
+            amount.toStringAsFixed(2),
+            style: pw.TextStyle(
+              font: bold ? boldFont : regularFont,
+              fontSize: fontSize,
+              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              fontFallback: [bold ? fallbackBold : fallbackRegular],
+            ),
+          ),
         ),
       ],
     );
@@ -789,41 +804,68 @@ class PrintService {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(shop.name,
-                  style: pw.TextStyle(
-                      font: boldFont, fontSize: 18, fontWeight: pw.FontWeight.bold)),
-              pw.Text(tr.title,
-                  style: pw.TextStyle(font: regularFont, fontSize: 14)),
+              pw.Text(
+                shop.name,
+                style: pw.TextStyle(
+                  font: boldFont,
+                  fontSize: 18,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.Text(
+                tr.title,
+                style: pw.TextStyle(font: regularFont, fontSize: 14),
+              ),
               pw.SizedBox(height: 10),
-              pw.Text('${tr.customerLabel}: ${customer.name}',
-                  style: pw.TextStyle(font: regularFont)),
+              pw.Text(
+                '${tr.customerLabel}: ${customer.name}',
+                style: pw.TextStyle(font: regularFont),
+              ),
               if (customer.phone != null)
-                pw.Text('${tr.phoneLabel}: ${customer.phone}',
-                    style: pw.TextStyle(font: regularFont)),
+                pw.Text(
+                  '${tr.phoneLabel}: ${customer.phone}',
+                  style: pw.TextStyle(font: regularFont),
+                ),
               pw.Divider(),
               pw.TableHelper.fromTextArray(
-                headerStyle:
-                    pw.TextStyle(font: boldFont, fontSize: 9, fontWeight: pw.FontWeight.bold),
+                headerStyle: pw.TextStyle(
+                  font: boldFont,
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
                 cellStyle: pw.TextStyle(font: regularFont, fontSize: 9),
                 headers: [tr.receipt, tr.date, tr.total, tr.paid, tr.due],
-                data: dueSales
-                    .map((s) => [
-                          s.receiptNumber,
-                          s.createdAt,
-                          s.totalAmount.toStringAsFixed(2),
-                          s.paidAmount.toStringAsFixed(2),
-                          s.dueAmount.toStringAsFixed(2),
-                        ])
-                    .toList(),
+                data:
+                    dueSales
+                        .map(
+                          (s) => [
+                            s.receiptNumber,
+                            s.createdAt,
+                            s.totalAmount.toStringAsFixed(2),
+                            s.paidAmount.toStringAsFixed(2),
+                            s.dueAmount.toStringAsFixed(2),
+                          ],
+                        )
+                        .toList(),
               ),
               pw.Divider(),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text(tr.totalOutstanding,
-                      style: pw.TextStyle(font: boldFont, fontWeight: pw.FontWeight.bold)),
-                  pw.Text(totalDue.toStringAsFixed(2),
-                      style: pw.TextStyle(font: boldFont, fontWeight: pw.FontWeight.bold)),
+                  pw.Text(
+                    tr.totalOutstanding,
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(
+                    totalDue.toStringAsFixed(2),
+                    style: pw.TextStyle(
+                      font: boldFont,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -861,8 +903,12 @@ class PrintService {
     final difference = actualCash - summary.expectedCash;
     final diffPrefix = difference >= 0 ? '+' : '';
 
-    pw.Widget kv(String label, String value,
-        {bool valueLtr = false, bool bold = false}) {
+    pw.Widget kv(
+      String label,
+      String value, {
+      bool valueLtr = false,
+      bool bold = false,
+    }) {
       return _keyValueLine(
         label: label,
         value: value,
@@ -879,96 +925,133 @@ class PrintService {
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.roll80,
-        build: (ctx) => pw.Directionality(
-          textDirection: tr.isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-          child: pw.Container(
-            color: PdfColors.white,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
-              children: [
-                _scriptText(
-                  text: shop.name,
-                  arabicRegular: arabicRegular,
-                  arabicBold: arabicBold,
-                  latinRegular: latinRegular,
-                  latinBold: latinBold,
-                  fontSize: fs + 6,
-                  isRtl: tr.isRtl,
-                  bold: true,
-                  textAlign: pw.TextAlign.center,
+        build:
+            (ctx) => pw.Directionality(
+              textDirection:
+                  tr.isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+              child: pw.Container(
+                color: PdfColors.white,
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
                 ),
-                pw.SizedBox(height: 4),
-                _scriptText(
-                  text: tr.reportTitle,
-                  arabicRegular: arabicRegular,
-                  arabicBold: arabicBold,
-                  latinRegular: latinRegular,
-                  latinBold: latinBold,
-                  fontSize: fs + 2,
-                  isRtl: tr.isRtl,
-                  bold: true,
-                  textAlign: pw.TextAlign.center,
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    _scriptText(
+                      text: shop.name,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs + 6,
+                      isRtl: tr.isRtl,
+                      bold: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                    pw.SizedBox(height: 4),
+                    _scriptText(
+                      text: tr.reportTitle,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs + 2,
+                      isRtl: tr.isRtl,
+                      bold: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                    pw.Divider(),
+                    kv(tr.shift, '#${shift.id}', valueLtr: true),
+                    if (cashierName != null && cashierName.trim().isNotEmpty)
+                      kv(tr.cashier, cashierName),
+                    kv(tr.openedAt, shift.openedAt, valueLtr: true),
+                    kv(
+                      tr.closedAt,
+                      shift.closedAt ?? DateTime.now().toIso8601String(),
+                      valueLtr: true,
+                    ),
+                    pw.Divider(),
+                    kv(
+                      tr.openingCash,
+                      summary.openingCash.toStringAsFixed(2),
+                      valueLtr: true,
+                    ),
+                    kv(
+                      tr.cashSales,
+                      summary.cashSales.toStringAsFixed(2),
+                      valueLtr: true,
+                    ),
+                    kv(
+                      tr.cashDuePayments,
+                      summary.cashDuePayments.toStringAsFixed(2),
+                      valueLtr: true,
+                    ),
+                    kv(
+                      tr.expectedCash,
+                      summary.expectedCash.toStringAsFixed(2),
+                      valueLtr: true,
+                      bold: true,
+                    ),
+                    kv(
+                      tr.actualCash,
+                      actualCash.toStringAsFixed(2),
+                      valueLtr: true,
+                      bold: true,
+                    ),
+                    kv(
+                      tr.difference,
+                      '$diffPrefix${difference.toStringAsFixed(2)}',
+                      valueLtr: true,
+                      bold: true,
+                    ),
+                    if (shift.notes != null &&
+                        shift.notes!.trim().isNotEmpty) ...[
+                      pw.Divider(),
+                      kv(tr.notes, shift.notes!.trim()),
+                    ],
+                    pw.Divider(),
+                    if (logo != null)
+                      pw.Image(logo, height: 28, fit: pw.BoxFit.contain),
+                    if (logo != null) pw.SizedBox(height: 4),
+                    _scriptText(
+                      text: _brandName,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs + 1,
+                      isRtl: tr.isRtl,
+                      bold: true,
+                      forceLtr: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                    _scriptText(
+                      text: _brandWebsite,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs - 1,
+                      isRtl: tr.isRtl,
+                      forceLtr: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                    _scriptText(
+                      text: _brandEmail,
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs - 1,
+                      isRtl: tr.isRtl,
+                      forceLtr: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  ],
                 ),
-                pw.Divider(),
-                kv(tr.shift, '#${shift.id}', valueLtr: true),
-                if (cashierName != null && cashierName.trim().isNotEmpty)
-                  kv(tr.cashier, cashierName),
-                kv(tr.openedAt, shift.openedAt, valueLtr: true),
-                kv(tr.closedAt, shift.closedAt ?? DateTime.now().toIso8601String(), valueLtr: true),
-                pw.Divider(),
-                kv(tr.openingCash, summary.openingCash.toStringAsFixed(2), valueLtr: true),
-                kv(tr.cashSales, summary.cashSales.toStringAsFixed(2), valueLtr: true),
-                kv(tr.cashDuePayments, summary.cashDuePayments.toStringAsFixed(2), valueLtr: true),
-                kv(tr.expectedCash, summary.expectedCash.toStringAsFixed(2), valueLtr: true, bold: true),
-                kv(tr.actualCash, actualCash.toStringAsFixed(2), valueLtr: true, bold: true),
-                kv(tr.difference, '$diffPrefix${difference.toStringAsFixed(2)}', valueLtr: true, bold: true),
-                if (shift.notes != null && shift.notes!.trim().isNotEmpty) ...[
-                  pw.Divider(),
-                  kv(tr.notes, shift.notes!.trim()),
-                ],
-                pw.Divider(),
-                if (logo != null)
-                  pw.Image(logo, height: 28, fit: pw.BoxFit.contain),
-                if (logo != null) pw.SizedBox(height: 4),
-                _scriptText(
-                  text: _brandName,
-                  arabicRegular: arabicRegular,
-                  arabicBold: arabicBold,
-                  latinRegular: latinRegular,
-                  latinBold: latinBold,
-                  fontSize: fs + 1,
-                  isRtl: tr.isRtl,
-                  bold: true,
-                  forceLtr: true,
-                  textAlign: pw.TextAlign.center,
-                ),
-                _scriptText(
-                  text: _brandWebsite,
-                  arabicRegular: arabicRegular,
-                  arabicBold: arabicBold,
-                  latinRegular: latinRegular,
-                  latinBold: latinBold,
-                  fontSize: fs - 1,
-                  isRtl: tr.isRtl,
-                  forceLtr: true,
-                  textAlign: pw.TextAlign.center,
-                ),
-                _scriptText(
-                  text: _brandEmail,
-                  arabicRegular: arabicRegular,
-                  arabicBold: arabicBold,
-                  latinRegular: latinRegular,
-                  latinBold: latinBold,
-                  fontSize: fs - 1,
-                  isRtl: tr.isRtl,
-                  forceLtr: true,
-                  textAlign: pw.TextAlign.center,
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
       ),
     );
 
@@ -977,10 +1060,10 @@ class PrintService {
 
     try {
       final printers = await Printing.listPrinters();
-      final thermal = printers.where(_isThermalPrinter).cast<Printer?>().firstWhere(
-            (printer) => printer != null,
-            orElse: () => null,
-          );
+      final thermal = printers
+          .where(_isThermalPrinter)
+          .cast<Printer?>()
+          .firstWhere((printer) => printer != null, orElse: () => null);
 
       if (thermal != null) {
         try {

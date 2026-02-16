@@ -84,11 +84,14 @@ Future<void> showGeneratedReceiptDialog(
   String? imagePath,
 }) async {
   final t = AppLocalizations.of(context);
-  final hasPdf = pdfPath != null && pdfPath.isNotEmpty && File(pdfPath).existsSync();
-  final hasImage = imagePath != null && imagePath.isNotEmpty && File(imagePath).existsSync();
-  final folderPath = hasPdf
-      ? File(pdfPath).parent.path
-      : (hasImage ? File(imagePath).parent.path : null);
+  final hasPdf =
+      pdfPath != null && pdfPath.isNotEmpty && File(pdfPath).existsSync();
+  final hasImage =
+      imagePath != null && imagePath.isNotEmpty && File(imagePath).existsSync();
+  final folderPath =
+      hasPdf
+          ? File(pdfPath).parent.path
+          : (hasImage ? File(imagePath).parent.path : null);
 
   Future<void> openPath(String targetPath) async {
     final uri = Uri.file(targetPath);
@@ -100,108 +103,107 @@ Future<void> showGeneratedReceiptDialog(
 
     await showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 700),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.receipt_long),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        t.tr('receiptPreviewTitle'),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+      builder:
+          (ctx) => Dialog(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480, maxHeight: 700),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.receipt_long),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            t.tr('receiptPreviewTitle'),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(8),
+                      child: InteractiveViewer(
+                        minScale: 0.8,
+                        maxScale: 4,
+                        child: Image.file(File(path), fit: BoxFit.contain),
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(8),
-                  child: InteractiveViewer(
-                    minScale: 0.8,
-                    maxScale: 4,
-                    child: Image.file(File(path), fit: BoxFit.contain),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
     );
   }
 
   await showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.receipt_long),
-          const SizedBox(width: 8),
-          Expanded(child: Text(t.tr('receiptGeneratedTitle'))),
-        ],
-      ),
-      content: SizedBox(
-        width: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(t.tr('receiptGeneratedMessage')),
-            const SizedBox(height: 12),
-            if (hasImage)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  color: Colors.white,
-                  width: double.infinity,
-                  height: 220,
-                  alignment: Alignment.center,
-                  child: Image.file(
-                    File(imagePath),
-                    fit: BoxFit.contain,
+    builder:
+        (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.receipt_long),
+              const SizedBox(width: 8),
+              Expanded(child: Text(t.tr('receiptGeneratedTitle'))),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.tr('receiptGeneratedMessage')),
+                const SizedBox(height: 12),
+                if (hasImage)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      color: Colors.white,
+                      width: double.infinity,
+                      height: 220,
+                      alignment: Alignment.center,
+                      child: Image.file(File(imagePath), fit: BoxFit.contain),
+                    ),
                   ),
-                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (folderPath != null)
+              OutlinedButton.icon(
+                onPressed: () => openPath(folderPath),
+                icon: const Icon(Icons.folder_open, size: 16),
+                label: Text(t.tr('openFolder')),
               ),
+            if (hasPdf)
+              OutlinedButton.icon(
+                onPressed: () => openPath(pdfPath),
+                icon: const Icon(Icons.picture_as_pdf, size: 16),
+                label: Text(t.tr('openPdf')),
+              ),
+            if (hasImage)
+              OutlinedButton.icon(
+                onPressed: () => showReceiptPreview(imagePath),
+                icon: const Icon(Icons.image, size: 16),
+                label: Text(t.tr('preview')),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t.tr('ok')),
+            ),
           ],
         ),
-      ),
-      actions: [
-        if (folderPath != null)
-          OutlinedButton.icon(
-            onPressed: () => openPath(folderPath),
-            icon: const Icon(Icons.folder_open, size: 16),
-            label: Text(t.tr('openFolder')),
-          ),
-        if (hasPdf)
-          OutlinedButton.icon(
-            onPressed: () => openPath(pdfPath),
-            icon: const Icon(Icons.picture_as_pdf, size: 16),
-            label: Text(t.tr('openPdf')),
-          ),
-        if (hasImage)
-          OutlinedButton.icon(
-            onPressed: () => showReceiptPreview(imagePath),
-            icon: const Icon(Icons.image, size: 16),
-            label: Text(t.tr('preview')),
-          ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(t.tr('ok')),
-        ),
-      ],
-    ),
   );
 }

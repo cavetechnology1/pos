@@ -37,7 +37,11 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
   Future<void> _load() async {
     final users = await ref.read(authServiceProvider).listUsers();
-    if (mounted) setState(() { _users = users; _loading = false; });
+    if (mounted)
+      setState(() {
+        _users = users;
+        _loading = false;
+      });
   }
 
   void _showAddDialog() {
@@ -49,48 +53,81 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(t.tr('addUser')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: t.tr('fullName'))),
-              const SizedBox(height: 8),
-              TextField(controller: userCtrl, decoration: InputDecoration(labelText: t.tr('username'))),
-              const SizedBox(height: 8),
-              TextField(controller: passCtrl, decoration: InputDecoration(labelText: t.tr('password')), obscureText: true),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: role,
-                decoration: InputDecoration(labelText: t.tr('role')),
-                items: [
-                  DropdownMenuItem(value: 'owner', child: Text(t.tr('adminRole'))),
-                  DropdownMenuItem(value: 'manager', child: Text(t.tr('shopAdminRole'))),
-                  DropdownMenuItem(value: 'cashier', child: Text(t.tr('cashier'))),
-                ],
-                onChanged: (v) => setDialogState(() => role = v ?? 'cashier'),
-              ),
-            ],
+      builder:
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(t.tr('addUser')),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('fullName'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: userCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('username'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: passCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('password'),
+                        ),
+                        obscureText: true,
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: role,
+                        decoration: InputDecoration(labelText: t.tr('role')),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'owner',
+                            child: Text(t.tr('adminRole')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'manager',
+                            child: Text(t.tr('shopAdminRole')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'cashier',
+                            child: Text(t.tr('cashier')),
+                          ),
+                        ],
+                        onChanged:
+                            (v) => setDialogState(() => role = v ?? 'cashier'),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        await ref
+                            .read(authServiceProvider)
+                            .createUser(
+                              username: userCtrl.text.trim(),
+                              displayName: nameCtrl.text.trim(),
+                              role: role,
+                              password: passCtrl.text,
+                            );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _load();
+                      },
+                      child: Text(t.tr('create')),
+                    ),
+                  ],
+                ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t.tr('cancel'))),
-            FilledButton(
-              onPressed: () async {
-                await ref.read(authServiceProvider).createUser(
-                  username: userCtrl.text.trim(),
-                  displayName: nameCtrl.text.trim(),
-                  role: role,
-                  password: passCtrl.text,
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
-              },
-              child: Text(t.tr('create')),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -103,73 +140,86 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(t.tr('editUser')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: t.tr('fullName')),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: role,
-                decoration: InputDecoration(labelText: t.tr('role')),
-                items: [
-                  DropdownMenuItem(
-                      value: 'owner', child: Text(t.tr('adminRole'))),
-                  DropdownMenuItem(
-                      value: 'manager', child: Text(t.tr('shopAdminRole'))),
-                  DropdownMenuItem(
-                      value: 'cashier', child: Text(t.tr('cashier'))),
-                ],
-                onChanged: (v) => setDialogState(() => role = v ?? user.role),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: passCtrl,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: t.tr('newPasswordOptional'),
+      builder:
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(t.tr('editUser')),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('fullName'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: role,
+                        decoration: InputDecoration(labelText: t.tr('role')),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'owner',
+                            child: Text(t.tr('adminRole')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'manager',
+                            child: Text(t.tr('shopAdminRole')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'cashier',
+                            child: Text(t.tr('cashier')),
+                          ),
+                        ],
+                        onChanged:
+                            (v) => setDialogState(() => role = v ?? user.role),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: passCtrl,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: t.tr('newPasswordOptional'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        title: Text(t.tr('active')),
+                        value: isActive,
+                        contentPadding: EdgeInsets.zero,
+                        onChanged: (v) => setDialogState(() => isActive = v),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        await ref
+                            .read(authServiceProvider)
+                            .updateUser(
+                              user.id,
+                              displayName: nameCtrl.text.trim(),
+                              role: role,
+                              isActive: isActive,
+                            );
+                        if (passCtrl.text.trim().isNotEmpty) {
+                          await ref
+                              .read(authServiceProvider)
+                              .changePassword(user.id, passCtrl.text.trim());
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _load();
+                      },
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                title: Text(t.tr('active')),
-                value: isActive,
-                contentPadding: EdgeInsets.zero,
-                onChanged: (v) => setDialogState(() => isActive = v),
-              ),
-            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(t.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed: () async {
-                await ref.read(authServiceProvider).updateUser(
-                      user.id,
-                      displayName: nameCtrl.text.trim(),
-                      role: role,
-                      isActive: isActive,
-                    );
-                if (passCtrl.text.trim().isNotEmpty) {
-                  await ref
-                      .read(authServiceProvider)
-                      .changePassword(user.id, passCtrl.text.trim());
-                }
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
-              },
-              child: Text(t.tr('save')),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -194,7 +244,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
           final u = _users[i];
           return Card(
             child: ListTile(
-              leading: CircleAvatar(child: Text(u.displayName[0].toUpperCase())),
+              leading: CircleAvatar(
+                child: Text(u.displayName[0].toUpperCase()),
+              ),
               title: Text(u.displayName),
               subtitle: Text('@${u.username} • ${_roleLabel(t, u.role)}'),
               trailing: Row(
@@ -205,12 +257,13 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     tooltip: t.tr('edit'),
                     onPressed: () => _showEditDialog(u),
                   ),
-                  if (!u.isActive)
-                    Chip(label: Text(t.tr('disabled'))),
+                  if (!u.isActive) Chip(label: Text(t.tr('disabled'))),
                   Switch(
                     value: u.isActive,
                     onChanged: (v) async {
-                      await ref.read(authServiceProvider).updateUser(u.id, isActive: v);
+                      await ref
+                          .read(authServiceProvider)
+                          .updateUser(u.id, isActive: v);
                       _load();
                     },
                   ),
