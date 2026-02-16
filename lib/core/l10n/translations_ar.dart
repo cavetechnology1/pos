@@ -186,6 +186,26 @@ const translationsAr = <String, String>{
   'enableShiftFeatureDesc': 'فرض فتح/إغلاق الوردية قبل إتمام البيع.',
   'showProductImages': 'عرض صور المنتجات',
   'showProductImagesDesc': 'إظهار صور المنتجات في شاشة البيع والمنتجات.',
+  'disableAuthentication': 'تعطيل تسجيل الدخول',
+  'disableAuthenticationDesc':
+      'فتح النظام مباشرة بدون إدخال اسم مستخدم وكلمة مرور.',
+  'ownerRecoveryKey': 'رمز استعادة المالك',
+  'ownerRecoveryKeyDesc':
+      'احتفظ بهذا الرمز خارج النظام. يُستخدم مرة واحدة ثم يتغير تلقائياً.',
+  'regenerateRecoveryKey': 'توليد رمز استعادة جديد',
+  'recoveryKeyRegenerated': 'تم توليد رمز الاستعادة',
+  'recoverOwnerAccess': 'استعادة وصول المالك',
+  'forgotCredentialsUseRecoveryKey': 'نسيت بيانات الدخول؟ استخدم رمز الاستعادة',
+  'recoveryKey': 'رمز الاستعادة',
+  'newPassword': 'كلمة المرور الجديدة',
+  'confirmPassword': 'تأكيد كلمة المرور',
+  'resetPassword': 'إعادة تعيين كلمة المرور',
+  'passwordsDoNotMatch': 'كلمتا المرور غير متطابقتين.',
+  'passwordMinLength': 'يجب أن تكون كلمة المرور 8 أحرف على الأقل.',
+  'recoveryKeyInvalid': 'رمز الاستعادة غير صحيح.',
+  'accessRecovered': 'تمت استعادة الوصول',
+  'recoveryNewKeyGenerated':
+      'تم تغيير كلمة المرور بنجاح. تم توليد رمز استعادة جديد:',
 
   // ── Dues ───────────────────────────────────
   'dueList': 'قائمة المستحقات',

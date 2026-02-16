@@ -189,6 +189,26 @@ const translationsEn = <String, String>{
   'showProductImages': 'Show Product Images',
   'showProductImagesDesc':
       'Display product photos in POS and products screens.',
+  'disableAuthentication': 'Disable Authentication',
+  'disableAuthenticationDesc':
+      'Open directly into the system without login credentials.',
+  'ownerRecoveryKey': 'Owner Recovery Key',
+  'ownerRecoveryKeyDesc':
+      'Store this offline. It can reset owner password once, then rotates.',
+  'regenerateRecoveryKey': 'Regenerate Recovery Key',
+  'recoveryKeyRegenerated': 'Recovery key regenerated',
+  'recoverOwnerAccess': 'Recover Owner Access',
+  'forgotCredentialsUseRecoveryKey': 'Forgot credentials? Use recovery key',
+  'recoveryKey': 'Recovery Key',
+  'newPassword': 'New Password',
+  'confirmPassword': 'Confirm Password',
+  'resetPassword': 'Reset Password',
+  'passwordsDoNotMatch': 'Passwords do not match.',
+  'passwordMinLength': 'Password must be at least 8 characters.',
+  'recoveryKeyInvalid': 'Invalid recovery key.',
+  'accessRecovered': 'Access Recovered',
+  'recoveryNewKeyGenerated':
+      'Password reset successful. New recovery key generated:',
 
   // ── Dues ───────────────────────────────────
   'dueList': 'Due List',

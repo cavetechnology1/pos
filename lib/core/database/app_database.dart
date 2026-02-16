@@ -1,8 +1,6 @@
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:crypto/crypto.dart';
-import 'dart:convert';
 
 /// Singleton SQLite database for the entire POS app.
 class AppDatabase {
@@ -266,28 +264,25 @@ class AppDatabase {
       });
     }
 
-    // Default owner account (username: admin, password: P@$$w0rd2026#)
+    // Default owner account (username: admin)
     final adminRows = await _db!.query(
       'users',
       where: 'username = ?',
       whereArgs: ['admin'],
     );
-    final hash = sha256.convert(utf8.encode(r'P@$$w0rd2026#')).toString();
     if (adminRows.isEmpty) {
+      const defaultHash =
+          'a179aeaf886e49b93a1dce43372b40c3ae27411ba07e4aa6a076dff2bd65eae2';
       await _db!.insert('users', {
         'username': 'admin',
         'display_name': 'Admin',
         'role': 'owner',
-        'password_hash': hash,
+        'password_hash': defaultHash,
         'is_active': 1,
       });
     } else {
       final displayName = adminRows.first['display_name'] as String?;
-      final updates = <String, Object?>{
-        'role': 'owner',
-        'password_hash': hash,
-        'is_active': 1,
-      };
+      final updates = <String, Object?>{'role': 'owner', 'is_active': 1};
       if (displayName == null || displayName.trim().isEmpty) {
         updates['display_name'] = 'Admin';
       }

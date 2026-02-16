@@ -27,6 +27,66 @@ class AuthService {
     );
   }
 
+  Future<int?> firstActiveOwnerId() async {
+    final owners = await _db.db.query(
+      'users',
+      where: 'role = ? AND is_active = 1',
+      whereArgs: ['owner'],
+      orderBy: 'id ASC',
+      limit: 1,
+    );
+    if (owners.isNotEmpty) {
+      return owners.first['id'] as int;
+    }
+
+    final activeUsers = await _db.db.query(
+      'users',
+      where: 'is_active = 1',
+      orderBy: 'id ASC',
+      limit: 1,
+    );
+    if (activeUsers.isEmpty) return null;
+    return activeUsers.first['id'] as int;
+  }
+
+  Future<UserSession?> loginWithoutAuthentication() async {
+    final ownerRows = await _db.db.query(
+      'users',
+      where: 'role = ? AND is_active = 1',
+      whereArgs: ['owner'],
+      orderBy: 'id ASC',
+      limit: 1,
+    );
+
+    final rows =
+        ownerRows.isNotEmpty
+            ? ownerRows
+            : await _db.db.query(
+              'users',
+              where: 'is_active = 1',
+              orderBy: 'id ASC',
+              limit: 1,
+            );
+
+    if (rows.isEmpty) return null;
+    final user = UserEntity.fromMap(rows.first);
+    await _log(
+      user.id,
+      'login_bypass',
+      'User session opened with authentication bypass setting enabled',
+    );
+    return UserSession(
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+    );
+  }
+
+  Future<void> logAction(int userId, String action, String detail) {
+    return _log(userId, action, detail);
+  }
+
   Future<List<UserEntity>> listUsers() async {
     final rows = await _db.db.query('users', orderBy: 'id');
     return rows.map(UserEntity.fromMap).toList();

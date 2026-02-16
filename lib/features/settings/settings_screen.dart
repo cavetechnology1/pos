@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_desktop/app/router.dart';
 import 'package:pos_desktop/core/models/entities.dart';
@@ -1298,6 +1299,9 @@ class _OthersTab extends ConsumerWidget {
     final shiftEnabled = shiftEnabledAsync.value ?? false;
     final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
     final productImagesEnabled = productImagesEnabledAsync.value ?? true;
+    final authBypassEnabledAsync = ref.watch(authBypassEnabledProvider);
+    final authBypassEnabled = authBypassEnabledAsync.value ?? false;
+    final recoveryKeyAsync = ref.watch(ownerRecoveryKeyProvider);
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
@@ -1336,6 +1340,85 @@ class _OthersTab extends ConsumerWidget {
                         .setBool('product_images_enabled', v);
                     ref.invalidate(productImagesEnabledProvider);
                   },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t.tr('disableAuthentication')),
+                  subtitle: Text(t.tr('disableAuthenticationDesc')),
+                  value: authBypassEnabled,
+                  onChanged: (v) async {
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setBool('auth_bypass_enabled', v);
+                    ref.invalidate(authBypassEnabledProvider);
+                  },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                title: t.tr('ownerRecoveryKey'),
+                subtitle: t.tr('ownerRecoveryKeyDesc'),
+                child: recoveryKeyAsync.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => Text('${t.tr('error')}: $e'),
+                  data:
+                      (key) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SelectableText(
+                            key,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: key),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(t.tr('copied'))),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.copy),
+                                label: Text(t.tr('copy')),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final next = await ref
+                                      .read(recoveryKeyServiceProvider)
+                                      .regenerateRecoveryKey(
+                                        ref.read(preferencesServiceProvider),
+                                      );
+                                  ref.invalidate(ownerRecoveryKeyProvider);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${t.tr('recoveryKeyRegenerated')}: $next',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.refresh),
+                                label: Text(t.tr('regenerateRecoveryKey')),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                 ),
               ),
             ],

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_desktop/core/providers/providers.dart';
 import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:pos_desktop/core/services/app_info_service.dart';
 import 'package:pos_desktop/app/router.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -16,7 +18,209 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _loading = false;
+  bool _checkingBypass = true;
   String? _error;
+  String _appVersion = 'v-';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+    _checkAuthBypass();
+  }
+
+  Future<void> _loadVersion() async {
+    final value = await AppInfoService.versionLabel();
+    if (!mounted) return;
+    setState(() => _appVersion = value);
+  }
+
+  Future<void> _checkAuthBypass() async {
+    final prefs = ref.read(preferencesServiceProvider);
+    final bypass = await prefs.getBool('auth_bypass_enabled') ?? false;
+    if (!mounted) return;
+
+    if (!bypass) {
+      setState(() => _checkingBypass = false);
+      return;
+    }
+
+    final session =
+        await ref.read(authServiceProvider).loginWithoutAuthentication();
+    if (!mounted) return;
+
+    if (session != null) {
+      ref.read(currentUserProvider.notifier).state = session;
+      Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+      return;
+    }
+
+    setState(() => _checkingBypass = false);
+  }
+
+  Future<void> _recoverWithKey() async {
+    final t = AppLocalizations.of(context);
+    final keyCtrl = TextEditingController();
+    final newPasswordCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? inlineError;
+
+    await showDialog<void>(
+      context: context,
+      builder:
+          (ctx) => StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              return AlertDialog(
+                title: Text(t.tr('recoverOwnerAccess')),
+                content: SizedBox(
+                  width: 420,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: keyCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('recoveryKey'),
+                          hintText: 'CAVE-XXXX-XXXX-XXXX',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: newPasswordCtrl,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: t.tr('newPassword'),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: confirmCtrl,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: t.tr('confirmPassword'),
+                        ),
+                      ),
+                      if (inlineError != null) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            inlineError!,
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(t.tr('cancel')),
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      final providedKey = keyCtrl.text.trim();
+                      final newPassword = newPasswordCtrl.text;
+                      final confirm = confirmCtrl.text;
+
+                      if (providedKey.isEmpty ||
+                          newPassword.isEmpty ||
+                          confirm.isEmpty) {
+                        setDialogState(() {
+                          inlineError = t.tr('requiredField');
+                        });
+                        return;
+                      }
+                      if (newPassword.length < 8) {
+                        setDialogState(() {
+                          inlineError = t.tr('passwordMinLength');
+                        });
+                        return;
+                      }
+                      if (newPassword != confirm) {
+                        setDialogState(() {
+                          inlineError = t.tr('passwordsDoNotMatch');
+                        });
+                        return;
+                      }
+
+                      final newKey = await ref
+                          .read(recoveryKeyServiceProvider)
+                          .resetOwnerPasswordWithRecoveryKey(
+                            prefs: ref.read(preferencesServiceProvider),
+                            auth: ref.read(authServiceProvider),
+                            providedKey: providedKey,
+                            newPassword: newPassword,
+                          );
+
+                      if (newKey == null) {
+                        setDialogState(() {
+                          inlineError = t.tr('recoveryKeyInvalid');
+                        });
+                        return;
+                      }
+
+                      ref.invalidate(ownerRecoveryKeyProvider);
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+
+                      if (!mounted) return;
+                      await showDialog<void>(
+                        context: context,
+                        builder:
+                            (resultCtx) => AlertDialog(
+                              title: Text(t.tr('accessRecovered')),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(t.tr('recoveryNewKeyGenerated')),
+                                  const SizedBox(height: 8),
+                                  SelectableText(
+                                    newKey,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: newKey),
+                                    );
+                                    if (resultCtx.mounted) {
+                                      ScaffoldMessenger.of(
+                                        resultCtx,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(t.tr('copied'))),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.copy),
+                                  label: Text(t.tr('copy')),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(resultCtx),
+                                  child: Text(t.tr('close')),
+                                ),
+                              ],
+                            ),
+                      );
+                    },
+                    child: Text(t.tr('resetPassword')),
+                  ),
+                ],
+              );
+            },
+          ),
+    );
+  }
 
   @override
   void dispose() {
@@ -55,6 +259,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
+
+    if (_checkingBypass) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
       body: Center(
         child: Card(
@@ -154,8 +363,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _recoverWithKey,
+                    child: Text(t.tr('forgotCredentialsUseRecoveryKey')),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    '${t.tr('appVersion')}: v1.0.0',
+                    '${t.tr('appVersion')}: $_appVersion',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: cs.outline),

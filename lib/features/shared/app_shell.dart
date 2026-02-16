@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_desktop/core/providers/providers.dart';
 import 'package:pos_desktop/core/l10n/app_localizations.dart';
 import 'package:pos_desktop/core/shortcuts/shortcut_keys.dart';
+import 'package:pos_desktop/core/services/app_info_service.dart';
 import 'package:pos_desktop/app/router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
@@ -21,6 +22,7 @@ class AppSidebar extends ConsumerStatefulWidget {
 class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
   bool _isFullscreen = false;
   bool _collapsedManually = false;
+  String _appVersion = 'v-';
 
   bool get _canUseWindowManager =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -28,10 +30,17 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
   @override
   void initState() {
     super.initState();
+    _loadVersion();
     if (_canUseWindowManager) {
       windowManager.addListener(this);
       _syncFullscreenState();
     }
+  }
+
+  Future<void> _loadVersion() async {
+    final value = await AppInfoService.versionLabel();
+    if (!mounted) return;
+    setState(() => _appVersion = value);
   }
 
   @override
@@ -232,7 +241,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${t.tr('appVersion')}: v1.0.0',
+                    '${t.tr('appVersion')}: $_appVersion',
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                 ],
@@ -550,7 +559,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
                       ),
                     ),
                     Text(
-                      'v1.0.0',
+                      _appVersion,
                       style: TextStyle(fontSize: 10, color: cs.outline),
                     ),
                     const SizedBox(height: 10),

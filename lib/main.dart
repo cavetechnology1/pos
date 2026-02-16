@@ -9,6 +9,7 @@ import 'package:pos_desktop/core/database/app_database.dart';
 import 'package:pos_desktop/core/services/backup_service.dart';
 import 'package:pos_desktop/core/services/preferences_service.dart';
 import 'package:pos_desktop/core/services/product_service.dart';
+import 'package:pos_desktop/core/services/recovery_key_service.dart';
 import 'package:pos_desktop/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -28,6 +29,7 @@ Future<void> main() async {
 
   unawaited(ProductService().warmUpCache());
   unawaited(BackupService().ensureScheduledAutoBackup(prefs));
+  unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
 
   runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
 }

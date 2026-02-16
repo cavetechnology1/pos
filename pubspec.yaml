@@ -23,6 +23,7 @@ dependencies:
   # File / path
   path_provider: ^2.1.5
   path: ^1.9.1
+  package_info_plus: ^8.1.2
 
   # Formatting
   intl: ^0.20.2

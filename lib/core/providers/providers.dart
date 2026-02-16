@@ -11,6 +11,7 @@ import 'package:pos_desktop/core/services/backup_service.dart';
 import 'package:pos_desktop/core/services/analytics_service.dart';
 import 'package:pos_desktop/core/services/shop_service.dart';
 import 'package:pos_desktop/core/services/preferences_service.dart';
+import 'package:pos_desktop/core/services/recovery_key_service.dart';
 import 'package:pos_desktop/core/services/receipt_settings_service.dart';
 import 'package:pos_desktop/core/services/shift_service.dart';
 
@@ -26,6 +27,7 @@ final backupServiceProvider = Provider((_) => BackupService());
 final analyticsServiceProvider = Provider((_) => AnalyticsService());
 final shopServiceProvider = Provider((_) => ShopService());
 final preferencesServiceProvider = Provider((_) => PreferencesService());
+final recoveryKeyServiceProvider = Provider((_) => RecoveryKeyService());
 final receiptSettingsServiceProvider = Provider(
   (_) => ReceiptSettingsService(),
 );
@@ -43,6 +45,19 @@ final productImagesEnabledProvider = FutureProvider<bool>((ref) async {
       .read(preferencesServiceProvider)
       .getBool('product_images_enabled');
   return enabled ?? true;
+});
+
+final authBypassEnabledProvider = FutureProvider<bool>((ref) async {
+  final enabled = await ref
+      .read(preferencesServiceProvider)
+      .getBool('auth_bypass_enabled');
+  return enabled ?? false;
+});
+
+final ownerRecoveryKeyProvider = FutureProvider<String>((ref) async {
+  final prefs = ref.read(preferencesServiceProvider);
+  final service = ref.read(recoveryKeyServiceProvider);
+  return service.ensureRecoveryKey(prefs);
 });
 
 final posDisplayCurrencyProvider = FutureProvider<String?>((ref) async {
