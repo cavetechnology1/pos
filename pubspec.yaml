@@ -75,7 +75,7 @@ flutter:
           weight: 700
 
 flutter_launcher_icons:
-  image_path: assets/images/cave_logo.png
+  image_path: assets/images/cave_logo_app_icon.png
   android: true
   ios: true
   remove_alpha_ios: true
