@@ -463,6 +463,25 @@ h3 {
   color: #f6ad55;
 }
 
+.tag-soon {
+  background: rgba(160, 174, 192, 0.1);
+  border: 1px solid rgba(160, 174, 192, 0.28);
+  color: #718096;
+}
+
+/* ── Muted / Coming Soon card ─────────────────────────── */
+
+.card-muted {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.card-muted:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border);
+}
+
 /* ── Beta note (downloads page) ───────────────────────── */
 
 .beta-note {

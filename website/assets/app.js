@@ -81,7 +81,8 @@
       'dl.windows_btn': 'Download for Windows',
       'dl.linux': 'Linux',
       'dl.linux_desc': 'Release bundle for Linux desktop environments.',
-      'dl.linux_btn': 'Download for Linux',
+      'dl.linux_soon': 'Coming Soon',
+      'index.linux_soon': 'Coming Soon',
       'dl.feed_title': 'Release feed for in-app update checker',
       'dl.feed_desc': 'current update manifest',
 
@@ -222,7 +223,8 @@
       'dl.windows_btn': 'تحميل لـ Windows',
       'dl.linux': 'Linux',
       'dl.linux_desc': 'حزمة إصدار لبيئات Linux المكتبية.',
-      'dl.linux_btn': 'تحميل لـ Linux',
+      'dl.linux_soon': 'قريباً',
+      'index.linux_soon': 'قريباً',
       'dl.feed_title': 'تحديثات التطبيق الداخلية',
       'dl.feed_desc': 'ملف بيان التحديثات الحالي',
 
