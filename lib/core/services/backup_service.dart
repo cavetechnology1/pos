@@ -3,8 +3,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:pos_desktop/core/database/app_database.dart';
-import 'package:pos_desktop/core/services/preferences_service.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class BackupSettings {

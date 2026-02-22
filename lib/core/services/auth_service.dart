@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
-import 'package:pos_desktop/core/database/app_database.dart';
-import 'package:pos_desktop/core/models/entities.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/entities.dart';
 
 class AuthService {
   final _db = AppDatabase.instance;

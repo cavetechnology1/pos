@@ -1,4 +1,4 @@
-import 'package:pos_desktop/core/database/app_database.dart';
+import 'package:cave_pos/core/database/app_database.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Persists user preferences to SQLite (settings key-value table).

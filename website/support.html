@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Favicon & Icons (local) -->
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="icon" href="assets/Cave-Logo.png" type="image/png" />
+    <link rel="apple-touch-icon" href="assets/Cave-Logo.png" />
+    <meta name="theme-color" content="#2C7A7B" />
+
+    <!-- Primary SEO -->
+    <title data-i18n="sup.meta_title">Support | Cave POS</title>
+    <meta name="description" data-i18n-content="sup.meta_desc" content="Get technical support for Cave POS Desktop. Troubleshooting steps, common actions, update instructions, and contact information." />
+    <meta name="keywords" content="Cave POS support, POS troubleshooting, Cave POS help, point of sale support" />
+    <meta name="author" content="Cave" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://pos.cave.technology/support.html" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pos.cave.technology/support.html" />
+    <meta property="og:site_name" content="Cave POS" />
+    <meta property="og:title" content="Support | Cave POS" />
+    <meta property="og:description" content="Get technical support for Cave POS Desktop. Troubleshooting steps, common actions, and contact information." />
+    <meta property="og:image" content="https://pos.cave.technology/assets/Cave-Logo.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@cavesoftware" />
+    <meta name="twitter:title" content="Support | Cave POS" />
+    <meta name="twitter:description" content="Get technical support for Cave POS Desktop." />
+    <meta name="twitter:image" content="https://pos.cave.technology/assets/Cave-Logo.png" />
+
+    <link rel="stylesheet" href="assets/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav">
+        <a href="index.html" class="brand">
+          <img src="assets/Cave-Logo.png" data-i18n-alt="brand.cave" alt="Cave" width="28" height="28" />
+          <span data-i18n="brand.name">Cave POS</span>
+        </a>
+        <div class="nav-end">
+          <nav>
+            <a href="downloads.html" data-i18n="nav.downloads">Downloads</a>
+            <a href="support.html" aria-current="page" data-i18n="nav.support">Support</a>
+            <a href="privacy.html" data-i18n="nav.privacy">Privacy</a>
+            <a href="terms.html"   data-i18n="nav.terms">Terms</a>
+          </nav>
+          <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / تغيير اللغة">العربية</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container section prose">
+      <h1 data-i18n="sup.h1">Support</h1>
+      <p><span data-i18n="sup.intro">For technical help, email</span> <a href="mailto:info@cave.technology">info@cave.technology</a>.</p>
+
+      <h2 data-i18n="sup.before_title">Before contacting support</h2>
+      <ol>
+        <li data-i18n="sup.b1">Create a manual backup from Settings &gt; Backup &amp; Restore.</li>
+        <li data-i18n="sup.b2">Capture the app version from the login or settings footer.</li>
+        <li data-i18n="sup.b3">Note your OS version and the exact steps to reproduce the issue.</li>
+      </ol>
+
+      <h2 data-i18n="sup.common_title">Common actions</h2>
+      <ul>
+        <li data-i18n="sup.c1">Check for updates from Settings &gt; Others &gt; Check for Updates.</li>
+        <li data-i18n="sup.c2">Use the Owner Recovery Key flow when credentials are lost.</li>
+        <li data-i18n="sup.c3">Verify printer fallback output if a thermal printer is unavailable.</li>
+      </ul>
+
+      <h2 data-i18n="sup.notes_title">Release notes</h2>
+      <p data-i18n="sup.notes_desc">
+        Latest release notes are published in the update manifest and on the
+        GitHub release page.
+      </p>
+      <p><a href="updates/latest.json" data-i18n="sup.open_manifest">Open latest.json</a></p>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-row">
+        <span class="muted">© <span class="js-year"></span> <span data-i18n="footer.rights">Cave. All rights reserved.</span></span>
+        <div class="footer-links">
+          <a href="https://cave.technology" target="_blank" rel="noopener noreferrer">cave.technology</a>
+          <a href="downloads.html" data-i18n="nav.downloads">Downloads</a>
+          <a href="support.html"   data-i18n="nav.support">Support</a>
+          <a href="privacy.html"   data-i18n="nav.privacy">Privacy</a>
+          <a href="terms.html"     data-i18n="nav.terms">Terms</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/app.js"></script>
+  </body>
+</html>

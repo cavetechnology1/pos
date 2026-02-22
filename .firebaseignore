@@ -1,0 +1,5 @@
+firebase-debug.log
+firebase-debug.*.log
+.git
+.github
+node_modules

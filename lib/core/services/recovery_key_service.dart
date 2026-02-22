@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:pos_desktop/core/services/auth_service.dart';
-import 'package:pos_desktop/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/auth_service.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
 
 class RecoveryKeyService {
   static const String recoveryKeySetting = 'owner_recovery_key';

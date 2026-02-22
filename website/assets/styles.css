@@ -1,0 +1,515 @@
+/* ── Local fonts ──────────────────────────────────────── */
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('fonts/poppins-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('fonts/poppins-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('fonts/poppins-semibold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('fonts/poppins-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Almarai';
+  src: url('fonts/almarai-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Almarai';
+  src: url('fonts/almarai-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── Design tokens ────────────────────────────────────── */
+
+:root {
+  --bg: #1a202c;
+  --panel: #2d3748;
+  --text: #f7fafc;
+  --muted: #cbd5e0;
+  --brand: #3bacb6;
+  --brand-light: #4fd1c5;
+  --brand-strong: #2c7a7b;
+  --border: rgba(45, 55, 72, 0.8);
+}
+
+/* ── Reset ────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* ── Base ─────────────────────────────────────────────── */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: linear-gradient(160deg, #1a202c 0%, #0f161f 100%);
+  min-height: 100vh;
+}
+
+a {
+  color: var(--brand-light);
+  transition: color 0.15s;
+}
+
+a:hover {
+  color: var(--brand);
+}
+
+.container {
+  width: min(1080px, calc(100% - 2rem));
+  margin: 0 auto;
+}
+
+/* ── Header ───────────────────────────────────────────── */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: rgba(26, 32, 44, 0.92);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  gap: 1rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+/* right side of nav: links + lang button */
+.nav-end {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+nav a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.875rem;
+  transition: color 0.15s;
+}
+
+nav a:hover,
+nav a[aria-current='page'] {
+  color: var(--text);
+}
+
+/* ── Language toggle ──────────────────────────────────── */
+
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(59, 172, 182, 0.08);
+  border: 1px solid var(--brand-strong);
+  border-radius: 8px;
+  color: var(--brand-light);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.3rem 0.7rem;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lang-toggle:hover {
+  background: rgba(59, 172, 182, 0.18);
+  color: var(--brand-light);
+  border-color: var(--brand);
+}
+
+/* ── Typography ───────────────────────────────────────── */
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: 'Poppins', sans-serif;
+}
+
+h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.15;
+  font-weight: 700;
+  margin: 0.3rem 0 0.8rem;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-weight: 600;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  letter-spacing: -0.01em;
+  margin-top: 0;
+}
+
+h3 {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+/* ── Hero ─────────────────────────────────────────────── */
+
+.hero {
+  padding: 5rem 0 3rem;
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: center;
+}
+
+.eyebrow {
+  color: var(--brand);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.lead {
+  color: var(--muted);
+  max-width: 58ch;
+  line-height: 1.75;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin: 1.5rem 0 1rem;
+  flex-wrap: wrap;
+}
+
+/* ── Buttons ──────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 0.65rem 1.25rem;
+  text-decoration: none;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.875rem;
+  background: rgba(45, 55, 72, 0.6);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.btn:hover {
+  background: rgba(45, 55, 72, 0.95);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+}
+
+.btn-primary {
+  border-color: var(--brand-strong);
+  background: linear-gradient(160deg, var(--brand) 0%, var(--brand-strong) 100%);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(160deg, var(--brand-light) 0%, var(--brand) 100%);
+  box-shadow: 0 4px 20px rgba(59, 172, 182, 0.4);
+  color: #fff;
+}
+
+/* ── Utilities ────────────────────────────────────────── */
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.section {
+  padding: 3rem 0;
+}
+
+/* ── Grid / Cards ─────────────────────────────────────── */
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(45, 55, 72, 0.35);
+  padding: 1.5rem;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  border-color: var(--brand-strong);
+}
+
+.card h3 {
+  margin-top: 0;
+  color: var(--brand-light);
+}
+
+.card ul {
+  padding-inline-start: 1.25rem;
+  color: var(--muted);
+  margin-bottom: 0;
+}
+
+.card ul li {
+  margin-bottom: 0.45rem;
+  line-height: 1.6;
+}
+
+/* ── Footer ───────────────────────────────────────────── */
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  margin-top: 5rem;
+  background: rgba(15, 22, 31, 0.5);
+}
+
+.footer-row {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0;
+}
+
+.footer-links {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+  transition: color 0.15s;
+}
+
+.footer-links a:hover {
+  color: var(--brand-light);
+}
+
+/* ── Prose (legal / support pages) ───────────────────── */
+
+.prose {
+  max-width: 78ch;
+}
+
+.prose h1,
+.prose h2 {
+  margin-top: 2rem;
+}
+
+.prose h1:first-child {
+  margin-top: 0;
+}
+
+.prose p,
+.prose li {
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.prose a {
+  color: var(--brand-light);
+}
+
+/* ── RTL / Arabic overrides ───────────────────────────── */
+
+[dir='rtl'] body {
+  font-family: 'Almarai', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[dir='rtl'] h1,
+[dir='rtl'] h2,
+[dir='rtl'] h3,
+[dir='rtl'] h4,
+[dir='rtl'] .brand {
+  font-family: 'Almarai', sans-serif;
+  letter-spacing: 0;
+}
+
+[dir='rtl'] h1 {
+  letter-spacing: 0;
+}
+
+[dir='rtl'] .eyebrow {
+  letter-spacing: 0.03em;
+}
+
+/* The lang-toggle shows "English" in Poppins when the UI is Arabic */
+[dir='rtl'] .lang-toggle {
+  font-family: 'Poppins', sans-serif;
+}
+
+/* nav links and buttons: keep Poppins for Latin labels */
+[dir='rtl'] nav a,
+[dir='rtl'] .btn {
+  font-family: 'Poppins', 'Almarai', sans-serif;
+}
+
+[dir='rtl'] .footer-links a {
+  font-family: 'Almarai', 'Poppins', sans-serif;
+}
+
+/* ── Hero labels (eyebrow + beta badge row) ───────────── */
+
+.hero-labels {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.hero-labels .eyebrow {
+  margin: 0;
+}
+
+/* ── Tag / Badge ──────────────────────────────────────── */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tag-beta {
+  background: rgba(246, 173, 85, 0.12);
+  border: 1px solid rgba(246, 173, 85, 0.35);
+  color: #f6ad55;
+}
+
+/* ── Beta note (downloads page) ───────────────────────── */
+
+.beta-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  background: rgba(246, 173, 85, 0.07);
+  border: 1px solid rgba(246, 173, 85, 0.28);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  color: #f6ad55;
+  font-size: 0.875rem;
+  margin-top: 2rem;
+  line-height: 1.6;
+}
+
+/* ── Responsive ───────────────────────────────────────── */
+
+@media (max-width: 860px) {
+  .hero,
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    padding: 3rem 0 2rem;
+  }
+
+  .nav {
+    flex-wrap: wrap;
+    min-height: auto;
+    padding: 0.75rem 0;
+    gap: 0.6rem;
+  }
+
+  .nav-end {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  nav {
+    flex-wrap: wrap;
+  }
+
+  .footer-row {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.25rem 0;
+  }
+}

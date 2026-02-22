@@ -1,4 +1,4 @@
-import 'package:pos_desktop/core/database/app_database.dart';
+import 'package:cave_pos/core/database/app_database.dart';
 
 /// Provides aggregated analytics queries.
 class AnalyticsService {

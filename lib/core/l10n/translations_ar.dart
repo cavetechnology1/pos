@@ -186,6 +186,16 @@ const translationsAr = <String, String>{
   'enableShiftFeatureDesc': 'فرض فتح/إغلاق الوردية قبل إتمام البيع.',
   'showProductImages': 'عرض صور المنتجات',
   'showProductImagesDesc': 'إظهار صور المنتجات في شاشة البيع والمنتجات.',
+  'posImageOnlyMode': 'بطاقات المنتجات (صورة فقط)',
+  'posImageOnlyModeDesc':
+      'عرض صورة المنتج فقط على البطاقة. عند التحويم بالمؤشر تظهر الاسم والسعر والمخزون.',
+  'stockValidation': 'التحقق من المخزون',
+  'stockValidationDesc':
+      'منع إضافة كميات في السلة تتجاوز الكمية المتوفرة في المخزون.',
+  'insufficientStock': 'الكمية غير كافية في المخزون',
+  'confirmDeleteProduct': 'حذف المنتج؟',
+  'confirmDeleteProductDesc':
+      'سيتم إخفاء هذا المنتج من شاشة البيع وقائمة المنتجات.',
   'disableAuthentication': 'تعطيل تسجيل الدخول',
   'disableAuthenticationDesc':
       'فتح النظام مباشرة بدون إدخال اسم مستخدم وكلمة مرور.',
@@ -377,8 +387,21 @@ const translationsAr = <String, String>{
   'appVersion': 'إصدار التطبيق',
   'copy': 'نسخ',
   'copied': 'تم النسخ',
+  'details': 'التفاصيل',
   'featuresGuide': 'دليل الميزات',
   'howToUse': 'طريقة الاستخدام',
+  'appUpdates': 'تحديثات التطبيق',
+  'appUpdatesDesc': 'تحقق من وجود إصدار أحدث من مصدر التحديث الرسمي.',
+  'checkForUpdates': 'التحقق من التحديثات',
+  'checkingForUpdates': 'جارٍ التحقق من التحديثات...',
+  'appUpToDate': 'تطبيقك محدث',
+  'updateAvailable': 'يتوفر تحديث',
+  'updateRequired': 'التحديث مطلوب',
+  'currentVersion': 'الإصدار الحالي',
+  'latestVersion': 'أحدث إصدار',
+  'downloadUpdate': 'تنزيل التحديث',
+  'releaseNotes': 'ملاحظات الإصدار',
+  'updateCheckFailed': 'فشل التحقق من التحديثات',
 
   // ── Statement Printing ───────────────────
   'statementTitle': 'كشف حساب العميل',

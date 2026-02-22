@@ -1,6 +1,6 @@
-import 'package:pos_desktop/core/database/app_database.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/services/product_service.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/product_service.dart';
 import 'package:uuid/uuid.dart';
 
 class SaleService {
@@ -10,8 +10,8 @@ class SaleService {
   String _receiptNumber() =>
       'R-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4().substring(0, 4).toUpperCase()}';
 
-  /// Creates a sale, inserts line items, adjusts stock, returns the sale id.
-  Future<int> createSale({
+  /// Creates a sale, inserts line items, adjusts stock, returns the full [SaleEntity].
+  Future<SaleEntity> createSale({
     required List<CartItem> items,
     required int userId,
     int? customerId,
@@ -30,10 +30,11 @@ class SaleService {
     final totalAmount = subtotal - discountAmount + taxAmount;
     final dueAmount = totalAmount - paidAmount;
     final status = dueAmount > 0 ? 'due' : 'completed';
+    final receiptNumber = _receiptNumber();
 
     final saleId = await _db.db.transaction<int>((txn) async {
       final id = await txn.insert('sales', {
-        'receipt_number': _receiptNumber(),
+        'receipt_number': receiptNumber,
         'customer_id': customerId,
         'user_id': userId,
         'subtotal': subtotal,
@@ -70,7 +71,13 @@ class SaleService {
 
     ProductService.invalidateGlobalCache();
 
-    return saleId;
+    // Return the entity directly — no second round-trip needed.
+    final rows = await _db.db.query(
+      'sales',
+      where: 'id = ?',
+      whereArgs: [saleId],
+    );
+    return SaleEntity.fromMap(rows.first);
   }
 
   Future<List<SaleEntity>> listSales({

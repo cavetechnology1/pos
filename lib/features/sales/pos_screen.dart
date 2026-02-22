@@ -3,13 +3,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/app/router.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/core/services/barcode_service.dart';
-import 'package:pos_desktop/features/shared/app_shell.dart';
-import 'package:pos_desktop/features/shared/receipt_print_helpers.dart';
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/services/barcode_service.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -32,68 +33,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   bool _isCheckoutPrinting = false;
   bool _isShiftWorking = false;
 
-  CurrencyEntity? _currencyByCode(
-    List<CurrencyEntity> currencies,
-    String code,
-  ) {
-    for (final currency in currencies) {
-      if (currency.code == code) return currency;
-    }
-    return null;
-  }
-
-  double _convertAmount({
-    required double amount,
-    required String fromCode,
-    required String toCode,
-    required List<CurrencyEntity> currencies,
-  }) {
-    if (fromCode == toCode) return amount;
-    final from = _currencyByCode(currencies, fromCode);
-    final to = _currencyByCode(currencies, toCode);
-    if (from == null || to == null || from.rateToBase == 0) return amount;
-    return (amount / from.rateToBase) * to.rateToBase;
-  }
-
-  String _displayMoney({
-    required double amount,
-    required String baseCode,
-    required String displayCode,
-    required List<CurrencyEntity> currencies,
-  }) {
-    final converted = _convertAmount(
-      amount: amount,
-      fromCode: baseCode,
-      toCode: displayCode,
-      currencies: currencies,
-    );
-    final currency = _currencyByCode(currencies, displayCode);
-    final prefix =
-        currency?.symbol.isNotEmpty == true
-            ? '${currency!.symbol} '
-            : '$displayCode ';
-    return '$prefix${converted.toStringAsFixed(2)}';
-  }
-
-  String _productPriceLabel(
-    ProductEntity product,
-    List<CurrencyEntity> currencies,
-    String displayCode,
-  ) {
-    final converted = _convertAmount(
-      amount: product.sellPrice,
-      fromCode: product.currencyCode,
-      toCode: displayCode,
-      currencies: currencies,
-    );
-    final displayCurrency = _currencyByCode(currencies, displayCode);
-    final symbol =
-        displayCurrency?.symbol.isNotEmpty == true
-            ? displayCurrency!.symbol
-            : displayCode;
-    return '$symbol ${converted.toStringAsFixed(2)}';
-  }
-
   List<ProductEntity> _visibleProducts(List<ProductEntity> allProducts) {
     if (_searchCtrl.text.trim().isEmpty) return allProducts;
     final query = _searchCtrl.text.trim().toLowerCase();
@@ -111,18 +50,36 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   void initState() {
     super.initState();
     _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFieldFocus.requestFocus();
+    });
   }
 
   void _onBarcode(String barcode) async {
+    // Clear search text synchronously before the async gap so that
+    // onSubmitted / CallbackShortcuts (which run after the key event
+    // propagates) see an empty field and skip their own addItem call.
+    _searchCtrl.clear();
+    setState(() {});
+
     final product = await ref
         .read(productServiceProvider)
         .findByBarcode(barcode);
+    if (!mounted) return;
     if (product != null) {
-      ref.read(cartProvider.notifier).addItem(product);
-      _searchCtrl.clear();
-      setState(() {});
+      final validateStock =
+          ref.read(stockValidationEnabledProvider).value ?? true;
+      final added = ref
+          .read(cartProvider.notifier)
+          .addItem(product, validateStock: validateStock);
+      if (!added) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).tr('insufficientStock')),
+          ),
+        );
+      }
     } else {
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -238,10 +195,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (!mounted) return;
 
     if (product != null) {
-      ref.read(cartProvider.notifier).addItem(product);
-      _searchCtrl.clear();
-      _searchFieldFocus.requestFocus();
-      setState(() {});
+      final validateStock =
+          ref.read(stockValidationEnabledProvider).value ?? true;
+      final added = ref
+          .read(cartProvider.notifier)
+          .addItem(product, validateStock: validateStock);
+      if (added) {
+        _searchCtrl.clear();
+        _searchFieldFocus.requestFocus();
+        setState(() {});
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).tr('insufficientStock')),
+          ),
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -295,7 +264,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 selectedDisplayCurrency == baseCurrency)
             ? baseCurrency
             : selectedDisplayCurrency;
-    final totalInPaymentCurrency = _convertAmount(
+    final totalInPaymentCurrency = convertAmount(
       amount: total,
       fromCode: baseCurrency,
       toCode: paymentCurrency,
@@ -322,7 +291,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '${t.tr('total')}: ${_displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
+                '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
                 style: Theme.of(ctx).textTheme.headlineSmall,
               ),
               const SizedBox(height: 6),
@@ -349,7 +318,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               onPressed:
                   () => Navigator.pop(
                     ctx,
-                    _convertAmount(
+                    convertAmount(
                       amount: double.tryParse(paidCtrl.text) ?? 0,
                       fromCode: paymentCurrency,
                       toCode: baseCurrency,
@@ -366,9 +335,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (result == null) return;
     paidAmount = result;
 
-    late final int saleId;
+    late final SaleEntity sale;
     try {
-      saleId = await ref
+      sale = await ref
           .read(saleServiceProvider)
           .createSale(
             items: cart,
@@ -398,12 +367,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _paymentMethod = 'cash';
     });
 
-    // Print receipt
-    final sale = await ref.read(saleServiceProvider).getById(saleId);
-    final items = await ref.read(saleServiceProvider).getItems(saleId);
+    // Print receipt — use the entity returned by createSale directly,
+    // no second DB round-trip needed.
+    final items = await ref.read(saleServiceProvider).getItems(sale.id);
     final shop = shopProfile;
     if (!mounted) return;
-    if (sale != null) {
+    {
       setState(() => _isCheckoutPrinting = true);
       final printService = ref.read(printServiceProvider);
       try {
@@ -640,8 +609,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final shopProfileAsync = ref.watch(shopProfileProvider);
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
     final imagesEnabledAsync = ref.watch(productImagesEnabledProvider);
+    final imageOnlyAsync = ref.watch(posImageOnlyModeProvider);
+    final stockValidationAsync = ref.watch(stockValidationEnabledProvider);
     final shiftEnabled = shiftEnabledAsync.value ?? false;
     final showImages = imagesEnabledAsync.value ?? true;
+    final imageOnly = imageOnlyAsync.value ?? false;
+    final validateStock = stockValidationAsync.value ?? true;
     final shiftAsync = ref.watch(activeShiftProvider);
     final currentUser = ref.watch(currentUserProvider);
     final t = AppLocalizations.of(context);
@@ -708,7 +681,6 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               prefixIcon: const Icon(Icons.qr_code_scanner),
                             ),
                             onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _addFromSearchInput(),
                           ),
                         ),
                         Padding(
@@ -749,17 +721,47 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       mainAxisSpacing: 12,
                                       crossAxisSpacing: 12,
                                       childAspectRatio:
-                                          showImages ? 0.78 : 1.28,
+                                          (showImages || imageOnly)
+                                              ? 0.78
+                                              : 1.28,
                                     ),
                                 itemCount: visibleProducts.length,
                                 itemBuilder: (_, i) {
                                   final p = visibleProducts[i];
+                                  final priceLabel = productPriceLabel(
+                                    product: p,
+                                    currencies: currencies,
+                                    displayCode: effectiveDisplayCurrency,
+                                  );
+                                  void handleAddItem(ProductEntity product) {
+                                    final added = cartNotifier.addItem(
+                                      product,
+                                      validateStock: validateStock,
+                                    );
+                                    if (!added && context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            t.tr('insufficientStock'),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+
+                                  if (imageOnly) {
+                                    return _HoverProductCard(
+                                      product: p,
+                                      priceLabel: priceLabel,
+                                      onTap: () => handleAddItem(p),
+                                    );
+                                  }
                                   return Card(
                                     clipBehavior: Clip.antiAlias,
                                     child: InkWell(
-                                      onTap: () {
-                                        cartNotifier.addItem(p);
-                                      },
+                                      onTap: () => handleAddItem(p),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -799,11 +801,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                             height: 4,
                                                           ),
                                                           Text(
-                                                            _productPriceLabel(
-                                                              p,
-                                                              currencies,
-                                                              effectiveDisplayCurrency,
-                                                            ),
+                                                            priceLabel,
                                                             style: TextStyle(
                                                               color:
                                                                   Theme.of(
@@ -874,11 +872,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                   height: 4,
                                                                 ),
                                                                 Text(
-                                                                  _productPriceLabel(
-                                                                    p,
-                                                                    currencies,
-                                                                    effectiveDisplayCurrency,
-                                                                  ),
+                                                                  priceLabel,
                                                                   style: TextStyle(
                                                                     color:
                                                                         Theme.of(
@@ -1023,6 +1017,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                   () => cartNotifier.updateQty(
                                                     item.product.id,
                                                     item.qty + 1,
+                                                    maxQty:
+                                                        validateStock
+                                                            ? item
+                                                                .product
+                                                                .stockQty
+                                                            : null,
                                                   ),
                                             ),
                                             IconButton(
@@ -1260,7 +1260,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               const SizedBox(height: 12),
                               _totalRow(
                                 t.tr('subtotal'),
-                                _displayMoney(
+                                displayMoney(
                                   amount: subtotal,
                                   baseCode: baseCurrency,
                                   displayCode: effectiveDisplayCurrency,
@@ -1269,7 +1269,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               ),
                               _totalRow(
                                 t.tr('discount'),
-                                _displayMoney(
+                                displayMoney(
                                   amount: -_discountAmount,
                                   baseCode: baseCurrency,
                                   displayCode: effectiveDisplayCurrency,
@@ -1278,7 +1278,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               ),
                               _totalRow(
                                 t.tr('tax'),
-                                _displayMoney(
+                                displayMoney(
                                   amount: _taxAmount,
                                   baseCode: baseCurrency,
                                   displayCode: effectiveDisplayCurrency,
@@ -1288,7 +1288,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               const Divider(),
                               _totalRow(
                                 t.tr('grandTotal'),
-                                _displayMoney(
+                                displayMoney(
                                   amount: total,
                                   baseCode: baseCurrency,
                                   displayCode: effectiveDisplayCurrency,
@@ -1378,6 +1378,107 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 }
 
+class _HoverProductCard extends StatefulWidget {
+  const _HoverProductCard({
+    required this.product,
+    required this.priceLabel,
+    required this.onTap,
+  });
+
+  final ProductEntity product;
+  final String priceLabel;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverProductCard> createState() => _HoverProductCardState();
+}
+
+class _HoverProductCardState extends State<_HoverProductCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.product;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _ProductImage(path: p.imagePath),
+              AnimatedOpacity(
+                opacity: _hovered ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 150),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.black87],
+                      stops: [0.3, 1.0],
+                    ),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  alignment: Alignment.bottomLeft,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.priceLabel,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.inventory_2,
+                            size: 12,
+                            color:
+                                p.isLowStock ? Colors.orange : Colors.white60,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${p.stockQty}',
+                            style: TextStyle(
+                              color:
+                                  p.isLowStock ? Colors.orange : Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ProductImage extends StatelessWidget {
   const _ProductImage({this.path});
 
@@ -1393,12 +1494,16 @@ class _ProductImage extends StatelessWidget {
       return Image.asset(
         path!,
         fit: BoxFit.cover,
+        cacheWidth: 440,
+        cacheHeight: 440,
         errorBuilder: (_, __, ___) => _placeholder(cs),
       );
     }
     return Image.file(
       File(path!),
       fit: BoxFit.cover,
+      cacheWidth: 440,
+      cacheHeight: 440,
       errorBuilder: (_, __, ___) => _placeholder(cs),
     );
   }

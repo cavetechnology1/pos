@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/services/receipt_settings_service.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/receipt_settings_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -183,7 +183,7 @@ class PrintService {
         receiptsDir.createSync(recursive: true);
       }
 
-      final safeName = receiptNumber.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final safeName = _sanitizeFileName(receiptNumber);
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final pdfPath = p.join(
         receiptsDir.path,
@@ -206,6 +206,25 @@ class PrintService {
     } catch (_) {
       return (pdfPath: null, imagePath: null);
     }
+  }
+
+  String _sanitizeFileName(String value) {
+    final buffer = StringBuffer();
+    for (final rune in value.runes) {
+      final char = String.fromCharCode(rune);
+      final isDigit = rune >= 48 && rune <= 57;
+      final isUpper = rune >= 65 && rune <= 90;
+      final isLower = rune >= 97 && rune <= 122;
+      final isSafeSymbol = char == '_' || char == '-';
+      if (isDigit || isUpper || isLower || isSafeSymbol) {
+        buffer.write(char);
+      } else {
+        buffer.write('_');
+      }
+    }
+    final normalized = buffer.toString().replaceAll('__', '_');
+    if (normalized.isEmpty) return 'receipt';
+    return normalized;
   }
 
   /// Check if printing is available on this platform.

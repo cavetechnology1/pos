@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/features/auth/login_screen.dart';
-import 'package:pos_desktop/features/dashboard/dashboard_screen.dart';
-import 'package:pos_desktop/features/products/products_screen.dart';
-import 'package:pos_desktop/features/products/product_form_screen.dart';
-import 'package:pos_desktop/features/customers/customers_screen.dart';
-import 'package:pos_desktop/features/customers/customer_form_screen.dart';
-import 'package:pos_desktop/features/sales/pos_screen.dart';
-import 'package:pos_desktop/features/sales/sale_history_screen.dart';
-import 'package:pos_desktop/features/dues/due_list_screen.dart';
-import 'package:pos_desktop/features/analytics/analytics_screen.dart';
-import 'package:pos_desktop/features/settings/settings_screen.dart';
-import 'package:pos_desktop/features/categories/categories_screen.dart';
-import 'package:pos_desktop/features/guide/features_guide_screen.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/features/auth/login_screen.dart';
+import 'package:cave_pos/features/dashboard/dashboard_screen.dart';
+import 'package:cave_pos/features/products/products_screen.dart';
+import 'package:cave_pos/features/products/product_form_screen.dart';
+import 'package:cave_pos/features/customers/customers_screen.dart';
+import 'package:cave_pos/features/customers/customer_form_screen.dart';
+import 'package:cave_pos/features/sales/pos_screen.dart';
+import 'package:cave_pos/features/sales/sale_history_screen.dart';
+import 'package:cave_pos/features/dues/due_list_screen.dart';
+import 'package:cave_pos/features/analytics/analytics_screen.dart';
+import 'package:cave_pos/features/settings/settings_screen.dart';
+import 'package:cave_pos/features/categories/categories_screen.dart';
+import 'package:cave_pos/features/guide/features_guide_screen.dart';
 
 /// Named route constants.
 class Routes {

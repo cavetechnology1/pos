@@ -1,6 +1,6 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:pos_desktop/core/database/app_database.dart';
-import 'package:pos_desktop/core/models/entities.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/entities.dart';
 
 class CurrencyService {
   final _db = AppDatabase.instance;

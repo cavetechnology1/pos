@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/core/services/print_service.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/services/print_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 ReceiptTexts localizedReceiptTexts(BuildContext context) {

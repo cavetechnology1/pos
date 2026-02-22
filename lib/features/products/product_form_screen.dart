@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
 
 class ProductFormScreen extends ConsumerStatefulWidget {
   const ProductFormScreen({super.key, this.productId});

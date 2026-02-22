@@ -4,13 +4,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/app/pos_app.dart';
-import 'package:pos_desktop/core/database/app_database.dart';
-import 'package:pos_desktop/core/services/backup_service.dart';
-import 'package:pos_desktop/core/services/preferences_service.dart';
-import 'package:pos_desktop/core/services/product_service.dart';
-import 'package:pos_desktop/core/services/recovery_key_service.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
+import 'package:cave_pos/app/pos_app.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/backup_service.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/product_service.dart';
+import 'package:cave_pos/core/services/recovery_key_service.dart';
+import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 
 Future<void> main() async {

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/app/router.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/features/shared/app_shell.dart';
-import 'package:pos_desktop/features/shared/receipt_print_helpers.dart';
-import 'package:pos_desktop/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
+import 'package:cave_pos/features/shared/responsive_page_header.dart';
 
 class SaleHistoryScreen extends ConsumerStatefulWidget {
   const SaleHistoryScreen({super.key});

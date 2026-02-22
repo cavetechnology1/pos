@@ -189,6 +189,16 @@ const translationsEn = <String, String>{
   'showProductImages': 'Show Product Images',
   'showProductImagesDesc':
       'Display product photos in POS and products screens.',
+  'posImageOnlyMode': 'Image-Only Product Cards',
+  'posImageOnlyModeDesc':
+      'Show only the product image on cards. Hover over a card to reveal name, price, and stock.',
+  'stockValidation': 'Stock Validation',
+  'stockValidationDesc':
+      'Prevent adding more units to the cart than are available in stock.',
+  'insufficientStock': 'Not enough stock',
+  'confirmDeleteProduct': 'Delete Product?',
+  'confirmDeleteProductDesc':
+      'This product will be hidden from the POS and product list.',
   'disableAuthentication': 'Disable Authentication',
   'disableAuthenticationDesc':
       'Open directly into the system without login credentials.',
@@ -382,8 +392,21 @@ const translationsEn = <String, String>{
   'appVersion': 'App Version',
   'copy': 'Copy',
   'copied': 'Copied',
+  'details': 'Details',
   'featuresGuide': 'Features Guide',
   'howToUse': 'How to use',
+  'appUpdates': 'App Updates',
+  'appUpdatesDesc': 'Check for a newer version from the official update feed.',
+  'checkForUpdates': 'Check for Updates',
+  'checkingForUpdates': 'Checking for updates...',
+  'appUpToDate': 'You are up to date',
+  'updateAvailable': 'Update Available',
+  'updateRequired': 'Update Required',
+  'currentVersion': 'Current Version',
+  'latestVersion': 'Latest Version',
+  'downloadUpdate': 'Download Update',
+  'releaseNotes': 'Release Notes',
+  'updateCheckFailed': 'Update Check Failed',
 
   // ── Statement Printing ───────────────────
   'statementTitle': 'Customer Statement',

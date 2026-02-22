@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/app/router.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/core/services/backup_service.dart';
-import 'package:pos_desktop/core/services/receipt_settings_service.dart';
-import 'package:pos_desktop/features/auth/user_management_screen.dart';
-import 'package:pos_desktop/features/shared/app_shell.dart';
-import 'package:pos_desktop/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/services/backup_service.dart';
+import 'package:cave_pos/core/services/receipt_settings_service.dart';
+import 'package:cave_pos/core/services/update_service.dart';
+import 'package:cave_pos/features/auth/user_management_screen.dart';
+import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -1293,12 +1295,90 @@ class _AppearanceTab extends ConsumerWidget {
 class _OthersTab extends ConsumerWidget {
   const _OthersTab();
 
+  Future<void> _checkForUpdates(BuildContext context, WidgetRef ref) async {
+    final t = AppLocalizations.of(context);
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder:
+          (ctx) => AlertDialog(
+            content: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Text(t.tr('checkingForUpdates')),
+              ],
+            ),
+          ),
+    );
+
+    final result = await ref.read(updateServiceProvider).checkForUpdates();
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (!context.mounted) return;
+
+    final title = switch (result.status) {
+      UpdateCheckStatus.upToDate => t.tr('appUpToDate'),
+      UpdateCheckStatus.updateAvailable => t.tr('updateAvailable'),
+      UpdateCheckStatus.updateRequired => t.tr('updateRequired'),
+      UpdateCheckStatus.error => t.tr('updateCheckFailed'),
+    };
+
+    final details = <String>[
+      '${t.tr('currentVersion')}: ${result.currentVersion}',
+      if ((result.latestVersion ?? '').isNotEmpty)
+        '${t.tr('latestVersion')}: ${result.latestVersion}',
+      if ((result.releaseNotes ?? '').isNotEmpty) '',
+      if ((result.releaseNotes ?? '').isNotEmpty)
+        '${t.tr('releaseNotes')}:\n${result.releaseNotes}',
+      if ((result.errorMessage ?? '').isNotEmpty) '',
+      if ((result.errorMessage ?? '').isNotEmpty)
+        '${t.tr('details')}: ${result.errorMessage}',
+    ].join('\n');
+
+    await showDialog(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(title),
+            content: SizedBox(width: 420, child: Text(details)),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('close')),
+              ),
+              if (result.hasUpdate && (result.downloadUrl ?? '').isNotEmpty)
+                FilledButton.icon(
+                  onPressed: () async {
+                    final uri = Uri.parse(result.downloadUrl!);
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  icon: const Icon(Icons.system_update_alt),
+                  label: Text(t.tr('downloadUpdate')),
+                ),
+            ],
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
     final shiftEnabled = shiftEnabledAsync.value ?? false;
     final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
     final productImagesEnabled = productImagesEnabledAsync.value ?? true;
+    final posImageOnlyAsync = ref.watch(posImageOnlyModeProvider);
+    final posImageOnlyMode = posImageOnlyAsync.value ?? false;
+    final stockValidationAsync = ref.watch(stockValidationEnabledProvider);
+    final stockValidationEnabled = stockValidationAsync.value ?? true;
     final authBypassEnabledAsync = ref.watch(authBypassEnabledProvider);
     final authBypassEnabled = authBypassEnabledAsync.value ?? false;
     final recoveryKeyAsync = ref.watch(ownerRecoveryKeyProvider);
@@ -1346,6 +1426,36 @@ class _OthersTab extends ConsumerWidget {
               _SettingsSectionCard(
                 child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
+                  title: Text(t.tr('posImageOnlyMode')),
+                  subtitle: Text(t.tr('posImageOnlyModeDesc')),
+                  value: posImageOnlyMode,
+                  onChanged: (v) async {
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setBool('pos_image_only_mode', v);
+                    ref.invalidate(posImageOnlyModeProvider);
+                  },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t.tr('stockValidation')),
+                  subtitle: Text(t.tr('stockValidationDesc')),
+                  value: stockValidationEnabled,
+                  onChanged: (v) async {
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setBool('stock_validation_enabled', v);
+                    ref.invalidate(stockValidationEnabledProvider);
+                  },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: Text(t.tr('disableAuthentication')),
                   subtitle: Text(t.tr('disableAuthenticationDesc')),
                   value: authBypassEnabled,
@@ -1355,6 +1465,19 @@ class _OthersTab extends ConsumerWidget {
                         .setBool('auth_bypass_enabled', v);
                     ref.invalidate(authBypassEnabledProvider);
                   },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                title: t.tr('appUpdates'),
+                subtitle: t.tr('appUpdatesDesc'),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _checkForUpdates(context, ref),
+                    icon: const Icon(Icons.system_update_alt),
+                    label: Text(t.tr('checkForUpdates')),
+                  ),
                 ),
               ),
               _kSettingsSectionGap,

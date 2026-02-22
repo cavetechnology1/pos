@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/core/shortcuts/shortcut_keys.dart';
-import 'package:pos_desktop/core/services/app_info_service.dart';
-import 'package:pos_desktop/app/router.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
+import 'package:cave_pos/core/services/app_info_service.dart';
+import 'package:cave_pos/app/router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:io';
@@ -404,170 +404,167 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
         ),
       ),
       trailing: Expanded(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Card(
-                        margin: EdgeInsets.zero,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Column(
-                            children: [
-                              Tooltip(
-                                message: t.tr('keyboardShortcuts'),
-                                child: IconButton(
-                                  icon: const Icon(Icons.keyboard, size: 18),
-                                  onPressed:
-                                      () => showShortcutsDialog(context, t.tr),
-                                ),
-                              ),
-                              Tooltip(
-                                message: t.tr('chooseCurrency'),
-                                child: IconButton(
-                                  icon: const Icon(
-                                    Icons.currency_exchange,
-                                    size: 18,
-                                  ),
-                                  onPressed: () => _pickPosDisplayCurrency(t),
-                                ),
-                              ),
-                              Tooltip(
-                                message: t.tr('toggleFullscreen'),
-                                child: IconButton(
-                                  icon: Icon(
-                                    _isFullscreen
-                                        ? Icons.fullscreen_exit
-                                        : Icons.fullscreen,
-                                    size: 18,
-                                  ),
-                                  onPressed: _toggleFullscreen,
-                                ),
-                              ),
-                              Tooltip(
-                                message: t.tr('appearance'),
-                                child: IconButton(
-                                  icon: Icon(
-                                    ref.watch(themeModeProvider) ==
-                                            ThemeMode.dark
-                                        ? Icons.dark_mode
-                                        : Icons.light_mode,
-                                    size: 18,
-                                  ),
-                                  onPressed: _toggleThemeMode,
-                                ),
-                              ),
-                              if (wideScreen)
-                                Tooltip(
-                                  message:
-                                      _collapsedManually
-                                          ? t.tr('expandDrawer')
-                                          : t.tr('collapseDrawer'),
-                                  child: IconButton(
-                                    icon: Icon(
-                                      _collapsedManually
-                                          ? Icons.chevron_right
-                                          : Icons.chevron_left,
-                                      size: 18,
-                                    ),
-                                    onPressed:
-                                        () => setState(
-                                          () =>
-                                              _collapsedManually =
-                                                  !_collapsedManually,
-                                        ),
-                                  ),
-                                ),
-                            ],
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Tooltip(
+                          message: t.tr('keyboardShortcuts'),
+                          child: IconButton(
+                            icon: const Icon(Icons.keyboard, size: 18),
+                            onPressed:
+                                () => showShortcutsDialog(context, t.tr),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Card(
-                        margin: EdgeInsets.zero,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 10,
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                user?.displayName ?? '',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: cs.onSurface),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (user != null)
-                                Text(
-                                  roleLabel(user.role),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: cs.onSurfaceVariant),
-                                ),
-                              TextButton.icon(
-                                icon: const Icon(Icons.logout, size: 16),
-                                label: Text(t.tr('logout')),
-                                onPressed: () {
-                                  ref.read(currentUserProvider.notifier).state =
-                                      null;
-                                  Navigator.of(
-                                    context,
-                                  ).pushReplacementNamed(Routes.login);
-                                },
-                              ),
-                            ],
+                        Tooltip(
+                          message: t.tr('chooseCurrency'),
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.currency_exchange,
+                              size: 18,
+                            ),
+                            onPressed: () => _pickPosDisplayCurrency(t),
                           ),
                         ),
-                      ),
-                    ],
+                        Tooltip(
+                          message: t.tr('toggleFullscreen'),
+                          child: IconButton(
+                            icon: Icon(
+                              _isFullscreen
+                                  ? Icons.fullscreen_exit
+                                  : Icons.fullscreen,
+                              size: 18,
+                            ),
+                            onPressed: _toggleFullscreen,
+                          ),
+                        ),
+                        Tooltip(
+                          message: t.tr('appearance'),
+                          child: IconButton(
+                            icon: Icon(
+                              ref.watch(themeModeProvider) == ThemeMode.dark
+                                  ? Icons.dark_mode
+                                  : Icons.light_mode,
+                              size: 18,
+                            ),
+                            onPressed: _toggleThemeMode,
+                          ),
+                        ),
+                        if (wideScreen)
+                          Tooltip(
+                            message:
+                                _collapsedManually
+                                    ? t.tr('expandDrawer')
+                                    : t.tr('collapseDrawer'),
+                            child: IconButton(
+                              icon: Icon(
+                                _collapsedManually
+                                    ? Icons.chevron_right
+                                    : Icons.chevron_left,
+                                size: 18,
+                              ),
+                              onPressed:
+                                  () => setState(
+                                    () =>
+                                        _collapsedManually =
+                                            !_collapsedManually,
+                                  ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _showCompanyInfoDialog(context, t),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: _logoWidget(
-                        'assets/images/cave_logo.png',
-                        size: bottomLogoSize,
-                      ),
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 10,
                     ),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      width: isExtended ? 140 : 90,
-                      child: Text(
-                        appBrandName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                          fontSize: bottomFontSize,
+                    child: Column(
+                      children: [
+                        Text(
+                          user?.displayName ?? '',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: cs.onSurface),
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        textAlign: TextAlign.center,
-                        maxLines: isExtended ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                        if (user != null)
+                          Text(
+                            roleLabel(user.role),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: cs.onSurfaceVariant),
+                          ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.logout, size: 16),
+                          label: Text(t.tr('logout')),
+                          onPressed: () {
+                            ref.read(currentUserProvider.notifier).state =
+                                null;
+                            Navigator.of(
+                              context,
+                            ).pushReplacementNamed(Routes.login);
+                          },
+                        ),
+                      ],
                     ),
-                    Text(
-                      _appVersion,
-                      style: TextStyle(fontSize: 10, color: cs.outline),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _showCompanyInfoDialog(context, t),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: _logoWidget(
+                            'assets/images/cave_logo.png',
+                            size: bottomLogoSize,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: isExtended ? 140 : 90,
+                          child: Text(
+                            appBrandName,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: cs.primary,
+                              fontSize: bottomFontSize,
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: isExtended ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          _appVersion,
+                          style: TextStyle(fontSize: 10, color: cs.outline),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       destinations: [

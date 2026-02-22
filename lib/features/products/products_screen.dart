@@ -2,11 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pos_desktop/app/router.dart';
-import 'package:pos_desktop/core/l10n/app_localizations.dart';
-import 'package:pos_desktop/core/models/entities.dart';
-import 'package:pos_desktop/core/providers/providers.dart';
-import 'package:pos_desktop/features/shared/app_shell.dart';
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/features/shared/app_shell.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -19,48 +20,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   String _search = '';
   String _sortBy = 'name_asc';
   bool _gridView = false;
-
-  CurrencyEntity? _currencyByCode(
-    List<CurrencyEntity> currencies,
-    String code,
-  ) {
-    for (final currency in currencies) {
-      if (currency.code == code) return currency;
-    }
-    return null;
-  }
-
-  double _convertAmount({
-    required double amount,
-    required String fromCode,
-    required String toCode,
-    required List<CurrencyEntity> currencies,
-  }) {
-    if (fromCode == toCode) return amount;
-    final from = _currencyByCode(currencies, fromCode);
-    final to = _currencyByCode(currencies, toCode);
-    if (from == null || to == null || from.rateToBase == 0) return amount;
-    return (amount / from.rateToBase) * to.rateToBase;
-  }
-
-  String _displayPrice({
-    required ProductEntity product,
-    required String displayCode,
-    required List<CurrencyEntity> currencies,
-  }) {
-    final value = _convertAmount(
-      amount: product.sellPrice,
-      fromCode: product.currencyCode,
-      toCode: displayCode,
-      currencies: currencies,
-    );
-    final displayCurrency = _currencyByCode(currencies, displayCode);
-    final symbol =
-        displayCurrency?.symbol.isNotEmpty == true
-            ? displayCurrency!.symbol
-            : displayCode;
-    return '$symbol ${value.toStringAsFixed(2)}';
-  }
 
   List<ProductEntity> _sortAndFilter(List<ProductEntity> products) {
     var filtered =
@@ -333,7 +292,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         final product = products[i];
         return _ProductCard(
           product: product,
-          formattedPrice: _displayPrice(
+          formattedPrice: productPriceLabel(
             product: product,
             displayCode: effectiveDisplayCurrency,
             currencies: currencies,
@@ -345,8 +304,29 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ref.invalidate(productListProvider);
           },
           onDelete: () async {
-            await ref.read(productServiceProvider).deactivate(product.id);
-            ref.invalidate(productListProvider);
+            final t = AppLocalizations.of(context);
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder:
+                  (ctx) => AlertDialog(
+                    title: Text(t.tr('confirmDeleteProduct')),
+                    content: Text(t.tr('confirmDeleteProductDesc')),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(t.tr('cancel')),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(t.tr('delete')),
+                      ),
+                    ],
+                  ),
+            );
+            if (confirmed == true) {
+              await ref.read(productServiceProvider).deactivate(product.id);
+              ref.invalidate(productListProvider);
+            }
           },
           showImages: showImages,
         );
@@ -420,7 +400,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           Align(
                             alignment: Alignment.centerRight,
                             child: Text(
-                              _displayPrice(
+                              productPriceLabel(
                                 product: product,
                                 displayCode: effectiveDisplayCurrency,
                                 currencies: currencies,
@@ -465,10 +445,39 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                               IconButton(
                                 icon: const Icon(Icons.delete, size: 18),
                                 onPressed: () async {
-                                  await ref
-                                      .read(productServiceProvider)
-                                      .deactivate(product.id);
-                                  ref.invalidate(productListProvider);
+                                  final t = AppLocalizations.of(context);
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder:
+                                        (ctx) => AlertDialog(
+                                          title: Text(
+                                            t.tr('confirmDeleteProduct'),
+                                          ),
+                                          content: Text(
+                                            t.tr('confirmDeleteProductDesc'),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed:
+                                                  () =>
+                                                      Navigator.pop(ctx, false),
+                                              child: Text(t.tr('cancel')),
+                                            ),
+                                            FilledButton(
+                                              onPressed:
+                                                  () =>
+                                                      Navigator.pop(ctx, true),
+                                              child: Text(t.tr('delete')),
+                                            ),
+                                          ],
+                                        ),
+                                  );
+                                  if (confirmed == true) {
+                                    await ref
+                                        .read(productServiceProvider)
+                                        .deactivate(product.id);
+                                    ref.invalidate(productListProvider);
+                                  }
                                 },
                               ),
                             ],

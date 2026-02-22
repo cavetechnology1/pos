@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "pos_desktop" "\0"
+            VALUE "CompanyName", "Cave" "\0"
+            VALUE "FileDescription", "Cave POS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "pos_desktop" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "pos_desktop.exe" "\0"
-            VALUE "ProductName", "pos_desktop" "\0"
+            VALUE "InternalName", "cave_pos" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Cave. All rights reserved." "\0"
+            VALUE "OriginalFilename", "cave_pos.exe" "\0"
+            VALUE "ProductName", "Cave POS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

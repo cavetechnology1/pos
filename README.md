@@ -2,6 +2,12 @@
 
 Offline-first desktop POS system built with Flutter.
 
+## Website (pos.cave.technology)
+
+- A complete deployable static website package is available under `website/`.
+- It includes landing pages, legal pages, support page, and update feed endpoint (`website/updates/latest.json`).
+- Deployment and release-feed instructions: `website/README.md`.
+
 ## Supported Platforms
 
 - macOS
