@@ -125,8 +125,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     }
 
     final categories = ref.watch(categoryListProvider);
-    final shopProfileAsync = ref.watch(shopProfileProvider);
-    final baseCurrency = shopProfileAsync.valueOrNull?.baseCurrency ?? 'USD';
+    final productCodeMode =
+        ref.watch(productCodeModeProvider).value ?? 'required';
+    final skuRequired = productCodeMode == 'required';
+    final skuHidden = productCodeMode == 'hidden';
     final t = AppLocalizations.of(context);
 
     return Scaffold(
@@ -192,31 +194,27 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       validator:
                           (v) => v == null || v.isEmpty ? 'Required' : null,
                     ),
+                    if (!skuHidden) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _skuCtrl,
+                        decoration: InputDecoration(
+                          labelText: t.tr('sku'),
+                          hintText: skuRequired ? null : t.tr('optional'),
+                        ),
+                        validator: skuRequired
+                            ? (v) => (v == null || v.isEmpty)
+                                ? t.tr('requiredField')
+                                : null
+                            : null,
+                      ),
+                    ],
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _skuCtrl,
-                            decoration: InputDecoration(labelText: t.tr('sku')),
-                            validator:
-                                (v) =>
-                                    v == null || v.isEmpty ? 'Required' : null,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _barcodeCtrl,
-                            decoration: InputDecoration(
-                              labelText: t.tr('barcode'),
-                            ),
-                            validator:
-                                (v) =>
-                                    v == null || v.isEmpty ? 'Required' : null,
-                          ),
-                        ),
-                      ],
+                    TextFormField(
+                      controller: _barcodeCtrl,
+                      decoration: InputDecoration(
+                        labelText: t.tr('barcode'),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -270,46 +268,28 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            initialValue: baseCurrency,
-                            readOnly: true,
-                            decoration: InputDecoration(
-                              labelText: t.tr('baseCurrency'),
+                    categories.when(
+                      data: (list) => DropdownButtonFormField<int?>(
+                        initialValue: _categoryId,
+                        decoration: InputDecoration(
+                          labelText: t.tr('category'),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: null,
+                            child: Text(t.tr('none')),
+                          ),
+                          ...list.map(
+                            (c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text(c.name),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: categories.when(
-                            data:
-                                (list) => DropdownButtonFormField<int?>(
-                                  initialValue: _categoryId,
-                                  decoration: InputDecoration(
-                                    labelText: t.tr('category'),
-                                  ),
-                                  items: [
-                                    DropdownMenuItem(
-                                      value: null,
-                                      child: Text(t.tr('none')),
-                                    ),
-                                    ...list.map(
-                                      (c) => DropdownMenuItem(
-                                        value: c.id,
-                                        child: Text(c.name),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged:
-                                      (v) => setState(() => _categoryId = v),
-                                ),
-                            loading: () => const SizedBox.shrink(),
-                            error: (_, __) => const SizedBox.shrink(),
-                          ),
-                        ),
-                      ],
+                        ],
+                        onChanged: (v) => setState(() => _categoryId = v),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, __) => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: 24),
                     SizedBox(

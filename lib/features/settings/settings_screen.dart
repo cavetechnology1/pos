@@ -1381,6 +1381,8 @@ class _OthersTab extends ConsumerWidget {
     final stockValidationEnabled = stockValidationAsync.value ?? true;
     final authBypassEnabledAsync = ref.watch(authBypassEnabledProvider);
     final authBypassEnabled = authBypassEnabledAsync.value ?? false;
+    final productCodeModeAsync = ref.watch(productCodeModeProvider);
+    final productCodeMode = productCodeModeAsync.value ?? 'required';
     final recoveryKeyAsync = ref.watch(ownerRecoveryKeyProvider);
     final t = AppLocalizations.of(context);
 
@@ -1464,6 +1466,36 @@ class _OthersTab extends ConsumerWidget {
                         .read(preferencesServiceProvider)
                         .setBool('auth_bypass_enabled', v);
                     ref.invalidate(authBypassEnabledProvider);
+                  },
+                ),
+              ),
+              _kSettingsSectionGap,
+              _SettingsSectionCard(
+                title: t.tr('productCodeField'),
+                subtitle: t.tr('productCodeFieldDesc'),
+                child: DropdownButtonFormField<String>(
+                  initialValue: productCodeMode,
+                  decoration: const InputDecoration(isDense: true),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'required',
+                      child: Text(t.tr('productCodeRequired')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'optional',
+                      child: Text(t.tr('productCodeOptional')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'hidden',
+                      child: Text(t.tr('productCodeHidden')),
+                    ),
+                  ],
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setString('product_code_mode', v);
+                    ref.invalidate(productCodeModeProvider);
                   },
                 ),
               ),

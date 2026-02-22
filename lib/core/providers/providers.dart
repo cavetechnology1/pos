@@ -70,6 +70,41 @@ final authBypassEnabledProvider = FutureProvider<bool>((ref) async {
   return enabled ?? false;
 });
 
+/// Values: 'required' | 'optional' | 'hidden'
+final productCodeModeProvider = FutureProvider<String>((ref) async {
+  final raw = await ref
+      .read(preferencesServiceProvider)
+      .getString('product_code_mode');
+  if (raw == 'optional' || raw == 'hidden') return raw!;
+  return 'required';
+});
+
+/// Runs once per app session (cached by Riverpod). Returns the update result
+/// if an update is available and not skipped; null otherwise.
+final silentUpdateCheckProvider = FutureProvider<UpdateCheckResult?>((
+  ref,
+) async {
+  try {
+    final result = await ref.read(updateServiceProvider).checkForUpdates();
+    if (result.status == UpdateCheckStatus.error ||
+        result.status == UpdateCheckStatus.upToDate) {
+      return null;
+    }
+    if (result.status == UpdateCheckStatus.updateAvailable) {
+      final skipped = await ref
+          .read(preferencesServiceProvider)
+          .getString('skipped_update_version');
+      if (skipped != null && skipped == result.latestVersion) return null;
+    }
+    return result;
+  } catch (_) {
+    return null;
+  }
+});
+
+/// True once the user dismisses the update banner for this session.
+final updateBannerDismissedProvider = StateProvider<bool>((ref) => false);
+
 final ownerRecoveryKeyProvider = FutureProvider<String>((ref) async {
   final prefs = ref.read(preferencesServiceProvider);
   final service = ref.read(recoveryKeyServiceProvider);

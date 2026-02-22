@@ -33,17 +33,33 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   bool _isCheckoutPrinting = false;
   bool _isShiftWorking = false;
 
+  // Category filter (null = All)
+  int? _selectedCategoryId;
+
   List<ProductEntity> _visibleProducts(List<ProductEntity> allProducts) {
-    if (_searchCtrl.text.trim().isEmpty) return allProducts;
+    var results = allProducts;
+
+    // Filter by category
+    if (_selectedCategoryId != null) {
+      results = results
+          .where((p) => p.categoryId == _selectedCategoryId)
+          .toList();
+    }
+
+    // Filter by search query
     final query = _searchCtrl.text.trim().toLowerCase();
-    return allProducts
-        .where(
-          (p) =>
-              p.name.toLowerCase().contains(query) ||
-              p.sku.toLowerCase().contains(query) ||
-              p.barcode.toLowerCase().contains(query),
-        )
-        .toList();
+    if (query.isNotEmpty) {
+      results = results
+          .where(
+            (p) =>
+                p.name.toLowerCase().contains(query) ||
+                p.sku.toLowerCase().contains(query) ||
+                p.barcode.toLowerCase().contains(query),
+          )
+          .toList();
+    }
+
+    return results;
   }
 
   @override
@@ -604,6 +620,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final total = subtotal - _discountAmount + _taxAmount;
     final customersAsync = ref.watch(customerListProvider);
     final productsAsync = ref.watch(productListProvider);
+    final categoriesAsync = ref.watch(categoryListProvider);
     final currenciesAsync = ref.watch(currencyListProvider);
     final posDisplayCurrencyAsync = ref.watch(posDisplayCurrencyProvider);
     final shopProfileAsync = ref.watch(shopProfileProvider);
@@ -693,7 +710,53 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        // ── Category filter chips ───────────────
+                        categoriesAsync.maybeWhen(
+                          data: (categories) {
+                            if (categories.isEmpty) {
+                              return const SizedBox(height: 6);
+                            }
+                            return SizedBox(
+                              height: 44,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: FilterChip(
+                                      label: Text(t.tr('allCategories')),
+                                      selected: _selectedCategoryId == null,
+                                      onSelected: (_) => setState(
+                                        () => _selectedCategoryId = null,
+                                      ),
+                                    ),
+                                  ),
+                                  ...categories.map(
+                                    (c) => Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: FilterChip(
+                                        label: Text(c.name),
+                                        selected:
+                                            _selectedCategoryId == c.id,
+                                        onSelected: (_) => setState(
+                                          () => _selectedCategoryId =
+                                              _selectedCategoryId == c.id
+                                                  ? null
+                                                  : c.id,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          orElse: () => const SizedBox(height: 6),
+                        ),
                         Expanded(
                           child: productsAsync.when(
                             loading:
@@ -720,8 +783,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       maxCrossAxisExtent: 220,
                                       mainAxisSpacing: 12,
                                       crossAxisSpacing: 12,
-                                      childAspectRatio:
-                                          (showImages || imageOnly)
+                                      childAspectRatio: imageOnly
+                                          ? 1.0
+                                          : showImages
                                               ? 0.78
                                               : 1.28,
                                     ),

@@ -407,6 +407,8 @@ const translationsEn = <String, String>{
   'downloadUpdate': 'Download Update',
   'releaseNotes': 'Release Notes',
   'updateCheckFailed': 'Update Check Failed',
+  'updateSkipVersion': 'Skip this version',
+  'updateRemindLater': 'Remind me later',
 
   // ── Statement Printing ───────────────────
   'statementTitle': 'Customer Statement',
@@ -476,4 +478,16 @@ const translationsEn = <String, String>{
   'shortcutHintPos': 'F2 Search • F4 Discount • F8 Checkout • Esc Cancel',
   'shiftStatusOpen': 'Open',
   'shiftStatusClosed': 'Closed',
+
+  // ── Product Code Mode ──────────────────────
+  'productCodeField': 'Product Code (SKU)',
+  'productCodeFieldDesc':
+      'Control whether the SKU field is required, optional, or hidden in the product form.',
+  'productCodeRequired': 'Required',
+  'productCodeOptional': 'Optional',
+  'productCodeHidden': 'Hidden',
+  'optional': 'Optional',
+
+  // ── POS Category Filter ────────────────────
+  'allCategories': 'All',
 };

@@ -402,6 +402,8 @@ const translationsAr = <String, String>{
   'downloadUpdate': 'تنزيل التحديث',
   'releaseNotes': 'ملاحظات الإصدار',
   'updateCheckFailed': 'فشل التحقق من التحديثات',
+  'updateSkipVersion': 'تجاهل هذا الإصدار',
+  'updateRemindLater': 'تذكيري لاحقاً',
 
   // ── Statement Printing ───────────────────
   'statementTitle': 'كشف حساب العميل',
@@ -472,4 +474,16 @@ const translationsAr = <String, String>{
   'shortcutHintPos': 'F2 بحث • F4 خصم • F8 دفع • Esc إلغاء',
   'shiftStatusOpen': 'مفتوحة',
   'shiftStatusClosed': 'مغلقة',
+
+  // ── Product Code Mode ──────────────────────
+  'productCodeField': 'رمز المنتج (SKU)',
+  'productCodeFieldDesc':
+      'تحكم في ما إذا كان حقل رمز المنتج مطلوبًا أو اختياريًا أو مخفيًا في نموذج المنتج.',
+  'productCodeRequired': 'مطلوب',
+  'productCodeOptional': 'اختياري',
+  'productCodeHidden': 'مخفي',
+  'optional': 'اختياري',
+
+  // ── POS Category Filter ────────────────────
+  'allCategories': 'الكل',
 };

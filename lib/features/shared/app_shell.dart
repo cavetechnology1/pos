@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
@@ -328,7 +329,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
     final shopAsync = ref.watch(shopProfileProvider);
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
-    final appBrandName = t.isRtl ? 'نقطة مبيع كهف' : 'Cave POS';
+    final appBrandName = t.isRtl ? 'كهف' : 'Cave';
 
     String roleLabel(String? role) {
       switch (role) {
@@ -372,198 +373,202 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
       unselectedLabelTextStyle: TextStyle(color: cs.onSurfaceVariant),
       selectedIndex: _indexForRoute(widget.currentRoute),
       onDestinationSelected: (i) => _navigate(context, i),
-      leading: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _showCompanyInfoDialog(context, t),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: _logoWidget(shopLogoPath, size: topLogoSize),
+      leading: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // ── Collapse/expand toggle at very top ──
+          if (wideScreen)
+            Align(
+              alignment:
+                  t.isRtl ? Alignment.centerLeft : Alignment.centerRight,
+              child: Tooltip(
+                message: _collapsedManually
+                    ? t.tr('expandDrawer')
+                    : t.tr('collapseDrawer'),
+                child: IconButton(
+                  icon: Icon(
+                    _collapsedManually ? Icons.menu : Icons.menu_open,
+                    size: 20,
+                  ),
+                  onPressed: () => setState(
+                    () => _collapsedManually = !_collapsedManually,
+                  ),
+                ),
               ),
-              const SizedBox(height: 4),
-              SizedBox(
-                width: isExtended ? 220 : 150,
-                child: Text(
-                  shopName,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 2,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: cs.primary,
-                    fontSize: topFontSize,
+            ),
+          // ── Shop logo + name ────────────────────
+          Padding(
+            padding: EdgeInsets.only(
+              top: wideScreen ? 4 : 12,
+              bottom: 12,
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _showCompanyInfoDialog(context, t),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _logoWidget(shopLogoPath, size: topLogoSize),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: isExtended ? 220 : 150,
+                    child: Text(
+                      shopName,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary,
+                        fontSize: topFontSize,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      trailing: Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // ── Quick-action icon column ────────────
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      Tooltip(
+                        message: t.tr('keyboardShortcuts'),
+                        child: IconButton(
+                          icon: const Icon(Icons.keyboard, size: 18),
+                          onPressed: () => showShortcutsDialog(context, t.tr),
+                        ),
+                      ),
+                      Tooltip(
+                        message: t.tr('chooseCurrency'),
+                        child: IconButton(
+                          icon: const Icon(Icons.currency_exchange, size: 18),
+                          onPressed: () => _pickPosDisplayCurrency(t),
+                        ),
+                      ),
+                      Tooltip(
+                        message: t.tr('toggleFullscreen'),
+                        child: IconButton(
+                          icon: Icon(
+                            _isFullscreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                            size: 18,
+                          ),
+                          onPressed: _toggleFullscreen,
+                        ),
+                      ),
+                      Tooltip(
+                        message: t.tr('appearance'),
+                        child: IconButton(
+                          icon: Icon(
+                            ref.watch(themeModeProvider) == ThemeMode.dark
+                                ? Icons.dark_mode
+                                : Icons.light_mode,
+                            size: 18,
+                          ),
+                          onPressed: _toggleThemeMode,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── User info + logout ──────────────────
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        user?.displayName ?? '',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurface),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (user != null)
+                        Text(
+                          roleLabel(user.role),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.logout, size: 16),
+                        label: Text(t.tr('logout')),
+                        onPressed: () {
+                          ref.read(currentUserProvider.notifier).state = null;
+                          Navigator.of(
+                            context,
+                          ).pushReplacementNamed(Routes.login);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── Cave brand footer ───────────────────
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _showCompanyInfoDialog(context, t),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: _logoWidget(
+                          'assets/images/cave_logo.png',
+                          size: bottomLogoSize,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        width: isExtended ? 140 : 90,
+                        child: Text(
+                          appBrandName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: cs.primary,
+                            fontSize: bottomFontSize,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        _appVersion,
+                        style: TextStyle(fontSize: 10, color: cs.outline),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                   ),
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-      trailing: Expanded(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      children: [
-                        Tooltip(
-                          message: t.tr('keyboardShortcuts'),
-                          child: IconButton(
-                            icon: const Icon(Icons.keyboard, size: 18),
-                            onPressed:
-                                () => showShortcutsDialog(context, t.tr),
-                          ),
-                        ),
-                        Tooltip(
-                          message: t.tr('chooseCurrency'),
-                          child: IconButton(
-                            icon: const Icon(
-                              Icons.currency_exchange,
-                              size: 18,
-                            ),
-                            onPressed: () => _pickPosDisplayCurrency(t),
-                          ),
-                        ),
-                        Tooltip(
-                          message: t.tr('toggleFullscreen'),
-                          child: IconButton(
-                            icon: Icon(
-                              _isFullscreen
-                                  ? Icons.fullscreen_exit
-                                  : Icons.fullscreen,
-                              size: 18,
-                            ),
-                            onPressed: _toggleFullscreen,
-                          ),
-                        ),
-                        Tooltip(
-                          message: t.tr('appearance'),
-                          child: IconButton(
-                            icon: Icon(
-                              ref.watch(themeModeProvider) == ThemeMode.dark
-                                  ? Icons.dark_mode
-                                  : Icons.light_mode,
-                              size: 18,
-                            ),
-                            onPressed: _toggleThemeMode,
-                          ),
-                        ),
-                        if (wideScreen)
-                          Tooltip(
-                            message:
-                                _collapsedManually
-                                    ? t.tr('expandDrawer')
-                                    : t.tr('collapseDrawer'),
-                            child: IconButton(
-                              icon: Icon(
-                                _collapsedManually
-                                    ? Icons.chevron_right
-                                    : Icons.chevron_left,
-                                size: 18,
-                              ),
-                              onPressed:
-                                  () => setState(
-                                    () =>
-                                        _collapsedManually =
-                                            !_collapsedManually,
-                                  ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 10,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          user?.displayName ?? '',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: cs.onSurface),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (user != null)
-                          Text(
-                            roleLabel(user.role),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        TextButton.icon(
-                          icon: const Icon(Icons.logout, size: 16),
-                          label: Text(t.tr('logout')),
-                          onPressed: () {
-                            ref.read(currentUserProvider.notifier).state =
-                                null;
-                            Navigator.of(
-                              context,
-                            ).pushReplacementNamed(Routes.login);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => _showCompanyInfoDialog(context, t),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: _logoWidget(
-                            'assets/images/cave_logo.png',
-                            size: bottomLogoSize,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          width: isExtended ? 140 : 90,
-                          child: Text(
-                            appBrandName,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                              fontSize: bottomFontSize,
-                            ),
-                            textAlign: TextAlign.center,
-                            maxLines: isExtended ? 2 : 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          _appVersion,
-                          style: TextStyle(fontSize: 10, color: cs.outline),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -658,8 +663,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
   }
 }
 
-/// Wraps a page body with the sidebar and global keyboard shortcuts.
-class AppShell extends StatelessWidget {
+/// Wraps a page body with the sidebar, global keyboard shortcuts,
+/// and the silent update notification banner.
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.currentRoute, required this.body});
   final String currentRoute;
   final Widget body;
@@ -676,47 +682,170 @@ class AppShell extends StatelessWidget {
     await windowManager.setFullScreen(!isFull);
   }
 
+  Widget _buildUpdateBanner(
+    BuildContext context,
+    WidgetRef ref,
+    UpdateCheckResult result,
+    AppLocalizations t,
+  ) {
+    final isRequired = result.status == UpdateCheckStatus.updateRequired;
+    final cs = Theme.of(context).colorScheme;
+    final bannerColor =
+        isRequired ? cs.errorContainer : cs.secondaryContainer;
+    final onBannerColor =
+        isRequired ? cs.onErrorContainer : cs.onSecondaryContainer;
+
+    return Material(
+      color: bannerColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              isRequired
+                  ? Icons.warning_amber_rounded
+                  : Icons.system_update_alt,
+              color: onBannerColor,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    isRequired
+                        ? t.tr('updateRequired')
+                        : t.tr('updateAvailable'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: onBannerColor,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if ((result.latestVersion ?? '').isNotEmpty)
+                    Text(
+                      '${t.tr('latestVersion')}: ${result.latestVersion}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: onBannerColor.withValues(alpha: 0.75),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            // "Skip this version" only for optional updates
+            if (!isRequired)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: onBannerColor),
+                onPressed: () async {
+                  if ((result.latestVersion ?? '').isNotEmpty) {
+                    await ref
+                        .read(preferencesServiceProvider)
+                        .setString(
+                          'skipped_update_version',
+                          result.latestVersion!,
+                        );
+                  }
+                  ref
+                      .read(updateBannerDismissedProvider.notifier)
+                      .state = true;
+                },
+                child: Text(t.tr('updateSkipVersion')),
+              ),
+            if (!isRequired)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: onBannerColor),
+                onPressed: () =>
+                    ref
+                        .read(updateBannerDismissedProvider.notifier)
+                        .state = true,
+                child: Text(t.tr('updateRemindLater')),
+              ),
+            const SizedBox(width: 4),
+            FilledButton.icon(
+              icon: const Icon(Icons.download, size: 16),
+              label: Text(t.tr('downloadUpdate')),
+              style: FilledButton.styleFrom(
+                backgroundColor: isRequired ? cs.error : cs.primary,
+                foregroundColor: isRequired ? cs.onError : cs.onPrimary,
+              ),
+              onPressed: () async {
+                if ((result.downloadUrl ?? '').isNotEmpty) {
+                  await launchUrl(
+                    Uri.parse(result.downloadUrl!),
+                    mode: LaunchMode.externalApplication,
+                  );
+                }
+                if (!isRequired) {
+                  ref
+                      .read(updateBannerDismissedProvider.notifier)
+                      .state = true;
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
+    final updateAsync = ref.watch(silentUpdateCheckProvider);
+    final bannerDismissed = ref.watch(updateBannerDismissedProvider);
+    final updateResult = updateAsync.valueOrNull;
+    final showBanner = updateResult != null && !bannerDismissed;
+
     return Scaffold(
-      body: CallbackShortcuts(
-        bindings: {
-          PosShortcutKeys.dashboard:
-              () => _handleShortcut(context, Routes.dashboard),
-          PosShortcutKeys.newSale: () => _handleShortcut(context, Routes.pos),
-          PosShortcutKeys.products:
-              () => _handleShortcut(context, Routes.products),
-          PosShortcutKeys.customers:
-              () => _handleShortcut(context, Routes.customers),
-          PosShortcutKeys.saleHistory:
-              () => _handleShortcut(context, Routes.saleHistory),
-          PosShortcutKeys.categories:
-              () => _handleShortcut(context, Routes.categories),
-          PosShortcutKeys.analytics:
-              () => _handleShortcut(context, Routes.analytics),
-          PosShortcutKeys.dues: () => _handleShortcut(context, Routes.dues),
-          PosShortcutKeys.settings:
-              () => _handleShortcut(context, Routes.settings),
-          PosShortcutKeys.fullscreen: () {
-            _toggleFullscreen();
-          },
-          PosShortcutKeys.shortcutsHelp:
-              () => showShortcutsDialog(context, t.tr),
-        },
-        child: Focus(
-          autofocus: true,
-          child: HeroMode(
-            enabled: false,
-            child: Row(
-              children: [
-                AppSidebar(currentRoute: currentRoute),
-                const VerticalDivider(width: 1, thickness: 1),
-                Expanded(child: body),
-              ],
+      body: Column(
+        children: [
+          if (showBanner)
+            _buildUpdateBanner(context, ref, updateResult, t),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                PosShortcutKeys.dashboard:
+                    () => _handleShortcut(context, Routes.dashboard),
+                PosShortcutKeys.newSale:
+                    () => _handleShortcut(context, Routes.pos),
+                PosShortcutKeys.products:
+                    () => _handleShortcut(context, Routes.products),
+                PosShortcutKeys.customers:
+                    () => _handleShortcut(context, Routes.customers),
+                PosShortcutKeys.saleHistory:
+                    () => _handleShortcut(context, Routes.saleHistory),
+                PosShortcutKeys.categories:
+                    () => _handleShortcut(context, Routes.categories),
+                PosShortcutKeys.analytics:
+                    () => _handleShortcut(context, Routes.analytics),
+                PosShortcutKeys.dues:
+                    () => _handleShortcut(context, Routes.dues),
+                PosShortcutKeys.settings:
+                    () => _handleShortcut(context, Routes.settings),
+                PosShortcutKeys.fullscreen: _toggleFullscreen,
+                PosShortcutKeys.shortcutsHelp:
+                    () => showShortcutsDialog(context, t.tr),
+              },
+              child: Focus(
+                autofocus: true,
+                child: HeroMode(
+                  enabled: false,
+                  child: Row(
+                    children: [
+                      AppSidebar(currentRoute: currentRoute),
+                      const VerticalDivider(width: 1, thickness: 1),
+                      Expanded(child: body),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
