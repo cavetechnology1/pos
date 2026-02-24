@@ -255,18 +255,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _toggleLanguage() async {
+    final current = ref.read(localeProvider);
+    final next =
+        current.languageCode == 'ar' ? const Locale('en') : const Locale('ar');
+    ref.read(localeProvider.notifier).state = next;
+    await ref
+        .read(preferencesServiceProvider)
+        .setString('locale', next.languageCode);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
+    final currentLocale = ref.watch(localeProvider);
+    final isAr = currentLocale.languageCode == 'ar';
 
     if (_checkingBypass) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
-      body: Center(
-        child: Card(
+      body: Stack(
+        children: [
+          Center(
+            child: Card(
           elevation: 4,
           child: Container(
             width: 400,
@@ -379,6 +393,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+          ),
+          // Language toggle — top-right corner
+          Positioned(
+            top: 16,
+            right: 16,
+            child: OutlinedButton.icon(
+              onPressed: _toggleLanguage,
+              icon: const Icon(Icons.language, size: 16),
+              label: Text(isAr ? 'English' : 'العربية'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                textStyle: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
