@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 
-/// POS app theme – professional dark sidebar + light content area.
+/// POS app theme — colors aligned with the Cave website design system.
 class PosTheme {
   PosTheme._();
 
-  static const _primaryTeal = Color(0xFF2FA7A1);
-  static const _softAqua = Color(0xFF8EC6B7);
-  static const _midTeal = Color(0xFF1F8E8C);
-  static const _deepTeal = Color(0xFF0F6F78);
-  static const _oceanBlue = Color(0xFF0A4F67);
-  static const _navy = Color(0xFF083B59);
+  // === Website design tokens ===
+  static const _brand       = Color(0xFF3BACB6); // --brand
+  static const _brandLight  = Color(0xFF4FD1C5); // --brand-light
+  static const _brandStrong = Color(0xFF2C7A7B); // --brand-strong
+
+  // Dark palette (matches website --bg / --panel)
+  static const _bgDark    = Color(0xFF1A202C); // --bg
+  static const _panelDark = Color(0xFF2D3748); // --panel
+
+  // Text
+  static const _textOnDark = Color(0xFFF7FAFC); // --text on dark surfaces
+  static const _mutedColor  = Color(0xFFCBD5E0); // --muted
+  static const _textDark    = Color(0xFF1C2B2E); // text on light surfaces
+
+  // Light palette
   static const _lightBackground = Color(0xFFF4F8F7);
-  static const _dividerGray = Color(0xFFD9E5E3);
-  static const _textDark = Color(0xFF1C2B2E);
-  static const _textLight = Color(0xFFE6F2F1);
-  static const _error = Color(0xFFE0565B);
+  static const _dividerGray     = Color(0xFFD9E5E3);
+
+  // Utility
+  static const _error       = Color(0xFFE0565B);
   static const _selectedRow = Color(0xFFDDF1EE);
 
   static TextTheme _applyFontSettings(
@@ -57,9 +66,9 @@ class PosTheme {
   }) {
     final colorScheme = const ColorScheme(
       brightness: Brightness.light,
-      primary: _primaryTeal,
+      primary: _brand,
       onPrimary: Colors.white,
-      secondary: _midTeal,
+      secondary: _brandStrong,
       onSecondary: Colors.white,
       error: _error,
       onError: Colors.white,
@@ -91,20 +100,20 @@ class PosTheme {
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         elevation: 0,
-        backgroundColor: _deepTeal,
-        foregroundColor: _textLight,
+        backgroundColor: _brandStrong,
+        foregroundColor: _textOnDark,
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: _oceanBlue,
-        selectedIconTheme: const IconThemeData(color: _textLight),
+        backgroundColor: _panelDark,
+        selectedIconTheme: const IconThemeData(color: _textOnDark),
         unselectedIconTheme: IconThemeData(
-          color: _textLight.withValues(alpha: 0.78),
+          color: _textOnDark.withValues(alpha: 0.70),
         ),
-        selectedLabelTextStyle: const TextStyle(color: _textLight),
+        selectedLabelTextStyle: const TextStyle(color: _textOnDark),
         unselectedLabelTextStyle: TextStyle(
-          color: _textLight.withValues(alpha: 0.78),
+          color: _textOnDark.withValues(alpha: 0.70),
         ),
-        indicatorColor: _deepTeal,
+        indicatorColor: _brandStrong,
       ),
       cardTheme: CardThemeData(
         elevation: 1,
@@ -119,29 +128,35 @@ class PosTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: _primaryTeal,
+          backgroundColor: _brand,
           foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ).copyWith(
           overlayColor: WidgetStatePropertyAll(
-            _midTeal.withValues(alpha: 0.16),
+            _brandStrong.withValues(alpha: 0.16),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: _deepTeal,
-          side: const BorderSide(color: _deepTeal),
+          foregroundColor: _brandStrong,
+          side: const BorderSide(color: _brandStrong),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: _deepTeal),
+        style: TextButton.styleFrom(foregroundColor: _brandStrong),
       ),
       snackBarTheme: const SnackBarThemeData(
-        backgroundColor: _deepTeal,
-        contentTextStyle: TextStyle(color: _textLight),
+        backgroundColor: _brandStrong,
+        contentTextStyle: TextStyle(color: _textOnDark),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: _primaryTeal,
+        color: _brand,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -154,17 +169,17 @@ class PosTheme {
         headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
       ),
       textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: _primaryTeal,
+        cursorColor: _brand,
         selectionColor: _selectedRow,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return _primaryTeal;
+          if (states.contains(WidgetState.selected)) return _brand;
           return _dividerGray;
         }),
       ),
       listTileTheme: const ListTileThemeData(
-        iconColor: _deepTeal,
+        iconColor: _brandStrong,
         textColor: _textDark,
       ),
     );
@@ -177,22 +192,22 @@ class PosTheme {
   }) {
     final colorScheme = const ColorScheme(
       brightness: Brightness.dark,
-      primary: _primaryTeal,
+      primary: _brand,
       onPrimary: Colors.white,
-      secondary: _softAqua,
+      secondary: _brandLight,
       onSecondary: _textDark,
       error: _error,
       onError: Colors.white,
-      surface: _oceanBlue,
-      onSurface: _textLight,
+      surface: _panelDark,
+      onSurface: _textOnDark,
     );
 
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: _navy,
-      dividerColor: _deepTeal,
+      scaffoldBackgroundColor: _bgDark,
+      dividerColor: _panelDark,
     );
 
     final adjustedTextTheme = _applyFontSettings(
@@ -201,8 +216,8 @@ class PosTheme {
       fontBold: fontBold,
     );
     final coloredTextTheme = adjustedTextTheme.apply(
-      bodyColor: _textLight,
-      displayColor: _textLight,
+      bodyColor: _textOnDark,
+      displayColor: _textOnDark,
     );
 
     return base.copyWith(
@@ -211,82 +226,88 @@ class PosTheme {
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         elevation: 0,
-        backgroundColor: _deepTeal,
-        foregroundColor: _textLight,
+        backgroundColor: _bgDark,
+        foregroundColor: _textOnDark,
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: _oceanBlue,
-        selectedIconTheme: const IconThemeData(color: _textLight),
+        backgroundColor: _panelDark,
+        selectedIconTheme: const IconThemeData(color: _textOnDark),
         unselectedIconTheme: IconThemeData(
-          color: _textLight.withValues(alpha: 0.76),
+          color: _mutedColor.withValues(alpha: 0.80),
         ),
-        selectedLabelTextStyle: const TextStyle(color: _textLight),
+        selectedLabelTextStyle: const TextStyle(color: _textOnDark),
         unselectedLabelTextStyle: TextStyle(
-          color: _textLight.withValues(alpha: 0.76),
+          color: _mutedColor.withValues(alpha: 0.80),
         ),
-        indicatorColor: _deepTeal,
+        indicatorColor: _brandStrong,
       ),
       cardTheme: CardThemeData(
-        elevation: 1,
-        color: _deepTeal,
+        elevation: 0,
+        color: _panelDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       chipTheme: base.chipTheme.copyWith(
-        selectedColor: _deepTeal,
-        backgroundColor: _oceanBlue,
-        labelStyle: const TextStyle(color: _textLight),
-        secondaryLabelStyle: const TextStyle(color: _textLight),
+        selectedColor: _brandStrong,
+        backgroundColor: _panelDark,
+        labelStyle: const TextStyle(color: _textOnDark),
+        secondaryLabelStyle: const TextStyle(color: _textOnDark),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: _primaryTeal,
-          foregroundColor: _textLight,
+          backgroundColor: _brand,
+          foregroundColor: _textOnDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ).copyWith(
           overlayColor: WidgetStatePropertyAll(
-            _softAqua.withValues(alpha: 0.12),
+            _brandLight.withValues(alpha: 0.12),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: _textLight,
-          side: const BorderSide(color: _softAqua),
+          foregroundColor: _textOnDark,
+          side: const BorderSide(color: _brandLight),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: _softAqua),
+        style: TextButton.styleFrom(foregroundColor: _brandLight),
       ),
       snackBarTheme: const SnackBarThemeData(
-        backgroundColor: _deepTeal,
-        contentTextStyle: TextStyle(color: _textLight),
+        backgroundColor: _panelDark,
+        contentTextStyle: TextStyle(color: _textOnDark),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: _primaryTeal,
+        color: _brand,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         filled: true,
-        fillColor: _oceanBlue,
+        fillColor: _panelDark,
         isDense: true,
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(
-          _deepTeal.withValues(alpha: 0.8),
+          _brandStrong.withValues(alpha: 0.40),
         ),
         headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
       ),
       textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: _primaryTeal,
+        cursorColor: _brand,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return _primaryTeal;
-          return _softAqua;
+          if (states.contains(WidgetState.selected)) return _brand;
+          return _mutedColor;
         }),
       ),
       listTileTheme: const ListTileThemeData(
-        iconColor: _textLight,
-        textColor: _textLight,
+        iconColor: _textOnDark,
+        textColor: _textOnDark,
       ),
     );
   }
