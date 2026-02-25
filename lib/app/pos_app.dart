@@ -13,6 +13,7 @@ class PosApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final seedColor = ref.watch(themeColorProvider);
     final fontFamily = ref.watch(fontFamilyProvider);
     final fontSizeOffset = ref.watch(fontSizeOffsetProvider);
     final fontBold = ref.watch(fontBoldProvider);
@@ -22,11 +23,13 @@ class PosApp extends ConsumerWidget {
       title: locale.languageCode == 'ar' ? 'نقطة مبيع كهف' : 'Cave POS',
       debugShowCheckedModeBanner: false,
       theme: PosTheme.light(
+        seedColor: seedColor,
         fontFamily: fontFamily == 'Default' ? null : fontFamily,
         fontSizeOffset: fontSizeOffset,
         fontBold: fontBold,
       ),
       darkTheme: PosTheme.dark(
+        seedColor: seedColor,
         fontFamily: fontFamily == 'Default' ? null : fontFamily,
         fontSizeOffset: fontSizeOffset,
         fontBold: fontBold,

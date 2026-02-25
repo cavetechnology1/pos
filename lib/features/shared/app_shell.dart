@@ -20,22 +20,14 @@ class AppSidebar extends ConsumerStatefulWidget {
   ConsumerState<AppSidebar> createState() => _AppSidebarState();
 }
 
-class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
-  bool _isFullscreen = false;
+class _AppSidebarState extends ConsumerState<AppSidebar> {
   bool _collapsedManually = false;
   String _appVersion = 'v-';
-
-  bool get _canUseWindowManager =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
-    if (_canUseWindowManager) {
-      windowManager.addListener(this);
-      _syncFullscreenState();
-    }
   }
 
   Future<void> _loadVersion() async {
@@ -46,99 +38,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
 
   @override
   void dispose() {
-    if (_canUseWindowManager) {
-      windowManager.removeListener(this);
-    }
     super.dispose();
-  }
-
-  Future<void> _syncFullscreenState() async {
-    if (!_canUseWindowManager) return;
-    final value = await windowManager.isFullScreen();
-    if (mounted) {
-      setState(() => _isFullscreen = value);
-    }
-  }
-
-  @override
-  void onWindowEnterFullScreen() {
-    if (mounted) {
-      setState(() => _isFullscreen = true);
-    }
-  }
-
-  @override
-  void onWindowLeaveFullScreen() {
-    if (mounted) {
-      setState(() => _isFullscreen = false);
-    }
-  }
-
-  Future<void> _toggleFullscreen() async {
-    if (!_canUseWindowManager) return;
-    final isFull = await windowManager.isFullScreen();
-    await windowManager.setFullScreen(!isFull);
-    if (mounted) {
-      setState(() => _isFullscreen = !isFull);
-    }
-  }
-
-  Future<void> _toggleThemeMode() async {
-    final current = ref.read(themeModeProvider);
-    final next = current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    ref.read(themeModeProvider.notifier).state = next;
-    final modeStr = next == ThemeMode.dark ? 'dark' : 'light';
-    await ref.read(preferencesServiceProvider).setString('theme_mode', modeStr);
-  }
-
-  Future<void> _pickPosDisplayCurrency(AppLocalizations t) async {
-    final currencies = await ref.read(currencyListProvider.future);
-    final shop = await ref.read(shopProfileProvider.future);
-    final selectedRaw = await ref.read(posDisplayCurrencyProvider.future);
-    final selected = selectedRaw ?? shop.baseCurrency;
-
-    if (!mounted) return;
-
-    final next = await showDialog<String?>(
-      context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('chooseCurrency')),
-            content: SizedBox(
-              width: 360,
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.home_work_outlined),
-                    title: Text(t.tr('useBaseCurrency')),
-                    subtitle: Text(shop.baseCurrency),
-                    selected: selected == shop.baseCurrency,
-                    onTap: () => Navigator.pop(ctx, shop.baseCurrency),
-                  ),
-                  ...currencies.map(
-                    (currency) => ListTile(
-                      leading: CircleAvatar(child: Text(currency.symbol)),
-                      title: Text('${currency.code} — ${currency.name}'),
-                      subtitle: Text(
-                        '${t.tr('rateToBaseLabel')}: ${currency.rateToBase}',
-                      ),
-                      selected: selected == currency.code,
-                      onTap: () => Navigator.pop(ctx, currency.code),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-    );
-
-    if (next == null) return;
-    final valueToStore = next == shop.baseCurrency ? '' : next;
-    await ref
-        .read(preferencesServiceProvider)
-        .setString('pos_display_currency', valueToStore);
-    ref.invalidate(posDisplayCurrencyProvider);
   }
 
   Future<void> _openUrl(String url) async {
@@ -400,7 +300,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
           Padding(
             padding: EdgeInsets.only(
               top: wideScreen ? 4 : 12,
-              bottom: 12,
+              bottom: 4,
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -431,185 +331,139 @@ class _AppSidebarState extends ConsumerState<AppSidebar> with WindowListener {
               ),
             ),
           ),
+          // ── User name + role ────────────────────
+          Text(
+            user?.displayName ?? '',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: cs.onSurface),
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (user != null)
+            Text(
+              roleLabel(user.role),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant, fontSize: 11),
+            ),
+          const SizedBox(height: 8),
         ],
       ),
-      trailing: Expanded(
-        child: Padding(
+      trailing: LayoutBuilder(
+        builder: (context, constraints) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // ── Quick-action icon column ────────────
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: [
-                      Tooltip(
-                        message: t.tr('keyboardShortcuts'),
-                        child: IconButton(
-                          icon: const Icon(Icons.keyboard, size: 18),
-                          onPressed: () => showShortcutsDialog(context, t.tr),
-                        ),
-                      ),
-                      Tooltip(
-                        message: t.tr('chooseCurrency'),
-                        child: IconButton(
-                          icon: const Icon(Icons.currency_exchange, size: 18),
-                          onPressed: () => _pickPosDisplayCurrency(t),
-                        ),
-                      ),
-                      Tooltip(
-                        message: t.tr('toggleFullscreen'),
-                        child: IconButton(
-                          icon: Icon(
-                            _isFullscreen
-                                ? Icons.fullscreen_exit
-                                : Icons.fullscreen,
-                            size: 18,
+          child: SizedBox(
+            height: constraints.maxHeight.isFinite ? constraints.maxHeight : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                // ── Cave brand footer ─────────────────────────
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _showCompanyInfoDialog(context, t),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: _logoWidget(
+                            'assets/images/cave_logo.png',
+                            size: bottomLogoSize,
                           ),
-                          onPressed: _toggleFullscreen,
                         ),
-                      ),
-                      Tooltip(
-                        message: t.tr('appearance'),
-                        child: IconButton(
-                          icon: Icon(
-                            ref.watch(themeModeProvider) == ThemeMode.dark
-                                ? Icons.dark_mode
-                                : Icons.light_mode,
-                            size: 18,
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: isExtended ? 140 : 90,
+                          child: Text(
+                            appBrandName,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: cs.primary,
+                              fontSize: bottomFontSize,
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          onPressed: _toggleThemeMode,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ── User info + logout ──────────────────
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 10,
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        user?.displayName ?? '',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: cs.onSurface),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (user != null)
                         Text(
-                          roleLabel(user.role),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
+                          _appVersion,
+                          style: TextStyle(fontSize: 10, color: cs.outline),
                         ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.logout, size: 16),
-                        label: Text(t.tr('logout')),
-                        onPressed: () {
-                          ref.read(currentUserProvider.notifier).state = null;
-                          Navigator.of(
-                            context,
-                          ).pushReplacementNamed(Routes.login);
-                        },
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 4),
 
-              // ── Cave brand footer ───────────────────
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => _showCompanyInfoDialog(context, t),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Column(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: _logoWidget(
-                          'assets/images/cave_logo.png',
-                          size: bottomLogoSize,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      SizedBox(
-                        width: isExtended ? 140 : 90,
-                        child: Text(
-                          appBrandName,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: cs.primary,
-                            fontSize: bottomFontSize,
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        _appVersion,
-                        style: TextStyle(fontSize: 10, color: cs.outline),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                  ),
+                // ── Logout ────────────────────────────────────
+                TextButton.icon(
+                  icon: const Icon(Icons.logout, size: 16),
+                  label: Text(t.tr('logout')),
+                  style: TextButton.styleFrom(foregroundColor: cs.error),
+                  onPressed: () {
+                    ref.read(currentUserProvider.notifier).state = null;
+                    Navigator.of(
+                      context,
+                    ).pushReplacementNamed(Routes.login);
+                  },
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
       destinations: [
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.dashboard),
           label: Text(t.tr('navDashboard')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.point_of_sale),
           label: Text(t.tr('navPos')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.inventory_2),
           label: Text(t.tr('navProducts')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.category),
           label: Text(t.tr('navCategories')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.people),
           label: Text(t.tr('navCustomers')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.receipt_long),
           label: Text(t.tr('navSales')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.money_off),
           label: Text(t.tr('navDues')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.analytics),
           label: Text(t.tr('navAnalytics')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.menu_book),
           label: Text(t.tr('navGuide')),
         ),
         NavigationRailDestination(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           icon: const Icon(Icons.settings),
           label: Text(t.tr('navSettings')),
         ),

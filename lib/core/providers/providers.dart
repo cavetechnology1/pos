@@ -15,6 +15,7 @@ import 'package:cave_pos/core/services/recovery_key_service.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
 import 'package:cave_pos/core/services/shift_service.dart';
 import 'package:cave_pos/core/services/update_service.dart';
+import 'package:cave_pos/core/services/barcode_generator_service.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -111,6 +112,14 @@ final ownerRecoveryKeyProvider = FutureProvider<String>((ref) async {
   return service.ensureRecoveryKey(prefs);
 });
 
+/// The user-selected preferred printer name. Null means auto-detect.
+final preferredPrinterNameProvider = FutureProvider<String?>((ref) async {
+  final v = await ref
+      .read(preferencesServiceProvider)
+      .getString('preferred_printer_name');
+  return (v == null || v.isEmpty) ? null : v;
+});
+
 final posDisplayCurrencyProvider = FutureProvider<String?>((ref) async {
   final raw = await ref
       .read(preferencesServiceProvider)
@@ -126,6 +135,12 @@ final localeProvider = StateProvider<Locale>((ref) => const Locale('en'));
 // ── Theme mode ──────────────────────────────
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
+
+// ── Theme seed color ─────────────────────────
+
+final themeColorProvider = StateProvider<Color>(
+  (ref) => const Color(0xFF3BACB6),
+);
 
 // ── Font settings ───────────────────────────
 
@@ -181,6 +196,26 @@ final activeShiftProvider = FutureProvider<ShiftSessionEntity?>((ref) async {
 
 final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
   return ref.read(shopServiceProvider).getProfile();
+});
+
+// ── Barcode Generator ────────────────────────
+
+final barcodeGeneratorServiceProvider = Provider<BarcodeGeneratorService>((ref) {
+  return BarcodeGeneratorService(ref.read(preferencesServiceProvider));
+});
+
+final barcodeGenFormatProvider = FutureProvider<String>((ref) async {
+  final v = await ref
+      .read(preferencesServiceProvider)
+      .getString('barcode_gen_format');
+  return v ?? 'ean13';
+});
+
+final barcodeGenCounterProvider = FutureProvider<int>((ref) async {
+  final v = await ref
+      .read(preferencesServiceProvider)
+      .getInt('barcode_gen_counter');
+  return v ?? 1;
 });
 
 // ── Cart (in-memory) ────────────────────────

@@ -71,5 +71,11 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
     overrides.add(localeProvider.overrideWith((ref) => Locale(localeStr)));
   }
 
+  final colorHex = await prefs.getString('theme_seed_color');
+  if (colorHex != null) {
+    final color = Color(int.parse(colorHex));
+    overrides.add(themeColorProvider.overrideWith((ref) => color));
+  }
+
   return overrides;
 }

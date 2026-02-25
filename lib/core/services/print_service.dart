@@ -237,6 +237,89 @@ class PrintService {
     }
   }
 
+  /// Resolve the best available printer: preferred by name → thermal auto-detect → null.
+  Future<Printer?> _resolvePrinter(String? preferredPrinterName) async {
+    final printers = await Printing.listPrinters();
+    if (preferredPrinterName != null && preferredPrinterName.isNotEmpty) {
+      final preferred = printers
+          .where((p) => p.name == preferredPrinterName)
+          .cast<Printer?>()
+          .firstOrNull;
+      if (preferred != null) return preferred;
+    }
+    return printers
+        .where(_isThermalPrinter)
+        .cast<Printer?>()
+        .firstOrNull;
+  }
+
+  /// Print a short test page to verify the selected printer.
+  Future<bool> printTestPage({String? preferredPrinterName}) async {
+    lastUsedFallback = false;
+    lastFallbackPdfPath = null;
+    lastFallbackImagePath = null;
+
+    final (_, _, latinRegular, latinBold) = await _loadPdfFonts();
+    final doc = pw.Document();
+    final now = DateTime.now().toString().substring(0, 19);
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.roll80,
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            pw.Text(
+              'Cave POS',
+              style: pw.TextStyle(font: latinBold, fontSize: 16),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Text(
+              'Test Print',
+              style: pw.TextStyle(font: latinRegular, fontSize: 12),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              now,
+              style: pw.TextStyle(font: latinRegular, fontSize: 9),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Divider(),
+            pw.Text(
+              'Printer is working correctly.',
+              style: pw.TextStyle(font: latinRegular, fontSize: 9),
+            ),
+          ],
+        ),
+      ),
+    );
+    final pdfBytes = await doc.save();
+
+    try {
+      final printer = await _resolvePrinter(preferredPrinterName);
+      if (printer != null) {
+        try {
+          await Printing.directPrintPdf(
+            printer: printer,
+            onLayout: (_) async => pdfBytes,
+            name: 'Cave-POS-Test',
+            format: PdfPageFormat.roll80,
+          );
+          return true;
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    try {
+      return await Printing.layoutPdf(
+        onLayout: (_) async => pdfBytes,
+        name: 'Cave-POS-Test',
+        format: PdfPageFormat.roll80,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Print receipt for a completed sale.
   Future<bool> printReceipt({
     required SaleEntity sale,
@@ -245,6 +328,7 @@ class PrintService {
     String? customerName,
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
+    String? preferredPrinterName,
   }) async {
     lastUsedFallback = false;
     lastFallbackPdfPath = null;
@@ -265,18 +349,13 @@ class PrintService {
     );
     final pdfBytes = await doc.save();
 
-    // 1) Best effort: direct thermal print if a thermal printer exists.
+    // 1) Best effort: direct print to preferred/thermal printer.
     try {
-      final printers = await Printing.listPrinters();
-      final thermal = printers
-          .where(_isThermalPrinter)
-          .cast<Printer?>()
-          .firstWhere((printer) => printer != null, orElse: () => null);
-
-      if (thermal != null) {
+      final printer = await _resolvePrinter(preferredPrinterName);
+      if (printer != null) {
         try {
           await Printing.directPrintPdf(
-            printer: thermal,
+            printer: printer,
             onLayout: (_) async => pdfBytes,
             name: 'Receipt-${sale.receiptNumber}',
             format: PdfPageFormat.roll80,
@@ -906,6 +985,7 @@ class PrintService {
     required ShopProfile shop,
     String? cashierName,
     ShiftReportTexts? texts,
+    String? preferredPrinterName,
   }) async {
     lastUsedFallback = false;
     lastFallbackPdfPath = null;
@@ -1078,16 +1158,11 @@ class PrintService {
     final reportName = 'Shift-${shift.id}';
 
     try {
-      final printers = await Printing.listPrinters();
-      final thermal = printers
-          .where(_isThermalPrinter)
-          .cast<Printer?>()
-          .firstWhere((printer) => printer != null, orElse: () => null);
-
-      if (thermal != null) {
+      final printer = await _resolvePrinter(preferredPrinterName);
+      if (printer != null) {
         try {
           await Printing.directPrintPdf(
-            printer: thermal,
+            printer: printer,
             onLayout: (_) async => pdfBytes,
             name: reportName,
             format: PdfPageFormat.roll80,

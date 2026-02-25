@@ -391,12 +391,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     {
       setState(() => _isCheckoutPrinting = true);
       final printService = ref.read(printServiceProvider);
+      final preferredPrinter =
+          ref.read(preferredPrinterNameProvider).valueOrNull;
       try {
         await printService.printReceipt(
           sale: sale,
           items: items,
           shop: shop,
           receiptTexts: localizedReceiptTexts(context),
+          preferredPrinterName: preferredPrinter,
         );
         if (mounted && printService.lastUsedFallback) {
           await showGeneratedReceiptDialog(
@@ -571,6 +574,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (!mounted) return;
 
       final printService = ref.read(printServiceProvider);
+      final preferredPrinter =
+          ref.read(preferredPrinterNameProvider).valueOrNull;
       await printService.printShiftReport(
         shift: closed,
         summary: summary,
@@ -578,6 +583,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         shop: shop,
         cashierName: user.username,
         texts: localizedShiftReportTexts(context),
+        preferredPrinterName: preferredPrinter,
       );
 
       if (mounted && printService.lastUsedFallback) {

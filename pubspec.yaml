@@ -47,6 +47,9 @@ dependencies:
   # Backup / archive
   archive: ^4.0.7
 
+  # Icons
+  font_awesome_flutter: ^10.8.0
+
   # Utilities
   uuid: ^4.5.1
   fl_chart: ^0.70.2

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/products/label_print_dialog.dart';
 
 class ProductFormScreen extends ConsumerStatefulWidget {
   const ProductFormScreen({super.key, this.productId});
@@ -28,6 +29,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   int? _categoryId;
   String? _imagePath;
   bool _loading = true;
+  bool _isGenerating = false;
 
   bool get _isEdit => widget.productId != null;
 
@@ -35,6 +37,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   void initState() {
     super.initState();
     _loadData();
+    _barcodeCtrl.addListener(() => setState(() {}));
   }
 
   Future<void> _loadData() async {
@@ -73,6 +76,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     await File(picked.path!).copy(dest);
 
     setState(() => _imagePath = dest);
+  }
+
+  Future<void> _generateBarcode() async {
+    setState(() => _isGenerating = true);
+    try {
+      final code =
+          await ref.read(barcodeGeneratorServiceProvider).generateNext();
+      _barcodeCtrl.text = code;
+    } finally {
+      if (mounted) setState(() => _isGenerating = false);
+    }
   }
 
   Future<void> _save() async {
@@ -214,8 +228,59 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       controller: _barcodeCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('barcode'),
+                        suffixIcon: _isGenerating
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : IconButton(
+                                icon: const Icon(
+                                  Icons.auto_fix_high,
+                                  size: 18,
+                                ),
+                                tooltip: t.tr('generateBarcode'),
+                                onPressed: _generateBarcode,
+                              ),
                       ),
                     ),
+                    if (_barcodeCtrl.text.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final tmp = ProductEntity(
+                              id: widget.productId ?? 0,
+                              name: _nameCtrl.text.trim().isNotEmpty
+                                  ? _nameCtrl.text.trim()
+                                  : '—',
+                              sku: _skuCtrl.text.trim(),
+                              barcode: _barcodeCtrl.text.trim(),
+                              costPrice:
+                                  double.tryParse(_costPriceCtrl.text) ?? 0,
+                              sellPrice:
+                                  double.tryParse(_sellPriceCtrl.text) ?? 0,
+                              stockQty:
+                                  int.tryParse(_stockCtrl.text) ?? 0,
+                              lowStockThreshold:
+                                  int.tryParse(_lowStockCtrl.text) ?? 5,
+                              currencyCode: '',
+                              categoryId: _categoryId,
+                              imagePath: _imagePath,
+                            );
+                            await showLabelPrintDialog(context, ref, tmp);
+                          },
+                          icon: const Icon(Icons.label_outline, size: 16),
+                          label: Text(t.tr('printLabels')),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Row(
                       children: [

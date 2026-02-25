@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/print_service.dart';
+import 'package:cave_pos/core/services/shop_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 ReceiptTexts localizedReceiptTexts(BuildContext context) {
@@ -61,6 +63,58 @@ StatementTexts localizedStatementTexts(BuildContext context) {
     paid: t.tr('paid'),
     due: t.tr('due'),
   );
+}
+
+/// Build a plain-text receipt suitable for sending via WhatsApp.
+String buildWhatsAppReceiptText(
+  SaleEntity sale,
+  List<SaleItemEntity> items,
+  ShopProfile shop,
+) {
+  final lines = <String>[];
+  lines.add(shop.name);
+  if (shop.phone != null && shop.phone!.isNotEmpty) {
+    lines.add(shop.phone!);
+  }
+  lines.add('─────────────────────');
+  lines.add('Receipt: ${sale.receiptNumber}');
+  lines.add('Date:    ${sale.createdAt}');
+  lines.add('─────────────────────');
+  for (final item in items) {
+    lines.add(item.productName);
+    lines.add(
+      '  ${item.qty} × ${item.unitPrice.toStringAsFixed(2)}'
+      ' = ${item.lineTotal.toStringAsFixed(2)} ${sale.currencyCode}',
+    );
+  }
+  lines.add('─────────────────────');
+  if (sale.discountAmount > 0) {
+    lines.add('Discount: -${sale.discountAmount.toStringAsFixed(2)}');
+  }
+  if (sale.taxAmount > 0) {
+    lines.add('Tax:      ${sale.taxAmount.toStringAsFixed(2)}');
+  }
+  lines.add('Total:    ${sale.totalAmount.toStringAsFixed(2)} ${sale.currencyCode}');
+  lines.add('Paid:     ${sale.paidAmount.toStringAsFixed(2)}');
+  if (sale.dueAmount > 0) {
+    lines.add('Due:      ${sale.dueAmount.toStringAsFixed(2)}');
+  }
+  return lines.join('\n');
+}
+
+/// Open WhatsApp with the receipt pre-filled as the message.
+Future<void> sendReceiptViaWhatsApp({
+  required SaleEntity sale,
+  required List<SaleItemEntity> items,
+  required ShopProfile shop,
+  required String phone,
+}) async {
+  final text = buildWhatsAppReceiptText(sale, items, shop);
+  final cleaned = phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+  final uri = Uri.parse(
+    'https://wa.me/$cleaned?text=${Uri.encodeComponent(text)}',
+  );
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
 String localizedSaleStatus(AppLocalizations t, String status) {

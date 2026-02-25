@@ -486,4 +486,82 @@ const translationsAr = <String, String>{
 
   // ── POS Category Filter ────────────────────
   'allCategories': 'الكل',
+
+  // ── Hardware Setup ─────────────────────────
+  'hardwareSetup': 'الأجهزة',
+  'printerSetup': 'طابعة الإيصالات والملصقات',
+  'autoDetect': 'اكتشاف تلقائي (موصى به)',
+  'thermalReceiptPrinter': 'حرارية / إيصالات',
+  'labelPrinter': 'طابعة ملصقات',
+  'standardPrinter': 'طابعة عادية',
+  'printerSaved': 'تم حفظ تفضيل الطابعة.',
+  'testPrint': 'طباعة تجريبية',
+  'testPrintSent': 'تم إرسال الصفحة التجريبية إلى الطابعة.',
+  'noPrintersFound': 'لم يتم العثور على طابعات. تأكد من توصيل الطابعة وتشغيلها.',
+  'cashDrawer': 'درج النقود',
+  'cashDrawerInfo':
+      'يتصل درج النقود بطابعة الإيصالات عبر كابل RJ11 ويفتح تلقائيًا عند طباعة الإيصال. لا يلزم إعداد إضافي.',
+  'cashDrawerPrinterFound': 'تم اكتشاف طابعة الإيصالات',
+  'cashDrawerNoPrinter': 'لم يتم اكتشاف طابعة إيصالات',
+  'barcodeScanner': 'ماسح الباركود',
+  'barcodeScannerInfo':
+      'يتم اكتشاف ماسحات الباركود USB والبلوتوث تلقائيًا كإدخال لوحة مفاتيح. قم بتوصيل الماسح وامسح في الحقل أدناه لاختباره.',
+  'testScan': 'مسح تجريبي (امسح هنا)',
+  'cardReaderSetup': 'قارئ البطاقات',
+  'cardReaderInfo':
+      'تتصل أجهزة قراءة البطاقات عبر USB أو بلوتوث من خلال بوابة الدفع. بعد الإعداد، اختر "بطاقة" كطريقة دفع عند الدفع.',
+
+  // ── Sale History Search ────────────────────
+  'searchSales': 'بحث برقم الإيصال أو طريقة الدفع أو المبلغ…',
+  'noResults': 'لا توجد مبيعات مطابقة.',
+
+  // ── WhatsApp ───────────────────────────────
+  'sendWhatsApp': 'إرسال عبر واتساب',
+  'enterPhone': 'أدخل رقم الهاتف',
+  'phoneForWhatsApp': 'أدخل رقم هاتف العميل مع رمز البلد (مثال: +9611234567)',
+  'send': 'إرسال',
+
+  // ── Settings sections ───────────────────────
+  'posBehavior': 'سلوك نقطة البيع',
+  'productSettings': 'إعدادات المنتج',
+  'securityAccess': 'الأمان والوصول',
+  'themeColor': 'لون التمييز',
+  'showShopName': 'عرض اسم المتجر',
+  'productDisplayMode': 'وضع عرض المنتجات',
+  'showImage': 'عرض الصورة',
+  'showText': 'عرض النص',
+  'showImageAndText': 'عرض الصورة والنص',
+
+  // ── Barcode Generator ──────────────────────
+  'barcodeGenerator': 'مولّد الباركود',
+  'barcodeGeneratorDesc': 'توليد باركود تلقائي للمنتجات التي لا تملك باركوداً.',
+  'barcodeGenFormat': 'الصيغة',
+  'barcodeGenFormatEan13': 'EAN-13 (قياسي للبيع بالتجزئة، 13 رقماً)',
+  'barcodeGenFormatCustom': 'متسلسل مخصص (Code 128)',
+  'barcodeGenPrefix': 'البادئة',
+  'barcodeGenPrefixHintEan13': 'أرقام فقط، حتى 7 أرقام (مثال: 629)',
+  'barcodeGenPrefixHintCustom': 'أي نص (مثال: SHOP، CLO)',
+  'barcodeGenStartingNumber': 'رقم البداية',
+  'barcodeGenNextPreview': 'الباركود التالي',
+  'barcodeGenResetCounter': 'إعادة ضبط العداد',
+  'barcodeGenCounterReset': 'تمت إعادة ضبط العداد.',
+  'generateBarcode': 'توليد باركود تلقائي',
+  'bulkGenerateBarcodes': 'تعيين باركود جماعي',
+  'bulkGenerateDesc': '{count} منتج بدون باركود.',
+  'bulkGenerateNoProducts': 'جميع المنتجات لديها باركود بالفعل.',
+  'bulkGenerateAssign': 'توليد وتعيين الكل',
+  'bulkGenerateSuccess': 'تم تعيين الباركود لـ {count} منتج.',
+
+  // ── Barcode Label Printing ─────────────────
+  'product': 'المنتج',
+  'printLabels': 'طباعة الملصقات',
+  'labelSize': 'حجم الملصق',
+  'barcodeType': 'نوع الباركود',
+  'barcodeCode128': 'Code 128',
+  'barcodeQr': 'رمز QR',
+  'labelFields': 'حقول الطباعة',
+  'labelCopies': 'النسخ',
+  'copies': 'النسخ',
+  'savePdf': 'حفظ PDF',
+  'print': 'طباعة',
 };

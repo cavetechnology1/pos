@@ -4,11 +4,7 @@ import 'package:flutter/material.dart';
 class PosTheme {
   PosTheme._();
 
-  // === Website design tokens ===
-  static const _brand       = Color(0xFF3BACB6); // --brand
-  static const _brandLight  = Color(0xFF4FD1C5); // --brand-light
-  static const _brandStrong = Color(0xFF2C7A7B); // --brand-strong
-
+  // === Fixed design tokens (never change with seed) ===
   // Dark palette (matches website --bg / --panel)
   static const _bgDark    = Color(0xFF1A202C); // --bg
   static const _panelDark = Color(0xFF2D3748); // --panel
@@ -23,8 +19,35 @@ class PosTheme {
   static const _dividerGray     = Color(0xFFD9E5E3);
 
   // Utility
-  static const _error       = Color(0xFFE0565B);
-  static const _selectedRow = Color(0xFFDDF1EE);
+  static const _error = Color(0xFFE0565B);
+
+  // Default brand seed
+  static const defaultSeedColor = Color(0xFF3BACB6);
+
+  // ── HSL helpers ─────────────────────────────────────────────────────────────
+
+  static Color _darken(Color c, double amount) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
+        .toColor();
+  }
+
+  static Color _lighten(Color c, double amount) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withLightness((hsl.lightness + amount).clamp(0.0, 1.0))
+        .toColor();
+  }
+
+  /// Pastel tint for selected-row / chip / selection backgrounds.
+  static Color _selectedTint(Color c) {
+    final hsl = HSLColor.fromColor(c);
+    return hsl
+        .withSaturation((hsl.saturation * 0.55).clamp(0.0, 1.0))
+        .withLightness(0.92)
+        .toColor();
+  }
 
   static TextTheme _applyFontSettings(
     TextTheme base, {
@@ -60,15 +83,25 @@ class PosTheme {
   }
 
   static ThemeData light({
+    Color seedColor = defaultSeedColor,
     String? fontFamily,
     double fontSizeOffset = 0,
     bool fontBold = false,
   }) {
-    final colorScheme = const ColorScheme(
+    // Derive harmonious brand variants from seed
+    final brandMain   = seedColor;
+    final brandStrong = _darken(seedColor, 0.14);
+    final selectedRow = _selectedTint(seedColor);
+    final onBrand = ThemeData.estimateBrightnessForColor(brandMain) ==
+            Brightness.dark
+        ? Colors.white
+        : Colors.black;
+
+    final colorScheme = ColorScheme(
       brightness: Brightness.light,
-      primary: _brand,
-      onPrimary: Colors.white,
-      secondary: _brandStrong,
+      primary: brandMain,
+      onPrimary: onBrand,
+      secondary: brandStrong,
       onSecondary: Colors.white,
       error: _error,
       onError: Colors.white,
@@ -97,10 +130,10 @@ class PosTheme {
     return base.copyWith(
       textTheme: coloredTextTheme,
       primaryTextTheme: coloredTextTheme,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
-        backgroundColor: _brandStrong,
+        backgroundColor: brandStrong,
         foregroundColor: _textOnDark,
       ),
       navigationRailTheme: NavigationRailThemeData(
@@ -113,7 +146,7 @@ class PosTheme {
         unselectedLabelTextStyle: TextStyle(
           color: _textOnDark.withValues(alpha: 0.70),
         ),
-        indicatorColor: _brandStrong,
+        indicatorColor: brandStrong,
       ),
       cardTheme: CardThemeData(
         elevation: 1,
@@ -121,42 +154,42 @@ class PosTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       chipTheme: base.chipTheme.copyWith(
-        selectedColor: _selectedRow,
+        selectedColor: selectedRow,
         backgroundColor: Colors.white,
         labelStyle: const TextStyle(color: _textDark),
         secondaryLabelStyle: const TextStyle(color: _textDark),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: _brand,
+          backgroundColor: brandMain,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ).copyWith(
           overlayColor: WidgetStatePropertyAll(
-            _brandStrong.withValues(alpha: 0.16),
+            brandStrong.withValues(alpha: 0.16),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: _brandStrong,
-          side: const BorderSide(color: _brandStrong),
+          foregroundColor: brandStrong,
+          side: BorderSide(color: brandStrong),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: _brandStrong),
+        style: TextButton.styleFrom(foregroundColor: brandStrong),
       ),
-      snackBarTheme: const SnackBarThemeData(
-        backgroundColor: _brandStrong,
-        contentTextStyle: TextStyle(color: _textOnDark),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: brandStrong,
+        contentTextStyle: const TextStyle(color: _textOnDark),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: _brand,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: brandMain,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -165,36 +198,42 @@ class PosTheme {
         isDense: true,
       ),
       dataTableTheme: DataTableThemeData(
-        headingRowColor: const WidgetStatePropertyAll(_selectedRow),
+        headingRowColor: WidgetStatePropertyAll(selectedRow),
         headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
       ),
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: _brand,
-        selectionColor: _selectedRow,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: brandMain,
+        selectionColor: selectedRow,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return _brand;
+          if (states.contains(WidgetState.selected)) return brandMain;
           return _dividerGray;
         }),
       ),
-      listTileTheme: const ListTileThemeData(
-        iconColor: _brandStrong,
+      listTileTheme: ListTileThemeData(
+        iconColor: brandStrong,
         textColor: _textDark,
       ),
     );
   }
 
   static ThemeData dark({
+    Color seedColor = defaultSeedColor,
     String? fontFamily,
     double fontSizeOffset = 0,
     bool fontBold = false,
   }) {
-    final colorScheme = const ColorScheme(
+    // Derive harmonious brand variants from seed
+    final brandMain   = seedColor;
+    final brandStrong = _darken(seedColor, 0.14);
+    final brandLight  = _lighten(seedColor, 0.09);
+
+    final colorScheme = ColorScheme(
       brightness: Brightness.dark,
-      primary: _brand,
+      primary: brandMain,
       onPrimary: Colors.white,
-      secondary: _brandLight,
+      secondary: brandLight,
       onSecondary: _textDark,
       error: _error,
       onError: Colors.white,
@@ -239,7 +278,7 @@ class PosTheme {
         unselectedLabelTextStyle: TextStyle(
           color: _mutedColor.withValues(alpha: 0.80),
         ),
-        indicatorColor: _brandStrong,
+        indicatorColor: brandStrong,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -247,42 +286,42 @@ class PosTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       chipTheme: base.chipTheme.copyWith(
-        selectedColor: _brandStrong,
+        selectedColor: brandStrong,
         backgroundColor: _panelDark,
         labelStyle: const TextStyle(color: _textOnDark),
         secondaryLabelStyle: const TextStyle(color: _textOnDark),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: _brand,
+          backgroundColor: brandMain,
           foregroundColor: _textOnDark,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ).copyWith(
           overlayColor: WidgetStatePropertyAll(
-            _brandLight.withValues(alpha: 0.12),
+            brandLight.withValues(alpha: 0.12),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: _textOnDark,
-          side: const BorderSide(color: _brandLight),
+          side: BorderSide(color: brandLight),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: _brandLight),
+        style: TextButton.styleFrom(foregroundColor: brandLight),
       ),
       snackBarTheme: const SnackBarThemeData(
         backgroundColor: _panelDark,
         contentTextStyle: TextStyle(color: _textOnDark),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: _brand,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: brandMain,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -292,16 +331,16 @@ class PosTheme {
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(
-          _brandStrong.withValues(alpha: 0.40),
+          brandStrong.withValues(alpha: 0.40),
         ),
         headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
       ),
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: _brand,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: brandMain,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return _brand;
+          if (states.contains(WidgetState.selected)) return brandMain;
           return _mutedColor;
         }),
       ),

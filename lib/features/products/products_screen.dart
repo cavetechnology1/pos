@@ -8,6 +8,8 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/features/products/label_print_dialog.dart';
+import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -134,6 +136,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   label: Text(t.tr('addProduct')),
                 );
 
+                final bulkBarcodeButton = OutlinedButton.icon(
+                  onPressed: () => showBulkBarcodeDialog(context, ref),
+                  icon: const Icon(Icons.auto_awesome, size: 16),
+                  label: Text(t.tr('bulkGenerateBarcodes')),
+                );
+
                 if (isCompact) {
                   final compactSortControl = DropdownButtonFormField<String>(
                     initialValue: _sortBy,
@@ -182,6 +190,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ),
+                          bulkBarcodeButton,
+                          const SizedBox(width: 8),
                           addButton,
                         ],
                       ),
@@ -228,6 +238,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     sortControl,
                     const SizedBox(width: 6),
                     viewToggle,
+                    const SizedBox(width: 8),
+                    bulkBarcodeButton,
                     const SizedBox(width: 8),
                     addButton,
                   ],
@@ -328,6 +340,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               ref.invalidate(productListProvider);
             }
           },
+          onPrintLabel: () => showLabelPrintDialog(context, ref, product),
           showImages: showImages,
         );
       },
@@ -433,6 +446,15 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
+                                icon: const Icon(Icons.label_outline, size: 18),
+                                tooltip: t.tr('printLabels'),
+                                onPressed: () => showLabelPrintDialog(
+                                  context,
+                                  ref,
+                                  product,
+                                ),
+                              ),
+                              IconButton(
                                 icon: const Icon(Icons.edit, size: 18),
                                 onPressed: () async {
                                   await Navigator.of(context).pushNamed(
@@ -500,6 +522,7 @@ class _ProductCard extends StatelessWidget {
     required this.formattedPrice,
     required this.onEdit,
     required this.onDelete,
+    required this.onPrintLabel,
     required this.showImages,
   });
 
@@ -507,6 +530,7 @@ class _ProductCard extends StatelessWidget {
   final String formattedPrice;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onPrintLabel;
   final bool showImages;
 
   @override
@@ -582,6 +606,14 @@ class _ProductCard extends StatelessWidget {
                                 ),
                                 const Spacer(),
                                 InkWell(
+                                  onTap: onPrintLabel,
+                                  child: const Icon(
+                                    Icons.label_outline,
+                                    size: 16,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                InkWell(
                                   onTap: onDelete,
                                   child: const Icon(
                                     Icons.delete_outline,
@@ -642,6 +674,10 @@ class _ProductCard extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                            ),
+                            IconButton(
+                              onPressed: onPrintLabel,
+                              icon: const Icon(Icons.label_outline, size: 18),
                             ),
                             IconButton(
                               onPressed: onDelete,

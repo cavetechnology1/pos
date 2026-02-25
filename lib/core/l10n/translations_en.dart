@@ -490,4 +490,84 @@ const translationsEn = <String, String>{
 
   // ── POS Category Filter ────────────────────
   'allCategories': 'All',
+
+  // ── Hardware Setup ─────────────────────────
+  'hardwareSetup': 'Hardware',
+  'printerSetup': 'Receipt & Label Printer',
+  'autoDetect': 'Auto-detect (Recommended)',
+  'thermalReceiptPrinter': 'Thermal / Receipt',
+  'labelPrinter': 'Label Printer',
+  'standardPrinter': 'Standard Printer',
+  'printerSaved': 'Printer preference saved.',
+  'testPrint': 'Test Print',
+  'testPrintSent': 'Test page sent to printer.',
+  'noPrintersFound':
+      'No printers found. Make sure your printer is connected and turned on.',
+  'cashDrawer': 'Cash Drawer',
+  'cashDrawerInfo':
+      'The cash drawer connects to your receipt printer via RJ11 cable and opens automatically when a receipt is printed. No additional setup is required.',
+  'cashDrawerPrinterFound': 'Receipt printer detected',
+  'cashDrawerNoPrinter': 'No receipt printer detected',
+  'barcodeScanner': 'Barcode Scanner',
+  'barcodeScannerInfo':
+      'USB and Bluetooth barcode scanners are detected automatically as keyboard input. Plug in your scanner and scan into the field below to test it.',
+  'testScan': 'Test Scan (scan here)',
+  'cardReaderSetup': 'Card Reader',
+  'cardReaderInfo':
+      'Card readers connect via USB or Bluetooth through your payment gateway. Once set up, select "Card" as the payment method at checkout.',
+
+  // ── Sale History Search ────────────────────
+  'searchSales': 'Search by receipt, method, or amount…',
+  'noResults': 'No matching sales found.',
+
+  // ── WhatsApp ───────────────────────────────
+  'sendWhatsApp': 'Send via WhatsApp',
+  'enterPhone': 'Enter Phone Number',
+  'phoneForWhatsApp':
+      'Enter the customer\'s phone number with country code (e.g. +9611234567)',
+  'send': 'Send',
+
+  // ── Settings sections ───────────────────────
+  'posBehavior': 'POS Behavior',
+  'productSettings': 'Product Settings',
+  'securityAccess': 'Security & Access',
+  'themeColor': 'Accent Color',
+  'showShopName': 'Show Shop Name',
+  'productDisplayMode': 'Product Display Mode',
+  'showImage': 'Show Image',
+  'showText': 'Show Text',
+  'showImageAndText': 'Show Image and Text',
+
+  // ── Barcode Generator ──────────────────────
+  'barcodeGenerator': 'Barcode Generator',
+  'barcodeGeneratorDesc': 'Auto-generate barcodes for products that have none.',
+  'barcodeGenFormat': 'Format',
+  'barcodeGenFormatEan13': 'EAN-13 (Standard Retail, 13 digits)',
+  'barcodeGenFormatCustom': 'Custom Sequential (Code 128)',
+  'barcodeGenPrefix': 'Prefix',
+  'barcodeGenPrefixHintEan13': 'Digits only, up to 7 (e.g. 629)',
+  'barcodeGenPrefixHintCustom': 'Any text (e.g. SHOP, CLO)',
+  'barcodeGenStartingNumber': 'Starting Number',
+  'barcodeGenNextPreview': 'Next barcode',
+  'barcodeGenResetCounter': 'Reset Counter',
+  'barcodeGenCounterReset': 'Counter reset.',
+  'generateBarcode': 'Auto-generate barcode',
+  'bulkGenerateBarcodes': 'Bulk Assign Barcodes',
+  'bulkGenerateDesc': '{count} products have no barcode.',
+  'bulkGenerateNoProducts': 'All products already have barcodes.',
+  'bulkGenerateAssign': 'Generate & Assign All',
+  'bulkGenerateSuccess': 'Barcodes assigned to {count} products.',
+
+  // ── Barcode Label Printing ─────────────────
+  'product': 'Product',
+  'printLabels': 'Print Labels',
+  'labelSize': 'Label Size',
+  'barcodeType': 'Barcode Type',
+  'barcodeCode128': 'Code 128',
+  'barcodeQr': 'QR Code',
+  'labelFields': 'Fields to Print',
+  'labelCopies': 'Copies',
+  'copies': 'Copies',
+  'savePdf': 'Save PDF',
+  'print': 'Print',
 };

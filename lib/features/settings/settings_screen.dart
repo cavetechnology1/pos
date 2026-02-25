@@ -17,6 +17,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:printing/printing.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -32,7 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 9, vsync: this);
+    _tabCtrl = TabController(length: 10, vsync: this);
   }
 
   @override
@@ -62,6 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               Tab(text: t.tr('fontSettings')),
               Tab(text: t.tr('receiptCustomization')),
               Tab(text: t.tr('others')),
+              Tab(text: t.tr('hardwareSetup')),
             ],
           ),
           Expanded(
@@ -77,6 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 _FontSettingsTab(),
                 _ReceiptCustomizationTab(),
                 _OthersTab(),
+                _HardwareTab(),
               ],
             ),
           ),
@@ -1192,9 +1195,25 @@ class _LanguageTab extends ConsumerWidget {
 class _AppearanceTab extends ConsumerWidget {
   const _AppearanceTab();
 
+  static const _presetColors = [
+    (Color(0xFF3BACB6), 'Teal'),
+    (Color(0xFF3B82F6), 'Blue'),
+    (Color(0xFF8B5CF6), 'Purple'),
+    (Color(0xFF10B981), 'Green'),
+    (Color(0xFFF59E0B), 'Amber'),
+    (Color(0xFFEF4444), 'Red'),
+    (Color(0xFFEC4899), 'Pink'),
+    (Color(0xFF6366F1), 'Indigo'),
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentMode = ref.watch(themeModeProvider);
+    final currentColor = ref.watch(themeColorProvider);
+    final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
+    final productImagesEnabled = productImagesEnabledAsync.value ?? true;
+    final posImageOnlyAsync = ref.watch(posImageOnlyModeProvider);
+    final posImageOnlyMode = posImageOnlyAsync.value ?? false;
     final t = AppLocalizations.of(context);
 
     final modes = [
@@ -1267,6 +1286,99 @@ class _AppearanceTab extends ConsumerWidget {
                           ),
                         );
                       }).toList(),
+                ),
+              ),
+              _kSettingsSectionGap,
+              // ── Accent color swatches ────────────────────────────────────
+              _SettingsSectionCard(
+                title: t.tr('themeColor'),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _presetColors.map((entry) {
+                    final (color, label) = entry;
+                    final isSelected = currentColor.toARGB32() == color.toARGB32();
+                    return Tooltip(
+                      message: label,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () async {
+                          ref.read(themeColorProvider.notifier).state = color;
+                          await ref
+                              .read(preferencesServiceProvider)
+                              .setString(
+                                'theme_seed_color',
+                                '${color.toARGB32()}',
+                              );
+                        },
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CircleAvatar(
+                              radius: 20,
+                              backgroundColor: color,
+                            ),
+                            if (isSelected)
+                              const Icon(
+                                Icons.check,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              _kSettingsSectionGap,
+              // ── Product display mode ──────────────────────────────────────
+              _SettingsSectionCard(
+                title: t.tr('productDisplayMode'),
+                child: DropdownButtonFormField<String>(
+                  initialValue: !productImagesEnabled
+                      ? 'text'
+                      : posImageOnlyMode
+                          ? 'image'
+                          : 'imageAndText',
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'image',
+                      child: Text(t.tr('showImage')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'text',
+                      child: Text(t.tr('showText')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'imageAndText',
+                      child: Text(t.tr('showImageAndText')),
+                    ),
+                  ],
+                  onChanged: (v) async {
+                    final prefs = ref.read(preferencesServiceProvider);
+                    switch (v) {
+                      case 'image':
+                        await prefs.setBool('product_images_enabled', true);
+                        await prefs.setBool('pos_image_only_mode', true);
+                        break;
+                      case 'text':
+                        await prefs.setBool('product_images_enabled', false);
+                        await prefs.setBool('pos_image_only_mode', false);
+                        break;
+                      case 'imageAndText':
+                        await prefs.setBool('product_images_enabled', true);
+                        await prefs.setBool('pos_image_only_mode', false);
+                        break;
+                    }
+                    ref.invalidate(productImagesEnabledProvider);
+                    ref.invalidate(posImageOnlyModeProvider);
+                  },
                 ),
               ),
               if (canUseWindowManager) ...[
@@ -1373,10 +1485,6 @@ class _OthersTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
     final shiftEnabled = shiftEnabledAsync.value ?? false;
-    final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
-    final productImagesEnabled = productImagesEnabledAsync.value ?? true;
-    final posImageOnlyAsync = ref.watch(posImageOnlyModeProvider);
-    final posImageOnlyMode = posImageOnlyAsync.value ?? false;
     final stockValidationAsync = ref.watch(stockValidationEnabledProvider);
     final stockValidationEnabled = stockValidationAsync.value ?? true;
     final authBypassEnabledAsync = ref.watch(authBypassEnabledProvider);
@@ -1394,84 +1502,43 @@ class _OthersTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ── POS Behavior ──────────────────────────────────────────────
               _SettingsSectionCard(
-                title: t.tr('others'),
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.tr('enableShiftFeature')),
-                  subtitle: Text(t.tr('enableShiftFeatureDesc')),
-                  value: shiftEnabled,
-                  onChanged: (v) async {
-                    await ref
-                        .read(preferencesServiceProvider)
-                        .setBool('shift_feature_enabled', v);
-                    ref.invalidate(shiftFeatureEnabledProvider);
-                  },
+                title: t.tr('posBehavior'),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(t.tr('enableShiftFeature')),
+                      subtitle: Text(t.tr('enableShiftFeatureDesc')),
+                      value: shiftEnabled,
+                      onChanged: (v) async {
+                        await ref
+                            .read(preferencesServiceProvider)
+                            .setBool('shift_feature_enabled', v);
+                        ref.invalidate(shiftFeatureEnabledProvider);
+                      },
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(t.tr('stockValidation')),
+                      subtitle: Text(t.tr('stockValidationDesc')),
+                      value: stockValidationEnabled,
+                      onChanged: (v) async {
+                        await ref
+                            .read(preferencesServiceProvider)
+                            .setBool('stock_validation_enabled', v);
+                        ref.invalidate(stockValidationEnabledProvider);
+                      },
+                    ),
+                  ],
                 ),
               ),
               _kSettingsSectionGap,
+              // ── Product Settings ──────────────────────────────────────────
               _SettingsSectionCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.tr('showProductImages')),
-                  subtitle: Text(t.tr('showProductImagesDesc')),
-                  value: productImagesEnabled,
-                  onChanged: (v) async {
-                    await ref
-                        .read(preferencesServiceProvider)
-                        .setBool('product_images_enabled', v);
-                    ref.invalidate(productImagesEnabledProvider);
-                  },
-                ),
-              ),
-              _kSettingsSectionGap,
-              _SettingsSectionCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.tr('posImageOnlyMode')),
-                  subtitle: Text(t.tr('posImageOnlyModeDesc')),
-                  value: posImageOnlyMode,
-                  onChanged: (v) async {
-                    await ref
-                        .read(preferencesServiceProvider)
-                        .setBool('pos_image_only_mode', v);
-                    ref.invalidate(posImageOnlyModeProvider);
-                  },
-                ),
-              ),
-              _kSettingsSectionGap,
-              _SettingsSectionCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.tr('stockValidation')),
-                  subtitle: Text(t.tr('stockValidationDesc')),
-                  value: stockValidationEnabled,
-                  onChanged: (v) async {
-                    await ref
-                        .read(preferencesServiceProvider)
-                        .setBool('stock_validation_enabled', v);
-                    ref.invalidate(stockValidationEnabledProvider);
-                  },
-                ),
-              ),
-              _kSettingsSectionGap,
-              _SettingsSectionCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(t.tr('disableAuthentication')),
-                  subtitle: Text(t.tr('disableAuthenticationDesc')),
-                  value: authBypassEnabled,
-                  onChanged: (v) async {
-                    await ref
-                        .read(preferencesServiceProvider)
-                        .setBool('auth_bypass_enabled', v);
-                    ref.invalidate(authBypassEnabledProvider);
-                  },
-                ),
-              ),
-              _kSettingsSectionGap,
-              _SettingsSectionCard(
-                title: t.tr('productCodeField'),
+                title: t.tr('productSettings'),
                 subtitle: t.tr('productCodeFieldDesc'),
                 child: DropdownButtonFormField<String>(
                   initialValue: productCodeMode,
@@ -1500,6 +1567,112 @@ class _OthersTab extends ConsumerWidget {
                 ),
               ),
               _kSettingsSectionGap,
+              const _BarcodeGeneratorSection(),
+              _kSettingsSectionGap,
+              // ── Security & Access ─────────────────────────────────────────
+              _SettingsSectionCard(
+                title: t.tr('securityAccess'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(t.tr('disableAuthentication')),
+                      subtitle: Text(t.tr('disableAuthenticationDesc')),
+                      value: authBypassEnabled,
+                      onChanged: (v) async {
+                        await ref
+                            .read(preferencesServiceProvider)
+                            .setBool('auth_bypass_enabled', v);
+                        ref.invalidate(authBypassEnabledProvider);
+                      },
+                    ),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Text(
+                      t.tr('ownerRecoveryKey'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      t.tr('ownerRecoveryKeyDesc'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    recoveryKeyAsync.when(
+                      loading: () => const LinearProgressIndicator(),
+                      error: (e, _) => Text('${t.tr('error')}: $e'),
+                      data:
+                          (key) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SelectableText(
+                                key,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: key),
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(t.tr('copied')),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    icon: const Icon(Icons.copy),
+                                    label: Text(t.tr('copy')),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final next = await ref
+                                          .read(recoveryKeyServiceProvider)
+                                          .regenerateRecoveryKey(
+                                            ref.read(
+                                              preferencesServiceProvider,
+                                            ),
+                                          );
+                                      ref.invalidate(ownerRecoveryKeyProvider);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              '${t.tr('recoveryKeyRegenerated')}: $next',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    icon: const Icon(Icons.refresh),
+                                    label: Text(t.tr('regenerateRecoveryKey')),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              _kSettingsSectionGap,
+              // ── App Updates ───────────────────────────────────────────────
               _SettingsSectionCard(
                 title: t.tr('appUpdates'),
                 subtitle: t.tr('appUpdatesDesc'),
@@ -1512,74 +1685,204 @@ class _OthersTab extends ConsumerWidget {
                   ),
                 ),
               ),
-              _kSettingsSectionGap,
-              _SettingsSectionCard(
-                title: t.tr('ownerRecoveryKey'),
-                subtitle: t.tr('ownerRecoveryKeyDesc'),
-                child: recoveryKeyAsync.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('${t.tr('error')}: $e'),
-                  data:
-                      (key) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SelectableText(
-                            key,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  await Clipboard.setData(
-                                    ClipboardData(text: key),
-                                  );
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(t.tr('copied'))),
-                                    );
-                                  }
-                                },
-                                icon: const Icon(Icons.copy),
-                                label: Text(t.tr('copy')),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  final next = await ref
-                                      .read(recoveryKeyServiceProvider)
-                                      .regenerateRecoveryKey(
-                                        ref.read(preferencesServiceProvider),
-                                      );
-                                  ref.invalidate(ownerRecoveryKeyProvider);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          '${t.tr('recoveryKeyRegenerated')}: $next',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                                icon: const Icon(Icons.refresh),
-                                label: Text(t.tr('regenerateRecoveryKey')),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                ),
-              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+// ── Barcode Generator Section (inside Others tab) ─────────────────────────
+
+class _BarcodeGeneratorSection extends ConsumerStatefulWidget {
+  const _BarcodeGeneratorSection();
+
+  @override
+  ConsumerState<_BarcodeGeneratorSection> createState() =>
+      _BarcodeGeneratorSectionState();
+}
+
+class _BarcodeGeneratorSectionState
+    extends ConsumerState<_BarcodeGeneratorSection> {
+  final _prefixCtrl = TextEditingController();
+  final _startCtrl = TextEditingController();
+
+  String _localFormat = 'ean13';
+  String _localPrefix = '';
+  bool _initialized = false;
+  bool _resetting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    _prefixCtrl.dispose();
+    _startCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSettings() async {
+    final service = ref.read(barcodeGeneratorServiceProvider);
+    final format = await service.getFormat();
+    final prefix = await service.getPrefix();
+    final counter = await service.getCounter();
+    if (!mounted) return;
+    setState(() {
+      _localFormat = format;
+      _localPrefix = prefix;
+      _prefixCtrl.text = prefix;
+      _startCtrl.text = '$counter';
+      _initialized = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final service = ref.read(barcodeGeneratorServiceProvider);
+    final cs = Theme.of(context).colorScheme;
+
+    return _SettingsSectionCard(
+      title: t.tr('barcodeGenerator'),
+      subtitle: t.tr('barcodeGeneratorDesc'),
+      child: !_initialized
+          ? const LinearProgressIndicator()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Format ──────────────────────────────────
+                DropdownButtonFormField<String>(
+                  key: ValueKey(_localFormat),
+                  initialValue: _localFormat,
+                  decoration: InputDecoration(
+                    labelText: t.tr('barcodeGenFormat'),
+                    isDense: true,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'ean13',
+                      child: Text(t.tr('barcodeGenFormatEan13')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'custom',
+                      child: Text(t.tr('barcodeGenFormatCustom')),
+                    ),
+                  ],
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    await service.setFormat(v);
+                    ref.invalidate(barcodeGenFormatProvider);
+                    setState(() => _localFormat = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // ── Prefix ──────────────────────────────────
+                TextField(
+                  controller: _prefixCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('barcodeGenPrefix'),
+                    hintText: _localFormat == 'ean13'
+                        ? t.tr('barcodeGenPrefixHintEan13')
+                        : t.tr('barcodeGenPrefixHintCustom'),
+                  ),
+                  keyboardType: _localFormat == 'ean13'
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  inputFormatters: _localFormat == 'ean13'
+                      ? [FilteringTextInputFormatter.digitsOnly]
+                      : [],
+                  onChanged: (v) async {
+                    await service.setPrefix(v);
+                    setState(() => _localPrefix = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // ── Starting number ─────────────────────────
+                TextField(
+                  controller: _startCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('barcodeGenStartingNumber'),
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onEditingComplete: () async {
+                    final n = int.tryParse(_startCtrl.text) ?? 1;
+                    await service.resetCounter(n);
+                    ref.invalidate(barcodeGenCounterProvider);
+                    setState(() {});
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // ── Preview + Reset ─────────────────────────
+                FutureBuilder<String>(
+                  future: service.previewNext(
+                    overrideFormat: _localFormat,
+                    overridePrefix: _localPrefix,
+                  ),
+                  builder: (context, snap) {
+                    final preview = snap.data ?? '…';
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${t.tr('barcodeGenNextPreview')}: ',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: cs.outline),
+                                ),
+                                TextSpan(
+                                  text: preview,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: cs.primary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: _resetting
+                              ? null
+                              : () async {
+                                  final n =
+                                      int.tryParse(_startCtrl.text) ?? 1;
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  final msg = t.tr('barcodeGenCounterReset');
+                                  setState(() => _resetting = true);
+                                  await service.resetCounter(n);
+                                  ref.invalidate(barcodeGenCounterProvider);
+                                  if (mounted) {
+                                    setState(() => _resetting = false);
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text(msg)),
+                                    );
+                                  }
+                                },
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(t.tr('barcodeGenResetCounter')),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1972,6 +2275,341 @@ class _ReceiptCustomizationTabState
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Hardware Tab ───────────────────────────────
+
+class _HardwareTab extends ConsumerStatefulWidget {
+  const _HardwareTab();
+
+  @override
+  ConsumerState<_HardwareTab> createState() => _HardwareTabState();
+}
+
+class _HardwareTabState extends ConsumerState<_HardwareTab> {
+  List<Printer> _printers = [];
+  String? _selectedPrinterName;
+  bool _loading = true;
+  bool _saving = false;
+  bool _testPrinting = false;
+  String _testScanValue = '';
+  final _scanCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrinters();
+  }
+
+  @override
+  void dispose() {
+    _scanCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPrinters() async {
+    setState(() => _loading = true);
+    try {
+      final printers = await Printing.listPrinters();
+      final prefs = ref.read(preferencesServiceProvider);
+      final preferred = await prefs.getString('preferred_printer_name');
+      if (mounted) {
+        setState(() {
+          _printers = printers;
+          _selectedPrinterName =
+              (preferred == null || preferred.isEmpty) ? null : preferred;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _printerType(Printer p) {
+    final name = p.name.toLowerCase();
+    if (name.contains('thermal') ||
+        name.contains('receipt') ||
+        name.contains('pos') ||
+        name.contains('80mm') ||
+        name.contains('58mm') ||
+        name.contains('epson tm') ||
+        name.contains('star tsp') ||
+        name.contains('xp-')) {
+      return 'thermal';
+    }
+    if (name.contains('label') ||
+        name.contains('zebra') ||
+        name.contains('brother') ||
+        name.contains('dymo') ||
+        name.contains('lp-') ||
+        name.contains('tsc-')) {
+      return 'label';
+    }
+    return 'standard';
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final prefs = ref.read(preferencesServiceProvider);
+    await prefs.setString('preferred_printer_name', _selectedPrinterName ?? '');
+    ref.invalidate(preferredPrinterNameProvider);
+    if (mounted) {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).tr('printerSaved')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _testPrint() async {
+    setState(() => _testPrinting = true);
+    try {
+      final printService = ref.read(printServiceProvider);
+      await printService.printTestPage(
+        preferredPrinterName: _selectedPrinterName,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).tr('testPrintSent')),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _testPrinting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final hasThermal = _printers.any((p) => _printerType(p) == 'thermal');
+
+    return SingleChildScrollView(
+      padding: _kSettingsPagePadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Section 1: Printer selection ──
+          _SettingsSectionCard(
+            title: t.tr('printerSetup'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else if (_printers.isEmpty)
+                  Text(t.tr('noPrintersFound'))
+                else ...[
+                  RadioListTile<String?>(
+                    title: Text(t.tr('autoDetect')),
+                    value: null,
+                    groupValue: _selectedPrinterName,
+                    onChanged: (v) => setState(() => _selectedPrinterName = v),
+                    dense: true,
+                  ),
+                  ..._printers.map((p) {
+                    final type = _printerType(p);
+                    final typeLabel = type == 'thermal'
+                        ? t.tr('thermalReceiptPrinter')
+                        : type == 'label'
+                            ? t.tr('labelPrinter')
+                            : t.tr('standardPrinter');
+                    final typeColor = type == 'thermal'
+                        ? Colors.teal
+                        : type == 'label'
+                            ? Colors.blue
+                            : Colors.grey;
+                    return RadioListTile<String?>(
+                      title: Row(
+                        children: [
+                          Expanded(child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                          Chip(
+                            label: Text(
+                              typeLabel,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            backgroundColor:
+                                typeColor.withValues(alpha: 0.15),
+                            labelStyle: TextStyle(color: typeColor),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                      value: p.name,
+                      groupValue: _selectedPrinterName,
+                      onChanged: (v) =>
+                          setState(() => _selectedPrinterName = v),
+                      dense: true,
+                    );
+                  }),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: _saving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(t.tr('save')),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed:
+                          (_testPrinting || _printers.isEmpty) ? null : _testPrint,
+                      icon: _testPrinting
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.print, size: 16),
+                      label: Text(t.tr('testPrint')),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: t.tr('refresh'),
+                      onPressed: _loading ? null : _loadPrinters,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _kSettingsSectionGap,
+
+          // ── Section 2: Cash Drawer ──
+          _SettingsSectionCard(
+            title: t.tr('cashDrawer'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.point_of_sale,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(t.tr('cashDrawerInfo'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (hasThermal)
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.tr('cashDrawerPrinterFound'),
+                        style: const TextStyle(color: Colors.green),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.orange.shade700,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.tr('cashDrawerNoPrinter'),
+                        style: TextStyle(color: Colors.orange.shade700),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          _kSettingsSectionGap,
+
+          // ── Section 3: Barcode Scanner ──
+          _SettingsSectionCard(
+            title: t.tr('barcodeScanner'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.qr_code_scanner,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(t.tr('barcodeScannerInfo'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _scanCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('testScan'),
+                    prefixIcon: const Icon(Icons.qr_code_2),
+                    suffixIcon: _testScanValue.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _scanCtrl.clear();
+                              setState(() => _testScanValue = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (v) => setState(() => _testScanValue = v),
+                ),
+                if (_testScanValue.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.green, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        _testScanValue,
+                        style: const TextStyle(fontFamily: 'monospace'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          _kSettingsSectionGap,
+
+          // ── Section 4: Card Reader ──
+          _SettingsSectionCard(
+            title: t.tr('cardReaderSetup'),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.credit_card,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t.tr('cardReaderInfo'))),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
