@@ -256,218 +256,182 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 
     final wideScreen = MediaQuery.of(context).size.width > 1100;
     final isExtended = wideScreen && !_collapsedManually;
-    final topLogoSize = isExtended ? 88.0 : 68.0;
-    final bottomLogoSize = isExtended ? 30.0 : 24.0;
-    final topFontSize = isExtended ? 24.0 : 18.0;
+    final topLogoSize = isExtended ? 72.0 : 52.0;
+    final bottomLogoSize = isExtended ? 28.0 : 22.0;
+    final topFontSize = isExtended ? 20.0 : 14.0;
     final bottomFontSize = isExtended ? 11.0 : 10.0;
 
-    return NavigationRail(
-      extended: isExtended,
-      backgroundColor: cs.surfaceContainerHighest,
-      selectedIconTheme: IconThemeData(color: cs.primary),
-      unselectedIconTheme: IconThemeData(color: cs.onSurfaceVariant),
-      selectedLabelTextStyle: TextStyle(
-        color: cs.primary,
-        fontWeight: FontWeight.w700,
-      ),
-      unselectedLabelTextStyle: TextStyle(color: cs.onSurfaceVariant),
-      selectedIndex: _indexForRoute(widget.currentRoute),
-      onDestinationSelected: (i) => _navigate(context, i),
-      leading: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ── Collapse/expand toggle at very top ──
-          if (wideScreen)
-            Align(
-              alignment:
-                  t.isRtl ? Alignment.centerLeft : Alignment.centerRight,
-              child: Tooltip(
-                message: _collapsedManually
-                    ? t.tr('expandDrawer')
-                    : t.tr('collapseDrawer'),
-                child: IconButton(
-                  icon: Icon(
-                    _collapsedManually ? Icons.menu : Icons.menu_open,
-                    size: 20,
-                  ),
-                  onPressed: () => setState(
-                    () => _collapsedManually = !_collapsedManually,
+    final selectedIndex = _indexForRoute(widget.currentRoute);
+    final navItems = [
+      (Icons.dashboard, t.tr('navDashboard')),
+      (Icons.point_of_sale, t.tr('navPos')),
+      (Icons.inventory_2, t.tr('navProducts')),
+      (Icons.category, t.tr('navCategories')),
+      (Icons.people, t.tr('navCustomers')),
+      (Icons.receipt_long, t.tr('navSales')),
+      (Icons.money_off, t.tr('navDues')),
+      (Icons.analytics, t.tr('navAnalytics')),
+      (Icons.menu_book, t.tr('navGuide')),
+      (Icons.settings, t.tr('navSettings')),
+    ];
+
+    return SizedBox(
+      width: isExtended ? 256.0 : 72.0,
+      child: ColoredBox(
+        color: cs.surfaceContainerHighest,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Collapse/expand toggle ──────────────────
+            if (wideScreen)
+              Align(
+                alignment:
+                    t.isRtl ? Alignment.centerLeft : Alignment.centerRight,
+                child: Tooltip(
+                  message: _collapsedManually
+                      ? t.tr('expandDrawer')
+                      : t.tr('collapseDrawer'),
+                  child: IconButton(
+                    icon: Icon(
+                      _collapsedManually ? Icons.menu : Icons.menu_open,
+                      size: 20,
+                    ),
+                    onPressed: () => setState(
+                      () => _collapsedManually = !_collapsedManually,
+                    ),
                   ),
                 ),
               ),
-            ),
-          // ── Shop logo + name ────────────────────
-          Padding(
-            padding: EdgeInsets.only(
-              top: wideScreen ? 4 : 12,
-              bottom: 4,
-            ),
-            child: InkWell(
+            // ── Shop logo + name ────────────────────────
+            InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: () => _showCompanyInfoDialog(context, t),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _logoWidget(shopLogoPath, size: topLogoSize),
-                  ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    width: isExtended ? 220 : 150,
-                    child: Text(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: wideScreen ? 2 : 10,
+                  bottom: 4,
+                  left: 8,
+                  right: 8,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: _logoWidget(shopLogoPath, size: topLogoSize),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
                       shopName,
                       textAlign: TextAlign.center,
                       overflow: TextOverflow.ellipsis,
-                      maxLines: 2,
+                      maxLines: 1,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: cs.primary,
                         fontSize: topFontSize,
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+            // ── User name + role ────────────────────────
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    user?.displayName ?? '',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: cs.onSurface),
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                   ),
+                  if (user != null)
+                    Text(
+                      roleLabel(user.role),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant, fontSize: 11),
+                      textAlign: TextAlign.center,
+                    ),
                 ],
               ),
             ),
-          ),
-          // ── User name + role ────────────────────
-          Text(
-            user?.displayName ?? '',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: cs.onSurface),
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (user != null)
-            Text(
-              roleLabel(user.role),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: cs.onSurfaceVariant, fontSize: 11),
-            ),
-          const SizedBox(height: 8),
-        ],
-      ),
-      trailing: LayoutBuilder(
-        builder: (context, constraints) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: SizedBox(
-            height: constraints.maxHeight.isFinite ? constraints.maxHeight : null,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // ── Cave brand footer ─────────────────────────
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => _showCompanyInfoDialog(context, t),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: _logoWidget(
-                            'assets/images/cave_logo.png',
-                            size: bottomLogoSize,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          width: isExtended ? 140 : 90,
-                          child: Text(
-                            appBrandName,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                              fontSize: bottomFontSize,
-                            ),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          _appVersion,
-                          style: TextStyle(fontSize: 10, color: cs.outline),
-                        ),
-                      ],
-                    ),
-                  ),
+            Divider(height: 1, thickness: 1, color: cs.outlineVariant),
+            // ── Destinations (scrollable) ───────────────
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < navItems.length; i++)
+                      _SidebarNavItem(
+                        icon: navItems[i].$1,
+                        label: navItems[i].$2,
+                        selected: i == selectedIndex,
+                        isExtended: isExtended,
+                        cs: cs,
+                        onTap: () => _navigate(context, i),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-
-                // ── Logout ────────────────────────────────────
-                TextButton.icon(
-                  icon: const Icon(Icons.logout, size: 16),
-                  label: Text(t.tr('logout')),
-                  style: TextButton.styleFrom(foregroundColor: cs.error),
-                  onPressed: () {
-                    ref.read(currentUserProvider.notifier).state = null;
-                    Navigator.of(
-                      context,
-                    ).pushReplacementNamed(Routes.login);
-                  },
-                ),
-              ],
+              ),
             ),
-          ),
+            Divider(height: 1, thickness: 1, color: cs.outlineVariant),
+            // ── Cave brand footer ───────────────────────
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _showCompanyInfoDialog(context, t),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: _logoWidget(
+                        'assets/images/cave_logo.png',
+                        size: bottomLogoSize,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      appBrandName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                        fontSize: bottomFontSize,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      _appVersion,
+                      style: TextStyle(fontSize: 9, color: cs.outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // ── Logout ──────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: TextButton.icon(
+                icon: const Icon(Icons.logout, size: 16),
+                label: Text(t.tr('logout')),
+                style: TextButton.styleFrom(foregroundColor: cs.error),
+                onPressed: () {
+                  ref.read(currentUserProvider.notifier).state = null;
+                  Navigator.of(context).pushReplacementNamed(Routes.login);
+                },
+              ),
+            ),
+          ],
         ),
       ),
-      destinations: [
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.dashboard),
-          label: Text(t.tr('navDashboard')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.point_of_sale),
-          label: Text(t.tr('navPos')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.inventory_2),
-          label: Text(t.tr('navProducts')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.category),
-          label: Text(t.tr('navCategories')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.people),
-          label: Text(t.tr('navCustomers')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.receipt_long),
-          label: Text(t.tr('navSales')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.money_off),
-          label: Text(t.tr('navDues')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.analytics),
-          label: Text(t.tr('navAnalytics')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.menu_book),
-          label: Text(t.tr('navGuide')),
-        ),
-        NavigationRailDestination(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          icon: const Icon(Icons.settings),
-          label: Text(t.tr('navSettings')),
-        ),
-      ],
     );
   }
 
@@ -700,6 +664,80 @@ class AppShell extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarNavItem extends StatelessWidget {
+  const _SidebarNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.isExtended,
+    required this.cs,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool isExtended;
+  final ColorScheme cs;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: isExtended ? '' : label,
+      preferBelow: false,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            mainAxisAlignment:
+                isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            children: [
+              if (isExtended) const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 56,
+                height: 32,
+                decoration: selected
+                    ? BoxDecoration(
+                        color: cs.secondaryContainer,
+                        borderRadius: BorderRadius.circular(16),
+                      )
+                    : null,
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 22,
+                  color: selected
+                      ? cs.onSecondaryContainer
+                      : cs.onSurfaceVariant,
+                ),
+              ),
+              if (isExtended) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? cs.primary : cs.onSurfaceVariant,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.normal,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

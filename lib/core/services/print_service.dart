@@ -169,7 +169,12 @@ class PrintService {
         name.contains('80mm') ||
         name.contains('58mm') ||
         name.contains('epson tm') ||
-        name.contains('star tsp');
+        name.contains('star tsp') ||
+        name.contains('xprinter') ||
+        name.contains('xp-') ||
+        name.contains('bixolon') ||
+        name.contains('citizen ct') ||
+        name.contains('sewoo');
   }
 
   Future<({String? pdfPath, String? imagePath})> _saveFallbackFiles(
