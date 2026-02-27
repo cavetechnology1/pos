@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:bcrypt/bcrypt.dart';
 import 'package:crypto/crypto.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -6,18 +7,47 @@ import 'package:cave_pos/core/models/entities.dart';
 class AuthService {
   final _db = AppDatabase.instance;
 
+  /// Hashes a password with bcrypt (salted, 10 rounds).
   String _hashPassword(String password) =>
-      sha256.convert(utf8.encode(password)).toString();
+      BCrypt.hashpw(password, BCrypt.gensalt());
+
+  /// Verifies a password against a stored hash.
+  /// Supports both bcrypt hashes (start with '$2') and legacy SHA256 hashes.
+  bool _verifyPassword(String password, String storedHash) {
+    if (storedHash.startsWith(r'$2')) {
+      return BCrypt.checkpw(password, storedHash);
+    }
+    // Legacy SHA256 fallback for existing users
+    final sha256Hash = sha256.convert(utf8.encode(password)).toString();
+    return sha256Hash == storedHash;
+  }
+
+  /// Upgrades a legacy SHA256 hash to bcrypt after successful login.
+  Future<void> _upgradeHashIfNeeded(int userId, String password, String storedHash) async {
+    if (!storedHash.startsWith(r'$2')) {
+      await _db.db.update(
+        'users',
+        {'password_hash': _hashPassword(password)},
+        where: 'id = ?',
+        whereArgs: [userId],
+      );
+    }
+  }
 
   Future<UserSession?> login(String username, String password) async {
-    final hash = _hashPassword(password);
     final rows = await _db.db.query(
       'users',
-      where: 'username = ? AND password_hash = ? AND is_active = 1',
-      whereArgs: [username, hash],
+      where: 'username = ? AND is_active = 1',
+      whereArgs: [username],
     );
     if (rows.isEmpty) return null;
+
     final u = UserEntity.fromMap(rows.first);
+    if (!_verifyPassword(password, u.passwordHash)) return null;
+
+    // Auto-upgrade legacy SHA256 hashes to bcrypt on successful login
+    await _upgradeHashIfNeeded(u.id, password, u.passwordHash);
+
     await _log(u.id, 'login', 'User logged in');
     return UserSession(
       id: u.id,

@@ -239,8 +239,10 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
       final item = state[idx];
       final newQty = item.qty + qty;
       if (validateStock && newQty > product.stockQty) return false;
-      item.qty = newQty;
-      state = [...state];
+      state = [
+        for (int i = 0; i < state.length; i++)
+          if (i == idx) item.copyWith(qty: newQty) else state[i],
+      ];
     } else {
       if (validateStock && qty > product.stockQty) return false;
       state = [
@@ -262,8 +264,11 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
       if (qty <= 0) {
         removeItem(productId);
       } else {
-        state[idx].qty = maxQty != null ? qty.clamp(1, maxQty) : qty;
-        state = [...state];
+        final clampedQty = maxQty != null ? qty.clamp(1, maxQty) : qty;
+        state = [
+          for (int i = 0; i < state.length; i++)
+            if (i == idx) state[i].copyWith(qty: clampedQty) else state[i],
+        ];
       }
     }
   }
@@ -271,8 +276,10 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   void updateDiscount(int productId, double discount) {
     final idx = state.indexWhere((i) => i.product.id == productId);
     if (idx >= 0) {
-      state[idx].discount = discount;
-      state = [...state];
+      state = [
+        for (int i = 0; i < state.length; i++)
+          if (i == idx) state[i].copyWith(discount: discount) else state[i],
+      ];
     }
   }
 

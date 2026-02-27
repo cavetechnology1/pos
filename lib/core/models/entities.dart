@@ -548,7 +548,7 @@ class ShiftCloseSummary {
 // ── Cart (in-memory only) ───────────────────
 
 class CartItem {
-  CartItem({
+  const CartItem({
     required this.product,
     required this.qty,
     required this.unitPrice,
@@ -556,11 +556,25 @@ class CartItem {
   });
 
   final ProductEntity product;
-  int qty;
-  double unitPrice;
-  double discount;
+  final int qty;
+  final double unitPrice;
+  final double discount;
 
   double get lineTotal => (unitPrice * qty) - discount;
+
+  CartItem copyWith({
+    ProductEntity? product,
+    int? qty,
+    double? unitPrice,
+    double? discount,
+  }) {
+    return CartItem(
+      product: product ?? this.product,
+      qty: qty ?? this.qty,
+      unitPrice: unitPrice ?? this.unitPrice,
+      discount: discount ?? this.discount,
+    );
+  }
 }
 
 // ── Audit Log ───────────────────────────────

@@ -1,0 +1,335 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:printing/printing.dart';
+import 'settings_shared.dart';
+
+class HardwareTab extends ConsumerStatefulWidget {
+  const HardwareTab({super.key});
+
+  @override
+  ConsumerState<HardwareTab> createState() => _HardwareTabState();
+}
+
+class _HardwareTabState extends ConsumerState<HardwareTab> {
+  List<Printer> _printers = [];
+  String? _selectedPrinterName;
+  bool _loading = true;
+  bool _saving = false;
+  bool _testPrinting = false;
+  String _testScanValue = '';
+  final _scanCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrinters();
+  }
+
+  @override
+  void dispose() {
+    _scanCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPrinters() async {
+    setState(() => _loading = true);
+    try {
+      final printers = await Printing.listPrinters();
+      final prefs = ref.read(preferencesServiceProvider);
+      final preferred = await prefs.getString('preferred_printer_name');
+      if (mounted) {
+        setState(() {
+          _printers = printers;
+          _selectedPrinterName =
+              (preferred == null || preferred.isEmpty) ? null : preferred;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _printerType(Printer p) {
+    final name = p.name.toLowerCase();
+    if (name.contains('thermal') ||
+        name.contains('receipt') ||
+        name.contains('pos') ||
+        name.contains('80mm') ||
+        name.contains('58mm') ||
+        name.contains('epson tm') ||
+        name.contains('star tsp') ||
+        name.contains('xp-')) {
+      return 'thermal';
+    }
+    if (name.contains('label') ||
+        name.contains('zebra') ||
+        name.contains('brother') ||
+        name.contains('dymo') ||
+        name.contains('lp-') ||
+        name.contains('tsc-')) {
+      return 'label';
+    }
+    return 'standard';
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final prefs = ref.read(preferencesServiceProvider);
+    await prefs.setString('preferred_printer_name', _selectedPrinterName ?? '');
+    ref.invalidate(preferredPrinterNameProvider);
+    if (mounted) {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).tr('printerSaved')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _testPrint() async {
+    setState(() => _testPrinting = true);
+    try {
+      final printService = ref.read(printServiceProvider);
+      await printService.printTestPage(
+        preferredPrinterName: _selectedPrinterName,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).tr('testPrintSent')),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _testPrinting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final hasThermal = _printers.any((p) => _printerType(p) == 'thermal');
+
+    return SingleChildScrollView(
+      padding: kSettingsPagePadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsSectionCard(
+            title: t.tr('printerSetup'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else if (_printers.isEmpty)
+                  Text(t.tr('noPrintersFound'))
+                else ...[
+                  RadioListTile<String?>(
+                    title: Text(t.tr('autoDetect')),
+                    value: null,
+                    groupValue: _selectedPrinterName,
+                    onChanged: (v) => setState(() => _selectedPrinterName = v),
+                    dense: true,
+                  ),
+                  ..._printers.map((p) {
+                    final type = _printerType(p);
+                    final typeLabel = type == 'thermal'
+                        ? t.tr('thermalReceiptPrinter')
+                        : type == 'label'
+                            ? t.tr('labelPrinter')
+                            : t.tr('standardPrinter');
+                    final typeColor = type == 'thermal'
+                        ? Colors.teal
+                        : type == 'label'
+                            ? Colors.blue
+                            : Colors.grey;
+                    return RadioListTile<String?>(
+                      title: Row(
+                        children: [
+                          Expanded(child: Text(p.name, overflow: TextOverflow.ellipsis)),
+                          Chip(
+                            label: Text(
+                              typeLabel,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            backgroundColor:
+                                typeColor.withValues(alpha: 0.15),
+                            labelStyle: TextStyle(color: typeColor),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
+                      ),
+                      value: p.name,
+                      groupValue: _selectedPrinterName,
+                      onChanged: (v) =>
+                          setState(() => _selectedPrinterName = v),
+                      dense: true,
+                    );
+                  }),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: _saving
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(t.tr('save')),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed:
+                          (_testPrinting || _printers.isEmpty) ? null : _testPrint,
+                      icon: _testPrinting
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.print, size: 16),
+                      label: Text(t.tr('testPrint')),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: t.tr('refresh'),
+                      onPressed: _loading ? null : _loadPrinters,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          kSettingsSectionGap,
+
+          SettingsSectionCard(
+            title: t.tr('cashDrawer'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.point_of_sale,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(t.tr('cashDrawerInfo'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (hasThermal)
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.tr('cashDrawerPrinterFound'),
+                        style: const TextStyle(color: Colors.green),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.orange.shade700,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        t.tr('cashDrawerNoPrinter'),
+                        style: TextStyle(color: Colors.orange.shade700),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          kSettingsSectionGap,
+
+          SettingsSectionCard(
+            title: t.tr('barcodeScanner'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.qr_code_scanner,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(t.tr('barcodeScannerInfo'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _scanCtrl,
+                  decoration: InputDecoration(
+                    labelText: t.tr('testScan'),
+                    prefixIcon: const Icon(Icons.qr_code_2),
+                    suffixIcon: _testScanValue.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _scanCtrl.clear();
+                              setState(() => _testScanValue = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (v) => setState(() => _testScanValue = v),
+                ),
+                if (_testScanValue.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.green, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        _testScanValue,
+                        style: const TextStyle(fontFamily: 'monospace'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          kSettingsSectionGap,
+
+          SettingsSectionCard(
+            title: t.tr('cardReaderSetup'),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.credit_card,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t.tr('cardReaderInfo'))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
