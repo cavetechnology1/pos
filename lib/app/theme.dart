@@ -215,6 +215,36 @@ class PosTheme {
         iconColor: brandStrong,
         textColor: _textDark,
       ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: _textDark,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        textStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        elevation: 20,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titleTextStyle: TextStyle(
+          color: _textDark,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
+        contentTextStyle: TextStyle(
+          color: _textDark.withValues(alpha: 0.75),
+          fontSize: 14,
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: _dividerGray,
+        thickness: 1,
+        space: 1,
+      ),
     );
   }
 
@@ -347,6 +377,39 @@ class PosTheme {
       listTileTheme: const ListTileThemeData(
         iconColor: _textOnDark,
         textColor: _textOnDark,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: _panelDark,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: _mutedColor.withValues(alpha: 0.30),
+          ),
+        ),
+        textStyle: const TextStyle(
+          color: _textOnDark,
+          fontSize: 12,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _bgDark,
+        elevation: 20,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        titleTextStyle: const TextStyle(
+          color: _textOnDark,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
+        contentTextStyle: TextStyle(
+          color: _mutedColor,
+          fontSize: 14,
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: _panelDark,
+        thickness: 1,
+        space: 1,
       ),
     );
   }
