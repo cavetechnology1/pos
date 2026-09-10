@@ -18,6 +18,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
   final _creditCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   bool _loading = true;
@@ -40,6 +41,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
         _phoneCtrl.text = c.phone ?? '';
         _emailCtrl.text = c.email ?? '';
         _addressCtrl.text = c.address ?? '';
+        _cityCtrl.text = c.city ?? '';
         _creditCtrl.text = c.creditLimit?.toString() ?? '';
         _notesCtrl.text = c.notes ?? '';
       }
@@ -57,6 +59,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
       address:
           _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
+      city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
       creditLimit: double.tryParse(_creditCtrl.text),
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
     );
@@ -76,6 +79,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     _addressCtrl.dispose();
+    _cityCtrl.dispose();
     _creditCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
@@ -123,6 +127,11 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                     controller: _addressCtrl,
                     decoration: InputDecoration(labelText: t.tr('address')),
                     maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _cityCtrl,
+                    decoration: InputDecoration(labelText: t.tr('city')),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

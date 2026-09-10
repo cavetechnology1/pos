@@ -24,6 +24,7 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
   String _baseCurrency = 'USD';
   String? _receiptFooter;
   String? _logoPath;
+  String? _cloudLogoUrl;
   bool _loading = true;
 
   @override
@@ -41,6 +42,8 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
     _receiptFooter = profile.receiptFooter;
     _baseCurrency = profile.baseCurrency;
     _logoPath = _isValidLogoPath(profile.logoPath) ? profile.logoPath : null;
+    _cloudLogoUrl =
+        (profile.cloudLogoUrl?.isNotEmpty == true) ? profile.cloudLogoUrl : null;
     if (mounted) setState(() => _loading = false);
   }
 
@@ -108,6 +111,13 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
     );
     await ref.read(shopServiceProvider).updateProfile(profile);
     ref.invalidate(shopProfileProvider);
+
+    // If cloud-linked, push changes to Firestore so the web app reflects them
+    final shopId = await ref.read(cloudSyncServiceProvider).getLinkedShopId();
+    if (shopId != null && shopId.isNotEmpty) {
+      await ref.read(cloudSyncServiceProvider).pushShopProfileToCloud();
+    }
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -131,6 +141,12 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
     final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    // Observe cloud-link state — lock fields if linked
+    final shopIdAsync = ref.watch(cloudSyncLinkedShopIdProvider);
+    final isCloudLinked =
+        shopIdAsync.value != null && shopIdAsync.value!.isNotEmpty;
 
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
@@ -139,6 +155,37 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
           constraints: const BoxConstraints(maxWidth: 500),
           child: Column(
             children: [
+              // ── Cloud Sync Banner ──────────────────────────
+              if (isCloudLinked)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: cs.primary.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.cloud_sync, color: cs.primary, size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          t.tr('brandingCloudSyncNote'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: cs.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // ── Logo ──────────────────────────────────────
               SettingsSectionCard(
                 title: t.tr('uploadLogo'),
                 child: Center(
@@ -153,38 +200,49 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                             border: Border.all(color: Colors.grey.shade300),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child:
-                              _logoPath != null
-                                  ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child:
-                                        _logoPath!.startsWith('assets/')
-                                            ? Image.asset(
-                                              _logoPath!,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (_, __, ___) => const Icon(
-                                                    Icons.store,
-                                                    size: 48,
-                                                  ),
-                                            )
-                                            : _isReadableFile(_logoPath!)
-                                            ? Image.file(
+                          child: _logoPath != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: _logoPath!.startsWith('assets/')
+                                      ? Image.asset(
+                                          _logoPath!,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Icon(
+                                            Icons.store,
+                                            size: 48,
+                                          ),
+                                        )
+                                      : _isReadableFile(_logoPath!)
+                                          ? Image.file(
                                               File(_logoPath!),
                                               fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (_, __, ___) => const Icon(
-                                                    Icons.store,
-                                                    size: 48,
-                                                  ),
+                                              errorBuilder: (_, __, ___) =>
+                                                  const Icon(
+                                                Icons.store,
+                                                size: 48,
+                                              ),
                                             )
-                                            : const Icon(Icons.store, size: 48),
-                                  )
+                                          : const Icon(
+                                              Icons.store,
+                                              size: 48,
+                                            ),
+                                )
+                              : _cloudLogoUrl != null
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.network(
+                                        _cloudLogoUrl!,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.store, size: 48),
+                                      ),
+                                    )
                                   : const Icon(
-                                    Icons.store,
-                                    size: 48,
-                                    color: Colors.grey,
-                                  ),
+                                      Icons.store,
+                                      size: 48,
+                                      color: Colors.grey,
+                                    ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -197,22 +255,39 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                 ),
               ),
               kSettingsSectionGap,
+
+              // ── Text Fields ────────────────────────────────
               SettingsSectionCard(
                 child: Column(
                   children: [
                     TextField(
                       controller: _nameCtrl,
-                      decoration: InputDecoration(labelText: t.tr('shopName')),
+                      decoration: InputDecoration(
+                        labelText: t.tr('shopName'),
+                        suffixIcon: isCloudLinked
+                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
+                            : null,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _addressCtrl,
-                      decoration: InputDecoration(labelText: t.tr('address')),
+                      decoration: InputDecoration(
+                        labelText: t.tr('address'),
+                        suffixIcon: isCloudLinked
+                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
+                            : null,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _phoneCtrl,
-                      decoration: InputDecoration(labelText: t.tr('phone')),
+                      decoration: InputDecoration(
+                        labelText: t.tr('phone'),
+                        suffixIcon: isCloudLinked
+                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
+                            : null,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -228,7 +303,11 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                 height: 48,
                 child: FilledButton(
                   onPressed: _save,
-                  child: Text(t.tr('saveShopProfile')),
+                  child: Text(
+                    isCloudLinked
+                        ? t.tr('saveAndSync')
+                        : t.tr('saveShopProfile'),
+                  ),
                 ),
               ),
             ],

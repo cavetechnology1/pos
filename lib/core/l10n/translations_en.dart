@@ -22,8 +22,10 @@ const translationsEn = <String, String>{
   'phone': 'Phone',
   'email': 'Email',
   'address': 'Address',
+  'city': 'City',
   'notes': 'Notes',
   'status': 'Status',
+  'syncStatus': 'Sync',
   'date': 'Date',
   'total': 'Total',
   'amount': 'Amount',
@@ -49,6 +51,7 @@ const translationsEn = <String, String>{
   'adminRole': 'Admin',
   'shopAdminRole': 'Shop Admin',
   'active': 'Active',
+  'inactive': 'Inactive',
   'disabled': 'Disabled',
 
   // ── Sidebar / Navigation ───────────────────
@@ -56,8 +59,9 @@ const translationsEn = <String, String>{
   'navPos': 'POS',
   'navProducts': 'Products',
   'navCategories': 'Categories',
+  'navBrands': 'Brands',
   'navCustomers': 'Customers',
-  'navSales': 'Sales',
+  'navOrders': 'Orders',
   'navDues': 'Dues',
   'navAnalytics': 'Analytics',
   'navGuide': 'Guide',
@@ -69,7 +73,7 @@ const translationsEn = <String, String>{
   'lowStockAlerts': 'Low Stock Alerts',
   'openDues': 'Open Dues',
   'quickActions': 'Quick Actions',
-  'newSale': 'New Sale',
+  'newOrder': 'New Order',
   'addProduct': 'Add Product',
   'addCustomer': 'Add Customer',
   'viewDues': 'View Dues',
@@ -83,10 +87,12 @@ const translationsEn = <String, String>{
   'price': 'Price',
   'costPrice': 'Cost Price',
   'sellPrice': 'Sell Price',
+  'discountPrice': 'Discount Price',
   'stock': 'Stock',
   'lowStockThreshold': 'Low Stock Threshold',
   'category': 'Category',
   'description': 'Description',
+  'imageUrl': 'Image URL',
   'productImage': 'Product Image',
   'pickImage': 'Pick Image',
   'noProducts': 'No products found.',
@@ -115,6 +121,18 @@ const translationsEn = <String, String>{
   'deleteCategoryWarning':
       'This category has products. They will be uncategorized.',
   'deleteCategoryConfirm': 'Delete category',
+
+  // ── Brands ──────────────────────────────
+  'brands': 'Brands',
+  'addBrand': 'Add Brand',
+  'editBrand': 'Edit Brand',
+  'brandName': 'Brand Name',
+  'noBrands': 'No brands yet.',
+  'searchBrands': 'Search brands...',
+  'deleteBrandWarning':
+      'This brand has products. They will be unbranded.',
+  'deleteBrandConfirm': 'Delete brand',
+  'brand': 'Brand',
 
   // ── Customers ──────────────────────────────
   'customers': 'Customers',
@@ -151,8 +169,8 @@ const translationsEn = <String, String>{
   'split': 'Split',
   'amountPaid': 'Amount Paid',
   'amountDue': 'Amount Due',
-  'completeSale': 'Complete Sale',
-  'saleCompleted': 'Sale completed!',
+  'completeOrder': 'Complete Order',
+  'orderCompleted': 'Order completed!',
   'customer': 'Customer',
   'walkIn': 'Walk-in Customer',
   'currency': 'Currency',
@@ -161,12 +179,12 @@ const translationsEn = <String, String>{
   'welcomeUser': 'Welcome, {name}',
   'guest': 'Guest',
 
-  // ── Sale History ───────────────────────────
-  'saleHistory': 'Sale History',
+  // ── Order History ──────────────────────────
+  'orderHistory': 'Order History',
   'receipt': 'Receipt',
   'paid': 'Paid',
   'refunded': 'Refunded',
-  'noSales': 'No sales yet.',
+  'noOrders': 'No orders yet.',
   'reprintReceipt': 'Reprint receipt',
   'receiptTel': 'Tel',
   'receiptTaxId': 'Tax ID',
@@ -223,7 +241,7 @@ const translationsEn = <String, String>{
   // ── Dues ───────────────────────────────────
   'dueList': 'Due List',
   'totalOutstanding': 'Total Outstanding',
-  'salesCount': 'sale(s)',
+  'ordersCount': 'order(s)',
   'noDues': 'No outstanding dues!',
   'recordPayment': 'Record Due Payment',
   'outstanding': 'Outstanding',
@@ -379,8 +397,8 @@ const translationsEn = <String, String>{
 
   // ── Dashboard Charts ───────────────────────
   'weeklyRevenue': 'Weekly Revenue',
-  'totalSalesCount': 'Total Sales',
-  'noSalesData': 'No sales data for this period.',
+  'totalOrdersCount': 'Total Orders',
+  'noOrdersData': 'No orders data for this period.',
 
   // ── Company Info / Footer ─────────────────
   'companyInfo': 'Company Information',
@@ -473,8 +491,8 @@ const translationsEn = <String, String>{
   'setDiscount': 'Set Discount',
   'discountAmount': 'Discount Amount',
   'discountSaved': 'Discount updated.',
-  'cancelCurrentSale': 'Cancel current sale?',
-  'cancelSaleWarning': 'This will clear all items from cart.',
+  'cancelCurrentOrder': 'Cancel current order?',
+  'cancelOrderWarning': 'This will clear all items from cart.',
   'shortcutHintPos': 'F2 Search • F4 Discount • F8 Checkout • Esc Cancel',
   'shiftStatusOpen': 'Open',
   'shiftStatusClosed': 'Closed',
@@ -516,9 +534,9 @@ const translationsEn = <String, String>{
   'cardReaderInfo':
       'Card readers connect via USB or Bluetooth through your payment gateway. Once set up, select "Card" as the payment method at checkout.',
 
-  // ── Sale History Search ────────────────────
-  'searchSales': 'Search by receipt, method, or amount…',
-  'noResults': 'No matching sales found.',
+  // ── Order History Search ───────────────────
+  'searchOrders': 'Search by receipt, method, or amount…',
+  'noResults': 'No matching orders found.',
 
   // ── WhatsApp ───────────────────────────────
   'sendWhatsApp': 'Send via WhatsApp',
@@ -557,6 +575,70 @@ const translationsEn = <String, String>{
   'bulkGenerateNoProducts': 'All products already have barcodes.',
   'bulkGenerateAssign': 'Generate & Assign All',
   'bulkGenerateSuccess': 'Barcodes assigned to {count} products.',
+
+  // ── Cloud Sync ─────────────────────────────
+  'cloudSync': 'Cloud Sync',
+  'cloudSyncDesc':
+      'Connect this POS to your shops.cave.technology account to pull products & customers and push sales to the cloud.',
+  'cloudSyncAccount': 'Account Link',
+  'cloudSyncLinkedAs': 'Linked as',
+  'cloudSyncLinkedShop': 'Shop ID',
+  'cloudSyncNotLinked': 'Not linked to any account.',
+  'cloudSyncLink': 'Link Account',
+  'cloudSyncUnlink': 'Unlink Account',
+  'cloudSyncUnlinkConfirm':
+      'Unlink this POS from your cloud account? Existing local data will not be deleted.',
+  'cloudSyncLinking': 'Linking...',
+  'cloudSyncLinkedSuccess': 'Account linked successfully!',
+  'cloudSyncUnlinkedSuccess': 'Account unlinked.',
+  'cloudSyncSyncProducts': 'Sync Products from Cloud',
+  'cloudSyncSyncCustomers': 'Sync Customers from Cloud',
+  'cloudSyncSyncing': 'Syncing...',
+  'cloudSyncProductsSynced': '{count} products synced.',
+  'cloudSyncCustomersSynced': '{count} customers synced.',
+  'cloudSyncLastSync': 'Last sync',
+  'cloudSyncNever': 'Never',
+  'cloudSyncStatus': 'Sync Status',
+  'cloudSyncStatusDesc':
+      'Manual sync pulls fresh data from Firestore into local SQLite. Completed orders are automatically pushed after each transaction.',
+  'cloudSyncError': 'Sync error',
+  'cloudSyncLinkedShopName': 'Shop',
+  'cloudSyncSelectShop': 'Select a Shop',
+  'cloudSyncMultipleShops':
+      'Multiple shops found. Select which shop to link to this POS:',
+  'cloudSyncSyncProfile': 'Sync Shop Profile',
+  'cloudSyncProfileSynced': 'Shop profile synced from cloud.',
+  'cloudSyncUpgradeRequired':
+      'Cloud Sync requires a plan with POS access. Upgrade at shops.cave.technology.',
+  'cloudSyncUpgradeButton': 'Upgrade Plan',
+  'cloudSyncPendingOrders': '{count} order(s) pending upload',
+  'cloudSyncEverythingSynced': 'All orders synced',
+  'cloudSyncSyncedFromCloud': 'Synced from cloud',
+  'cloudSyncEditOnCloud': 'Edit on shops.cave.technology',
+  'brandingCloudSyncNote': 'Changes will be saved locally and synced to the cloud.',
+  'saveAndSync': 'Save & Sync to Cloud',
+  'cloudSyncRetrying': 'Uploading pending orders...',
+  'cloudSyncRetriedSuccess': '{count} pending order(s) uploaded.',
+  'cloudSyncRetryUploads': 'Retry Uploads',
+  'cloudSyncSyncCurrencies': 'Sync Currencies from Cloud',
+  'cloudSyncCurrenciesSynced': '{count} currencies synced.',
+  'cloudSyncSyncCategories': 'Sync Categories from Cloud',
+  'cloudSyncCategoriesSynced': '{count} categories synced.',
+  'cloudSyncSyncBrands': 'Sync Brands from Cloud',
+  'cloudSyncBrandsSynced': '{count} brands synced.',
+  'cloudSyncFailed': 'Cloud sync failed. Saved locally only.',
+  'cloudSyncNextStep': 'Next',
+  'cloudSyncConfirmConnect': 'Connect',
+  'cloudSyncChangeShop': 'Change Shop',
+  'cloudSyncSwitchShop': 'Switch Shop',
+  'cloudSyncSwitchWarning':
+      'Switching to a different shop will keep your existing local data but may mix records from both shops. Continue?',
+  'cloudSyncActive': 'Cloud Sync',
+  'cloudSyncFullSync': 'Full Sync',
+  'cloudSyncFullSyncDone': 'Full sync completed.',
+  'cloudSyncSyncOrders': 'Sync Orders from Cloud',
+  'cloudSyncOrdersSynced': '{count} orders synced.',
+  'cloudSyncLastOrderPush': 'Last order pushed',
 
   // ── Barcode Label Printing ─────────────────
   'product': 'Product',

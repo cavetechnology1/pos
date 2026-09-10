@@ -1,13 +1,32 @@
 {
   "project_info": {
-    "project_number": "710160856639",
-    "project_id": "cave-pos",
-    "storage_bucket": "cave-pos.firebasestorage.app"
+    "project_number": "789495883355",
+    "project_id": "cave-shops",
+    "storage_bucket": "cave-shops.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:710160856639:android:e65ff154d2809bf893aa8a",
+        "mobilesdk_app_id": "1:789495883355:android:ceda0653741589aca5c17e",
+        "android_client_info": {
+          "package_name": "com.example.mobile_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCqbsxxMxRiCravNFz2WOM3SHEnJbHhxTI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:789495883355:android:33ed97950ca35b95a5c17e",
         "android_client_info": {
           "package_name": "com.example.pos_desktop"
         }
@@ -15,7 +34,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDNQUL7HVD-Y-egIUUqsx3AfTgyvs4xrGY"
+          "current_key": "AIzaSyCqbsxxMxRiCravNFz2WOM3SHEnJbHhxTI"
         }
       ],
       "services": {

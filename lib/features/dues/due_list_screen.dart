@@ -15,7 +15,7 @@ class DueListScreen extends ConsumerStatefulWidget {
 }
 
 class _DueListScreenState extends ConsumerState<DueListScreen> {
-  Future<void> _payDue(SaleEntity sale) async {
+  Future<void> _payDue(OrderEntity sale) async {
     final user = ref.read(currentUserProvider);
     if (user == null) return;
     final t = AppLocalizations.of(context);
@@ -86,16 +86,16 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     if (amount <= 0) return;
 
     await ref
-        .read(saleServiceProvider)
+        .read(orderServiceProvider)
         .recordDuePayment(
-          saleId: sale.id,
+          orderId: sale.id,
           amount: amount,
           method: method,
           userId: user.id,
         );
 
-    ref.invalidate(dueSalesProvider);
-    ref.invalidate(saleListProvider);
+    ref.invalidate(dueOrdersProvider);
+    ref.invalidate(orderListProvider);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -108,7 +108,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final duesAsync = ref.watch(dueSalesProvider);
+    final duesAsync = ref.watch(dueOrdersProvider);
     final t = AppLocalizations.of(context);
 
     return AppShell(
@@ -166,7 +166,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                             ),
                           ),
                           const Spacer(),
-                          Text('${sales.length} ${t.tr('salesCount')}'),
+                          Text('${sales.length} ${t.tr('ordersCount')}'),
                         ],
                       ),
                     ),

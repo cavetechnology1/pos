@@ -31,7 +31,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final weekAgo = now.subtract(const Duration(days: 7));
 
     final daily = await analytics.dailyRevenue(from: weekAgo, to: now);
-    final totals = await analytics.salesTotals(from: weekAgo, to: now);
+    final totals = await analytics.orderTotals(from: weekAgo, to: now);
     if (mounted) {
       setState(() {
         _dailyData = daily;
@@ -45,8 +45,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final productsAsync = ref.watch(productListProvider);
-    final duesAsync = ref.watch(dueSalesProvider);
-    final salesAsync = ref.watch(saleListProvider);
+    final duesAsync = ref.watch(dueOrdersProvider);
+    final salesAsync = ref.watch(orderListProvider);
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
 
@@ -171,7 +171,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 _StatCard(
                   icon: Icons.receipt_long,
-                  label: t.tr('totalSalesCount'),
+                  label: t.tr('totalOrdersCount'),
                   value: salesAsync.when(
                     data: (s) => '${s.length}',
                     loading: () => '...',
@@ -181,7 +181,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   onTap:
                       () => Navigator.of(
                         context,
-                      ).pushReplacementNamed(Routes.saleHistory),
+                      ).pushReplacementNamed(Routes.orderHistory),
                 ),
                 _StatCard(
                   icon: Icons.attach_money,
@@ -208,7 +208,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   _chartsLoading
                       ? const Center(child: CircularProgressIndicator())
                       : _dailyData.isEmpty
-                      ? Center(child: Text(t.tr('noSalesData')))
+                      ? Center(child: Text(t.tr('noOrdersData')))
                       : _DailyRevenueChart(data: _dailyData, cs: cs),
             ),
             const SizedBox(height: 32),
@@ -225,7 +225,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               children: [
                 _ActionChip(
                   icon: Icons.point_of_sale,
-                  label: '${t.tr('newSale')} (F2)',
+                  label: '${t.tr('newOrder')} (F2)',
                   onTap:
                       () => Navigator.of(
                         context,

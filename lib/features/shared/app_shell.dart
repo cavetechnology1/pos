@@ -267,8 +267,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       (Icons.point_of_sale, t.tr('navPos')),
       (Icons.inventory_2, t.tr('navProducts')),
       (Icons.category, t.tr('navCategories')),
+      (Icons.branding_watermark, t.tr('navBrands')),
       (Icons.people, t.tr('navCustomers')),
-      (Icons.receipt_long, t.tr('navSales')),
+      (Icons.receipt_long, t.tr('navOrders')),
       (Icons.money_off, t.tr('navDues')),
       (Icons.analytics, t.tr('navAnalytics')),
       (Icons.menu_book, t.tr('navGuide')),
@@ -288,17 +289,19 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                 alignment:
                     t.isRtl ? Alignment.centerLeft : Alignment.centerRight,
                 child: Tooltip(
-                  message: _collapsedManually
-                      ? t.tr('expandDrawer')
-                      : t.tr('collapseDrawer'),
+                  message:
+                      _collapsedManually
+                          ? t.tr('expandDrawer')
+                          : t.tr('collapseDrawer'),
                   child: IconButton(
                     icon: Icon(
                       _collapsedManually ? Icons.menu : Icons.menu_open,
                       size: 20,
                     ),
-                    onPressed: () => setState(
-                      () => _collapsedManually = !_collapsedManually,
-                    ),
+                    onPressed:
+                        () => setState(
+                          () => _collapsedManually = !_collapsedManually,
+                        ),
                   ),
                 ),
               ),
@@ -321,43 +324,149 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                       child: _logoWidget(shopLogoPath, size: topLogoSize),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      shopName,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: cs.primary,
-                        fontSize: topFontSize,
-                      ),
-                    ),
+                    if (isExtended)
+                      Text(
+                        shopName,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: cs.primary,
+                          fontSize: topFontSize,
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 8),
                   ],
                 ),
               ),
             ),
             // ── User name + role ────────────────────────
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    user?.displayName ?? '',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: cs.onSurface),
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (user != null)
+            if (isExtended)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      roleLabel(user.role),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant, fontSize: 11),
+                      user?.displayName ?? '',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: cs.onSurface),
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                     ),
-                ],
-              ),
+                    if (user != null)
+                      Text(
+                        roleLabel(user.role),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                  ],
+                ),
+              )
+            else
+              const SizedBox(height: 10),
+            // ── Cloud Sync badge ───────────────────────
+            Consumer(
+              builder: (context, ref, _) {
+                final syncEnabled = ref.watch(cloudSyncEnabledProvider);
+                final posSyncEnabled =
+                    ref.watch(cloudSyncPosSyncEnabledProvider);
+                return syncEnabled.when(
+                  data: (enabled) {
+                    if (!enabled) return const SizedBox.shrink();
+                    final hasPosKey =
+                        posSyncEnabled.valueOrNull ?? false;
+                    if (!hasPosKey) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 8,
+                      ),
+                      child:
+                          isExtended
+                              ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      cs.primary
+                                          .withValues(alpha: 0.12),
+                                      cs.primary
+                                          .withValues(alpha: 0.04),
+                                    ],
+                                  ),
+                                  borderRadius:
+                                      BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: cs.primary
+                                        .withValues(alpha: 0.3),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.cloud_done,
+                                      size: 14,
+                                      color: cs.primary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      AppLocalizations.of(context)
+                                          .tr('cloudSyncActive'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                              : Stack(
+                                children: [
+                                  Icon(
+                                    Icons.cloud_done,
+                                    size: 20,
+                                    color: cs.primary,
+                                  ),
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: Colors.green,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color:
+                                              cs.surfaceContainerHighest,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, __) => const SizedBox.shrink(),
+                );
+              },
             ),
             Divider(height: 1, thickness: 1, color: cs.outlineVariant),
             // ── Destinations (scrollable) ───────────────
@@ -419,15 +528,31 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
             // ── Logout ──────────────────────────────────
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: TextButton.icon(
-                icon: const Icon(Icons.logout, size: 16),
-                label: Text(t.tr('logout')),
-                style: TextButton.styleFrom(foregroundColor: cs.error),
-                onPressed: () {
-                  ref.read(currentUserProvider.notifier).state = null;
-                  Navigator.of(context).pushReplacementNamed(Routes.login);
-                },
-              ),
+              child: isExtended
+                  ? TextButton.icon(
+                      icon: const Icon(Icons.logout, size: 16),
+                      label: Text(t.tr('logout')),
+                      style: TextButton.styleFrom(
+                        foregroundColor: cs.error,
+                      ),
+                      onPressed: () {
+                        ref.read(currentUserProvider.notifier).state =
+                            null;
+                        Navigator.of(context)
+                            .pushReplacementNamed(Routes.login);
+                      },
+                    )
+                  : IconButton(
+                      icon: const Icon(Icons.logout, size: 18),
+                      tooltip: t.tr('logout'),
+                      color: cs.error,
+                      onPressed: () {
+                        ref.read(currentUserProvider.notifier).state =
+                            null;
+                        Navigator.of(context)
+                            .pushReplacementNamed(Routes.login);
+                      },
+                    ),
             ),
           ],
         ),
@@ -445,18 +570,20 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
         return 2;
       case Routes.categories:
         return 3;
-      case Routes.customers:
+      case Routes.brands:
         return 4;
-      case Routes.saleHistory:
+      case Routes.customers:
         return 5;
-      case Routes.dues:
+      case Routes.orderHistory:
         return 6;
-      case Routes.analytics:
+      case Routes.dues:
         return 7;
-      case Routes.featuresGuide:
+      case Routes.analytics:
         return 8;
-      case Routes.settings:
+      case Routes.featuresGuide:
         return 9;
+      case Routes.settings:
+        return 10;
       default:
         return 0;
     }
@@ -468,8 +595,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       Routes.pos,
       Routes.products,
       Routes.categories,
+      Routes.brands,
       Routes.customers,
-      Routes.saleHistory,
+      Routes.orderHistory,
       Routes.dues,
       Routes.analytics,
       Routes.featuresGuide,
@@ -508,8 +636,7 @@ class AppShell extends ConsumerWidget {
   ) {
     final isRequired = result.status == UpdateCheckStatus.updateRequired;
     final cs = Theme.of(context).colorScheme;
-    final bannerColor =
-        isRequired ? cs.errorContainer : cs.secondaryContainer;
+    final bannerColor = isRequired ? cs.errorContainer : cs.secondaryContainer;
     final onBannerColor =
         isRequired ? cs.onErrorContainer : cs.onSecondaryContainer;
 
@@ -567,19 +694,17 @@ class AppShell extends ConsumerWidget {
                           result.latestVersion!,
                         );
                   }
-                  ref
-                      .read(updateBannerDismissedProvider.notifier)
-                      .state = true;
+                  ref.read(updateBannerDismissedProvider.notifier).state = true;
                 },
                 child: Text(t.tr('updateSkipVersion')),
               ),
             if (!isRequired)
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: onBannerColor),
-                onPressed: () =>
-                    ref
-                        .read(updateBannerDismissedProvider.notifier)
-                        .state = true,
+                onPressed:
+                    () =>
+                        ref.read(updateBannerDismissedProvider.notifier).state =
+                            true,
                 child: Text(t.tr('updateRemindLater')),
               ),
             const SizedBox(width: 4),
@@ -598,9 +723,7 @@ class AppShell extends ConsumerWidget {
                   );
                 }
                 if (!isRequired) {
-                  ref
-                      .read(updateBannerDismissedProvider.notifier)
-                      .state = true;
+                  ref.read(updateBannerDismissedProvider.notifier).state = true;
                 }
               },
             ),
@@ -621,21 +744,20 @@ class AppShell extends ConsumerWidget {
     return Scaffold(
       body: Column(
         children: [
-          if (showBanner)
-            _buildUpdateBanner(context, ref, updateResult, t),
+          if (showBanner) _buildUpdateBanner(context, ref, updateResult, t),
           Expanded(
             child: CallbackShortcuts(
               bindings: {
                 PosShortcutKeys.dashboard:
                     () => _handleShortcut(context, Routes.dashboard),
-                PosShortcutKeys.newSale:
+                PosShortcutKeys.newOrder:
                     () => _handleShortcut(context, Routes.pos),
                 PosShortcutKeys.products:
                     () => _handleShortcut(context, Routes.products),
                 PosShortcutKeys.customers:
                     () => _handleShortcut(context, Routes.customers),
-                PosShortcutKeys.saleHistory:
-                    () => _handleShortcut(context, Routes.saleHistory),
+                PosShortcutKeys.orderHistory:
+                    () => _handleShortcut(context, Routes.orderHistory),
                 PosShortcutKeys.categories:
                     () => _handleShortcut(context, Routes.categories),
                 PosShortcutKeys.analytics:
@@ -705,19 +827,19 @@ class _SidebarNavItem extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 width: 56,
                 height: 32,
-                decoration: selected
-                    ? BoxDecoration(
-                        color: cs.secondaryContainer,
-                        borderRadius: BorderRadius.circular(16),
-                      )
-                    : null,
+                decoration:
+                    selected
+                        ? BoxDecoration(
+                          color: cs.secondaryContainer,
+                          borderRadius: BorderRadius.circular(16),
+                        )
+                        : null,
                 alignment: Alignment.center,
                 child: Icon(
                   icon,
                   size: 22,
-                  color: selected
-                      ? cs.onSecondaryContainer
-                      : cs.onSurfaceVariant,
+                  color:
+                      selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
                 ),
               ),
               if (isExtended) ...[

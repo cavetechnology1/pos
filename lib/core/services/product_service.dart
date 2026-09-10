@@ -48,18 +48,22 @@ class ProductService {
   // ── Categories ──────────────────────────────
 
   Future<List<CategoryEntity>> listCategories() async {
-    final rows = await _db.db.query('categories', orderBy: 'name');
+    final rows = await _db.db.query('categories', orderBy: 'display_order ASC, name ASC');
     return rows.map(CategoryEntity.fromMap).toList();
   }
 
-  Future<int> createCategory(String name) async {
-    return await _db.db.insert('categories', {'name': name});
+  Future<int> createCategory(String name, {String? imageUrl}) async {
+    final data = <String, dynamic>{'name': name};
+    if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
+    return await _db.db.insert('categories', data);
   }
 
-  Future<void> updateCategory(int id, String name) async {
+  Future<void> updateCategory(int id, String name, {String? imageUrl}) async {
+    final data = <String, dynamic>{'name': name};
+    data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
     await _db.db.update(
       'categories',
-      {'name': name},
+      data,
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -78,6 +82,46 @@ class ProductService {
     final result = await _db.db.rawQuery(
       'SELECT COUNT(*) as cnt FROM products WHERE category_id = ? AND is_active = 1',
       [categoryId],
+    );
+    return (result.first['cnt'] as int?) ?? 0;
+  }
+
+  // ── Brands ────────────────────────────────
+
+  Future<List<BrandEntity>> listBrands() async {
+    final rows = await _db.db.query('brands', orderBy: 'display_order ASC, name ASC');
+    return rows.map(BrandEntity.fromMap).toList();
+  }
+
+  Future<int> createBrand(String name, {String? imageUrl}) async {
+    final data = <String, dynamic>{'name': name};
+    if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
+    return await _db.db.insert('brands', data);
+  }
+
+  Future<void> updateBrand(int id, String name, {String? imageUrl}) async {
+    final data = <String, dynamic>{'name': name};
+    data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
+    await _db.db.update(
+      'brands',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteBrand(int id) async {
+    await _db.db.rawUpdate(
+      'UPDATE products SET brand_id = NULL WHERE brand_id = ?',
+      [id],
+    );
+    await _db.db.delete('brands', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> productCountForBrand(int brandId) async {
+    final result = await _db.db.rawQuery(
+      'SELECT COUNT(*) as cnt FROM products WHERE brand_id = ? AND is_active = 1',
+      [brandId],
     );
     return (result.first['cnt'] as int?) ?? 0;
   }
@@ -145,6 +189,8 @@ class ProductService {
 
   Future<int> create(ProductEntity p) async {
     final map = p.toMap()..remove('id');
+    map['sync_status'] = 'pending';
+    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final id = await _db.db.insert('products', map);
     _invalidateCache();
     return id;
@@ -152,6 +198,8 @@ class ProductService {
 
   Future<void> update(ProductEntity p) async {
     final map = p.toMap()..remove('id');
+    map['sync_status'] = 'pending';
+    map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     await _db.db.update('products', map, where: 'id = ?', whereArgs: [p.id]);
     _invalidateCache();
   }

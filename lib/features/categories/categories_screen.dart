@@ -18,6 +18,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
   void _showAddEditDialog({CategoryEntity? category}) {
     final nameCtrl = TextEditingController(text: category?.name ?? '');
+    final imageUrlCtrl = TextEditingController(text: category?.imageUrl ?? '');
     final t = AppLocalizations.of(context);
     final isEdit = category != null;
 
@@ -28,14 +29,29 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             title: Text(isEdit ? t.tr('editCategory') : t.tr('addCategory')),
             content: SizedBox(
               width: 360,
-              child: TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: t.tr('categoryName'),
-                  hintText: t.tr('categoryNameHint'),
-                ),
-                onSubmitted: (_) => _submitCategory(ctx, nameCtrl, category),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: t.tr('categoryName'),
+                      hintText: t.tr('categoryNameHint'),
+                    ),
+                    onSubmitted: (_) =>
+                        _submitCategory(ctx, nameCtrl, imageUrlCtrl, category),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: imageUrlCtrl,
+                    decoration: InputDecoration(
+                      labelText: t.tr('imageUrl'),
+                      hintText: 'https://...',
+                      prefixIcon: const Icon(Icons.image_outlined, size: 18),
+                    ),
+                  ),
+                ],
               ),
             ),
             actions: [
@@ -44,7 +60,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 child: Text(t.tr('cancel')),
               ),
               FilledButton(
-                onPressed: () => _submitCategory(ctx, nameCtrl, category),
+                onPressed: () =>
+                    _submitCategory(ctx, nameCtrl, imageUrlCtrl, category),
                 child: Text(t.tr('save')),
               ),
             ],
@@ -55,16 +72,25 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   Future<void> _submitCategory(
     BuildContext ctx,
     TextEditingController ctrl,
+    TextEditingController imageUrlCtrl,
     CategoryEntity? existing,
   ) async {
     final name = ctrl.text.trim();
     if (name.isEmpty) return;
+    final imageUrl = imageUrlCtrl.text.trim();
     final nav = Navigator.of(ctx);
     final svc = ref.read(productServiceProvider);
     if (existing != null) {
-      await svc.updateCategory(existing.id, name);
+      await svc.updateCategory(
+        existing.id,
+        name,
+        imageUrl: imageUrl.isEmpty ? null : imageUrl,
+      );
     } else {
-      await svc.createCategory(name);
+      await svc.createCategory(
+        name,
+        imageUrl: imageUrl.isEmpty ? null : imageUrl,
+      );
     }
     ref.invalidate(categoryListProvider);
     if (mounted) nav.pop();
@@ -230,7 +256,13 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         leading: CircleAvatar(
                           backgroundColor:
                               Theme.of(context).colorScheme.primaryContainer,
-                          child: Icon(
+                          backgroundImage: cat.imageUrl != null &&
+                                  cat.imageUrl!.isNotEmpty
+                              ? NetworkImage(cat.imageUrl!)
+                              : null,
+                          child: cat.imageUrl != null && cat.imageUrl!.isNotEmpty
+                              ? null
+                              : Icon(
                             Icons.category,
                             color:
                                 Theme.of(

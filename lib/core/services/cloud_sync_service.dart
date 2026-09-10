@@ -1,0 +1,2706 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
+
+// ── Public result / status types ────────────────────────────────────────────
+
+/// Progress callback: `onProgress(current, total)`.
+typedef SyncProgressCallback = void Function(int current, int total);
+
+/// Holds last sync timestamps and pending upload count.
+class CloudSyncStatus {
+  const CloudSyncStatus({
+    this.lastProductSync,
+    this.lastCustomerSync,
+    this.lastCurrencySync,
+    this.lastCategorySync,
+    this.lastBrandSync,
+    this.lastOrderPush,
+    this.lastOrderSync,
+    this.pendingCount = 0,
+  });
+
+  final DateTime? lastProductSync;
+  final DateTime? lastCustomerSync;
+  final DateTime? lastCurrencySync;
+  final DateTime? lastCategorySync;
+  final DateTime? lastBrandSync;
+  final DateTime? lastOrderPush;
+  final DateTime? lastOrderSync;
+  final int pendingCount;
+}
+
+/// A shop the authenticated user has access to.
+class CloudSyncShop {
+  const CloudSyncShop({required this.shopId, required this.name});
+  final String shopId;
+  final String name;
+}
+
+/// Result returned by [CloudSyncService.linkAccount].
+class CloudSyncLinkResult {
+  const CloudSyncLinkResult({
+    required this.success,
+    this.error,
+    this.shops,
+  });
+
+  final bool success;
+  final String? error;
+
+  /// Non-null when the user must select which shop to link.
+  final List<CloudSyncShop>? shops;
+
+  bool get needsShopSelection => shops != null && shops!.isNotEmpty;
+}
+
+/// Result returned by each sync / push operation.
+class CloudSyncResult {
+  const CloudSyncResult({required this.success, this.count = 0, this.error});
+  final bool success;
+  final int count;
+  final String? error;
+}
+
+// ── Service ──────────────────────────────────────────────────────────────────
+
+/// Manages the optional cloud sync feature between the POS (SQLite) and
+/// Firestore (cave-shops project) using the Firebase REST APIs.
+///
+/// No Firebase Auth SDK is used, so no Keychain access is required on macOS.
+/// All tokens and state are stored in SQLite via [PreferencesService].
+class CloudSyncService {
+  // ── Firebase REST API constants (cave-shops project) ──────────────────────
+  static const _apiKey = 'AIzaSyCiKO33gcVrlz3aNEilAinlnHTOooMYkYw';
+  static const _projectId = 'cave-shops';
+
+  static const _authUrl =
+      'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$_apiKey';
+  static const _tokenUrl =
+      'https://securetoken.googleapis.com/v1/token?key=$_apiKey';
+  static const _firestoreBase =
+      'https://firestore.googleapis.com/v1/projects/$_projectId/databases/(default)/documents';
+
+  // ── SQLite preference keys ─────────────────────────────────────────────────
+  static const _kEmail = 'cloud_sync_email';
+  static const _kShopId = 'cloud_sync_shop_id';
+  static const _kShopName = 'cloud_sync_shop_name';
+  static const _kLogoUrl = 'cloud_sync_logo_url';
+  static const _kPosSync = 'cloud_sync_pos_sync';
+  static const _kEnabled = 'cloud_sync_enabled';
+  static const _kIdToken = 'cloud_sync_id_token';
+  static const _kRefreshToken = 'cloud_sync_refresh_token';
+  static const _kTokenExpiry = 'cloud_sync_token_expiry';
+  static const _kLastProductSync = 'cloud_sync_last_product_sync';
+  static const _kLastCustomerSync = 'cloud_sync_last_customer_sync';
+  static const _kLastOrderPush = 'cloud_sync_last_order_push';
+  static const _kLastCurrencySync = 'cloud_sync_last_currency_sync';
+  static const _kLastCategorySync = 'cloud_sync_last_category_sync';
+  static const _kLastBrandSync = 'cloud_sync_last_brand_sync';
+  static const _kLastOrderSync = 'cloud_sync_last_order_sync';
+  static const _kWalkInCustomerId = 'cloud_sync_walk_in_customer_id';
+
+  final _db = AppDatabase.instance;
+  final _prefs = PreferencesService();
+
+  // ── Account linking ────────────────────────────────────────────────────────
+
+  /// Authenticates via Firebase Auth REST API (no Keychain), discovers all
+  /// shops the user owns or admins, and either auto-links (if exactly one
+  /// shop) or returns the list so the UI can show a picker.
+  Future<CloudSyncLinkResult> linkAccount(
+    String email,
+    String password,
+  ) async {
+    try {
+      debugPrint('[CloudSync] linkAccount: calling Firebase Auth REST API');
+
+      final authRes = await http.post(
+        Uri.parse(_authUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'email': email,
+          'password': password,
+          'returnSecureToken': true,
+        }),
+      );
+
+      debugPrint('[CloudSync] linkAccount: auth status=${authRes.statusCode}');
+
+      if (authRes.statusCode != 200) {
+        final body = jsonDecode(authRes.body) as Map<String, dynamic>;
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        debugPrint('[CloudSync] linkAccount: auth error code=$code');
+        return CloudSyncLinkResult(
+          success: false,
+          error: _friendlyAuthError(code),
+        );
+      }
+
+      final authData = jsonDecode(authRes.body) as Map<String, dynamic>;
+      final idToken = authData['idToken'] as String;
+      final refreshToken = authData['refreshToken'] as String;
+      final uid = authData['localId'] as String;
+      final expiresIn =
+          int.tryParse(authData['expiresIn'] as String? ?? '3600') ?? 3600;
+      debugPrint('[CloudSync] linkAccount: auth OK uid=$uid');
+
+      // Store tokens temporarily — before shop selection
+      final expiry = DateTime.now().add(Duration(seconds: expiresIn));
+      await _prefs.setString(_kEmail, email);
+      await _prefs.setString(_kIdToken, idToken);
+      await _prefs.setString(_kRefreshToken, refreshToken);
+      await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
+
+      // Query shops owned by this user AND shops where user is admin
+      debugPrint('[CloudSync] linkAccount: querying shops for uid=$uid');
+      final ownedShops = await _queryShopsByField('ownerId', uid, idToken);
+      final adminShops =
+          await _queryShopsArrayContains('adminIds', uid, idToken);
+
+      // Merge + deduplicate by shopId
+      final shopMap = <String, CloudSyncShop>{};
+      for (final s in [...ownedShops, ...adminShops]) {
+        shopMap[s.shopId] = s;
+      }
+      final allShops = shopMap.values.toList();
+
+      debugPrint('[CloudSync] linkAccount: found ${allShops.length} shop(s)');
+
+      if (allShops.isEmpty) {
+        return const CloudSyncLinkResult(
+          success: false,
+          error:
+              'No shop found for this account. '
+              'Make sure you are using shop owner credentials from shops.cave.technology.',
+        );
+      }
+
+      // Always return shops — let the UI show a selection dropdown
+      return CloudSyncLinkResult(success: true, shops: allShops);
+    } catch (e, st) {
+      debugPrint('[CloudSync] linkAccount: error $e\n$st');
+      return CloudSyncLinkResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Called after the user selects a shop from the multi-shop picker.
+  Future<CloudSyncLinkResult> completeLink(
+    String shopId,
+    String shopName,
+  ) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncLinkResult(
+          success: false,
+          error: 'Session expired. Please try linking again.',
+        );
+      }
+      await _finalizeLinkWithShop(shopId, shopName, token);
+      return const CloudSyncLinkResult(success: true);
+    } catch (e) {
+      debugPrint('[CloudSync] completeLink: error $e');
+      return CloudSyncLinkResult(success: false, error: e.toString());
+    }
+  }
+
+  Future<void> _finalizeLinkWithShop(
+    String shopId,
+    String shopName,
+    String token,
+  ) async {
+    await _prefs.setString(_kShopId, shopId);
+    await _prefs.setString(_kShopName, shopName);
+    await _prefs.setBool(_kEnabled, true);
+    debugPrint(
+      '[CloudSync] _finalizeLinkWithShop: shopId=$shopId shopName=$shopName',
+    );
+
+    // Fetch and cache entitlements (POS_SYNC feature check)
+    await _fetchAndCacheEntitlements(shopId, token);
+
+    // Pull shop name, phone, logo URL into local DB
+    await syncShopProfile();
+  }
+
+  /// Clears all stored sync state including the linked email.
+  Future<void> unlinkAccount() async {
+    await _prefs.setBool(_kEnabled, false);
+    await _prefs.setBool(_kPosSync, false);
+    await _prefs.setString(_kEmail, '');
+    await _prefs.setString(_kIdToken, '');
+    await _prefs.setString(_kRefreshToken, '');
+    await _prefs.setString(_kTokenExpiry, '');
+    await _prefs.setString(_kShopId, '');
+    await _prefs.setString(_kShopName, '');
+    await _prefs.setString(_kLogoUrl, '');
+  }
+
+  // ── State accessors ────────────────────────────────────────────────────────
+
+  Future<bool> isSyncEnabled() async =>
+      (await _prefs.getBool(_kEnabled)) ?? false;
+
+  Future<String?> getLinkedEmail() => _prefs.getString(_kEmail);
+
+  Future<String?> getLinkedShopId() async {
+    final v = await _prefs.getString(_kShopId);
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<String?> getLinkedShopName() async {
+    final v = await _prefs.getString(_kShopName);
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<String?> getShopLogoUrl() async {
+    final v = await _prefs.getString(_kLogoUrl);
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<bool> isPosSyncEnabled() async {
+    final cached = await _prefs.getBool(_kPosSync);
+    if (cached != null) return cached;
+    // Pref never set — refresh entitlements if sync is linked
+    final enabled = await isSyncEnabled();
+    if (!enabled) return false;
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token != null && shopId != null) {
+      await _fetchAndCacheEntitlements(shopId, token);
+      return (await _prefs.getBool(_kPosSync)) ?? false;
+    }
+    return false;
+  }
+
+  Future<DateTime?> getLastProductSync() async {
+    final v = await _prefs.getString(_kLastProductSync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastCustomerSync() async {
+    final v = await _prefs.getString(_kLastCustomerSync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastOrderPush() async {
+    final v = await _prefs.getString(_kLastOrderPush);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastCurrencySync() async {
+    final v = await _prefs.getString(_kLastCurrencySync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastCategorySync() async {
+    final v = await _prefs.getString(_kLastCategorySync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastBrandSync() async {
+    final v = await _prefs.getString(_kLastBrandSync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  Future<DateTime?> getLastOrderSync() async {
+    final v = await _prefs.getString(_kLastOrderSync);
+    return v == null ? null : DateTime.tryParse(v);
+  }
+
+  /// Returns the number of orders waiting to be uploaded to Firestore.
+  Future<int> getPendingOrdersCount() async {
+    final enabled = await isSyncEnabled();
+    if (!enabled) return 0;
+    try {
+      final result = await _db.db.rawQuery(
+        "SELECT COUNT(*) AS count FROM orders WHERE sync_status = 'pending'",
+      );
+      return (result.first['count'] as int?) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  // ── Token management ───────────────────────────────────────────────────────
+
+  Future<String?> _getValidToken() async {
+    final idToken = await _prefs.getString(_kIdToken);
+    final expiryStr = await _prefs.getString(_kTokenExpiry);
+
+    if (idToken != null &&
+        idToken.isNotEmpty &&
+        expiryStr != null &&
+        expiryStr.isNotEmpty) {
+      final expiry = DateTime.tryParse(expiryStr);
+      if (expiry != null &&
+          DateTime.now().isBefore(
+            expiry.subtract(const Duration(minutes: 5)),
+          )) {
+        return idToken;
+      }
+    }
+
+    debugPrint('[CloudSync] _getValidToken: token expired, refreshing');
+    return _refreshToken();
+  }
+
+  Future<String?> _refreshToken() async {
+    final refreshToken = await _prefs.getString(_kRefreshToken);
+    if (refreshToken == null || refreshToken.isEmpty) {
+      debugPrint('[CloudSync] _refreshToken: no refresh token stored');
+      return null;
+    }
+
+    try {
+      final res = await http.post(
+        Uri.parse(_tokenUrl),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'grant_type=refresh_token&refresh_token=$refreshToken',
+      );
+
+      debugPrint('[CloudSync] _refreshToken: status=${res.statusCode}');
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] _refreshToken: failed body=${res.body}');
+        return null;
+      }
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final newIdToken = data['id_token'] as String;
+      final newRefreshToken = data['refresh_token'] as String;
+      final expiresIn =
+          int.tryParse(data['expires_in'] as String? ?? '3600') ?? 3600;
+      final expiry = DateTime.now().add(Duration(seconds: expiresIn));
+
+      await _prefs.setString(_kIdToken, newIdToken);
+      await _prefs.setString(_kRefreshToken, newRefreshToken);
+      await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
+      debugPrint('[CloudSync] _refreshToken: OK');
+      return newIdToken;
+    } catch (e) {
+      debugPrint('[CloudSync] _refreshToken: error $e');
+      return null;
+    }
+  }
+
+  // ── Shop profile sync ──────────────────────────────────────────────────────
+
+  /// Fetches shop name, phone, address and logo URL from Firestore and updates
+  /// the local SQLite shop_profile row.
+  Future<CloudSyncResult> syncShopProfile() async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'Session expired.',
+        );
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'No linked shop.',
+        );
+      }
+
+      debugPrint('[CloudSync] syncShopProfile: GET shops/$shopId');
+      final res = await http.get(
+        Uri.parse('$_firestoreBase/shops/$shopId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      debugPrint('[CloudSync] syncShopProfile: status=${res.statusCode}');
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] syncShopProfile: error body=${res.body}');
+        return const CloudSyncResult(
+          success: false,
+          error: 'Failed to fetch shop profile.',
+        );
+      }
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final fields = data['fields'] as Map<String, dynamic>? ?? {};
+
+      final name = _extractName(fields);
+      final phone =
+          _getString(fields['phone']) ?? _getString(fields['phoneNumber']);
+      final address = _getString(fields['address']);
+      final logoUrl =
+          _getString(fields['imageUrl']) ??   // shops.cave.technology field
+          _getString(fields['logo']) ??
+          _getString(fields['logoUrl']) ??
+          _getString(fields['logoURL']) ??
+          _getString(fields['logoPath']);
+
+      // Cache logo URL in prefs for quick access
+      if (logoUrl != null && logoUrl.isNotEmpty) {
+        await _prefs.setString(_kLogoUrl, logoUrl);
+      }
+
+      // Download shop logo to local storage so it doesn't need to be
+      // fetched over the network on every app launch.
+      String? localLogoPath;
+      if (logoUrl != null && logoUrl.isNotEmpty) {
+        try {
+          final appDir = (await getApplicationSupportDirectory()).path;
+          final ext = _extFromUrl(logoUrl);
+          final destPath = p.join(appDir, 'logos', 'cloud_logo$ext');
+          final ok = await _downloadImageToFile(logoUrl, destPath);
+          if (ok) localLogoPath = destPath;
+        } catch (e) {
+          debugPrint('[CloudSync] syncShopProfile: logo download error $e');
+        }
+      }
+
+      // Update shop_profile in SQLite
+      final updates = <String, Object?>{};
+      if (name.isNotEmpty) updates['name'] = name;
+      if (phone != null) updates['phone'] = phone;
+      if (address != null) updates['address'] = address;
+      if (logoUrl != null) updates['cloud_logo_url'] = logoUrl;
+      if (localLogoPath != null) updates['logo_path'] = localLogoPath;
+
+      if (updates.isNotEmpty) {
+        await _db.db.update(
+          'shop_profile',
+          updates,
+          where: 'id = ?',
+          whereArgs: [1],
+        );
+        debugPrint('[CloudSync] syncShopProfile: updated local profile name=$name');
+      }
+
+      return const CloudSyncResult(success: true);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncShopProfile: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Entitlement check ──────────────────────────────────────────────────────
+
+  Future<void> _fetchAndCacheEntitlements(
+    String shopId,
+    String token,
+  ) async {
+    try {
+      debugPrint('[CloudSync] _fetchEntitlements: checking POS feature for shop=$shopId');
+      final headers = {'Authorization': 'Bearer $token'};
+
+      // Step 1: Fetch shop document to get planId
+      final shopRes = await http.get(
+        Uri.parse('$_firestoreBase/shops/$shopId'),
+        headers: headers,
+      );
+
+      if (shopRes.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] _fetchEntitlements: shop fetch failed status=${shopRes.statusCode}, defaulting enabled',
+        );
+        await _prefs.setBool(_kPosSync, true);
+        return;
+      }
+
+      final shopData = jsonDecode(shopRes.body) as Map<String, dynamic>;
+      final shopFields = shopData['fields'] as Map<String, dynamic>? ?? {};
+      final planId = _getString(shopFields['planId']);
+
+      if (planId == null || planId.isEmpty) {
+        debugPrint('[CloudSync] _fetchEntitlements: no planId on shop, defaulting disabled');
+        await _prefs.setBool(_kPosSync, false);
+        return;
+      }
+
+      // Step 2: Fetch plan document to get features array
+      final planRes = await http.get(
+        Uri.parse('$_firestoreBase/plans/$planId'),
+        headers: headers,
+      );
+
+      if (planRes.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] _fetchEntitlements: plan fetch failed status=${planRes.statusCode}, defaulting enabled',
+        );
+        await _prefs.setBool(_kPosSync, true);
+        return;
+      }
+
+      final planData = jsonDecode(planRes.body) as Map<String, dynamic>;
+      final planFields = planData['fields'] as Map<String, dynamic>? ?? {};
+
+      // Step 3: Check plan's features for 'POS' key.
+      // Supports two Firestore formats:
+      //   - Array of strings:  { arrayValue: { values: [{stringValue:'POS'},...] } }
+      //   - Map of booleans:   { mapValue: { fields: { POS: {booleanValue:true} } } }
+      bool posFound = false;
+      final featuresField = planFields['features'];
+      if (featuresField is Map) {
+        // Array format
+        final arrayValues =
+            (featuresField['arrayValue'] as Map?)?['values'] as List?;
+        if (arrayValues != null) {
+          posFound = arrayValues.any(
+            (v) => v is Map && _getString(v) == 'POS',
+          );
+        }
+        // Map format (if not found in array)
+        if (!posFound) {
+          final mapFields =
+              (featuresField['mapValue'] as Map?)?['fields'] as Map?;
+          if (mapFields != null) {
+            final posField = mapFields['POS'];
+            if (posField is Map) {
+              posFound = posField['booleanValue'] == true;
+            }
+          }
+        }
+      }
+
+      // If features array doesn't exist on plan, default to enabled (graceful degradation)
+      final hasFeaturesField = planFields.containsKey('features');
+      final posSyncEnabled = hasFeaturesField ? posFound : true;
+
+      await _prefs.setBool(_kPosSync, posSyncEnabled);
+      debugPrint(
+        '[CloudSync] _fetchEntitlements: planId=$planId, posSyncEnabled=$posSyncEnabled',
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] _fetchEntitlements: error $e — defaulting to enabled');
+      await _prefs.setBool(_kPosSync, true);
+    }
+  }
+
+  // ── Firestore shop queries ─────────────────────────────────────────────────
+
+  Future<List<CloudSyncShop>> _queryShopsByField(
+    String field,
+    String value,
+    String token,
+  ) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [
+              {'collectionId': 'shops'},
+            ],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': field},
+                'op': 'EQUAL',
+                'value': {'stringValue': value},
+              },
+            },
+          },
+        }),
+      );
+      return _parseShopResults(res);
+    } catch (e) {
+      debugPrint('[CloudSync] _queryShopsByField($field): error $e');
+      return [];
+    }
+  }
+
+  Future<List<CloudSyncShop>> _queryShopsArrayContains(
+    String field,
+    String value,
+    String token,
+  ) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [
+              {'collectionId': 'shops'},
+            ],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': field},
+                'op': 'ARRAY_CONTAINS',
+                'value': {'stringValue': value},
+              },
+            },
+          },
+        }),
+      );
+      return _parseShopResults(res);
+    } catch (e) {
+      debugPrint('[CloudSync] _queryShopsArrayContains($field): error $e');
+      return [];
+    }
+  }
+
+  List<CloudSyncShop> _parseShopResults(http.Response res) {
+    if (res.statusCode != 200) {
+      debugPrint(
+        '[CloudSync] _parseShopResults: status=${res.statusCode}',
+      );
+      return [];
+    }
+    final list = jsonDecode(res.body) as List;
+    final shops = <CloudSyncShop>[];
+    for (final item in list) {
+      if (item is! Map || item['document'] == null) continue;
+      final doc = item['document'] as Map<String, dynamic>;
+      final docName = doc['name'] as String;
+      final shopId = docName.split('/').last;
+      final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+      final name = _extractName(fields);
+      shops.add(
+        CloudSyncShop(shopId: shopId, name: name.isEmpty ? shopId : name),
+      );
+    }
+    return shops;
+  }
+
+  // ── Product sync (Firestore → SQLite) ─────────────────────────────────────
+
+  Future<CloudSyncResult> syncProductsFromCloud({SyncProgressCallback? onProgress}) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'Session expired. Please re-link your account.',
+        );
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'No linked shop found.',
+        );
+      }
+
+      debugPrint('[CloudSync] syncProducts: querying /products where shopId=$shopId');
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [
+              {'collectionId': 'products'},
+            ],
+            'where': {
+              'compositeFilter': {
+                'op': 'AND',
+                'filters': [
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'shopId'},
+                      'op': 'EQUAL',
+                      'value': {'stringValue': shopId},
+                    },
+                  },
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'isAvailable'},
+                      'op': 'EQUAL',
+                      'value': {'booleanValue': true},
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      );
+
+      debugPrint('[CloudSync] syncProducts: status=${res.statusCode}');
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] syncProducts: error body=${res.body}');
+        return CloudSyncResult(
+          success: false,
+          error: 'Firestore query failed (${res.statusCode})',
+        );
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      debugPrint('[CloudSync] syncProducts: docs=${docs.length}');
+
+      // Resolve app support directory once for all image downloads
+      final appDir = (await getApplicationSupportDirectory()).path;
+
+      int count = 0;
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docId = (doc['name'] as String).split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+
+        final name = _extractName(fields);
+        if (name.isEmpty) continue;
+
+        final sellPrice = _getDouble(fields['price']) ?? 0.0;
+        final stockQty = _getInt(fields['stockQuantity']) ?? 0;
+        final rawSku = _getString(fields['sku'])?.trim() ?? '';
+        final sku = rawSku.isNotEmpty ? rawSku : 'cloud_$docId';
+        final barcode = _getString(fields['barcode']) ?? '';
+        final isActive = _getBool(fields['isAvailable']) ?? true;
+        final lowStock = _getInt(fields['lowStockThreshold']) ?? 5;
+        final currency = _getString(fields['currency']) ?? 'USD';
+        final imageUrl =
+            _getString(fields['imageUrl']) ??
+            _getString(fields['image']) ??
+            _getString(fields['imagePath']);
+
+        // Download product image if present; skip if already on disk
+        String? localImagePath;
+        if (imageUrl != null && imageUrl.isNotEmpty) {
+          final ext = _extFromUrl(imageUrl);
+          final imgPath = p.join(appDir, 'product_images', 'cloud_$docId$ext');
+          final imgFile = File(imgPath);
+          if (!imgFile.existsSync()) {
+            await _downloadImageToFile(imageUrl, imgPath);
+          }
+          if (imgFile.existsSync()) localImagePath = imgPath;
+        }
+
+        final existingRows = await _db.db.query(
+          'products',
+          where: 'cloud_id = ?',
+          whereArgs: [docId],
+        );
+
+        // Resolve category from Firestore categoryId field → local category via cloud_id
+        int? localCategoryId;
+        final categoryCloudId = _getString(fields['categoryId']);
+        if (categoryCloudId != null && categoryCloudId.isNotEmpty) {
+          final catRows = await _db.db.query(
+            'categories',
+            columns: ['id'],
+            where: 'cloud_id = ?',
+            whereArgs: [categoryCloudId],
+            limit: 1,
+          );
+          if (catRows.isNotEmpty) {
+            localCategoryId = catRows.first['id'] as int?;
+          }
+        }
+
+        // Discount price
+        final discountPrice = _getDouble(fields['discountPrice']) ?? _getDouble(fields['discountedPrice']);
+
+        // Description from translations or flat field
+        String? description;
+        final translations = fields['translations'];
+        if (translations is Map) {
+          final enMap = (translations['mapValue'] as Map?)?['fields']?['en'];
+          if (enMap is Map) {
+            final enFields = (enMap['mapValue'] as Map?)?['fields'] as Map?;
+            if (enFields != null) {
+              description = _getString(enFields['description']);
+            }
+          }
+        }
+        description ??= _getString(fields['description']);
+
+        // Resolve brand from Firestore brandId → local brand via cloud_id
+        int? localBrandId;
+        final brandCloudId = _getString(fields['brandId']);
+        if (brandCloudId != null && brandCloudId.isNotEmpty) {
+          final brandRows = await _db.db.query(
+            'brands', columns: ['id'],
+            where: 'cloud_id = ?', whereArgs: [brandCloudId], limit: 1,
+          );
+          if (brandRows.isNotEmpty) {
+            localBrandId = brandRows.first['id'] as int?;
+          }
+        }
+
+        final productMap = <String, Object?>{
+          'name': name,
+          'sku': sku,
+          'barcode': barcode,
+          'cost_price': 0.0,
+          'sell_price': sellPrice,
+          'discount_price': discountPrice,
+          'description': description,
+          'stock_qty': stockQty,
+          'low_stock_threshold': lowStock,
+          'currency_code': currency,
+          'is_active': isActive ? 1 : 0,
+          'cloud_id': docId,
+          if (localCategoryId != null) 'category_id': localCategoryId,
+          if (localBrandId != null) 'brand_id': localBrandId,
+          if (localImagePath != null) 'image_path': localImagePath,
+        };
+
+        if (existingRows.isEmpty) {
+          await _db.db.insert('products', productMap);
+        } else {
+          await _db.db.update(
+            'products',
+            productMap,
+            where: 'cloud_id = ?',
+            whereArgs: [docId],
+          );
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      await _prefs.setString(
+        _kLastProductSync,
+        DateTime.now().toIso8601String(),
+      );
+      debugPrint('[CloudSync] syncProducts: done count=$count');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncProducts: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Customer sync (Firestore → SQLite) ────────────────────────────────────
+
+  Future<CloudSyncResult> syncCustomersFromCloud({SyncProgressCallback? onProgress}) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'Session expired. Please re-link your account.',
+        );
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(
+          success: false,
+          error: 'No linked shop found.',
+        );
+      }
+
+      debugPrint('[CloudSync] syncCustomers: querying /customers where shopId=$shopId');
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [
+              {'collectionId': 'customers'},
+            ],
+            'where': {
+              'compositeFilter': {
+                'op': 'AND',
+                'filters': [
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'shopId'},
+                      'op': 'EQUAL',
+                      'value': {'stringValue': shopId},
+                    },
+                  },
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'active'},
+                      'op': 'EQUAL',
+                      'value': {'booleanValue': true},
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      );
+
+      debugPrint('[CloudSync] syncCustomers: status=${res.statusCode}');
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] syncCustomers: error body=${res.body}');
+        return CloudSyncResult(
+          success: false,
+          error: 'Firestore query failed (${res.statusCode})',
+        );
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      int count = 0;
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docId = (doc['name'] as String).split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+
+        final name = _getString(fields['name']) ?? '';
+        if (name.isEmpty) continue;
+
+        final existingRows = await _db.db.query(
+          'customers',
+          where: 'cloud_id = ?',
+          whereArgs: [docId],
+        );
+
+        final customerMap = {
+          'name': name,
+          'phone':
+              _getString(fields['phoneNumber']) ?? _getString(fields['phone']),
+          'email': _getString(fields['email']),
+          'address': _getString(fields['address']),
+          'city': _getString(fields['city']),
+          'image_url': _getString(fields['imageUrl']),
+          'credit_limit': _getDouble(fields['balance']),
+          'total_spent': _getDouble(fields['totalSpent']) ?? 0.0,
+          'total_orders': _getInt(fields['totalOrders']) ?? 0,
+          'notes': _getString(fields['notes']),
+          'cloud_id': docId,
+        };
+
+        if (existingRows.isEmpty) {
+          await _db.db.insert('customers', customerMap);
+        } else {
+          await _db.db.update(
+            'customers',
+            customerMap,
+            where: 'cloud_id = ?',
+            whereArgs: [docId],
+          );
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      await _prefs.setString(
+        _kLastCustomerSync,
+        DateTime.now().toIso8601String(),
+      );
+      debugPrint('[CloudSync] syncCustomers: done count=$count');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncCustomers: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Currency sync (Firestore → SQLite) ────────────────────────────────────
+
+  Future<CloudSyncResult> syncCurrenciesFromCloud({SyncProgressCallback? onProgress}) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(success: false, error: 'Session expired.');
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(success: false, error: 'No linked shop.');
+      }
+
+      debugPrint('[CloudSync] syncCurrencies: querying /currencies where shopId=$shopId');
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'currencies'}],
+            'where': {
+              'compositeFilter': {
+                'op': 'AND',
+                'filters': [
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'shopId'},
+                      'op': 'EQUAL',
+                      'value': {'stringValue': shopId},
+                    },
+                  },
+                  {
+                    'fieldFilter': {
+                      'field': {'fieldPath': 'isActive'},
+                      'op': 'EQUAL',
+                      'value': {'booleanValue': true},
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      );
+
+      if (res.statusCode != 200) {
+        return CloudSyncResult(
+          success: false,
+          error: 'Firestore query failed (${res.statusCode})',
+        );
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      int count = 0;
+      String? cloudBaseCurrency;
+
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+
+        final code = _getString(fields['code']) ?? '';
+        if (code.isEmpty) continue;
+
+        final name = _getString(fields['name']) ?? code;
+        final symbol = _getString(fields['symbol']) ?? code;
+        final rate = _getDouble(fields['exchangeRate']) ?? 1.0;
+        final isBase = _getBool(fields['isBase']) ?? false;
+
+        if (isBase) cloudBaseCurrency = code;
+
+        final existing = await _db.db.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: [code],
+        );
+
+        final decimalPlaces = _getInt(fields['decimalPlaces']) ?? 2;
+        final symbolPosition = _getString(fields['symbolPosition']) ?? 'before';
+        final nameAr = _getString(fields['nameAr']);
+
+        final currencyMap = <String, Object?>{
+          'code': code,
+          'name': name,
+          'symbol': symbol,
+          'rate_to_base': rate,
+          'is_base': isBase ? 1 : 0,
+          'decimal_places': decimalPlaces,
+          'symbol_position': symbolPosition,
+          'name_ar': nameAr,
+        };
+
+        if (existing.isEmpty) {
+          await _db.db.insert('currencies', currencyMap);
+        } else {
+          await _db.db.update(
+            'currencies',
+            currencyMap,
+            where: 'code = ?',
+            whereArgs: [code],
+          );
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      // Sync base currency from cloud to local shop profile
+      if (cloudBaseCurrency != null) {
+        await _db.db.update(
+          'shop_profile',
+          {'base_currency': cloudBaseCurrency},
+          where: 'id = ?',
+          whereArgs: [1],
+        );
+      }
+
+      await _prefs.setString(_kLastCurrencySync, DateTime.now().toIso8601String());
+      debugPrint('[CloudSync] syncCurrencies: done count=$count (base=$cloudBaseCurrency)');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncCurrencies: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Category sync (Firestore → SQLite) ───────────────────────────────────
+
+  Future<CloudSyncResult> syncCategoriesFromCloud({SyncProgressCallback? onProgress}) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(success: false, error: 'Session expired.');
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(success: false, error: 'No linked shop.');
+      }
+
+      debugPrint('[CloudSync] syncCategories: querying /categories where shopId=$shopId');
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'categories'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+          },
+        }),
+      );
+
+      if (res.statusCode != 200) {
+        return CloudSyncResult(
+          success: false,
+          error: 'Firestore query failed (${res.statusCode})',
+        );
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      int count = 0;
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docId = (doc['name'] as String).split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+
+        final name = _extractName(fields);
+        if (name.isEmpty) continue;
+
+        // Check by cloud_id first, then by name to avoid duplicates
+        final byCloudId = await _db.db.query(
+          'categories',
+          where: 'cloud_id = ?',
+          whereArgs: [docId],
+        );
+
+        // Extract additional fields
+        final imageField = fields['image'];
+        String? imageUrl;
+        if (imageField is Map) {
+          // Try nested object: image.mapValue.fields.url.stringValue
+          final mapFields = (imageField['mapValue'] as Map?)?['fields'] as Map?;
+          if (mapFields != null) {
+            imageUrl = _getString(mapFields['url']);
+          }
+          // Fallback to direct string
+          imageUrl ??= _getString(imageField);
+        }
+        imageUrl ??= _getString(fields['imageUrl']);
+        final displayOrder = _getInt(fields['displayOrder']) ?? _getInt(fields['order']) ?? 0;
+        final isActive = _getBool(fields['isActive']) ?? true;
+        final createdAtStr = fields['createdAt']?['timestampValue'] as String?;
+        final updatedAtStr = fields['updatedAt']?['timestampValue'] as String?;
+
+        final catData = <String, Object?>{
+          'name': name,
+          'cloud_id': docId,
+          'image_url': imageUrl,
+          'display_order': displayOrder,
+          'is_active': isActive ? 1 : 0,
+          'created_at': createdAtStr,
+          'updated_at': updatedAtStr,
+        };
+
+        if (byCloudId.isNotEmpty) {
+          await _db.db.update(
+            'categories',
+            catData,
+            where: 'cloud_id = ?',
+            whereArgs: [docId],
+          );
+        } else {
+          final byName = await _db.db.query(
+            'categories',
+            where: 'name = ?',
+            whereArgs: [name],
+          );
+          if (byName.isNotEmpty) {
+            await _db.db.update(
+              'categories',
+              catData,
+              where: 'name = ?',
+              whereArgs: [name],
+            );
+          } else {
+            await _db.db.insert('categories', catData);
+          }
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      // Resolve parentId in a second pass (all categories must exist first)
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docId = (doc['name'] as String).split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+        final parentCloudId = _getString(fields['parentId']);
+        if (parentCloudId != null && parentCloudId.isNotEmpty) {
+          final parentRows = await _db.db.query(
+            'categories', columns: ['id'],
+            where: 'cloud_id = ?', whereArgs: [parentCloudId], limit: 1,
+          );
+          if (parentRows.isNotEmpty) {
+            await _db.db.update(
+              'categories',
+              {'parent_id': parentRows.first['id']},
+              where: 'cloud_id = ?', whereArgs: [docId],
+            );
+          }
+        }
+      }
+
+      await _prefs.setString(_kLastCategorySync, DateTime.now().toIso8601String());
+      debugPrint('[CloudSync] syncCategories: done count=$count');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncCategories: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Brand sync (Firestore → local /brands) ──────────────────────────────
+
+  Future<CloudSyncResult> syncBrandsFromCloud({SyncProgressCallback? onProgress}) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(success: false, error: 'Session expired.');
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) {
+        return const CloudSyncResult(success: false, error: 'No linked shop.');
+      }
+
+      debugPrint('[CloudSync] syncBrands: querying /brands where shopId=$shopId');
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'brands'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+          },
+        }),
+      );
+
+      if (res.statusCode != 200) {
+        return CloudSyncResult(
+          success: false,
+          error: 'Firestore query failed (${res.statusCode})',
+        );
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      int count = 0;
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docId = (doc['name'] as String).split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+
+        final name = _extractName(fields);
+        if (name.isEmpty) continue;
+
+        // Extract additional fields
+        final imageUrl = _getString(fields['imageUrl']) ?? _getString(fields['logoUrl']);
+        final isActive = _getBool(fields['isActive']) ?? true;
+        final displayOrder = _getInt(fields['displayOrder']) ?? _getInt(fields['order']) ?? 0;
+        final createdAtStr = fields['createdAt']?['timestampValue'] as String?;
+        final updatedAtStr = fields['updatedAt']?['timestampValue'] as String?;
+
+        final brandData = <String, Object?>{
+          'name': name,
+          'cloud_id': docId,
+          'image_url': imageUrl,
+          'is_active': isActive ? 1 : 0,
+          'display_order': displayOrder,
+          'created_at': createdAtStr,
+          'updated_at': updatedAtStr,
+        };
+
+        // Check by cloud_id first, then by name to avoid duplicates
+        final byCloudId = await _db.db.query(
+          'brands',
+          where: 'cloud_id = ?',
+          whereArgs: [docId],
+        );
+
+        if (byCloudId.isNotEmpty) {
+          await _db.db.update(
+            'brands',
+            brandData,
+            where: 'cloud_id = ?',
+            whereArgs: [docId],
+          );
+        } else {
+          final byName = await _db.db.query(
+            'brands',
+            where: 'name = ?',
+            whereArgs: [name],
+          );
+          if (byName.isNotEmpty) {
+            await _db.db.update(
+              'brands',
+              brandData,
+              where: 'name = ?',
+              whereArgs: [name],
+            );
+          } else {
+            await _db.db.insert('brands', brandData);
+          }
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      await _prefs.setString(_kLastBrandSync, DateTime.now().toIso8601String());
+      debugPrint('[CloudSync] syncBrands: done count=$count');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncBrands: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Currency push (POS → Firestore /currencies) ─────────────────────────
+
+  /// Finds the Firestore document ID for a currency by shopId + code.
+  /// Queries by shopId only (single field – no composite index needed),
+  /// then filters by code client-side.
+  Future<String?> _findCurrencyDocId(String token, String shopId, String code) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'currencies'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+          },
+        }),
+      );
+      if (res.statusCode == 200) {
+        final list = jsonDecode(res.body) as List;
+        for (final item in list) {
+          if (item is Map && item['document'] != null) {
+            final fields = item['document']['fields'] as Map<String, dynamic>?;
+            final docCode = fields?['code']?['stringValue'] as String?;
+            if (docCode == code) {
+              final docName = item['document']['name'] as String;
+              return docName.split('/').last;
+            }
+          }
+        }
+      } else {
+        debugPrint('[CloudSync] _findCurrencyDocId: HTTP ${res.statusCode} ${res.body}');
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] _findCurrencyDocId: error $e');
+    }
+    return null;
+  }
+
+  /// Pushes a currency to Firestore `/currencies`.
+  /// Creates if not exists, updates if found.
+  Future<bool> pushCurrencyToCloud(CurrencyEntity c) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final shopRows = await _db.db.query('shop_profile', limit: 1);
+      final baseCurrency = shopRows.isNotEmpty
+          ? (shopRows.first['base_currency'] as String? ?? 'USD')
+          : 'USD';
+      final isBase = c.code == baseCurrency;
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'code': {'stringValue': c.code},
+        'name': {'stringValue': c.name},
+        'nameAr': {'stringValue': c.nameAr ?? ''},
+        'symbol': {'stringValue': c.symbol},
+        'exchangeRate': {'doubleValue': c.rateToBase},
+        'isBase': {'booleanValue': isBase},
+        'decimalPlaces': {'integerValue': '${c.decimalPlaces}'},
+        'symbolPosition': {'stringValue': c.symbolPosition},
+        'spaceBetweenAmountAndSymbol': {'booleanValue': true},
+        'isActive': {'booleanValue': true},
+        'updatedAt': {'timestampValue': now},
+      };
+
+      final existingDocId = await _findCurrencyDocId(token, shopId, c.code);
+
+      if (existingDocId != null) {
+        // Update existing document
+        debugPrint('[CloudSync] pushCurrency: updating ${c.code} (doc=$existingDocId)');
+        final res = await http.patch(
+          Uri.parse('$_firestoreBase/currencies/$existingDocId'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushCurrency PATCH failed: ${res.statusCode} ${res.body}');
+        }
+        return res.statusCode == 200;
+      } else {
+        // Create new document
+        debugPrint('[CloudSync] pushCurrency: creating ${c.code}');
+        fields['createdAt'] = {'timestampValue': now};
+        final res = await http.post(
+          Uri.parse('$_firestoreBase/currencies'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushCurrency POST failed: ${res.statusCode} ${res.body}');
+        }
+        return res.statusCode == 200;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] pushCurrencyToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Deletes a currency from Firestore `/currencies` by shopId + code.
+  Future<bool> deleteCurrencyFromCloud(String code) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final docId = await _findCurrencyDocId(token, shopId, code);
+      if (docId == null) return true; // Already gone
+
+      final res = await http.delete(
+        Uri.parse('$_firestoreBase/currencies/$docId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('[CloudSync] deleteCurrencyFromCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Updates `isBase` flags on all currencies for the linked shop in Firestore.
+  /// Sets `isBase: true` on [newBaseCode] and `isBase: false` on all others.
+  Future<bool> pushBaseCurrencyToCloud(String newBaseCode) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      // Fetch all currencies for this shop
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'currencies'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+          },
+        }),
+      );
+
+      if (res.statusCode != 200) return false;
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      // Update each document's isBase flag
+      for (final item in docs) {
+        final doc = item['document'] as Map<String, dynamic>;
+        final docName = doc['name'] as String;
+        final docId = docName.split('/').last;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+        final code = _getString(fields['code']) ?? '';
+
+        await http.patch(
+          Uri.parse('$_firestoreBase/currencies/$docId?updateMask.fieldPaths=isBase&updateMask.fieldPaths=updatedAt'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'fields': {
+              'isBase': {'booleanValue': code == newBaseCode},
+              'updatedAt': {'timestampValue': now},
+            },
+          }),
+        );
+      }
+
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushBaseCurrencyToCloud: error $e');
+      return false;
+    }
+  }
+
+  // ── Order push (SQLite → Firestore /orders) ─────────────────────────────
+
+  /// Pushes [order] and its [items] to the Firestore `/orders` collection
+  /// using the web app's `OrderRecord` schema, then marks local sync_status.
+  Future<CloudSyncResult> pushOrderToCloud(
+    OrderEntity order,
+    List<OrderItemEntity> items,
+  ) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return const CloudSyncResult(success: false);
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return const CloudSyncResult(success: false);
+
+      final ok = await _pushRawOrderToCloud(
+        token: token,
+        shopId: shopId,
+        orderId: order.id,
+        createdAt: order.createdAt,
+        customerId: order.customerId,
+        notes: order.notes,
+        subtotal: order.subtotal,
+        discountAmount: order.discountAmount,
+        taxAmount: order.taxAmount,
+        totalAmount: order.totalAmount,
+        paidAmount: order.paidAmount,
+        dueAmount: order.dueAmount,
+        currencyCode: order.currencyCode,
+        exchangeRate: order.exchangeRate,
+        paymentMethod: order.paymentMethod,
+        status: order.status,
+        itemRows: items
+            .map((i) => {
+                  'product_id': i.productId,
+                  'product_name': i.productName,
+                  'qty': i.qty,
+                  'unit_price': i.unitPrice,
+                  'discount': i.discount,
+                  'line_total': i.lineTotal,
+                })
+            .toList(),
+      );
+
+      if (ok) {
+        await _prefs.setString(_kLastOrderPush, DateTime.now().toIso8601String());
+        try {
+          await _db.db.update(
+            'orders',
+            {'sync_status': 'synced'},
+            where: 'id = ?',
+            whereArgs: [order.id],
+          );
+        } catch (_) {}
+        return const CloudSyncResult(success: true, count: 1);
+      }
+      return const CloudSyncResult(success: false);
+    } catch (e) {
+      debugPrint('[CloudSync] pushOrderToCloud: error $e');
+      return const CloudSyncResult(success: false);
+    }
+  }
+
+  /// Retries all orders with [sync_status = 'pending'].
+  Future<CloudSyncResult> retryPendingOrders({SyncProgressCallback? onProgress}) async {
+    try {
+      final enabled = await isSyncEnabled();
+      if (!enabled) {
+        return const CloudSyncResult(success: false, error: 'Not linked.');
+      }
+
+      final token = await _getValidToken();
+      if (token == null) {
+        return const CloudSyncResult(success: false, error: 'Session expired.');
+      }
+
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return const CloudSyncResult(success: false);
+
+      final pendingOrders = await _db.db.rawQuery(
+        "SELECT * FROM orders WHERE sync_status = 'pending' ORDER BY created_at ASC LIMIT 50",
+      );
+
+      debugPrint('[CloudSync] retryPendingOrders: ${pendingOrders.length} pending');
+
+      if (pendingOrders.isEmpty) {
+        return const CloudSyncResult(success: true, count: 0);
+      }
+
+      int successCount = 0;
+      for (final row in pendingOrders) {
+        final orderId = row['id'] as int;
+        final itemRows = await _db.db.rawQuery(
+          'SELECT * FROM order_items WHERE order_id = ?',
+          [orderId],
+        );
+
+        final ok = await _pushRawOrderToCloud(
+          token: token,
+          shopId: shopId,
+          orderId: orderId,
+          createdAt: row['created_at'] as String? ?? '',
+          customerId: row['customer_id'] as int?,
+          notes: row['notes'] as String?,
+          subtotal: (row['subtotal'] as num?)?.toDouble() ?? 0,
+          discountAmount: (row['discount_amount'] as num?)?.toDouble() ?? 0,
+          taxAmount: (row['tax_amount'] as num?)?.toDouble() ?? 0,
+          totalAmount: (row['total_amount'] as num?)?.toDouble() ?? 0,
+          paidAmount: (row['paid_amount'] as num?)?.toDouble() ?? 0,
+          dueAmount: (row['due_amount'] as num?)?.toDouble() ?? 0,
+          currencyCode: row['currency_code'] as String? ?? 'USD',
+          exchangeRate: (row['exchange_rate'] as num?)?.toDouble() ?? 1.0,
+          paymentMethod: row['payment_method'] as String? ?? 'cash',
+          status: row['status'] as String? ?? 'completed',
+          itemRows: itemRows.map((r) => Map<String, dynamic>.from(r)).toList(),
+        );
+
+        if (ok) {
+          await _db.db.update(
+            'orders',
+            {'sync_status': 'synced'},
+            where: 'id = ?',
+            whereArgs: [orderId],
+          );
+          successCount++;
+        } else {
+          debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
+        }
+        onProgress?.call(successCount, pendingOrders.length);
+      }
+
+      if (successCount > 0) {
+        await _prefs.setString(_kLastOrderPush, DateTime.now().toIso8601String());
+      }
+
+      debugPrint('[CloudSync] retryPendingOrders: pushed $successCount/${pendingOrders.length}');
+      return CloudSyncResult(success: true, count: successCount);
+    } catch (e, st) {
+      debugPrint('[CloudSync] retryPendingOrders: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Maps POS status → web app status.
+  String _mapOrderStatus(String posStatus, double paidAmount, double totalAmount) {
+    if (paidAmount <= 0) return 'unpaid';
+    if (paidAmount >= totalAmount) return 'paid';
+    return 'partially_paid';
+  }
+
+  /// Resolves a local customer ID to its Firestore `cloud_id`.
+  Future<String?> _resolveCustomerCloudId(int? localId) async {
+    if (localId == null) return null;
+    final rows = await _db.db.query(
+      'customers',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['cloud_id'] as String?;
+  }
+
+  /// Resolves a local product ID to its Firestore `cloud_id`.
+  Future<String?> _resolveProductCloudId(int localId) async {
+    final rows = await _db.db.query(
+      'products',
+      columns: ['cloud_id'],
+      where: 'id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['cloud_id'] as String?;
+  }
+
+  /// Gets or creates a "Walk-in Customer" in Firestore for orders without a customer.
+  Future<String?> _getOrCreateWalkInCustomerId(String token, String shopId) async {
+    // Check cache first
+    final cached = await _prefs.getString(_kWalkInCustomerId);
+    if (cached != null && cached.isNotEmpty) return cached;
+
+    try {
+      // Query for existing walk-in customer (by shopId only, filter name client-side)
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'customers'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+          },
+        }),
+      );
+
+      if (res.statusCode == 200) {
+        final list = jsonDecode(res.body) as List;
+        for (final item in list) {
+          if (item is Map && item['document'] != null) {
+            final fields = item['document']['fields'] as Map<String, dynamic>?;
+            final name = fields?['name']?['stringValue'] as String?;
+            if (name == 'Walk-in Customer') {
+              final docName = item['document']['name'] as String;
+              final docId = docName.split('/').last;
+              await _prefs.setString(_kWalkInCustomerId, docId);
+              return docId;
+            }
+          }
+        }
+      }
+
+      // Create walk-in customer
+      final now = DateTime.now().toUtc().toIso8601String();
+      final createRes = await http.post(
+        Uri.parse('$_firestoreBase/customers'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'name': {'stringValue': 'Walk-in Customer'},
+            'shopId': {'stringValue': shopId},
+            'active': {'booleanValue': true},
+            'createdAt': {'timestampValue': now},
+            'updatedAt': {'timestampValue': now},
+          },
+        }),
+      );
+
+      if (createRes.statusCode == 200) {
+        final data = jsonDecode(createRes.body) as Map<String, dynamic>;
+        final docName = data['name'] as String;
+        final docId = docName.split('/').last;
+        await _prefs.setString(_kWalkInCustomerId, docId);
+        return docId;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] _getOrCreateWalkInCustomerId: error $e');
+    }
+    return null;
+  }
+
+  /// Pushes a single order to Firestore `/orders` matching the web app's
+  /// `OrderRecord.toJSON()` schema.
+  Future<bool> _pushRawOrderToCloud({
+    required String token,
+    required String shopId,
+    required int orderId,
+    required String createdAt,
+    int? customerId,
+    String? notes,
+    required double subtotal,
+    required double discountAmount,
+    required double taxAmount,
+    required double totalAmount,
+    required double paidAmount,
+    required double dueAmount,
+    required String currencyCode,
+    required double exchangeRate,
+    required String paymentMethod,
+    required String status,
+    required List<Map<String, dynamic>> itemRows,
+  }) async {
+    try {
+      final digits = createdAt.codeUnits
+          .where((c) => c >= 48 && c <= 57)
+          .map(String.fromCharCode)
+          .join();
+      final docId = 'pos_${orderId}_$digits';
+
+      final createdAtDt =
+          DateTime.tryParse(createdAt)?.toUtc() ?? DateTime.now().toUtc();
+      final now = DateTime.now().toUtc();
+
+      // Resolve customer cloud_id; fall back to walk-in
+      String? customerCloudId = await _resolveCustomerCloudId(customerId);
+      String customerName = 'Walk-in Customer';
+      if (customerCloudId == null) {
+        customerCloudId = await _getOrCreateWalkInCustomerId(token, shopId);
+      } else {
+        // Look up name from local DB
+        if (customerId != null) {
+          final rows = await _db.db.query(
+            'customers',
+            columns: ['name'],
+            where: 'id = ?',
+            whereArgs: [customerId],
+            limit: 1,
+          );
+          if (rows.isNotEmpty) {
+            customerName = rows.first['name'] as String? ?? 'Walk-in Customer';
+          }
+        }
+      }
+
+      // Generate invoice ID: INV-YYYY-POS-{orderId}
+      final year = createdAtDt.year;
+      final invoiceId = 'INV-$year-POS-${orderId.toString().padLeft(5, '0')}';
+
+      // Map status
+      final webStatus = _mapOrderStatus(status, paidAmount, totalAmount);
+
+      // Build items array matching OrderLineItem.toJSON()
+      final itemValues = <Map<String, dynamic>>[];
+      for (final r in itemRows) {
+        final productLocalId = r['product_id'] as int? ?? 0;
+        final productCloudId = await _resolveProductCloudId(productLocalId);
+
+        itemValues.add({
+          'mapValue': {
+            'fields': {
+              'productId': {'stringValue': productCloudId ?? '$productLocalId'},
+              'productName': {'stringValue': '${r['product_name'] ?? ''}'},
+              'productNameAr': {'stringValue': ''},
+              'sku': {'stringValue': ''},
+              'quantity': {'integerValue': '${r['qty'] ?? 0}'},
+              'unitPrice': {
+                'doubleValue': (r['unit_price'] as num?)?.toDouble() ?? 0,
+              },
+              'cost': {'doubleValue': 0},
+              'discount': {
+                'doubleValue': (r['discount'] as num?)?.toDouble() ?? 0,
+              },
+              'total': {
+                'doubleValue': (r['line_total'] as num?)?.toDouble() ?? 0,
+              },
+              'variationId': {'nullValue': null},
+              'variationName': {'nullValue': null},
+            },
+          },
+        });
+      }
+
+      // Build full OrderRecord-compatible document
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'invoiceId': {'stringValue': invoiceId},
+        'customerId': {'stringValue': customerCloudId ?? ''},
+        'customerName': {'stringValue': customerName},
+        'source': {'stringValue': 'pos'},
+        'subtotal': {'doubleValue': subtotal},
+        'discountType': {'nullValue': null},
+        'discountValue': {'doubleValue': 0},
+        'discountAmount': {'doubleValue': discountAmount},
+        'tax': {'doubleValue': taxAmount},
+        'totalAmount': {'doubleValue': totalAmount},
+        'paidAmount': {'doubleValue': paidAmount},
+        'dueAmount': {'doubleValue': dueAmount},
+        'paymentMethod': {'stringValue': paymentMethod},
+        'status': {'stringValue': webStatus},
+        'payments': {'arrayValue': {'values': []}},
+        'currency': {'stringValue': currencyCode},
+        'secondaryCurrency': {'nullValue': null},
+        'exchangeRate': {'doubleValue': exchangeRate},
+        'stockDeducted': {'booleanValue': false},
+        'saleDate': {'timestampValue': createdAtDt.toIso8601String()},
+        'notes': notes != null && notes.isNotEmpty
+            ? {'stringValue': notes}
+            : {'nullValue': null},
+        'createdBy': {'nullValue': null},
+        'createdAt': {'timestampValue': createdAtDt.toIso8601String()},
+        'updatedAt': {'timestampValue': now.toIso8601String()},
+        'items': {'arrayValue': {'values': itemValues}},
+      };
+
+      final res = await http.patch(
+        Uri.parse('$_firestoreBase/orders/$docId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'fields': fields}),
+      );
+
+      debugPrint(
+        '[CloudSync] _pushRawOrderToCloud: status=${res.statusCode} docId=$docId',
+      );
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] _pushRawOrderToCloud: error body=${res.body}');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] _pushRawOrderToCloud: error $e');
+      return false;
+    }
+  }
+
+  // ── Order pull (Firestore → POS) ──────────────────────────────────────────
+
+  /// Pulls orders from Firestore that are newer than the last sync timestamp.
+  Future<CloudSyncResult> syncOrdersFromCloud({
+    SyncProgressCallback? onProgress,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return const CloudSyncResult(success: false);
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return const CloudSyncResult(success: false);
+
+      // Query orders for this shop
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [{'collectionId': 'orders'}],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'shopId'},
+                'op': 'EQUAL',
+                'value': {'stringValue': shopId},
+              },
+            },
+            'orderBy': [
+              {'field': {'fieldPath': 'createdAt'}, 'direction': 'DESCENDING'},
+            ],
+            'limit': 200,
+          },
+        }),
+      );
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] syncOrdersFromCloud: HTTP ${res.statusCode}');
+        return CloudSyncResult(success: false, error: 'HTTP ${res.statusCode}');
+      }
+
+      final docs = (jsonDecode(res.body) as List)
+          .where((item) => item is Map && item['document'] != null)
+          .toList();
+
+      int count = 0;
+      final lastSync = await getLastOrderSync();
+
+      for (int i = 0; i < docs.length; i++) {
+        final doc = docs[i];
+        final docName = doc['document']['name'] as String;
+        final cloudId = docName.split('/').last;
+        final fields = doc['document']['fields'] as Map<String, dynamic>;
+
+        // Skip POS-originated orders (already local)
+        final source = fields['source']?['stringValue'] as String? ?? '';
+        if (source == 'pos') continue;
+
+        // Parse updatedAt for change detection
+        final updatedAtStr = fields['updatedAt']?['timestampValue'] as String?;
+        final updatedAt = updatedAtStr != null ? DateTime.tryParse(updatedAtStr) : null;
+        if (lastSync != null && updatedAt != null && updatedAt.isBefore(lastSync)) {
+          continue;
+        }
+
+        // Check if already exists locally
+        final existing = await _db.db.query(
+          'orders',
+          where: 'cloud_id = ?',
+          whereArgs: [cloudId],
+          limit: 1,
+        );
+
+        // Parse fields
+        final invoiceId = fields['invoiceId']?['stringValue'] as String? ?? cloudId;
+        final subtotal = _fDouble(fields['subtotal']);
+        final discountAmount = _fDouble(fields['discountAmount']);
+        final tax = _fDouble(fields['tax']);
+        final totalAmount = _fDouble(fields['totalAmount']);
+        final paidAmount = _fDouble(fields['paidAmount']);
+        final dueAmount = _fDouble(fields['dueAmount']);
+        final currency = fields['currency']?['stringValue'] as String? ?? 'USD';
+        final exchangeRate = _fDouble(fields['exchangeRate'], fallback: 1.0);
+        final paymentMethod = fields['paymentMethod']?['stringValue'] as String? ?? 'cash';
+        final webStatus = fields['status']?['stringValue'] as String? ?? 'unpaid';
+        final createdAtStr = fields['createdAt']?['timestampValue'] as String?;
+        final saleDate = fields['saleDate']?['timestampValue'] as String?;
+        final dateStr = saleDate ?? createdAtStr ?? DateTime.now().toIso8601String();
+
+        // Map web status to POS status
+        String posStatus;
+        switch (webStatus) {
+          case 'paid':
+            posStatus = 'completed';
+            break;
+          case 'partially_paid':
+            posStatus = 'completed';
+            break;
+          default:
+            posStatus = 'due';
+        }
+
+        final notes = _getString(fields['notes']);
+        final customerName = _getString(fields['customerName']);
+
+        final orderData = <String, Object?>{
+          'receipt_number': invoiceId,
+          'customer_id': null, // web orders don't map to local customer IDs
+          'customer_name': customerName,
+          'user_id': 1, // default admin user for pulled orders
+          'subtotal': subtotal,
+          'discount_amount': discountAmount,
+          'tax_amount': tax,
+          'total_amount': totalAmount,
+          'paid_amount': paidAmount,
+          'due_amount': dueAmount,
+          'currency_code': currency,
+          'exchange_rate': exchangeRate,
+          'payment_method': paymentMethod,
+          'status': posStatus,
+          'notes': notes,
+          'sync_status': 'synced',
+          'cloud_id': cloudId,
+          'source': 'web',
+          'updated_at': updatedAtStr,
+          'created_at': dateStr,
+        };
+
+        if (existing.isEmpty) {
+          final orderId = await _db.db.insert('orders', orderData);
+          // Insert order items
+          await _insertCloudOrderItems(orderId, fields);
+        } else {
+          final localId = existing.first['id'] as int;
+          orderData.remove('receipt_number'); // don't change the receipt number
+          await _db.db.update('orders', orderData, where: 'id = ?', whereArgs: [localId]);
+        }
+        count++;
+        onProgress?.call(count, docs.length);
+      }
+
+      await _prefs.setString(_kLastOrderSync, DateTime.now().toIso8601String());
+      debugPrint('[CloudSync] syncOrdersFromCloud: pulled $count orders');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e, st) {
+      debugPrint('[CloudSync] syncOrdersFromCloud: error $e\n$st');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Inserts order items from a Firestore order document.
+  Future<void> _insertCloudOrderItems(int orderId, Map<String, dynamic> fields) async {
+    final itemsArray = fields['items']?['arrayValue']?['values'] as List?;
+    if (itemsArray == null) return;
+
+    for (final item in itemsArray) {
+      final f = (item as Map?)?['mapValue']?['fields'] as Map<String, dynamic>?;
+      if (f == null) continue;
+
+      final productName = f['productName']?['stringValue'] as String? ?? '';
+      final qty = int.tryParse(f['quantity']?['integerValue']?.toString() ?? '0') ?? 0;
+      final unitPrice = _fDouble(f['unitPrice']);
+      final discount = _fDouble(f['discount']);
+      final lineTotal = _fDouble(f['total'], fallback: unitPrice * qty - discount);
+
+      await _db.db.insert('order_items', {
+        'order_id': orderId,
+        'product_id': 0, // cloud orders don't map to local product IDs
+        'product_name': productName,
+        'qty': qty,
+        'unit_price': unitPrice,
+        'discount': discount,
+        'line_total': lineTotal,
+      });
+    }
+  }
+
+  /// Helper to extract a double from Firestore field value.
+  double _fDouble(dynamic field, {double fallback = 0.0}) {
+    if (field == null) return fallback;
+    if (field is Map) {
+      if (field.containsKey('doubleValue')) {
+        return (field['doubleValue'] as num?)?.toDouble() ?? fallback;
+      }
+      if (field.containsKey('integerValue')) {
+        return double.tryParse(field['integerValue'].toString()) ?? fallback;
+      }
+    }
+    return fallback;
+  }
+
+  // ── Product push (POS → Firestore) ──────────────────────────────────────
+
+  /// Pushes a single product to Firestore `/products`.
+  Future<bool> pushProductToCloud(int localProductId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final rows = await _db.db.query('products', where: 'id = ?', whereArgs: [localProductId], limit: 1);
+      if (rows.isEmpty) return false;
+      final p = rows.first;
+
+      final cloudId = p['cloud_id'] as String?;
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      // Resolve category cloud_id
+      String? categoryCloudId;
+      final catId = p['category_id'] as int?;
+      if (catId != null) {
+        final catRows = await _db.db.query('categories', columns: ['cloud_id'], where: 'id = ?', whereArgs: [catId], limit: 1);
+        if (catRows.isNotEmpty) categoryCloudId = catRows.first['cloud_id'] as String?;
+      }
+
+      // Resolve brand cloud_id
+      String? brandCloudId;
+      final bId = p['brand_id'] as int?;
+      if (bId != null) {
+        final bRows = await _db.db.query('brands', columns: ['cloud_id'], where: 'id = ?', whereArgs: [bId], limit: 1);
+        if (bRows.isNotEmpty) brandCloudId = bRows.first['cloud_id'] as String?;
+      }
+
+      final description = p['description'] as String? ?? '';
+      final discountPrice = (p['discount_price'] as num?)?.toDouble();
+
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'translations': {
+          'mapValue': {
+            'fields': {
+              'en': {
+                'mapValue': {
+                  'fields': {
+                    'name': {'stringValue': p['name'] as String? ?? ''},
+                    'description': {'stringValue': description},
+                  },
+                },
+              },
+              'ar': {
+                'mapValue': {
+                  'fields': {
+                    'name': {'stringValue': ''},
+                    'description': {'stringValue': ''},
+                  },
+                },
+              },
+            },
+          },
+        },
+        'sku': {'stringValue': p['sku'] as String? ?? ''},
+        'barcode': {'stringValue': p['barcode'] as String? ?? ''},
+        'price': {'doubleValue': (p['sell_price'] as num?)?.toDouble() ?? 0},
+        'cost': {'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0},
+        if (discountPrice != null)
+          'discountPrice': {'doubleValue': discountPrice},
+        'stockQuantity': {'integerValue': '${p['stock_qty'] ?? 0}'},
+        'lowStockThreshold': {'integerValue': '${p['low_stock_threshold'] ?? 5}'},
+        'currency': {'stringValue': p['currency_code'] as String? ?? 'USD'},
+        'categoryId': categoryCloudId != null
+            ? {'stringValue': categoryCloudId}
+            : {'nullValue': null},
+        'brandId': brandCloudId != null
+            ? {'stringValue': brandCloudId}
+            : {'nullValue': null},
+        'isAvailable': {'booleanValue': (p['is_active'] as int?) == 1},
+        'updatedAt': {'timestampValue': now},
+      };
+
+      if (cloudId != null && cloudId.isNotEmpty) {
+        // Update existing
+        final res = await http.patch(
+          Uri.parse('$_firestoreBase/products/$cloudId'),
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushProduct PATCH failed: ${res.statusCode}');
+          return false;
+        }
+      } else {
+        // Create new
+        fields['createdAt'] = {'timestampValue': now};
+        final res = await http.post(
+          Uri.parse('$_firestoreBase/products'),
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushProduct POST failed: ${res.statusCode}');
+          return false;
+        }
+        // Save cloud_id back
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final newDocId = (data['name'] as String).split('/').last;
+        await _db.db.update('products', {'cloud_id': newDocId}, where: 'id = ?', whereArgs: [localProductId]);
+      }
+
+      await _db.db.update('products', {'sync_status': 'synced', 'updated_at': now}, where: 'id = ?', whereArgs: [localProductId]);
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushProductToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Pushes all locally-edited products to Firestore.
+  Future<CloudSyncResult> pushAllLocalProductEdits({SyncProgressCallback? onProgress}) async {
+    try {
+      final pending = await _db.db.rawQuery(
+        "SELECT id FROM products WHERE sync_status = 'pending'",
+      );
+      int count = 0;
+      for (int i = 0; i < pending.length; i++) {
+        final id = pending[i]['id'] as int;
+        if (await pushProductToCloud(id)) count++;
+        onProgress?.call(i + 1, pending.length);
+      }
+      debugPrint('[CloudSync] pushAllLocalProductEdits: $count/${pending.length}');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e) {
+      debugPrint('[CloudSync] pushAllLocalProductEdits: error $e');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Customer push (POS → Firestore) ─────────────────────────────────────
+
+  /// Pushes a single customer to Firestore `/customers`.
+  Future<bool> pushCustomerToCloud(int localCustomerId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final rows = await _db.db.query('customers', where: 'id = ?', whereArgs: [localCustomerId], limit: 1);
+      if (rows.isEmpty) return false;
+      final c = rows.first;
+
+      final cloudId = c['cloud_id'] as String?;
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'name': {'stringValue': c['name'] as String? ?? ''},
+        'phoneNumber': {'stringValue': c['phone'] as String? ?? ''},
+        'email': {'stringValue': c['email'] as String? ?? ''},
+        'address': {'stringValue': c['address'] as String? ?? ''},
+        'city': {'stringValue': c['city'] as String? ?? ''},
+        'notes': {'stringValue': c['notes'] as String? ?? ''},
+        'active': {'booleanValue': true},
+        'updatedAt': {'timestampValue': now},
+      };
+
+      if (cloudId != null && cloudId.isNotEmpty) {
+        final res = await http.patch(
+          Uri.parse('$_firestoreBase/customers/$cloudId'),
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushCustomer PATCH failed: ${res.statusCode}');
+          return false;
+        }
+      } else {
+        fields['createdAt'] = {'timestampValue': now};
+        final res = await http.post(
+          Uri.parse('$_firestoreBase/customers'),
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) {
+          debugPrint('[CloudSync] pushCustomer POST failed: ${res.statusCode}');
+          return false;
+        }
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final newDocId = (data['name'] as String).split('/').last;
+        await _db.db.update('customers', {'cloud_id': newDocId}, where: 'id = ?', whereArgs: [localCustomerId]);
+      }
+
+      await _db.db.update('customers', {'sync_status': 'synced', 'updated_at': now}, where: 'id = ?', whereArgs: [localCustomerId]);
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushCustomerToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Pushes all locally-edited customers to Firestore.
+  Future<CloudSyncResult> pushAllLocalCustomerEdits({SyncProgressCallback? onProgress}) async {
+    try {
+      final pending = await _db.db.rawQuery(
+        "SELECT id FROM customers WHERE sync_status = 'pending'",
+      );
+      int count = 0;
+      for (int i = 0; i < pending.length; i++) {
+        final id = pending[i]['id'] as int;
+        if (await pushCustomerToCloud(id)) count++;
+        onProgress?.call(i + 1, pending.length);
+      }
+      debugPrint('[CloudSync] pushAllLocalCustomerEdits: $count/${pending.length}');
+      return CloudSyncResult(success: true, count: count);
+    } catch (e) {
+      debugPrint('[CloudSync] pushAllLocalCustomerEdits: error $e');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  // ── Shop profile push (POS → Firestore) ─────────────────────────────────
+
+  /// Pushes POS-managed shop profile fields to Firestore `/shops/{shopId}`.
+  Future<bool> pushShopProfileToCloud() async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final shopRows = await _db.db.query('shop_profile', limit: 1);
+      if (shopRows.isEmpty) return false;
+      final shop = shopRows.first;
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final name = shop['name'] as String? ?? '';
+      final phone = shop['phone'] as String? ?? '';
+      final address = shop['address'] as String? ?? '';
+      final taxId = shop['tax_id'] as String?;
+      final baseCurrency = shop['base_currency'] as String? ?? 'USD';
+
+      // Use updateMask to only update specific fields, not overwrite the entire shop doc
+      final updateMask =
+          'updateMask.fieldPaths=phoneNumber'
+          '&updateMask.fieldPaths=taxId'
+          '&updateMask.fieldPaths=currencyConfig.baseCurrency'
+          '&updateMask.fieldPaths=translations'
+          '&updateMask.fieldPaths=updatedAt';
+
+      final fields = <String, dynamic>{
+        'phoneNumber': {'stringValue': phone},
+        'taxId': taxId != null && taxId.isNotEmpty
+            ? {'stringValue': taxId}
+            : {'nullValue': null},
+        'translations': {
+          'mapValue': {
+            'fields': {
+              'en': {
+                'mapValue': {
+                  'fields': {
+                    'name': {'stringValue': name},
+                    'address': {'stringValue': address},
+                  },
+                },
+              },
+            },
+          },
+        },
+        'currencyConfig': {
+          'mapValue': {
+            'fields': {
+              'baseCurrency': {'stringValue': baseCurrency},
+            },
+          },
+        },
+        'updatedAt': {'timestampValue': now},
+      };
+
+      final res = await http.patch(
+        Uri.parse('$_firestoreBase/shops/$shopId?$updateMask'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({'fields': fields}),
+      );
+
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] pushShopProfile failed: ${res.statusCode} ${res.body}');
+        return false;
+      }
+      debugPrint('[CloudSync] pushShopProfile: success');
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushShopProfileToCloud: error $e');
+      return false;
+    }
+  }
+
+  // ── Full sync orchestrator ──────────────────────────────────────────────
+
+  /// Runs all sync operations sequentially.
+  /// Reports progress via [onStepProgress] (currentStep, totalSteps, stepName).
+  Future<CloudSyncResult> fullSync({
+    void Function(int current, int total, String stepName)? onStepProgress,
+  }) async {
+    final enabled = await isSyncEnabled();
+    if (!enabled) return const CloudSyncResult(success: false, error: 'Not linked.');
+
+    const totalSteps = 10;
+    int step = 0;
+    int totalCount = 0;
+
+    try {
+      // 1. Sync shop profile (pull)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Syncing shop profile...');
+      await syncShopProfile();
+
+      // 2. Sync products (pull)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pulling products...');
+      final prodResult = await syncProductsFromCloud();
+      totalCount += prodResult.count;
+
+      // 3. Push local product edits
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pushing product edits...');
+      final prodPush = await pushAllLocalProductEdits();
+      totalCount += prodPush.count;
+
+      // 4. Sync customers (pull)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pulling customers...');
+      final custResult = await syncCustomersFromCloud();
+      totalCount += custResult.count;
+
+      // 5. Push local customer edits
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pushing customer edits...');
+      final custPush = await pushAllLocalCustomerEdits();
+      totalCount += custPush.count;
+
+      // 6. Sync currencies (bidirectional)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Syncing currencies...');
+      final currResult = await syncCurrenciesFromCloud();
+      totalCount += currResult.count;
+
+      // 7. Sync categories (pull)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pulling categories...');
+      final catResult = await syncCategoriesFromCloud();
+      totalCount += catResult.count;
+
+      // 8. Sync brands (pull)
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pulling brands...');
+      final brandResult = await syncBrandsFromCloud();
+      totalCount += brandResult.count;
+
+      // 9. Pull orders from cloud
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pulling orders...');
+      final orderPull = await syncOrdersFromCloud();
+      totalCount += orderPull.count;
+
+      // 10. Push pending orders
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pushing pending orders...');
+      final orderPush = await retryPendingOrders();
+      totalCount += orderPush.count;
+
+      onStepProgress?.call(totalSteps, totalSteps, 'Done');
+      debugPrint('[CloudSync] fullSync: completed, total items synced: $totalCount');
+      return CloudSyncResult(success: true, count: totalCount);
+    } catch (e, st) {
+      debugPrint('[CloudSync] fullSync: error at step $step: $e\n$st');
+      return CloudSyncResult(success: false, error: 'Failed at step $step: $e');
+    }
+  }
+
+  // ── Image download helpers ────────────────────────────────────────────────
+
+  /// Returns the file extension from [url] (e.g. `.jpg`).
+  /// Defaults to `.jpg` when the URL contains no recognisable image extension.
+  String _extFromUrl(String url) {
+    try {
+      final path = Uri.parse(url).path;
+      final dot = path.lastIndexOf('.');
+      if (dot != -1 && dot < path.length - 1) {
+        final ext = path.substring(dot).toLowerCase();
+        if (['.jpg', '.jpeg', '.png', '.webp', '.gif'].contains(ext)) {
+          return ext;
+        }
+      }
+    } catch (_) {}
+    return '.jpg';
+  }
+
+  /// Downloads the image at [url] and writes the bytes to [destPath].
+  /// Parent directories are created automatically.
+  /// Returns `true` on success, `false` on any error.
+  Future<bool> _downloadImageToFile(String url, String destPath) async {
+    try {
+      final res = await http.get(Uri.parse(url));
+      if (res.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] _downloadImageToFile: HTTP ${res.statusCode} url=$url',
+        );
+        return false;
+      }
+      final file = File(destPath);
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(res.bodyBytes);
+      debugPrint('[CloudSync] _downloadImageToFile: saved → $destPath');
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] _downloadImageToFile: error $e url=$url');
+      return false;
+    }
+  }
+
+  // ── Firestore field helpers ───────────────────────────────────────────────
+
+  String? _getString(dynamic field) {
+    if (field is Map) return field['stringValue'] as String?;
+    return null;
+  }
+
+  double? _getDouble(dynamic field) {
+    if (field is Map) {
+      final v = field['doubleValue'] ?? field['integerValue'];
+      if (v is num) return v.toDouble();
+      if (v is String) return double.tryParse(v);
+    }
+    return null;
+  }
+
+  int? _getInt(dynamic field) {
+    if (field is Map) {
+      final v = field['integerValue'] ?? field['doubleValue'];
+      if (v is num) return v.toInt();
+      if (v is String) return int.tryParse(v);
+    }
+    return null;
+  }
+
+  bool? _getBool(dynamic field) {
+    if (field is Map) return field['booleanValue'] as bool?;
+    return null;
+  }
+
+  Map<String, dynamic>? _getMapFields(dynamic field) {
+    if (field is Map) {
+      final mapValue = field['mapValue'];
+      if (mapValue is Map) return mapValue['fields'] as Map<String, dynamic>?;
+    }
+    return null;
+  }
+
+  /// Extracts product name from Firestore fields.
+  /// Handles `translations.en.name` / `translations.ar.name` and flat `name`.
+  String _extractName(Map<String, dynamic> fields) {
+    final translations = _getMapFields(fields['translations']);
+    if (translations != null) {
+      final en = _getMapFields(translations['en']);
+      if (en != null) {
+        final name = _getString(en['name']) ?? '';
+        if (name.isNotEmpty) return name;
+      }
+      final ar = _getMapFields(translations['ar']);
+      if (ar != null) {
+        final name = _getString(ar['name']) ?? '';
+        if (name.isNotEmpty) return name;
+      }
+    }
+    return _getString(fields['name']) ?? '';
+  }
+
+  // ── Auth error messages ───────────────────────────────────────────────────
+
+  String _friendlyAuthError(String code) {
+    switch (code) {
+      case 'EMAIL_NOT_FOUND':
+      case 'USER_NOT_FOUND':
+        return 'No account found with this email address.';
+      case 'INVALID_PASSWORD':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Incorrect email or password.';
+      case 'INVALID_EMAIL':
+        return 'The email address is not valid.';
+      case 'USER_DISABLED':
+        return 'This account has been disabled.';
+      case 'TOO_MANY_ATTEMPTS_TRY_LATER':
+        return 'Too many failed attempts. Please try again later.';
+      default:
+        return 'Authentication error ($code). Please try again.';
+    }
+  }
+}

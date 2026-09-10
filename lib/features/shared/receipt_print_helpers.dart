@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/print_service.dart';
-import 'package:cave_pos/core/services/shop_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 ReceiptTexts localizedReceiptTexts(BuildContext context) {
@@ -67,8 +66,8 @@ StatementTexts localizedStatementTexts(BuildContext context) {
 
 /// Build a plain-text receipt suitable for sending via WhatsApp.
 String buildWhatsAppReceiptText(
-  SaleEntity sale,
-  List<SaleItemEntity> items,
+  OrderEntity sale,
+  List<OrderItemEntity> items,
   ShopProfile shop,
 ) {
   final lines = <String>[];
@@ -104,8 +103,8 @@ String buildWhatsAppReceiptText(
 
 /// Open WhatsApp with the receipt pre-filled as the message.
 Future<void> sendReceiptViaWhatsApp({
-  required SaleEntity sale,
-  required List<SaleItemEntity> items,
+  required OrderEntity sale,
+  required List<OrderItemEntity> items,
   required ShopProfile shop,
   required String phone,
 }) async {

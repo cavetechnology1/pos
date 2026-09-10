@@ -8,14 +8,14 @@ import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 
-class SaleHistoryScreen extends ConsumerStatefulWidget {
-  const SaleHistoryScreen({super.key});
+class OrderHistoryScreen extends ConsumerStatefulWidget {
+  const OrderHistoryScreen({super.key});
 
   @override
-  ConsumerState<SaleHistoryScreen> createState() => _SaleHistoryScreenState();
+  ConsumerState<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
 }
 
-class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
+class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   int? _printingSaleId;
   int? _whatsappSaleId;
   String _searchQuery = '';
@@ -95,7 +95,7 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
     setState(() => _whatsappSaleId = sale.id as int);
 
     try {
-      final items = await ref.read(saleServiceProvider).getItems(sale.id as int);
+      final items = await ref.read(orderServiceProvider).getItems(sale.id as int);
       final shop = await ref.read(shopServiceProvider).getProfile();
       if (!mounted) return;
       await sendReceiptViaWhatsApp(
@@ -111,21 +111,21 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final salesAsync = ref.watch(saleListProvider);
+    final salesAsync = ref.watch(orderListProvider);
     final t = AppLocalizations.of(context);
 
     return AppShell(
-      currentRoute: Routes.saleHistory,
+      currentRoute: Routes.orderHistory,
       body: Column(
         children: [
-          ResponsivePageHeader(title: t.tr('saleHistory')),
+          ResponsivePageHeader(title: t.tr('orderHistory')),
           // ── Search bar ─────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
             child: TextField(
               controller: _searchCtrl,
               decoration: InputDecoration(
-                hintText: t.tr('searchSales'),
+                hintText: t.tr('searchOrders'),
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
@@ -142,7 +142,13 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: salesAsync.when(
+            child: Consumer(
+              builder: (context, ref, _) {
+                final syncEnabledAsync =
+                    ref.watch(cloudSyncEnabledProvider);
+                final syncEnabled =
+                    syncEnabledAsync.valueOrNull ?? false;
+                return salesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
               data: (sales) {
@@ -154,15 +160,15 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                         return s.receiptNumber.toLowerCase().contains(q) ||
                             s.paymentMethod.toLowerCase().contains(q) ||
                             s.status.toLowerCase().contains(q) ||
-                            s.totalAmount
-                                .toStringAsFixed(2)
-                                .contains(q);
+                            s.totalAmount.toStringAsFixed(2).contains(q) ||
+                            (s.customerName?.toLowerCase().contains(q) ??
+                                false);
                       }).toList();
 
                 if (filtered.isEmpty) {
                   return Center(
                     child: Text(
-                      q.isEmpty ? t.tr('noSales') : t.tr('noResults'),
+                      q.isEmpty ? t.tr('noOrders') : t.tr('noResults'),
                     ),
                   );
                 }
@@ -179,6 +185,7 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                             child: DataTable(
                               columns: [
                                 DataColumn(label: Text(t.tr('receipt'))),
+                                DataColumn(label: Text(t.tr('customer'))),
                                 DataColumn(label: Text(t.tr('date'))),
                                 DataColumn(
                                   label: Text(t.tr('total')),
@@ -194,6 +201,8 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                                 ),
                                 DataColumn(label: Text(t.tr('method'))),
                                 DataColumn(label: Text(t.tr('status'))),
+                                if (syncEnabled)
+                                  DataColumn(label: Text(t.tr('syncStatus'))),
                                 DataColumn(label: Text(t.tr('actions'))),
                               ],
                               rows: filtered.map((s) {
@@ -207,7 +216,32 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                                 final isWhatsApp = _whatsappSaleId == s.id;
                                 return DataRow(
                                   cells: [
-                                    DataCell(Text(s.receiptNumber)),
+                                    DataCell(
+                                      s.notes != null && s.notes!.isNotEmpty
+                                          ? Tooltip(
+                                              message: s.notes!,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(s.receiptNumber),
+                                                  const SizedBox(width: 4),
+                                                  const Icon(
+                                                    Icons.notes,
+                                                    size: 14,
+                                                    color: Colors.grey,
+                                                  ),
+                                                ],
+                                              ),
+                                            )
+                                          : Text(s.receiptNumber),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        s.customerName?.isNotEmpty == true
+                                            ? s.customerName!
+                                            : '—',
+                                      ),
+                                    ),
                                     DataCell(Text(s.createdAt)),
                                     DataCell(
                                       Text(s.totalAmount.toStringAsFixed(2)),
@@ -235,6 +269,18 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                                         visualDensity: VisualDensity.compact,
                                       ),
                                     ),
+                                    if (syncEnabled)
+                                      DataCell(
+                                        Icon(
+                                          s.syncStatus == 'synced'
+                                              ? Icons.cloud_done
+                                              : Icons.cloud_upload,
+                                          size: 18,
+                                          color: s.syncStatus == 'synced'
+                                              ? Colors.green
+                                              : Colors.orange,
+                                        ),
+                                      ),
                                     DataCell(
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
@@ -262,7 +308,7 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                                                   );
                                                   try {
                                                     final items = await ref
-                                                        .read(saleServiceProvider)
+                                                        .read(orderServiceProvider)
                                                         .getItems(s.id);
                                                     final shop = await ref
                                                         .read(shopServiceProvider)
@@ -330,6 +376,8 @@ class _SaleHistoryScreenState extends ConsumerState<SaleHistoryScreen> {
                         ),
                   ),
                 );
+              },
+            );
               },
             ),
           ),

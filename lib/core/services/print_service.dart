@@ -116,6 +116,15 @@ class PrintService {
   static const _brandName = 'Cave POS';
   static const _brandWebsite = 'www.cave.technology';
   static const _brandEmail = 'info@cave.technology';
+
+  // Full 80 mm roll — no internal margins so the OS/printer driver centres
+  // the content on the physical paper rather than treating the page as a
+  // narrower 72 mm sheet (the default roll80 width) and shifting it sideways.
+  static const _receipt80Format = PdfPageFormat(
+    80 * PdfPageFormat.mm,
+    double.infinity,
+    marginAll: 0,
+  );
   static Future<(pw.Font, pw.Font, pw.Font, pw.Font)>? _fontsFuture;
 
   Future<(pw.Font, pw.Font, pw.Font, pw.Font)> _loadPdfFonts() {
@@ -269,7 +278,7 @@ class PrintService {
     final now = DateTime.now().toString().substring(0, 19);
     doc.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.roll80,
+        pageFormat: _receipt80Format,
         build: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
@@ -307,7 +316,7 @@ class PrintService {
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: 'Cave-POS-Test',
-            format: PdfPageFormat.roll80,
+            format: _receipt80Format,
           );
           return true;
         } catch (_) {}
@@ -318,7 +327,7 @@ class PrintService {
       return await Printing.layoutPdf(
         onLayout: (_) async => pdfBytes,
         name: 'Cave-POS-Test',
-        format: PdfPageFormat.roll80,
+        format: _receipt80Format,
       );
     } catch (_) {
       return false;
@@ -327,8 +336,8 @@ class PrintService {
 
   /// Print receipt for a completed sale.
   Future<bool> printReceipt({
-    required SaleEntity sale,
-    required List<SaleItemEntity> items,
+    required OrderEntity sale,
+    required List<OrderItemEntity> items,
     required ShopProfile shop,
     String? customerName,
     ReceiptSettings? receiptSettings,
@@ -363,7 +372,7 @@ class PrintService {
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: 'Receipt-${sale.receiptNumber}',
-            format: PdfPageFormat.roll80,
+            format: _receipt80Format,
           );
           return true;
         } catch (_) {
@@ -388,7 +397,7 @@ class PrintService {
       final result = await Printing.layoutPdf(
         onLayout: (_) async => pdfBytes,
         name: 'Receipt-${sale.receiptNumber}',
-        format: PdfPageFormat.roll80,
+        format: _receipt80Format,
       );
       return result;
     } catch (_) {
@@ -398,8 +407,8 @@ class PrintService {
 
   /// Export receipt to bytes (for file save / share).
   Future<Uint8List> receiptPdfBytes({
-    required SaleEntity sale,
-    required List<SaleItemEntity> items,
+    required OrderEntity sale,
+    required List<OrderItemEntity> items,
     required ShopProfile shop,
     String? customerName,
     ReceiptSettings? receiptSettings,
@@ -517,8 +526,8 @@ class PrintService {
   }
 
   pw.Document _buildReceiptPdf({
-    required SaleEntity sale,
-    required List<SaleItemEntity> items,
+    required OrderEntity sale,
+    required List<OrderItemEntity> items,
     required ShopProfile shop,
     String? customerName,
     required ReceiptSettings rs,
@@ -534,9 +543,12 @@ class PrintService {
     final fallbackRegular = texts.isRtl ? latinRegular : arabicRegular;
     final fallbackBold = texts.isRtl ? latinBold : arabicBold;
 
+    // Use the full 80mm paper width with no internal margins so the
+    // printer driver centres content on the actual roll rather than
+    // treating the page as a 72mm sheet and leaving an 8mm gap on one side.
     doc.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.roll80,
+        pageFormat: _receipt80Format,
         build: (pw.Context context) {
           return pw.Directionality(
             textDirection:
@@ -544,8 +556,8 @@ class PrintService {
             child: pw.Container(
               color: PdfColors.white,
               padding: const pw.EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 6,
+                horizontal: 4 * PdfPageFormat.mm,
+                vertical: 3 * PdfPageFormat.mm,
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -893,7 +905,7 @@ class PrintService {
   /// Print a customer account statement.
   Future<bool> printStatement({
     required CustomerEntity customer,
-    required List<SaleEntity> dueSales,
+    required List<OrderEntity> dueSales,
     required double totalDue,
     required ShopProfile shop,
     StatementTexts? texts,
@@ -1028,7 +1040,7 @@ class PrintService {
 
     doc.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.roll80,
+        pageFormat: _receipt80Format,
         build:
             (ctx) => pw.Directionality(
               textDirection:
@@ -1083,7 +1095,7 @@ class PrintService {
                     ),
                     kv(
                       tr.cashSales,
-                      summary.cashSales.toStringAsFixed(2),
+                      summary.cashOrders.toStringAsFixed(2),
                       valueLtr: true,
                     ),
                     kv(
@@ -1170,7 +1182,7 @@ class PrintService {
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: reportName,
-            format: PdfPageFormat.roll80,
+            format: _receipt80Format,
           );
           return true;
         } catch (_) {}
@@ -1189,7 +1201,7 @@ class PrintService {
       final result = await Printing.layoutPdf(
         onLayout: (_) async => pdfBytes,
         name: reportName,
-        format: PdfPageFormat.roll80,
+        format: _receipt80Format,
       );
       return result;
     } catch (_) {

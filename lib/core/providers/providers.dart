@@ -5,7 +5,7 @@ import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
 import 'package:cave_pos/core/services/currency_service.dart';
-import 'package:cave_pos/core/services/sale_service.dart';
+import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/print_service.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/analytics_service.dart';
@@ -16,6 +16,7 @@ import 'package:cave_pos/core/services/receipt_settings_service.dart';
 import 'package:cave_pos/core/services/shift_service.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/services/barcode_generator_service.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -23,7 +24,7 @@ final authServiceProvider = Provider((_) => AuthService());
 final productServiceProvider = Provider((_) => ProductService());
 final customerServiceProvider = Provider((_) => CustomerService());
 final currencyServiceProvider = Provider((_) => CurrencyService());
-final saleServiceProvider = Provider((_) => SaleService());
+final orderServiceProvider = Provider((_) => OrderService());
 final printServiceProvider = Provider((_) => PrintService());
 final backupServiceProvider = Provider((_) => BackupService());
 final analyticsServiceProvider = Provider((_) => AnalyticsService());
@@ -164,6 +165,10 @@ final categoryListProvider = FutureProvider<List<CategoryEntity>>((ref) async {
   return ref.read(productServiceProvider).listCategories();
 });
 
+final brandListProvider = FutureProvider<List<BrandEntity>>((ref) async {
+  return ref.read(productServiceProvider).listBrands();
+});
+
 // ── Customers ───────────────────────────────
 
 final customerListProvider = FutureProvider<List<CustomerEntity>>((ref) async {
@@ -176,14 +181,14 @@ final currencyListProvider = FutureProvider<List<CurrencyEntity>>((ref) async {
   return ref.read(currencyServiceProvider).listCurrencies();
 });
 
-// ── Sales ────────────────────────────────────
+// ── Orders ───────────────────────────────────
 
-final saleListProvider = FutureProvider<List<SaleEntity>>((ref) async {
-  return ref.read(saleServiceProvider).listSales();
+final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
+  return ref.read(orderServiceProvider).listOrders();
 });
 
-final dueSalesProvider = FutureProvider<List<SaleEntity>>((ref) async {
-  return ref.read(saleServiceProvider).listDueSales();
+final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {
+  return ref.read(orderServiceProvider).listDueOrders();
 });
 
 final activeShiftProvider = FutureProvider<ShiftSessionEntity?>((ref) async {
@@ -216,6 +221,51 @@ final barcodeGenCounterProvider = FutureProvider<int>((ref) async {
       .read(preferencesServiceProvider)
       .getInt('barcode_gen_counter');
   return v ?? 1;
+});
+
+// ── Cloud Sync ───────────────────────────────
+
+final cloudSyncServiceProvider = Provider((_) => CloudSyncService());
+
+final cloudSyncLinkedEmailProvider = FutureProvider<String?>((ref) async {
+  return ref.read(cloudSyncServiceProvider).getLinkedEmail();
+});
+
+final cloudSyncLinkedShopIdProvider = FutureProvider<String?>((ref) async {
+  return ref.read(cloudSyncServiceProvider).getLinkedShopId();
+});
+
+final cloudSyncLinkedShopNameProvider = FutureProvider<String?>((ref) async {
+  return ref.read(cloudSyncServiceProvider).getLinkedShopName();
+});
+
+final cloudSyncPosSyncEnabledProvider = FutureProvider<bool>((ref) async {
+  return ref.read(cloudSyncServiceProvider).isPosSyncEnabled();
+});
+
+final cloudSyncPendingCountProvider = FutureProvider<int>((ref) async {
+  return ref.read(cloudSyncServiceProvider).getPendingOrdersCount();
+});
+
+final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
+  ref,
+) async {
+  final service = ref.read(cloudSyncServiceProvider);
+  return CloudSyncStatus(
+    lastProductSync: await service.getLastProductSync(),
+    lastCustomerSync: await service.getLastCustomerSync(),
+    lastOrderPush: await service.getLastOrderPush(),
+    lastOrderSync: await service.getLastOrderSync(),
+    lastCurrencySync: await service.getLastCurrencySync(),
+    lastCategorySync: await service.getLastCategorySync(),
+    lastBrandSync: await service.getLastBrandSync(),
+    pendingCount: await service.getPendingOrdersCount(),
+  );
+});
+
+/// Whether cloud sync is enabled (linked to a shop).
+final cloudSyncEnabledProvider = FutureProvider<bool>((ref) async {
+  return ref.read(cloudSyncServiceProvider).isSyncEnabled();
 });
 
 // ── Cart (in-memory) ────────────────────────

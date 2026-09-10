@@ -35,7 +35,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final svc = ref.read(analyticsServiceProvider);
-    final totals = await svc.salesTotals(from: _range.start, to: _range.end);
+    final totals = await svc.orderTotals(from: _range.start, to: _range.end);
     final daily = await svc.dailyRevenue(from: _range.start, to: _range.end);
     final topProd = await svc.topProducts();
     final topCust = await svc.topCustomers();

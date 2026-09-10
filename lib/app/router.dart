@@ -8,11 +8,12 @@ import 'package:cave_pos/features/products/product_form_screen.dart';
 import 'package:cave_pos/features/customers/customers_screen.dart';
 import 'package:cave_pos/features/customers/customer_form_screen.dart';
 import 'package:cave_pos/features/sales/pos_screen.dart';
-import 'package:cave_pos/features/sales/sale_history_screen.dart';
+import 'package:cave_pos/features/sales/order_history_screen.dart';
 import 'package:cave_pos/features/dues/due_list_screen.dart';
 import 'package:cave_pos/features/analytics/analytics_screen.dart';
 import 'package:cave_pos/features/settings/settings_screen.dart';
 import 'package:cave_pos/features/categories/categories_screen.dart';
+import 'package:cave_pos/features/brands/brands_screen.dart';
 import 'package:cave_pos/features/guide/features_guide_screen.dart';
 
 /// Named route constants.
@@ -24,11 +25,12 @@ class Routes {
   static const customers = '/customers';
   static const customerForm = '/customers/form';
   static const pos = '/pos';
-  static const saleHistory = '/sales';
+  static const orderHistory = '/orders';
   static const dues = '/dues';
   static const analytics = '/analytics';
   static const settings = '/settings';
   static const categories = '/categories';
+  static const brands = '/brands';
   static const featuresGuide = '/features-guide';
 }
 
@@ -50,8 +52,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return _page(CustomerFormScreen(customerId: customerId));
     case Routes.pos:
       return _page(const PosScreen());
-    case Routes.saleHistory:
-      return _page(const SaleHistoryScreen());
+    case Routes.orderHistory:
+      return _page(const OrderHistoryScreen());
     case Routes.dues:
       return _page(const DueListScreen());
     case Routes.analytics:
@@ -60,6 +62,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return _page(const SettingsScreen());
     case Routes.categories:
       return _page(const CategoriesScreen());
+    case Routes.brands:
+      return _page(const BrandsScreen());
     case Routes.featuresGuide:
       return _page(const FeaturesGuideScreen());
     default:

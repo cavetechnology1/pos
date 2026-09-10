@@ -24,9 +24,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _barcodeCtrl = TextEditingController();
   final _costPriceCtrl = TextEditingController(text: '0');
   final _sellPriceCtrl = TextEditingController();
+  final _discountPriceCtrl = TextEditingController();
   final _stockCtrl = TextEditingController(text: '0');
+  final _descriptionCtrl = TextEditingController();
   final _lowStockCtrl = TextEditingController(text: '5');
   int? _categoryId;
+  int? _brandId;
   String? _imagePath;
   bool _loading = true;
   bool _isGenerating = false;
@@ -53,7 +56,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       _sellPriceCtrl.text = p.sellPrice.toString();
       _stockCtrl.text = p.stockQty.toString();
       _lowStockCtrl.text = p.lowStockThreshold.toString();
+      _discountPriceCtrl.text = p.discountPrice?.toString() ?? '';
+      _descriptionCtrl.text = p.description ?? '';
       _categoryId = p.categoryId;
+      _brandId = p.brandId;
       _imagePath = p.imagePath;
     }
     if (mounted) setState(() => _loading = false);
@@ -101,11 +107,18 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       barcode: _barcodeCtrl.text.trim(),
       costPrice: double.tryParse(_costPriceCtrl.text) ?? 0,
       sellPrice: double.tryParse(_sellPriceCtrl.text) ?? 0,
+      discountPrice: _discountPriceCtrl.text.trim().isEmpty
+          ? null
+          : double.tryParse(_discountPriceCtrl.text),
       stockQty: int.tryParse(_stockCtrl.text) ?? 0,
       lowStockThreshold: int.tryParse(_lowStockCtrl.text) ?? 5,
       currencyCode: baseCurrency,
       categoryId: _categoryId,
+      brandId: _brandId,
       imagePath: _imagePath,
+      description: _descriptionCtrl.text.trim().isEmpty
+          ? null
+          : _descriptionCtrl.text.trim(),
     );
 
     final svc = ref.read(productServiceProvider);
@@ -127,8 +140,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _barcodeCtrl.dispose();
     _costPriceCtrl.dispose();
     _sellPriceCtrl.dispose();
+    _discountPriceCtrl.dispose();
     _stockCtrl.dispose();
     _lowStockCtrl.dispose();
+    _descriptionCtrl.dispose();
     super.dispose();
   }
 
@@ -139,6 +154,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     }
 
     final categories = ref.watch(categoryListProvider);
+    final brands = ref.watch(brandListProvider);
     final productCodeMode =
         ref.watch(productCodeModeProvider).value ?? 'required';
     final skuRequired = productCodeMode == 'required';
@@ -309,6 +325,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _discountPriceCtrl,
+                      decoration: InputDecoration(
+                        labelText: t.tr('discountPrice'),
+                        hintText: t.tr('optional'),
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -333,6 +358,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _descriptionCtrl,
+                      decoration: InputDecoration(
+                        labelText: t.tr('description'),
+                        hintText: t.tr('optional'),
+                      ),
+                      maxLines: 3,
+                    ),
+                    const SizedBox(height: 12),
                     categories.when(
                       data: (list) => DropdownButtonFormField<int?>(
                         initialValue: _categoryId,
@@ -352,6 +386,30 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           ),
                         ],
                         onChanged: (v) => setState(() => _categoryId = v),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, __) => const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: 12),
+                    brands.when(
+                      data: (list) => DropdownButtonFormField<int?>(
+                        initialValue: _brandId,
+                        decoration: InputDecoration(
+                          labelText: t.tr('brand'),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: null,
+                            child: Text(t.tr('none')),
+                          ),
+                          ...list.map(
+                            (b) => DropdownMenuItem(
+                              value: b.id,
+                              child: Text(b.name),
+                            ),
+                          ),
+                        ],
+                        onChanged: (v) => setState(() => _brandId = v),
                       ),
                       loading: () => const SizedBox.shrink(),
                       error: (_, __) => const SizedBox.shrink(),

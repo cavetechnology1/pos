@@ -22,8 +22,10 @@ const translationsAr = <String, String>{
   'phone': 'الهاتف',
   'email': 'البريد الإلكتروني',
   'address': 'العنوان',
+  'city': 'المدينة',
   'notes': 'ملاحظات',
   'status': 'الحالة',
+  'syncStatus': 'مزامنة',
   'date': 'التاريخ',
   'total': 'الإجمالي',
   'amount': 'المبلغ',
@@ -49,6 +51,7 @@ const translationsAr = <String, String>{
   'adminRole': 'مدير النظام',
   'shopAdminRole': 'مدير المتجر',
   'active': 'نشط',
+  'inactive': 'غير نشط',
   'disabled': 'معطّل',
 
   // ── Sidebar / Navigation ───────────────────
@@ -56,8 +59,9 @@ const translationsAr = <String, String>{
   'navPos': 'نقطة البيع',
   'navProducts': 'المنتجات',
   'navCategories': 'الفئات',
+  'navBrands': 'العلامات التجارية',
   'navCustomers': 'العملاء',
-  'navSales': 'المبيعات',
+  'navOrders': 'الطلبات',
   'navDues': 'المستحقات',
   'navAnalytics': 'التحليلات',
   'navGuide': 'الدليل',
@@ -69,7 +73,7 @@ const translationsAr = <String, String>{
   'lowStockAlerts': 'تنبيهات نقص المخزون',
   'openDues': 'مستحقات مفتوحة',
   'quickActions': 'إجراءات سريعة',
-  'newSale': 'بيع جديد',
+  'newOrder': 'طلب جديد',
   'addProduct': 'إضافة منتج',
   'addCustomer': 'إضافة عميل',
   'viewDues': 'عرض المستحقات',
@@ -83,10 +87,12 @@ const translationsAr = <String, String>{
   'price': 'السعر',
   'costPrice': 'سعر التكلفة',
   'sellPrice': 'سعر البيع',
+  'discountPrice': 'سعر الخصم',
   'stock': 'المخزون',
   'lowStockThreshold': 'حد المخزون المنخفض',
   'category': 'الفئة',
   'description': 'الوصف',
+  'imageUrl': 'رابط الصورة',
   'productImage': 'صورة المنتج',
   'pickImage': 'اختر صورة',
   'noProducts': 'لا توجد منتجات.',
@@ -114,6 +120,18 @@ const translationsAr = <String, String>{
   'searchCategories': 'بحث في الفئات...',
   'deleteCategoryWarning': 'هذه الفئة تحتوي على منتجات. ستصبح بدون فئة.',
   'deleteCategoryConfirm': 'حذف الفئة',
+
+  // ── Brands ──────────────────────────────
+  'brands': 'العلامات التجارية',
+  'addBrand': 'إضافة علامة تجارية',
+  'editBrand': 'تعديل العلامة التجارية',
+  'brandName': 'اسم العلامة التجارية',
+  'noBrands': 'لا توجد علامات تجارية بعد.',
+  'searchBrands': 'بحث في العلامات التجارية...',
+  'deleteBrandWarning':
+      'هذه العلامة التجارية تحتوي على منتجات. ستصبح بدون علامة.',
+  'deleteBrandConfirm': 'حذف العلامة التجارية',
+  'brand': 'العلامة التجارية',
 
   // ── Customers ──────────────────────────────
   'customers': 'العملاء',
@@ -150,8 +168,8 @@ const translationsAr = <String, String>{
   'split': 'تقسيم',
   'amountPaid': 'المبلغ المدفوع',
   'amountDue': 'المبلغ المستحق',
-  'completeSale': 'إتمام البيع',
-  'saleCompleted': 'تم البيع بنجاح!',
+  'completeOrder': 'إتمام الطلب',
+  'orderCompleted': 'تم الطلب بنجاح!',
   'customer': 'العميل',
   'walkIn': 'عميل عابر',
   'currency': 'العملة',
@@ -160,12 +178,12 @@ const translationsAr = <String, String>{
   'welcomeUser': 'مرحباً، {name}',
   'guest': 'ضيف',
 
-  // ── Sale History ───────────────────────────
-  'saleHistory': 'سجل المبيعات',
+  // ── Order History ──────────────────────────
+  'orderHistory': 'سجل الطلبات',
   'receipt': 'الإيصال',
   'paid': 'مدفوع',
   'refunded': 'مسترد',
-  'noSales': 'لا توجد مبيعات بعد.',
+  'noOrders': 'لا توجد طلبات بعد.',
   'reprintReceipt': 'إعادة طباعة الإيصال',
   'receiptTel': 'هاتف',
   'receiptTaxId': 'الرقم الضريبي',
@@ -220,7 +238,7 @@ const translationsAr = <String, String>{
   // ── Dues ───────────────────────────────────
   'dueList': 'قائمة المستحقات',
   'totalOutstanding': 'إجمالي المستحقات',
-  'salesCount': 'عملية بيع',
+  'ordersCount': 'طلب(ات)',
   'noDues': 'لا توجد مستحقات!',
   'recordPayment': 'تسجيل دفعة مستحقة',
   'outstanding': 'المتبقي',
@@ -374,8 +392,8 @@ const translationsAr = <String, String>{
 
   // ── Dashboard Charts ───────────────────────
   'weeklyRevenue': 'إيرادات الأسبوع',
-  'totalSalesCount': 'إجمالي المبيعات',
-  'noSalesData': 'لا توجد بيانات مبيعات لهذه الفترة.',
+  'totalOrdersCount': 'إجمالي الطلبات',
+  'noOrdersData': 'لا توجد بيانات طلبات لهذه الفترة.',
 
   // ── Company Info / Footer ─────────────────
   'companyInfo': 'معلومات الشركة',
@@ -469,8 +487,8 @@ const translationsAr = <String, String>{
   'setDiscount': 'تعيين الخصم',
   'discountAmount': 'قيمة الخصم',
   'discountSaved': 'تم تحديث الخصم.',
-  'cancelCurrentSale': 'إلغاء عملية البيع الحالية؟',
-  'cancelSaleWarning': 'سيتم حذف جميع عناصر السلة.',
+  'cancelCurrentOrder': 'إلغاء الطلب الحالي؟',
+  'cancelOrderWarning': 'سيتم حذف جميع عناصر السلة.',
   'shortcutHintPos': 'F2 بحث • F4 خصم • F8 دفع • Esc إلغاء',
   'shiftStatusOpen': 'مفتوحة',
   'shiftStatusClosed': 'مغلقة',
@@ -511,9 +529,9 @@ const translationsAr = <String, String>{
   'cardReaderInfo':
       'تتصل أجهزة قراءة البطاقات عبر USB أو بلوتوث من خلال بوابة الدفع. بعد الإعداد، اختر "بطاقة" كطريقة دفع عند الدفع.',
 
-  // ── Sale History Search ────────────────────
-  'searchSales': 'بحث برقم الإيصال أو طريقة الدفع أو المبلغ…',
-  'noResults': 'لا توجد مبيعات مطابقة.',
+  // ── Order History Search ───────────────────
+  'searchOrders': 'بحث برقم الإيصال أو طريقة الدفع أو المبلغ…',
+  'noResults': 'لا توجد طلبات مطابقة.',
 
   // ── WhatsApp ───────────────────────────────
   'sendWhatsApp': 'إرسال عبر واتساب',
@@ -551,6 +569,70 @@ const translationsAr = <String, String>{
   'bulkGenerateNoProducts': 'جميع المنتجات لديها باركود بالفعل.',
   'bulkGenerateAssign': 'توليد وتعيين الكل',
   'bulkGenerateSuccess': 'تم تعيين الباركود لـ {count} منتج.',
+
+  // ── Cloud Sync ─────────────────────────────
+  'cloudSync': 'المزامنة السحابية',
+  'cloudSyncDesc':
+      'اربط هذا النظام بحسابك على shops.cave.technology لسحب المنتجات والعملاء ورفع المبيعات إلى السحابة.',
+  'cloudSyncAccount': 'ربط الحساب',
+  'cloudSyncLinkedAs': 'مرتبط بـ',
+  'cloudSyncLinkedShop': 'معرّف المتجر',
+  'cloudSyncNotLinked': 'غير مرتبط بأي حساب.',
+  'cloudSyncLink': 'ربط الحساب',
+  'cloudSyncUnlink': 'إلغاء الربط',
+  'cloudSyncUnlinkConfirm':
+      'هل تريد إلغاء ربط هذا النظام بحسابك السحابي؟ لن تُحذف البيانات المحلية الموجودة.',
+  'cloudSyncLinking': 'جارٍ الربط...',
+  'cloudSyncLinkedSuccess': 'تم ربط الحساب بنجاح!',
+  'cloudSyncUnlinkedSuccess': 'تم إلغاء الربط.',
+  'cloudSyncSyncProducts': 'مزامنة المنتجات من السحابة',
+  'cloudSyncSyncCustomers': 'مزامنة العملاء من السحابة',
+  'cloudSyncSyncing': 'جارٍ المزامنة...',
+  'cloudSyncProductsSynced': 'تمت مزامنة {count} منتج.',
+  'cloudSyncCustomersSynced': 'تمت مزامنة {count} عميل.',
+  'cloudSyncLastSync': 'آخر مزامنة',
+  'cloudSyncNever': 'أبداً',
+  'cloudSyncStatus': 'حالة المزامنة',
+  'cloudSyncStatusDesc':
+      'المزامنة اليدوية تسحب البيانات من Firestore إلى قاعدة البيانات المحلية. يتم رفع الطلبات المكتملة تلقائياً بعد كل عملية.',
+  'cloudSyncError': 'خطأ في المزامنة',
+  'cloudSyncLinkedShopName': 'المتجر',
+  'cloudSyncSelectShop': 'اختر متجرًا',
+  'cloudSyncMultipleShops':
+      'تم العثور على عدة متاجر. اختر المتجر الذي تريد ربطه بهذا النظام:',
+  'cloudSyncSyncProfile': 'مزامنة بيانات المتجر',
+  'cloudSyncProfileSynced': 'تمت مزامنة بيانات المتجر من السحابة.',
+  'cloudSyncUpgradeRequired':
+      'تتطلب المزامنة السحابية خطة تتضمن ميزة POS. قم بالترقية من shops.cave.technology.',
+  'cloudSyncUpgradeButton': 'ترقية الخطة',
+  'cloudSyncPendingOrders': '{count} طلب(ات) بانتظار الرفع',
+  'cloudSyncEverythingSynced': 'جميع الطلبات مزامنة',
+  'cloudSyncSyncedFromCloud': 'مزامنة من السحابة',
+  'cloudSyncEditOnCloud': 'تعديل على shops.cave.technology',
+  'brandingCloudSyncNote': 'سيتم حفظ التغييرات محلياً ومزامنتها مع السحابة.',
+  'saveAndSync': 'حفظ ومزامنة مع السحابة',
+  'cloudSyncRetrying': 'جارٍ رفع الطلبات المتأخرة...',
+  'cloudSyncRetriedSuccess': 'تم رفع {count} طلب(ات) متأخرة.',
+  'cloudSyncRetryUploads': 'إعادة محاولة الرفع',
+  'cloudSyncSyncCurrencies': 'مزامنة العملات من السحابة',
+  'cloudSyncCurrenciesSynced': 'تمت مزامنة {count} عملة.',
+  'cloudSyncSyncCategories': 'مزامنة الفئات من السحابة',
+  'cloudSyncCategoriesSynced': 'تمت مزامنة {count} فئة.',
+  'cloudSyncSyncBrands': 'مزامنة العلامات التجارية من السحابة',
+  'cloudSyncBrandsSynced': 'تمت مزامنة {count} علامة تجارية.',
+  'cloudSyncFailed': 'فشلت المزامنة السحابية. تم الحفظ محلياً فقط.',
+  'cloudSyncNextStep': 'التالي',
+  'cloudSyncConfirmConnect': 'ربط',
+  'cloudSyncChangeShop': 'تغيير المتجر',
+  'cloudSyncSwitchShop': 'تبديل المتجر',
+  'cloudSyncSwitchWarning':
+      'التبديل إلى متجر مختلف سيحتفظ ببياناتك المحلية الحالية، لكنه قد يخلط بين سجلات المتجرين. هل تريد المتابعة؟',
+  'cloudSyncActive': 'المزامنة السحابية',
+  'cloudSyncFullSync': 'مزامنة كاملة',
+  'cloudSyncFullSyncDone': 'اكتملت المزامنة الكاملة.',
+  'cloudSyncSyncOrders': 'مزامنة الطلبات من السحابة',
+  'cloudSyncOrdersSynced': 'تمت مزامنة {count} طلب.',
+  'cloudSyncLastOrderPush': 'آخر طلب تم رفعه',
 
   // ── Barcode Label Printing ─────────────────
   'product': 'المنتج',

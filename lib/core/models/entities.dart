@@ -70,6 +70,7 @@ class ShopProfile {
     this.logoPath,
     this.receiptFooter,
     required this.baseCurrency,
+    this.cloudLogoUrl,
   });
 
   final int id;
@@ -80,6 +81,8 @@ class ShopProfile {
   final String? logoPath;
   final String? receiptFooter;
   final String baseCurrency;
+  /// Remote URL from the linked cloud shop (e.g. Firebase Storage URL).
+  final String? cloudLogoUrl;
 
   factory ShopProfile.fromMap(Map<String, Object?> map) => ShopProfile(
     id: map['id'] as int,
@@ -90,6 +93,7 @@ class ShopProfile {
     logoPath: map['logo_path'] as String?,
     receiptFooter: map['receipt_footer'] as String?,
     baseCurrency: map['base_currency'] as String,
+    cloudLogoUrl: map['cloud_logo_url'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -131,18 +135,30 @@ class CurrencyEntity {
     required this.name,
     required this.symbol,
     required this.rateToBase,
+    this.isBase = false,
+    this.decimalPlaces = 2,
+    this.symbolPosition = 'before',
+    this.nameAr,
   });
 
   final String code;
   final String name;
   final String symbol;
   final double rateToBase; // 1 base = rateToBase of this currency
+  final bool isBase;
+  final int decimalPlaces;
+  final String symbolPosition; // 'before' | 'after'
+  final String? nameAr;
 
   factory CurrencyEntity.fromMap(Map<String, Object?> map) => CurrencyEntity(
     code: map['code'] as String,
     name: map['name'] as String,
     symbol: map['symbol'] as String,
     rateToBase: (map['rate_to_base'] as num).toDouble(),
+    isBase: (map['is_base'] as int? ?? 0) == 1,
+    decimalPlaces: map['decimal_places'] as int? ?? 2,
+    symbolPosition: map['symbol_position'] as String? ?? 'before',
+    nameAr: map['name_ar'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -150,21 +166,107 @@ class CurrencyEntity {
     'name': name,
     'symbol': symbol,
     'rate_to_base': rateToBase,
+    'is_base': isBase ? 1 : 0,
+    'decimal_places': decimalPlaces,
+    'symbol_position': symbolPosition,
+    'name_ar': nameAr,
   };
 }
 
 // ── Category ────────────────────────────────
 
 class CategoryEntity {
-  const CategoryEntity({required this.id, required this.name});
+  const CategoryEntity({
+    required this.id,
+    required this.name,
+    this.cloudId,
+    this.imageUrl,
+    this.displayOrder = 0,
+    this.isActive = true,
+    this.parentId,
+    this.createdAt,
+    this.updatedAt,
+  });
 
   final int id;
   final String name;
+  final String? cloudId;
+  final String? imageUrl;
+  final int displayOrder;
+  final bool isActive;
+  final int? parentId;
+  final String? createdAt;
+  final String? updatedAt;
 
-  factory CategoryEntity.fromMap(Map<String, Object?> map) =>
-      CategoryEntity(id: map['id'] as int, name: map['name'] as String);
+  factory CategoryEntity.fromMap(Map<String, Object?> map) => CategoryEntity(
+    id: map['id'] as int,
+    name: map['name'] as String,
+    cloudId: map['cloud_id'] as String?,
+    imageUrl: map['image_url'] as String?,
+    displayOrder: map['display_order'] as int? ?? 0,
+    isActive: (map['is_active'] as int? ?? 1) == 1,
+    parentId: map['parent_id'] as int?,
+    createdAt: map['created_at'] as String?,
+    updatedAt: map['updated_at'] as String?,
+  );
 
-  Map<String, Object?> toMap() => {'id': id, 'name': name};
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'cloud_id': cloudId,
+    'image_url': imageUrl,
+    'display_order': displayOrder,
+    'is_active': isActive ? 1 : 0,
+    'parent_id': parentId,
+    'created_at': createdAt,
+    'updated_at': updatedAt,
+  };
+}
+
+// ── Brand ──────────────────────────────────
+
+class BrandEntity {
+  const BrandEntity({
+    required this.id,
+    required this.name,
+    this.cloudId,
+    this.imageUrl,
+    this.isActive = true,
+    this.displayOrder = 0,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final int id;
+  final String name;
+  final String? cloudId;
+  final String? imageUrl;
+  final bool isActive;
+  final int displayOrder;
+  final String? createdAt;
+  final String? updatedAt;
+
+  factory BrandEntity.fromMap(Map<String, Object?> map) => BrandEntity(
+    id: map['id'] as int,
+    name: map['name'] as String,
+    cloudId: map['cloud_id'] as String?,
+    imageUrl: map['image_url'] as String?,
+    isActive: (map['is_active'] as int? ?? 1) == 1,
+    displayOrder: map['display_order'] as int? ?? 0,
+    createdAt: map['created_at'] as String?,
+    updatedAt: map['updated_at'] as String?,
+  );
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'cloud_id': cloudId,
+    'image_url': imageUrl,
+    'is_active': isActive ? 1 : 0,
+    'display_order': displayOrder,
+    'created_at': createdAt,
+    'updated_at': updatedAt,
+  };
 }
 
 // ── Product ─────────────────────────────────
@@ -177,12 +279,18 @@ class ProductEntity {
     required this.barcode,
     required this.costPrice,
     required this.sellPrice,
+    this.discountPrice,
     required this.stockQty,
     required this.lowStockThreshold,
     required this.currencyCode,
     this.categoryId,
+    this.brandId,
     this.imagePath,
+    this.description,
     this.isActive = true,
+    this.cloudId,
+    this.syncStatus = 'synced',
+    this.updatedAt,
   });
 
   final int id;
@@ -191,12 +299,18 @@ class ProductEntity {
   final String barcode;
   final double costPrice;
   final double sellPrice;
+  final double? discountPrice;
   final int stockQty;
   final int lowStockThreshold;
   final String currencyCode;
   final int? categoryId;
+  final int? brandId;
   final String? imagePath;
+  final String? description;
   final bool isActive;
+  final String? cloudId;
+  final String syncStatus; // 'synced' | 'pending'
+  final String? updatedAt;
 
   bool get isLowStock => stockQty <= lowStockThreshold;
 
@@ -207,12 +321,18 @@ class ProductEntity {
     barcode: map['barcode'] as String,
     costPrice: (map['cost_price'] as num).toDouble(),
     sellPrice: (map['sell_price'] as num).toDouble(),
+    discountPrice: (map['discount_price'] as num?)?.toDouble(),
     stockQty: map['stock_qty'] as int,
     lowStockThreshold: map['low_stock_threshold'] as int,
     currencyCode: map['currency_code'] as String,
     categoryId: map['category_id'] as int?,
+    brandId: map['brand_id'] as int?,
     imagePath: map['image_path'] as String?,
+    description: map['description'] as String?,
     isActive: (map['is_active'] as int) == 1,
+    cloudId: map['cloud_id'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'synced',
+    updatedAt: map['updated_at'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -222,12 +342,18 @@ class ProductEntity {
     'barcode': barcode,
     'cost_price': costPrice,
     'sell_price': sellPrice,
+    'discount_price': discountPrice,
     'stock_qty': stockQty,
     'low_stock_threshold': lowStockThreshold,
     'currency_code': currencyCode,
     'category_id': categoryId,
+    'brand_id': brandId,
     'image_path': imagePath,
+    'description': description,
     'is_active': isActive ? 1 : 0,
+    'cloud_id': cloudId,
+    'sync_status': syncStatus,
+    'updated_at': updatedAt,
   };
 
   ProductEntity copyWith({
@@ -236,12 +362,18 @@ class ProductEntity {
     String? barcode,
     double? costPrice,
     double? sellPrice,
+    double? discountPrice,
     int? stockQty,
     int? lowStockThreshold,
     String? currencyCode,
     int? categoryId,
+    int? brandId,
     String? imagePath,
+    String? description,
     bool? isActive,
+    String? cloudId,
+    String? syncStatus,
+    String? updatedAt,
   }) => ProductEntity(
     id: id,
     name: name ?? this.name,
@@ -249,12 +381,18 @@ class ProductEntity {
     barcode: barcode ?? this.barcode,
     costPrice: costPrice ?? this.costPrice,
     sellPrice: sellPrice ?? this.sellPrice,
+    discountPrice: discountPrice ?? this.discountPrice,
     stockQty: stockQty ?? this.stockQty,
     lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
     currencyCode: currencyCode ?? this.currencyCode,
     categoryId: categoryId ?? this.categoryId,
+    brandId: brandId ?? this.brandId,
     imagePath: imagePath ?? this.imagePath,
+    description: description ?? this.description,
     isActive: isActive ?? this.isActive,
+    cloudId: cloudId ?? this.cloudId,
+    syncStatus: syncStatus ?? this.syncStatus,
+    updatedAt: updatedAt ?? this.updatedAt,
   );
 }
 
@@ -267,8 +405,15 @@ class CustomerEntity {
     this.phone,
     this.email,
     this.address,
+    this.city,
+    this.imageUrl,
     this.creditLimit,
+    this.totalSpent = 0,
+    this.totalOrders = 0,
     this.notes,
+    this.cloudId,
+    this.syncStatus = 'synced',
+    this.updatedAt,
   });
 
   final int id;
@@ -276,8 +421,15 @@ class CustomerEntity {
   final String? phone;
   final String? email;
   final String? address;
+  final String? city;
+  final String? imageUrl;
   final double? creditLimit;
+  final double totalSpent;
+  final int totalOrders;
   final String? notes;
+  final String? cloudId;
+  final String syncStatus; // 'synced' | 'pending'
+  final String? updatedAt;
 
   factory CustomerEntity.fromMap(Map<String, Object?> map) => CustomerEntity(
     id: map['id'] as int,
@@ -285,8 +437,15 @@ class CustomerEntity {
     phone: map['phone'] as String?,
     email: map['email'] as String?,
     address: map['address'] as String?,
+    city: map['city'] as String?,
+    imageUrl: map['image_url'] as String?,
     creditLimit: (map['credit_limit'] as num?)?.toDouble(),
+    totalSpent: (map['total_spent'] as num?)?.toDouble() ?? 0,
+    totalOrders: map['total_orders'] as int? ?? 0,
     notes: map['notes'] as String?,
+    cloudId: map['cloud_id'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'synced',
+    updatedAt: map['updated_at'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -295,8 +454,15 @@ class CustomerEntity {
     'phone': phone,
     'email': email,
     'address': address,
+    'city': city,
+    'image_url': imageUrl,
     'credit_limit': creditLimit,
+    'total_spent': totalSpent,
+    'total_orders': totalOrders,
     'notes': notes,
+    'cloud_id': cloudId,
+    'sync_status': syncStatus,
+    'updated_at': updatedAt,
   };
 
   CustomerEntity copyWith({
@@ -304,26 +470,41 @@ class CustomerEntity {
     String? phone,
     String? email,
     String? address,
+    String? city,
+    String? imageUrl,
     double? creditLimit,
+    double? totalSpent,
+    int? totalOrders,
     String? notes,
+    String? cloudId,
+    String? syncStatus,
+    String? updatedAt,
   }) => CustomerEntity(
     id: id,
     name: name ?? this.name,
     phone: phone ?? this.phone,
     email: email ?? this.email,
     address: address ?? this.address,
+    city: city ?? this.city,
+    imageUrl: imageUrl ?? this.imageUrl,
     creditLimit: creditLimit ?? this.creditLimit,
+    totalSpent: totalSpent ?? this.totalSpent,
+    totalOrders: totalOrders ?? this.totalOrders,
     notes: notes ?? this.notes,
+    cloudId: cloudId ?? this.cloudId,
+    syncStatus: syncStatus ?? this.syncStatus,
+    updatedAt: updatedAt ?? this.updatedAt,
   );
 }
 
-// ── Sale ────────────────────────────────────
+// ── Order ───────────────────────────────────
 
-class SaleEntity {
-  const SaleEntity({
+class OrderEntity {
+  const OrderEntity({
     required this.id,
     required this.receiptNumber,
     this.customerId,
+    this.customerName,
     required this.userId,
     required this.subtotal,
     required this.discountAmount,
@@ -336,11 +517,17 @@ class SaleEntity {
     required this.paymentMethod,
     required this.status,
     required this.createdAt,
+    this.notes,
+    this.syncStatus = 'pending',
+    this.cloudId,
+    this.source = 'pos',
+    this.updatedAt,
   });
 
   final int id;
   final String receiptNumber;
   final int? customerId;
+  final String? customerName;
   final int userId;
   final double subtotal;
   final double discountAmount;
@@ -353,11 +540,17 @@ class SaleEntity {
   final String paymentMethod; // cash | card | mixed | due
   final String status; // completed | due | refunded
   final String createdAt;
+  final String? notes;
+  final String syncStatus; // 'synced' | 'pending'
+  final String? cloudId;
+  final String source; // 'pos' | 'web'
+  final String? updatedAt;
 
-  factory SaleEntity.fromMap(Map<String, Object?> map) => SaleEntity(
+  factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
     receiptNumber: map['receipt_number'] as String,
     customerId: map['customer_id'] as int?,
+    customerName: map['customer_name'] as String?,
     userId: map['user_id'] as int,
     subtotal: (map['subtotal'] as num).toDouble(),
     discountAmount: (map['discount_amount'] as num).toDouble(),
@@ -370,12 +563,18 @@ class SaleEntity {
     paymentMethod: map['payment_method'] as String,
     status: map['status'] as String,
     createdAt: map['created_at'] as String,
+    notes: map['notes'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'pending',
+    cloudId: map['cloud_id'] as String?,
+    source: map['source'] as String? ?? 'pos',
+    updatedAt: map['updated_at'] as String?,
   );
 
   Map<String, Object?> toMap() => {
     'id': id,
     'receipt_number': receiptNumber,
     'customer_id': customerId,
+    'customer_name': customerName,
     'user_id': userId,
     'subtotal': subtotal,
     'discount_amount': discountAmount,
@@ -388,13 +587,18 @@ class SaleEntity {
     'payment_method': paymentMethod,
     'status': status,
     'created_at': createdAt,
+    'notes': notes,
+    'sync_status': syncStatus,
+    'cloud_id': cloudId,
+    'source': source,
+    'updated_at': updatedAt,
   };
 }
 
-class SaleItemEntity {
-  const SaleItemEntity({
+class OrderItemEntity {
+  const OrderItemEntity({
     required this.id,
-    required this.saleId,
+    required this.orderId,
     required this.productId,
     required this.productName,
     required this.qty,
@@ -404,7 +608,7 @@ class SaleItemEntity {
   });
 
   final int id;
-  final int saleId;
+  final int orderId;
   final int productId;
   final String productName;
   final int qty;
@@ -412,9 +616,9 @@ class SaleItemEntity {
   final double discount;
   final double lineTotal;
 
-  factory SaleItemEntity.fromMap(Map<String, Object?> map) => SaleItemEntity(
+  factory OrderItemEntity.fromMap(Map<String, Object?> map) => OrderItemEntity(
     id: map['id'] as int,
-    saleId: map['sale_id'] as int,
+    orderId: map['order_id'] as int,
     productId: map['product_id'] as int,
     productName: map['product_name'] as String,
     qty: map['qty'] as int,
@@ -425,7 +629,7 @@ class SaleItemEntity {
 
   Map<String, Object?> toMap() => {
     'id': id,
-    'sale_id': saleId,
+    'order_id': orderId,
     'product_id': productId,
     'product_name': productName,
     'qty': qty,
@@ -440,7 +644,7 @@ class SaleItemEntity {
 class DuePaymentEntity {
   const DuePaymentEntity({
     required this.id,
-    required this.saleId,
+    required this.orderId,
     required this.amount,
     required this.method,
     required this.paidAt,
@@ -448,7 +652,7 @@ class DuePaymentEntity {
   });
 
   final int id;
-  final int saleId;
+  final int orderId;
   final double amount;
   final String method;
   final String paidAt;
@@ -457,7 +661,7 @@ class DuePaymentEntity {
   factory DuePaymentEntity.fromMap(Map<String, Object?> map) =>
       DuePaymentEntity(
         id: map['id'] as int,
-        saleId: map['sale_id'] as int,
+        orderId: map['order_id'] as int,
         amount: (map['amount'] as num).toDouble(),
         method: map['method'] as String,
         paidAt: map['paid_at'] as String,
@@ -466,7 +670,7 @@ class DuePaymentEntity {
 
   Map<String, Object?> toMap() => {
     'id': id,
-    'sale_id': saleId,
+    'order_id': orderId,
     'amount': amount,
     'method': method,
     'paid_at': paidAt,
@@ -534,13 +738,13 @@ class ShiftSessionEntity {
 class ShiftCloseSummary {
   const ShiftCloseSummary({
     required this.openingCash,
-    required this.cashSales,
+    required this.cashOrders,
     required this.cashDuePayments,
     required this.expectedCash,
   });
 
   final double openingCash;
-  final double cashSales;
+  final double cashOrders;
   final double cashDuePayments;
   final double expectedCash;
 }

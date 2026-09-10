@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 8,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -63,27 +63,59 @@ class AppDatabase {
         tax_id          TEXT,
         logo_path       TEXT,
         receipt_footer  TEXT,
-        base_currency   TEXT NOT NULL DEFAULT 'USD'
+        base_currency   TEXT NOT NULL DEFAULT 'USD',
+        cloud_logo_url  TEXT
       )
     ''');
 
     // ── Currencies ──
     batch.execute('''
       CREATE TABLE currencies (
-        code         TEXT PRIMARY KEY,
-        name         TEXT NOT NULL,
-        symbol       TEXT NOT NULL,
-        rate_to_base REAL NOT NULL DEFAULT 1.0
+        code            TEXT PRIMARY KEY,
+        name            TEXT NOT NULL,
+        symbol          TEXT NOT NULL,
+        rate_to_base    REAL NOT NULL DEFAULT 1.0,
+        is_base         INTEGER NOT NULL DEFAULT 0,
+        decimal_places  INTEGER NOT NULL DEFAULT 2,
+        symbol_position TEXT NOT NULL DEFAULT 'before',
+        name_ar         TEXT
       )
     ''');
 
     // ── Categories ──
     batch.execute('''
       CREATE TABLE categories (
-        id   INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL UNIQUE,
+        cloud_id      TEXT,
+        image_url     TEXT,
+        display_order INTEGER NOT NULL DEFAULT 0,
+        is_active     INTEGER NOT NULL DEFAULT 1,
+        parent_id     INTEGER,
+        created_at    TEXT,
+        updated_at    TEXT
       )
     ''');
+    batch.execute(
+      'CREATE INDEX idx_categories_cloud_id ON categories(cloud_id)',
+    );
+
+    // ── Brands ──
+    batch.execute('''
+      CREATE TABLE brands (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL UNIQUE,
+        cloud_id      TEXT,
+        image_url     TEXT,
+        is_active     INTEGER NOT NULL DEFAULT 1,
+        display_order INTEGER NOT NULL DEFAULT 0,
+        created_at    TEXT,
+        updated_at    TEXT
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_brands_cloud_id ON brands(cloud_id)',
+    );
 
     // ── Products ──
     batch.execute('''
@@ -98,14 +130,22 @@ class AppDatabase {
         low_stock_threshold INTEGER NOT NULL DEFAULT 5,
         currency_code       TEXT    NOT NULL DEFAULT 'USD',
         category_id         INTEGER,
+        brand_id            INTEGER,
         image_path          TEXT,
+        discount_price      REAL,
+        description         TEXT,
         is_active           INTEGER NOT NULL DEFAULT 1,
+        cloud_id            TEXT,
+        sync_status         TEXT    NOT NULL DEFAULT 'synced',
+        updated_at          TEXT,
         FOREIGN KEY (currency_code) REFERENCES currencies(code),
-        FOREIGN KEY (category_id)   REFERENCES categories(id)
+        FOREIGN KEY (category_id)   REFERENCES categories(id),
+        FOREIGN KEY (brand_id)      REFERENCES brands(id)
       )
     ''');
     batch.execute('CREATE INDEX idx_products_barcode ON products(barcode)');
     batch.execute('CREATE INDEX idx_products_sku ON products(sku)');
+    batch.execute('CREATE INDEX idx_products_cloud_id ON products(cloud_id)');
 
     // ── Customers ──
     batch.execute('''
@@ -115,14 +155,24 @@ class AppDatabase {
         phone        TEXT,
         email        TEXT,
         address      TEXT,
+        city         TEXT,
+        image_url    TEXT,
         credit_limit REAL,
-        notes        TEXT
+        total_spent  REAL    NOT NULL DEFAULT 0,
+        total_orders INTEGER NOT NULL DEFAULT 0,
+        notes        TEXT,
+        cloud_id     TEXT,
+        sync_status  TEXT    NOT NULL DEFAULT 'synced',
+        updated_at   TEXT
       )
     ''');
+    batch.execute(
+      'CREATE INDEX idx_customers_cloud_id ON customers(cloud_id)',
+    );
 
-    // ── Sales ──
+    // ── Orders ──
     batch.execute('''
-      CREATE TABLE sales (
+      CREATE TABLE orders (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         receipt_number  TEXT    NOT NULL UNIQUE,
         customer_id     INTEGER,
@@ -137,26 +187,33 @@ class AppDatabase {
         exchange_rate   REAL    NOT NULL DEFAULT 1.0,
         payment_method  TEXT    NOT NULL DEFAULT 'cash',
         status          TEXT    NOT NULL DEFAULT 'completed',
+        notes           TEXT,
+        customer_name   TEXT,
+        sync_status     TEXT    NOT NULL DEFAULT 'pending',
+        cloud_id        TEXT,
+        source          TEXT    NOT NULL DEFAULT 'pos',
+        updated_at      TEXT,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (customer_id) REFERENCES customers(id),
         FOREIGN KEY (user_id)     REFERENCES users(id)
       )
     ''');
-    batch.execute('CREATE INDEX idx_sales_date ON sales(created_at)');
-    batch.execute('CREATE INDEX idx_sales_customer ON sales(customer_id)');
+    batch.execute('CREATE INDEX idx_orders_date ON orders(created_at)');
+    batch.execute('CREATE INDEX idx_orders_customer ON orders(customer_id)');
+    batch.execute('CREATE INDEX idx_orders_cloud_id ON orders(cloud_id)');
 
-    // ── Sale Items ──
+    // ── Order Items ──
     batch.execute('''
-      CREATE TABLE sale_items (
+      CREATE TABLE order_items (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,
-        sale_id      INTEGER NOT NULL,
+        order_id     INTEGER NOT NULL,
         product_id   INTEGER NOT NULL,
         product_name TEXT    NOT NULL,
         qty          INTEGER NOT NULL,
         unit_price   REAL    NOT NULL,
         discount     REAL    NOT NULL DEFAULT 0,
         line_total   REAL    NOT NULL,
-        FOREIGN KEY (sale_id)    REFERENCES sales(id),
+        FOREIGN KEY (order_id)   REFERENCES orders(id),
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
@@ -164,14 +221,14 @@ class AppDatabase {
     // ── Due Payments ──
     batch.execute('''
       CREATE TABLE due_payments (
-        id      INTEGER PRIMARY KEY AUTOINCREMENT,
-        sale_id INTEGER NOT NULL,
-        amount  REAL    NOT NULL,
-        method  TEXT    NOT NULL DEFAULT 'cash',
-        paid_at TEXT    NOT NULL DEFAULT (datetime('now')),
-        user_id INTEGER NOT NULL,
-        FOREIGN KEY (sale_id) REFERENCES sales(id),
-        FOREIGN KEY (user_id) REFERENCES users(id)
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        amount   REAL    NOT NULL,
+        method   TEXT    NOT NULL DEFAULT 'cash',
+        paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+        user_id  INTEGER NOT NULL,
+        FOREIGN KEY (order_id) REFERENCES orders(id),
+        FOREIGN KEY (user_id)  REFERENCES users(id)
       )
     ''');
 
@@ -214,28 +271,224 @@ class AppDatabase {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
+    if (oldVersion < 5) {
+      // Major rename: sales → orders, sale_items → order_items.
+      // Project is pre-deployment so we can drop and recreate.
+      await db.execute('DROP TABLE IF EXISTS sale_items');
+      await db.execute('DROP TABLE IF EXISTS due_payments');
+      await db.execute('DROP TABLE IF EXISTS sales');
+
       await db.execute('''
-        CREATE TABLE IF NOT EXISTS shift_sessions (
-          id            INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_id       INTEGER NOT NULL,
-          opening_cash  REAL    NOT NULL DEFAULT 0,
-          expected_cash REAL,
-          actual_cash   REAL,
-          difference    REAL,
-          notes         TEXT,
-          status        TEXT    NOT NULL DEFAULT 'open',
-          opened_at     TEXT    NOT NULL DEFAULT (datetime('now')),
-          closed_at     TEXT,
-          FOREIGN KEY (user_id) REFERENCES users(id)
+        CREATE TABLE IF NOT EXISTS orders (
+          id              INTEGER PRIMARY KEY AUTOINCREMENT,
+          receipt_number  TEXT    NOT NULL UNIQUE,
+          customer_id     INTEGER,
+          user_id         INTEGER NOT NULL,
+          subtotal        REAL    NOT NULL,
+          discount_amount REAL    NOT NULL DEFAULT 0,
+          tax_amount      REAL    NOT NULL DEFAULT 0,
+          total_amount    REAL    NOT NULL,
+          paid_amount     REAL    NOT NULL DEFAULT 0,
+          due_amount      REAL    NOT NULL DEFAULT 0,
+          currency_code   TEXT    NOT NULL DEFAULT 'USD',
+          exchange_rate   REAL    NOT NULL DEFAULT 1.0,
+          payment_method  TEXT    NOT NULL DEFAULT 'cash',
+          status          TEXT    NOT NULL DEFAULT 'completed',
+          sync_status     TEXT    NOT NULL DEFAULT 'pending',
+          created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+          FOREIGN KEY (customer_id) REFERENCES customers(id),
+          FOREIGN KEY (user_id)     REFERENCES users(id)
         )
       ''');
       await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_shift_user_status ON shift_sessions(user_id, status)',
+        'CREATE INDEX IF NOT EXISTS idx_orders_date ON orders(created_at)',
       );
       await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_shift_opened_at ON shift_sessions(opened_at)',
+        'CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)',
       );
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS order_items (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          order_id     INTEGER NOT NULL,
+          product_id   INTEGER NOT NULL,
+          product_name TEXT    NOT NULL,
+          qty          INTEGER NOT NULL,
+          unit_price   REAL    NOT NULL,
+          discount     REAL    NOT NULL DEFAULT 0,
+          line_total   REAL    NOT NULL,
+          FOREIGN KEY (order_id)   REFERENCES orders(id),
+          FOREIGN KEY (product_id) REFERENCES products(id)
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS due_payments (
+          id       INTEGER PRIMARY KEY AUTOINCREMENT,
+          order_id INTEGER NOT NULL,
+          amount   REAL    NOT NULL,
+          method   TEXT    NOT NULL DEFAULT 'cash',
+          paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+          user_id  INTEGER NOT NULL,
+          FOREIGN KEY (order_id) REFERENCES orders(id),
+          FOREIGN KEY (user_id)  REFERENCES users(id)
+        )
+      ''');
+
+      // Add cloud_id to categories if missing
+      try {
+        await db.execute(
+          'ALTER TABLE categories ADD COLUMN cloud_id TEXT',
+        );
+      } catch (_) {
+        // Column may already exist
+      }
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_categories_cloud_id ON categories(cloud_id)',
+      );
+
+      // Add cloud_logo_url to shop_profile if missing
+      try {
+        await db.execute(
+          'ALTER TABLE shop_profile ADD COLUMN cloud_logo_url TEXT',
+        );
+      } catch (_) {}
+
+      // Add cloud_id to products if missing
+      try {
+        await db.execute('ALTER TABLE products ADD COLUMN cloud_id TEXT');
+      } catch (_) {}
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_products_cloud_id ON products(cloud_id)',
+      );
+
+      // Add cloud_id to customers if missing
+      try {
+        await db.execute('ALTER TABLE customers ADD COLUMN cloud_id TEXT');
+      } catch (_) {}
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_customers_cloud_id ON customers(cloud_id)',
+      );
+    }
+
+    if (oldVersion < 6) {
+      // Add sync columns to orders
+      try {
+        await db.execute('ALTER TABLE orders ADD COLUMN cloud_id TEXT');
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'pos'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE orders ADD COLUMN updated_at TEXT');
+      } catch (_) {}
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_orders_cloud_id ON orders(cloud_id)',
+      );
+
+      // Add sync columns to products
+      try {
+        await db.execute(
+          "ALTER TABLE products ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'synced'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE products ADD COLUMN updated_at TEXT');
+      } catch (_) {}
+
+      // Add sync columns to customers
+      try {
+        await db.execute(
+          "ALTER TABLE customers ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'synced'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE customers ADD COLUMN updated_at TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 7) {
+      // Add brands table
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS brands (
+          id       INTEGER PRIMARY KEY AUTOINCREMENT,
+          name     TEXT NOT NULL UNIQUE,
+          cloud_id TEXT
+        )
+      ''');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_brands_cloud_id ON brands(cloud_id)',
+      );
+
+      // Add brand_id to products
+      try {
+        await db.execute(
+          'ALTER TABLE products ADD COLUMN brand_id INTEGER',
+        );
+      } catch (_) {}
+    }
+
+    if (oldVersion < 8) {
+      // ── Brands table new columns ──
+      for (final stmt in [
+        'ALTER TABLE brands ADD COLUMN image_url TEXT',
+        'ALTER TABLE brands ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1',
+        'ALTER TABLE brands ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE brands ADD COLUMN created_at TEXT',
+        'ALTER TABLE brands ADD COLUMN updated_at TEXT',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
+
+      // ── Categories table new columns ──
+      for (final stmt in [
+        'ALTER TABLE categories ADD COLUMN image_url TEXT',
+        'ALTER TABLE categories ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE categories ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1',
+        'ALTER TABLE categories ADD COLUMN parent_id INTEGER',
+        'ALTER TABLE categories ADD COLUMN created_at TEXT',
+        'ALTER TABLE categories ADD COLUMN updated_at TEXT',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
+
+      // ── Products table new columns ──
+      for (final stmt in [
+        'ALTER TABLE products ADD COLUMN discount_price REAL',
+        'ALTER TABLE products ADD COLUMN description TEXT',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
+
+      // ── Customers table new columns ──
+      for (final stmt in [
+        'ALTER TABLE customers ADD COLUMN city TEXT',
+        'ALTER TABLE customers ADD COLUMN image_url TEXT',
+        'ALTER TABLE customers ADD COLUMN total_spent REAL NOT NULL DEFAULT 0',
+        'ALTER TABLE customers ADD COLUMN total_orders INTEGER NOT NULL DEFAULT 0',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
+
+      // ── Currencies table new columns ──
+      for (final stmt in [
+        'ALTER TABLE currencies ADD COLUMN is_base INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE currencies ADD COLUMN decimal_places INTEGER NOT NULL DEFAULT 2',
+        "ALTER TABLE currencies ADD COLUMN symbol_position TEXT NOT NULL DEFAULT 'before'",
+        'ALTER TABLE currencies ADD COLUMN name_ar TEXT',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
+
+      // ── Orders table new columns ──
+      for (final stmt in [
+        'ALTER TABLE orders ADD COLUMN notes TEXT',
+        'ALTER TABLE orders ADD COLUMN customer_name TEXT',
+      ]) {
+        try { await db.execute(stmt); } catch (_) {}
+      }
     }
   }
 

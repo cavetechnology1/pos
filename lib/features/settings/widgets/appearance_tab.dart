@@ -108,40 +108,58 @@ class AppearanceTab extends ConsumerWidget {
                 child: Wrap(
                   spacing: 10,
                   runSpacing: 10,
-                  children: _presetColors.map((entry) {
-                    final (color, label) = entry;
-                    final isSelected = currentColor.toARGB32() == color.toARGB32();
-                    return Tooltip(
-                      message: label,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(24),
-                        onTap: () async {
-                          ref.read(themeColorProvider.notifier).state = color;
-                          await ref
-                              .read(preferencesServiceProvider)
-                              .setString(
-                                'theme_seed_color',
-                                '${color.toARGB32()}',
-                              );
-                        },
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            CircleAvatar(
-                              radius: 20,
-                              backgroundColor: color,
-                            ),
-                            if (isSelected)
-                              const Icon(
-                                Icons.check,
-                                color: Colors.white,
-                                size: 18,
+                  children: [
+                    ..._presetColors.map((entry) {
+                      final (color, label) = entry;
+                      final isSelected = currentColor.toARGB32() == color.toARGB32();
+                      return Tooltip(
+                        message: label,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () async {
+                            ref.read(themeColorProvider.notifier).state = color;
+                            await ref
+                                .read(preferencesServiceProvider)
+                                .setString(
+                                  'theme_seed_color',
+                                  '${color.toARGB32()}',
+                                );
+                          },
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              CircleAvatar(
+                                radius: 20,
+                                backgroundColor: color,
                               ),
-                          ],
+                              if (isSelected)
+                                const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                            ],
+                          ),
                         ),
+                      );
+                    }),
+                    // Custom color picker
+                    _CustomColorCircle(
+                      currentColor: currentColor,
+                      isSelected: !_presetColors.any(
+                        (e) => e.$1.toARGB32() == currentColor.toARGB32(),
                       ),
-                    );
-                  }).toList(),
+                      onColorSelected: (color) async {
+                        ref.read(themeColorProvider.notifier).state = color;
+                        await ref
+                            .read(preferencesServiceProvider)
+                            .setString(
+                              'theme_seed_color',
+                              '${color.toARGB32()}',
+                            );
+                      },
+                    ),
+                  ],
                 ),
               ),
               kSettingsSectionGap,
@@ -211,5 +229,307 @@ class AppearanceTab extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+// ── Custom color picker circle + dialog ──────────────────────────────────────
+
+class _CustomColorCircle extends StatelessWidget {
+  const _CustomColorCircle({
+    required this.currentColor,
+    required this.isSelected,
+    required this.onColorSelected,
+  });
+
+  final Color currentColor;
+  final bool isSelected;
+  final ValueChanged<Color> onColorSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Custom',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () async {
+          final picked = await showDialog<Color>(
+            context: context,
+            builder: (_) => _ColorPickerDialog(initialColor: currentColor),
+          );
+          if (picked != null) onColorSelected(picked);
+        },
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: isSelected ? currentColor : null,
+              child: isSelected
+                  ? const Icon(Icons.check, color: Colors.white, size: 18)
+                  : const Icon(Icons.colorize, size: 18),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog({required this.initialColor});
+  final Color initialColor;
+
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  late double _hue;
+  late double _saturation;
+  late double _lightness;
+  late TextEditingController _hexCtrl;
+
+  static const _swatchColors = [
+    Color(0xFFD32F2F), Color(0xFFC2185B), Color(0xFF7B1FA2),
+    Color(0xFF512DA8), Color(0xFF303F9F), Color(0xFF1976D2),
+    Color(0xFF0288D1), Color(0xFF0097A7), Color(0xFF00796B),
+    Color(0xFF388E3C), Color(0xFF689F38), Color(0xFFAFB42B),
+    Color(0xFFFFA000), Color(0xFFF57C00), Color(0xFFE64A19),
+    Color(0xFF5D4037), Color(0xFF616161), Color(0xFF455A64),
+    Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7),
+    Color(0xFF3F51B5), Color(0xFF2196F3), Color(0xFF03A9F4),
+    Color(0xFF00BCD4), Color(0xFF009688), Color(0xFF4CAF50),
+    Color(0xFF8BC34A), Color(0xFFCDDC39), Color(0xFFFFEB3B),
+    Color(0xFFFFC107), Color(0xFFFF9800), Color(0xFFFF5722),
+    Color(0xFF795548), Color(0xFF9E9E9E), Color(0xFF607D8B),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final hsl = HSLColor.fromColor(widget.initialColor);
+    _hue = hsl.hue;
+    _saturation = hsl.saturation;
+    _lightness = hsl.lightness;
+    _hexCtrl = TextEditingController(text: _colorToHex(_currentColor));
+  }
+
+  @override
+  void dispose() {
+    _hexCtrl.dispose();
+    super.dispose();
+  }
+
+  Color get _currentColor =>
+      HSLColor.fromAHSL(1.0, _hue, _saturation, _lightness).toColor();
+
+  String _colorToHex(Color c) {
+    final r = (c.r * 255.0).round().clamp(0, 255);
+    final g = (c.g * 255.0).round().clamp(0, 255);
+    final b = (c.b * 255.0).round().clamp(0, 255);
+    return r.toRadixString(16).padLeft(2, '0').toUpperCase() +
+        g.toRadixString(16).padLeft(2, '0').toUpperCase() +
+        b.toRadixString(16).padLeft(2, '0').toUpperCase();
+  }
+
+  void _setFromColor(Color c) {
+    final hsl = HSLColor.fromColor(c);
+    setState(() {
+      _hue = hsl.hue;
+      _saturation = hsl.saturation;
+      _lightness = hsl.lightness;
+      _hexCtrl.text = _colorToHex(c);
+    });
+  }
+
+  void _onHexChanged(String hex) {
+    final cleaned = hex.replaceAll('#', '').trim();
+    if (cleaned.length == 6) {
+      final v = int.tryParse(cleaned, radix: 16);
+      if (v != null) {
+        final c = Color(0xFF000000 | v);
+        final hsl = HSLColor.fromColor(c);
+        setState(() {
+          _hue = hsl.hue;
+          _saturation = hsl.saturation;
+          _lightness = hsl.lightness;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      title: const Text('Pick a Color'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Preview
+            Container(
+              height: 48,
+              decoration: BoxDecoration(
+                color: _currentColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Hex input
+            TextField(
+              controller: _hexCtrl,
+              decoration: InputDecoration(
+                prefixText: '#',
+                labelText: 'Hex Color',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.check, size: 18),
+                  onPressed: () => _onHexChanged(_hexCtrl.text),
+                ),
+              ),
+              onChanged: _onHexChanged,
+            ),
+            const SizedBox(height: 16),
+
+            // Hue slider
+            Row(
+              children: [
+                const SizedBox(width: 60, child: Text('Hue')),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderThemeData(
+                      trackHeight: 10,
+                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                      trackShape: _HueTrackShape(),
+                    ),
+                    child: Slider(
+                      value: _hue,
+                      min: 0,
+                      max: 360,
+                      onChanged: (v) => setState(() {
+                        _hue = v;
+                        _hexCtrl.text = _colorToHex(_currentColor);
+                      }),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // Saturation slider
+            Row(
+              children: [
+                const SizedBox(width: 60, child: Text('Saturation')),
+                Expanded(
+                  child: Slider(
+                    value: _saturation,
+                    min: 0,
+                    max: 1,
+                    activeColor: _currentColor,
+                    onChanged: (v) => setState(() {
+                      _saturation = v;
+                      _hexCtrl.text = _colorToHex(_currentColor);
+                    }),
+                  ),
+                ),
+              ],
+            ),
+
+            // Lightness slider
+            Row(
+              children: [
+                const SizedBox(width: 60, child: Text('Lightness')),
+                Expanded(
+                  child: Slider(
+                    value: _lightness,
+                    min: 0.1,
+                    max: 0.9,
+                    activeColor: _currentColor,
+                    onChanged: (v) => setState(() {
+                      _lightness = v;
+                      _hexCtrl.text = _colorToHex(_currentColor);
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Quick swatches
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _swatchColors.map((c) {
+                return InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: () => _setFromColor(c),
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: c,
+                      borderRadius: BorderRadius.circular(4),
+                      border: c.toARGB32() == _currentColor.toARGB32()
+                          ? Border.all(color: cs.onSurface, width: 2)
+                          : null,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _currentColor),
+          child: const Text('Apply'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Custom track shape that paints a rainbow hue gradient.
+class _HueTrackShape extends RoundedRectSliderTrackShape {
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 0,
+  }) {
+    final trackHeight = sliderTheme.trackHeight ?? 10;
+    final trackRect = Rect.fromLTWH(
+      offset.dx + 8,
+      thumbCenter.dy - trackHeight / 2,
+      parentBox.size.width - 16,
+      trackHeight,
+    );
+    final rrect = RRect.fromRectAndRadius(trackRect, const Radius.circular(5));
+
+    final colors = List.generate(
+      7,
+      (i) => HSLColor.fromAHSL(1.0, i * 60.0, 1.0, 0.5).toColor(),
+    );
+    final gradient = LinearGradient(colors: colors);
+    final paint = Paint()..shader = gradient.createShader(trackRect);
+
+    context.canvas.drawRRect(rrect, paint);
   }
 }

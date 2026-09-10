@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 
 /// Defines the global keyboard shortcuts for the POS app.
 /// F1  → Dashboard
-/// F2  → New Sale (POS)
+/// F2  → New Order (POS)
 /// F3  → Products
 /// F4  → Customers
-/// F5  → Sale History
+/// F5  → Order History
 /// F6  → Categories
 /// F7  → Analytics
 /// F8  → Checkout (only on POS screen)
@@ -18,10 +18,10 @@ class PosShortcutKeys {
   PosShortcutKeys._();
 
   static const dashboard = SingleActivator(LogicalKeyboardKey.f1);
-  static const newSale = SingleActivator(LogicalKeyboardKey.f2);
+  static const newOrder = SingleActivator(LogicalKeyboardKey.f2);
   static const products = SingleActivator(LogicalKeyboardKey.f3);
   static const customers = SingleActivator(LogicalKeyboardKey.f4);
-  static const saleHistory = SingleActivator(LogicalKeyboardKey.f5);
+  static const orderHistory = SingleActivator(LogicalKeyboardKey.f5);
   static const categories = SingleActivator(LogicalKeyboardKey.f6);
   static const analytics = SingleActivator(LogicalKeyboardKey.f7);
   static const checkout = SingleActivator(LogicalKeyboardKey.f8);
@@ -36,10 +36,10 @@ class PosShortcutKeys {
   ) {
     return [
       ('F1', tr('navDashboard')),
-      ('F2', tr('newSale')),
+      ('F2', tr('newOrder')),
       ('F3', tr('navProducts')),
       ('F4', tr('navCustomers')),
-      ('F5', tr('navSales')),
+      ('F5', tr('navOrders')),
       ('F6', tr('navCategories')),
       ('F7', tr('navAnalytics')),
       ('F8', tr('checkout')),

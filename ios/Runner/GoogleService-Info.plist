@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>API_KEY</key>
-	<string>AIzaSyD4Qgy_8Kcm23uRvZ68z7eiZaofvyhRsa0</string>
+	<string>AIzaSyCiKO33gcVrlz3aNEilAinlnHTOooMYkYw</string>
 	<key>GCM_SENDER_ID</key>
-	<string>710160856639</string>
+	<string>789495883355</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
 	<string>com.example.posDesktop</string>
 	<key>PROJECT_ID</key>
-	<string>cave-pos</string>
+	<string>cave-shops</string>
 	<key>STORAGE_BUCKET</key>
-	<string>cave-pos.firebasestorage.app</string>
+	<string>cave-shops.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:710160856639:ios:3c540cf20bb20c4993aa8a</string>
+	<string>1:789495883355:ios:c806cfc477d90332a5c17e</string>
 </dict>
 </plist>

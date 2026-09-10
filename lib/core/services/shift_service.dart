@@ -50,7 +50,7 @@ class ShiftService {
     required int userId,
     required ShiftSessionEntity shift,
   }) async {
-    final cashSales = await _sumCashSalesSince(
+    final cashOrders = await _sumCashOrdersSince(
       userId: userId,
       openedAt: shift.openedAt,
     );
@@ -60,11 +60,11 @@ class ShiftService {
       openedAt: shift.openedAt,
     );
 
-    final expectedCash = shift.openingCash + cashSales + cashDuePayments;
+    final expectedCash = shift.openingCash + cashOrders + cashDuePayments;
 
     return ShiftCloseSummary(
       openingCash: shift.openingCash,
-      cashSales: cashSales,
+      cashOrders: cashOrders,
       cashDuePayments: cashDuePayments,
       expectedCash: expectedCash,
     );
@@ -108,14 +108,14 @@ class ShiftService {
     return ShiftSessionEntity.fromMap(rows.first);
   }
 
-  Future<double> _sumCashSalesSince({
+  Future<double> _sumCashOrdersSince({
     required int userId,
     required String openedAt,
   }) async {
     final rows = await _db.db.rawQuery(
       '''
       SELECT COALESCE(SUM(paid_amount), 0) AS total
-      FROM sales
+      FROM orders
       WHERE user_id = ?
         AND payment_method = 'cash'
         AND created_at >= ?

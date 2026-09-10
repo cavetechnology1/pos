@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -161,8 +162,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       context: context,
       builder:
           (ctx) => AlertDialog(
-            title: Text(t.tr('cancelCurrentSale')),
-            content: Text(t.tr('cancelSaleWarning')),
+            title: Text(t.tr('cancelCurrentOrder')),
+            content: Text(t.tr('cancelOrderWarning')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -302,7 +303,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   : totalInPaymentCurrency.toStringAsFixed(2),
         );
         return AlertDialog(
-          title: Text(t.tr('completeSale')),
+          title: Text(t.tr('completeOrder')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -351,11 +352,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (result == null) return;
     paidAmount = result;
 
-    late final SaleEntity sale;
+    late final OrderEntity sale;
     try {
       sale = await ref
-          .read(saleServiceProvider)
-          .createSale(
+          .read(orderServiceProvider)
+          .createOrder(
             items: cart,
             userId: user.id,
             customerId: _selectedCustomerId,
@@ -363,8 +364,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             taxAmount: _taxAmount,
             paidAmount: paidAmount,
             paymentMethod: _paymentMethod,
-            currencyCode: baseCurrency,
-            exchangeRate: 1.0,
+            currencyCode: paymentCurrency,
+            exchangeRate: currencies
+                .cast<CurrencyEntity?>()
+                .firstWhere(
+                  (c) => c!.code == paymentCurrency,
+                  orElse: () => null,
+                )
+                ?.rateToBase ??
+                1.0,
           );
     } on ArgumentError {
       if (mounted) {
@@ -383,9 +391,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _paymentMethod = 'cash';
     });
 
-    // Print receipt — use the entity returned by createSale directly,
+    // Print receipt — use the entity returned by createOrder directly,
     // no second DB round-trip needed.
-    final items = await ref.read(saleServiceProvider).getItems(sale.id);
+    final items = await ref.read(orderServiceProvider).getItems(sale.id);
     final shop = shopProfile;
     if (!mounted) return;
     {
@@ -416,13 +424,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
 
     ref.invalidate(productListProvider);
-    ref.invalidate(saleListProvider);
-    ref.invalidate(dueSalesProvider);
+    ref.invalidate(orderListProvider);
+    ref.invalidate(dueOrdersProvider);
+
+    // Fire-and-forget cloud sync push (no await — never blocks checkout UX)
+    unawaited(
+      ref
+          .read(cloudSyncServiceProvider)
+          .pushOrderToCloud(sale, items)
+          .then((_) {
+            ref.invalidate(cloudSyncSyncStatusProvider);
+            ref.invalidate(cloudSyncPendingCountProvider);
+          }),
+    );
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context).tr('saleCompleted')),
+          content: Text(AppLocalizations.of(context).tr('orderCompleted')),
         ),
       );
     }
@@ -511,7 +530,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       '${t.tr('openingCash')}: ${summary.openingCash.toStringAsFixed(2)}',
                     ),
                     Text(
-                      '${t.tr('cashSales')}: ${summary.cashSales.toStringAsFixed(2)}',
+                      '${t.tr('cashSales')}: ${summary.cashOrders.toStringAsFixed(2)}',
                     ),
                     Text(
                       '${t.tr('cashDuePayments')}: ${summary.cashDuePayments.toStringAsFixed(2)}',

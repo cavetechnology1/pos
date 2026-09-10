@@ -108,6 +108,21 @@ class _SettingsBrandingTabState extends ConsumerState<SettingsBrandingTab> {
     );
     await ref.read(shopServiceProvider).updateProfile(profile);
     ref.invalidate(shopProfileProvider);
+
+    // Push to cloud if sync is enabled
+    final cloudSync = ref.read(cloudSyncServiceProvider);
+    final syncEnabled = await cloudSync.isSyncEnabled();
+    if (syncEnabled) {
+      final ok = await cloudSync.pushShopProfileToCloud();
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).tr('cloudSyncFailed')),
+          ),
+        );
+      }
+    }
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

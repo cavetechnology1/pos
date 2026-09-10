@@ -3,15 +3,15 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:uuid/uuid.dart';
 
-class SaleService {
+class OrderService {
   final _db = AppDatabase.instance;
   final _uuid = const Uuid();
 
   String _receiptNumber() =>
       'R-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4().substring(0, 4).toUpperCase()}';
 
-  /// Creates a sale, inserts line items, adjusts stock, returns the full [SaleEntity].
-  Future<SaleEntity> createSale({
+  /// Creates an order, inserts line items, adjusts stock, returns the full [OrderEntity].
+  Future<OrderEntity> createOrder({
     required List<CartItem> items,
     required int userId,
     int? customerId,
@@ -32,8 +32,8 @@ class SaleService {
     final status = dueAmount > 0 ? 'due' : 'completed';
     final receiptNumber = _receiptNumber();
 
-    final saleId = await _db.db.transaction<int>((txn) async {
-      final id = await txn.insert('sales', {
+    final orderId = await _db.db.transaction<int>((txn) async {
+      final id = await txn.insert('orders', {
         'receipt_number': receiptNumber,
         'customer_id': customerId,
         'user_id': userId,
@@ -50,8 +50,8 @@ class SaleService {
       });
 
       for (final item in items) {
-        await txn.insert('sale_items', {
-          'sale_id': id,
+        await txn.insert('order_items', {
+          'order_id': id,
           'product_id': item.product.id,
           'product_name': item.product.name,
           'qty': item.qty,
@@ -73,14 +73,14 @@ class SaleService {
 
     // Return the entity directly — no second round-trip needed.
     final rows = await _db.db.query(
-      'sales',
+      'orders',
       where: 'id = ?',
-      whereArgs: [saleId],
+      whereArgs: [orderId],
     );
-    return SaleEntity.fromMap(rows.first);
+    return OrderEntity.fromMap(rows.first);
   }
 
-  Future<List<SaleEntity>> listSales({
+  Future<List<OrderEntity>> listOrders({
     String? status,
     DateTime? from,
     DateTime? to,
@@ -102,69 +102,69 @@ class SaleService {
     }
 
     final rows = await _db.db.query(
-      'sales',
+      'orders',
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
       orderBy: 'created_at DESC',
     );
-    return rows.map(SaleEntity.fromMap).toList();
+    return rows.map(OrderEntity.fromMap).toList();
   }
 
-  Future<SaleEntity?> getById(int id) async {
-    final rows = await _db.db.query('sales', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : SaleEntity.fromMap(rows.first);
+  Future<OrderEntity?> getById(int id) async {
+    final rows = await _db.db.query('orders', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : OrderEntity.fromMap(rows.first);
   }
 
-  Future<List<SaleItemEntity>> getItems(int saleId) async {
+  Future<List<OrderItemEntity>> getItems(int orderId) async {
     final rows = await _db.db.query(
-      'sale_items',
-      where: 'sale_id = ?',
-      whereArgs: [saleId],
+      'order_items',
+      where: 'order_id = ?',
+      whereArgs: [orderId],
     );
-    return rows.map(SaleItemEntity.fromMap).toList();
+    return rows.map(OrderItemEntity.fromMap).toList();
   }
 
-  /// Record a due payment and update the sale.
+  /// Record a due payment and update the order.
   Future<void> recordDuePayment({
-    required int saleId,
+    required int orderId,
     required double amount,
     required String method,
     required int userId,
   }) async {
     await _db.db.transaction((txn) async {
       await txn.insert('due_payments', {
-        'sale_id': saleId,
+        'order_id': orderId,
         'amount': amount,
         'method': method,
         'user_id': userId,
       });
       await txn.rawUpdate(
-        'UPDATE sales SET paid_amount = paid_amount + ?, due_amount = due_amount - ? WHERE id = ?',
-        [amount, amount, saleId],
+        'UPDATE orders SET paid_amount = paid_amount + ?, due_amount = due_amount - ? WHERE id = ?',
+        [amount, amount, orderId],
       );
       // Mark completed if fully paid
       await txn.rawUpdate(
-        "UPDATE sales SET status = 'completed' WHERE id = ? AND due_amount <= 0",
-        [saleId],
+        "UPDATE orders SET status = 'completed' WHERE id = ? AND due_amount <= 0",
+        [orderId],
       );
     });
   }
 
-  /// List sales with outstanding dues.
-  Future<List<SaleEntity>> listDueSales() async {
+  /// List orders with outstanding dues.
+  Future<List<OrderEntity>> listDueOrders() async {
     final rows = await _db.db.query(
-      'sales',
+      'orders',
       where: 'due_amount > 0',
       orderBy: 'created_at ASC',
     );
-    return rows.map(SaleEntity.fromMap).toList();
+    return rows.map(OrderEntity.fromMap).toList();
   }
 
-  Future<List<DuePaymentEntity>> getDuePayments(int saleId) async {
+  Future<List<DuePaymentEntity>> getDuePayments(int orderId) async {
     final rows = await _db.db.query(
       'due_payments',
-      where: 'sale_id = ?',
-      whereArgs: [saleId],
+      where: 'order_id = ?',
+      whereArgs: [orderId],
       orderBy: 'paid_at DESC',
     );
     return rows.map(DuePaymentEntity.fromMap).toList();

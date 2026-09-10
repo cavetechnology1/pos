@@ -4,21 +4,21 @@ import 'package:cave_pos/core/database/app_database.dart';
 class AnalyticsService {
   final _db = AppDatabase.instance;
 
-  /// Total sales for a date range.
-  Future<Map<String, double>> salesTotals({
+  /// Total orders for a date range.
+  Future<Map<String, double>> orderTotals({
     required DateTime from,
     required DateTime to,
   }) async {
     final rows = await _db.db.rawQuery(
       '''
       SELECT
-        COUNT(*)           as sale_count,
+        COUNT(*)           as order_count,
         COALESCE(SUM(total_amount), 0)  as total_revenue,
         COALESCE(SUM(discount_amount),0) as total_discount,
         COALESCE(SUM(tax_amount), 0)    as total_tax,
         COALESCE(SUM(paid_amount), 0)   as total_paid,
         COALESCE(SUM(due_amount), 0)    as total_due
-      FROM sales
+      FROM orders
       WHERE created_at >= ? AND created_at <= ?
     ''',
       [from.toIso8601String(), to.toIso8601String()],
@@ -26,7 +26,7 @@ class AnalyticsService {
 
     final r = rows.first;
     return {
-      'sale_count': (r['sale_count'] as num).toDouble(),
+      'order_count': (r['order_count'] as num).toDouble(),
       'total_revenue': (r['total_revenue'] as num).toDouble(),
       'total_discount': (r['total_discount'] as num).toDouble(),
       'total_tax': (r['total_tax'] as num).toDouble(),
@@ -43,7 +43,7 @@ class AnalyticsService {
     return await _db.db.rawQuery(
       '''
       SELECT date(created_at) as day, SUM(total_amount) as revenue
-      FROM sales
+      FROM orders
       WHERE created_at >= ? AND created_at <= ?
       GROUP BY date(created_at)
       ORDER BY day
@@ -57,8 +57,8 @@ class AnalyticsService {
     return await _db.db.rawQuery(
       '''
       SELECT product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue
-      FROM sale_items si
-      JOIN sales s ON si.sale_id = s.id
+      FROM order_items oi
+      JOIN orders o ON oi.order_id = o.id
       GROUP BY product_id
       ORDER BY total_qty DESC
       LIMIT ?
@@ -71,10 +71,10 @@ class AnalyticsService {
   Future<List<Map<String, dynamic>>> topCustomers({int limit = 10}) async {
     return await _db.db.rawQuery(
       '''
-      SELECT c.name, SUM(s.total_amount) as total_spend, SUM(s.due_amount) as total_due
-      FROM sales s
-      JOIN customers c ON s.customer_id = c.id
-      GROUP BY s.customer_id
+      SELECT c.name, SUM(o.total_amount) as total_spend, SUM(o.due_amount) as total_due
+      FROM orders o
+      JOIN customers c ON o.customer_id = c.id
+      GROUP BY o.customer_id
       ORDER BY total_spend DESC
       LIMIT ?
     ''',
@@ -90,7 +90,7 @@ class AnalyticsService {
     return await _db.db.rawQuery(
       '''
       SELECT payment_method, COUNT(*) as count, SUM(total_amount) as total
-      FROM sales
+      FROM orders
       WHERE created_at >= ? AND created_at <= ?
       GROUP BY payment_method
     ''',
@@ -98,18 +98,18 @@ class AnalyticsService {
     );
   }
 
-  /// Sales by cashier / user.
-  Future<List<Map<String, dynamic>>> salesByUser({
+  /// Orders by cashier / user.
+  Future<List<Map<String, dynamic>>> ordersByUser({
     required DateTime from,
     required DateTime to,
   }) async {
     return await _db.db.rawQuery(
       '''
-      SELECT u.display_name, COUNT(*) as sale_count, SUM(s.total_amount) as total
-      FROM sales s
-      JOIN users u ON s.user_id = u.id
-      WHERE s.created_at >= ? AND s.created_at <= ?
-      GROUP BY s.user_id
+      SELECT u.display_name, COUNT(*) as order_count, SUM(o.total_amount) as total
+      FROM orders o
+      JOIN users u ON o.user_id = u.id
+      WHERE o.created_at >= ? AND o.created_at <= ?
+      GROUP BY o.user_id
       ORDER BY total DESC
     ''',
       [from.toIso8601String(), to.toIso8601String()],
