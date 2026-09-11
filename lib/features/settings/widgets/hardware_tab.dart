@@ -128,50 +128,57 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                   const Center(child: CircularProgressIndicator())
                 else if (_printers.isEmpty)
                   Text(t.tr('noPrintersFound'))
-                else ...[
-                  RadioListTile<String?>(
-                    title: Text(t.tr('autoDetect')),
-                    value: null,
+                else
+                  RadioGroup<String?>(
                     groupValue: _selectedPrinterName,
                     onChanged: (v) => setState(() => _selectedPrinterName = v),
-                    dense: true,
-                  ),
-                  ..._printers.map((p) {
-                    final type = _printerType(p);
-                    final typeLabel = type == 'thermal'
-                        ? t.tr('thermalReceiptPrinter')
-                        : type == 'label'
-                            ? t.tr('labelPrinter')
-                            : t.tr('standardPrinter');
-                    final typeColor = type == 'thermal'
-                        ? Colors.teal
-                        : type == 'label'
-                            ? Colors.blue
-                            : Colors.grey;
-                    return RadioListTile<String?>(
-                      title: Row(
-                        children: [
-                          Expanded(child: Text(p.name, overflow: TextOverflow.ellipsis)),
-                          Chip(
-                            label: Text(
-                              typeLabel,
-                              style: const TextStyle(fontSize: 11),
+                    child: Column(
+                      children: [
+                        RadioListTile<String?>(
+                          title: Text(t.tr('autoDetect')),
+                          value: null,
+                          dense: true,
+                        ),
+                        ..._printers.map((p) {
+                          final type = _printerType(p);
+                          final typeLabel = type == 'thermal'
+                              ? t.tr('thermalReceiptPrinter')
+                              : type == 'label'
+                                  ? t.tr('labelPrinter')
+                                  : t.tr('standardPrinter');
+                          final typeColor = type == 'thermal'
+                              ? Colors.teal
+                              : type == 'label'
+                                  ? Colors.blue
+                                  : Colors.grey;
+                          return RadioListTile<String?>(
+                            title: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    p.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Chip(
+                                  label: Text(
+                                    typeLabel,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  backgroundColor:
+                                      typeColor.withValues(alpha: 0.15),
+                                  labelStyle: TextStyle(color: typeColor),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
                             ),
-                            backgroundColor:
-                                typeColor.withValues(alpha: 0.15),
-                            labelStyle: TextStyle(color: typeColor),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
-                      ),
-                      value: p.name,
-                      groupValue: _selectedPrinterName,
-                      onChanged: (v) =>
-                          setState(() => _selectedPrinterName = v),
-                      dense: true,
-                    );
-                  }),
-                ],
+                            value: p.name,
+                            dense: true,
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
