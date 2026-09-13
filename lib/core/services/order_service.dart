@@ -32,6 +32,18 @@ class OrderService {
     final status = dueAmount > 0 ? 'due' : 'completed';
     final receiptNumber = _receiptNumber();
 
+    // Only deduct stock if the linked shop has opted in to inventory
+    // tracking (shops/{shopId}.stockTrackingEnabled, synced into
+    // shop_profile.track_stock) - otherwise a shop that doesn't manage
+    // inventory shouldn't have every sale silently move stock counts.
+    final shopRows = await _db.db.query(
+      'shop_profile',
+      columns: ['track_stock'],
+      where: 'id = 1',
+    );
+    final trackStock =
+        shopRows.isNotEmpty && (shopRows.first['track_stock'] as int?) == 1;
+
     final orderId = await _db.db.transaction<int>((txn) async {
       final id = await txn.insert('orders', {
         'receipt_number': receiptNumber,
@@ -59,11 +71,12 @@ class OrderService {
           'discount': item.discount,
           'line_total': item.lineTotal,
         });
-        // Deduct stock
-        await txn.rawUpdate(
-          'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
-          [item.qty, item.product.id],
-        );
+        if (trackStock) {
+          await txn.rawUpdate(
+            'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?',
+            [item.qty, item.product.id],
+          );
+        }
       }
 
       return id;

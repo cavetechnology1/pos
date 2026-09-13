@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 8,
+        version: 9,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -64,7 +64,8 @@ class AppDatabase {
         logo_path       TEXT,
         receipt_footer  TEXT,
         base_currency   TEXT NOT NULL DEFAULT 'USD',
-        cloud_logo_url  TEXT
+        cloud_logo_url  TEXT,
+        track_stock     INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -489,6 +490,18 @@ class AppDatabase {
       ]) {
         try { await db.execute(stmt); } catch (_) {}
       }
+    }
+
+    if (oldVersion < 9) {
+      // Shop's own opt-in for whether sales deduct stock (synced down from
+      // Firestore shops/{shopId}.stockTrackingEnabled) - defaults off, same
+      // as the cloud field's own default, so an existing linked shop that
+      // hasn't touched this setting keeps today's behavior until synced.
+      try {
+        await db.execute(
+          'ALTER TABLE shop_profile ADD COLUMN track_stock INTEGER NOT NULL DEFAULT 0',
+        );
+      } catch (_) {}
     }
   }
 

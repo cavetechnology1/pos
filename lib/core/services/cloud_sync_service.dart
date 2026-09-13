@@ -443,6 +443,7 @@ class CloudSyncService {
           _getString(fields['logoUrl']) ??
           _getString(fields['logoURL']) ??
           _getString(fields['logoPath']);
+      final trackStock = _getBool(fields['stockTrackingEnabled']) ?? false;
 
       // Cache logo URL in prefs for quick access
       if (logoUrl != null && logoUrl.isNotEmpty) {
@@ -471,6 +472,7 @@ class CloudSyncService {
       if (address != null) updates['address'] = address;
       if (logoUrl != null) updates['cloud_logo_url'] = logoUrl;
       if (localLogoPath != null) updates['logo_path'] = localLogoPath;
+      updates['track_stock'] = trackStock ? 1 : 0;
 
       if (updates.isNotEmpty) {
         await _db.db.update(
@@ -2339,6 +2341,10 @@ class CloudSyncService {
   /// local sale, and unsynced items (no cloud_id yet) are simply skipped.
   Future<bool> pushStockDecrements(List<OrderItemEntity> items) async {
     try {
+      final shopRows = await _db.db.query('shop_profile', columns: ['track_stock'], where: 'id = 1');
+      final trackStock = shopRows.isNotEmpty && (shopRows.first['track_stock'] as int?) == 1;
+      if (!trackStock) return true;
+
       final token = await _getValidToken();
       if (token == null) return false;
 

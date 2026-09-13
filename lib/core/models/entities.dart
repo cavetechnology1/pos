@@ -71,6 +71,7 @@ class ShopProfile {
     this.receiptFooter,
     required this.baseCurrency,
     this.cloudLogoUrl,
+    this.trackStock = false,
   });
 
   final int id;
@@ -83,6 +84,9 @@ class ShopProfile {
   final String baseCurrency;
   /// Remote URL from the linked cloud shop (e.g. Firebase Storage URL).
   final String? cloudLogoUrl;
+  /// Synced down from the linked shop's stockTrackingEnabled (Firestore) -
+  /// not editable locally, only via web/mobile Shop Settings.
+  final bool trackStock;
 
   factory ShopProfile.fromMap(Map<String, Object?> map) => ShopProfile(
     id: map['id'] as int,
@@ -94,6 +98,7 @@ class ShopProfile {
     receiptFooter: map['receipt_footer'] as String?,
     baseCurrency: map['base_currency'] as String,
     cloudLogoUrl: map['cloud_logo_url'] as String?,
+    trackStock: (map['track_stock'] as int?) == 1,
   );
 
   Map<String, Object?> toMap() => {
