@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -1740,6 +1741,11 @@ class CloudSyncService {
             whereArgs: [orderId],
           );
           successCount++;
+          // This order's stock decrement never got pushed while offline -
+          // catch it up now alongside the order itself.
+          unawaited(pushStockDecrements(
+            itemRows.map((r) => OrderItemEntity.fromMap(r)).toList(),
+          ));
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
         }
@@ -2319,6 +2325,51 @@ class CloudSyncService {
       return true;
     } catch (e) {
       debugPrint('[CloudSync] pushProductToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Atomically decrements each sold item's `stockQuantity` in Firestore via
+  /// a single `:commit` batch of field transforms (increment by -qty), not a
+  /// read-then-write full-document overwrite like [pushProductToCloud] - so
+  /// a desktop sale and a concurrent web checkout or mobile POS sale on the
+  /// same product both land correctly instead of one clobbering the other.
+  /// Best-effort: called fire-and-forget right after a sale, same as
+  /// [pushOrderToCloud] - a failure here shouldn't undo an already-recorded
+  /// local sale, and unsynced items (no cloud_id yet) are simply skipped.
+  Future<bool> pushStockDecrements(List<OrderItemEntity> items) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+
+      final writes = <Map<String, dynamic>>[];
+      for (final item in items) {
+        final rows = await _db.db.query('products', columns: ['cloud_id'], where: 'id = ?', whereArgs: [item.productId], limit: 1);
+        final cloudId = rows.isNotEmpty ? rows.first['cloud_id'] as String? : null;
+        if (cloudId == null || cloudId.isEmpty) continue;
+        writes.add({
+          'transform': {
+            'document': 'projects/$_projectId/databases/(default)/documents/products/$cloudId',
+            'fieldTransforms': [
+              {'fieldPath': 'stockQuantity', 'increment': {'integerValue': '${-item.qty}'}},
+            ],
+          },
+        });
+      }
+      if (writes.isEmpty) return true;
+
+      final res = await http.post(
+        Uri.parse('$_firestoreBase:commit'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({'writes': writes}),
+      );
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] pushStockDecrements failed: ${res.statusCode} ${res.body}');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushStockDecrements: error $e');
       return false;
     }
   }
