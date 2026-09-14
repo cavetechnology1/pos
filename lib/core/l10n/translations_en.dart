@@ -129,8 +129,7 @@ const translationsEn = <String, String>{
   'brandName': 'Brand Name',
   'noBrands': 'No brands yet.',
   'searchBrands': 'Search brands...',
-  'deleteBrandWarning':
-      'This brand has products. They will be unbranded.',
+  'deleteBrandWarning': 'This brand has products. They will be unbranded.',
   'deleteBrandConfirm': 'Delete brand',
   'brand': 'Brand',
 
@@ -595,6 +594,8 @@ const translationsEn = <String, String>{
   'cloudSyncLinking': 'Linking...',
   'cloudSyncLinkedSuccess': 'Account linked successfully!',
   'cloudSyncUnlinkedSuccess': 'Account unlinked.',
+  'cloudSyncUnlinkSyncFailed':
+      "Couldn't finish downloading your data before unlinking, so nothing was changed. Check your connection and try again.",
   'cloudSyncSyncProducts': 'Sync Products from Cloud',
   'cloudSyncSyncCustomers': 'Sync Customers from Cloud',
   'cloudSyncSyncing': 'Syncing...',
@@ -619,7 +620,8 @@ const translationsEn = <String, String>{
   'cloudSyncEverythingSynced': 'All orders synced',
   'cloudSyncSyncedFromCloud': 'Synced from cloud',
   'cloudSyncEditOnCloud': 'Edit on shops.cave.technology',
-  'brandingCloudSyncNote': 'Changes will be saved locally and synced to the cloud.',
+  'brandingCloudSyncNote':
+      'Changes will be saved locally and synced to the cloud.',
   'saveAndSync': 'Save & Sync to Cloud',
   'cloudSyncRetrying': 'Uploading pending orders...',
   'cloudSyncRetriedSuccess': '{count} pending order(s) uploaded.',

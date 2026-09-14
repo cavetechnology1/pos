@@ -519,7 +519,8 @@ const translationsAr = <String, String>{
   'printerSaved': 'تم حفظ تفضيل الطابعة.',
   'testPrint': 'طباعة تجريبية',
   'testPrintSent': 'تم إرسال الصفحة التجريبية إلى الطابعة.',
-  'noPrintersFound': 'لم يتم العثور على طابعات. تأكد من توصيل الطابعة وتشغيلها.',
+  'noPrintersFound':
+      'لم يتم العثور على طابعات. تأكد من توصيل الطابعة وتشغيلها.',
   'cashDrawer': 'درج النقود',
   'cashDrawerInfo':
       'يتصل درج النقود بطابعة الإيصالات عبر كابل RJ11 ويفتح تلقائيًا عند طباعة الإيصال. لا يلزم إعداد إضافي.',
@@ -589,6 +590,8 @@ const translationsAr = <String, String>{
   'cloudSyncLinking': 'جارٍ الربط...',
   'cloudSyncLinkedSuccess': 'تم ربط الحساب بنجاح!',
   'cloudSyncUnlinkedSuccess': 'تم إلغاء الربط.',
+  'cloudSyncUnlinkSyncFailed':
+      'تعذر إكمال تحميل بياناتك قبل إلغاء الربط، لذا لم يتم تغيير أي شيء. تحقق من اتصالك وحاول مرة أخرى.',
   'cloudSyncSyncProducts': 'مزامنة المنتجات من السحابة',
   'cloudSyncSyncCustomers': 'مزامنة العملاء من السحابة',
   'cloudSyncSyncing': 'جارٍ المزامنة...',

@@ -209,9 +209,46 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     );
     if (confirm != true) return;
 
+    // Safety net: never unlink without first making sure everything is
+    // actually pulled down locally - reuses the same fullSync + progress
+    // UI the "Sync Now" button below uses. If this fails, the shop stays
+    // linked and nothing is lost; the user can retry.
+    setState(() { _isFullSyncing = true; _fullSyncStep = 0; _fullSyncStepName = ''; });
+    final syncResult = await ref.read(cloudSyncServiceProvider).fullSync(
+      onStepProgress: (current, total, stepName) {
+        if (mounted) {
+          setState(() {
+            _fullSyncStep = current;
+            _fullSyncTotal = total;
+            _fullSyncStepName = stepName;
+          });
+        }
+      },
+    );
+    if (!mounted) return;
+    setState(() { _isFullSyncing = false; _fullSyncStep = 0; _fullSyncStepName = ''; });
+
+    if (!syncResult.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t.tr('cloudSyncUnlinkSyncFailed')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
     await ref.read(cloudSyncServiceProvider).unlinkAccount();
     if (!mounted) return;
+    ProductService.invalidateGlobalCache();
     _invalidateProviders();
+    ref.invalidate(productListProvider);
+    ref.invalidate(customerListProvider);
+    ref.invalidate(currencyListProvider);
+    ref.invalidate(categoryListProvider);
+    ref.invalidate(brandListProvider);
+    ref.invalidate(orderListProvider);
+    ref.invalidate(shopProfileProvider);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(t.tr('cloudSyncUnlinkedSuccess'))),
     );
