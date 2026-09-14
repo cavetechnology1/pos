@@ -143,6 +143,54 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       }
     }
 
+    // Warn up front if this device's local catalog is already bigger than
+    // the target shop's plan allows online - otherwise the owner would
+    // only find out as products/customers silently fail to push one by
+    // one during the automatic sync right after linking below.
+    final preview = await ref
+        .read(cloudSyncServiceProvider)
+        .previewLinkMigration(shop.shopId);
+    if (!mounted) return;
+    if (preview != null && preview.anyOverLimit) {
+      final parts = <String>[];
+      if (preview.productsOverLimit) {
+        parts.add(
+          t
+              .tr('cloudSyncMigrationOverLimitProducts')
+              .replaceAll('{local}', '${preview.localProducts}')
+              .replaceAll('{limit}', '${preview.productLimit}'),
+        );
+      }
+      if (preview.customersOverLimit) {
+        parts.add(
+          t
+              .tr('cloudSyncMigrationOverLimitCustomers')
+              .replaceAll('{local}', '${preview.localCustomers}')
+              .replaceAll('{limit}', '${preview.customerLimit}'),
+        );
+      }
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(t.tr('cloudSyncMigrationOverLimitTitle')),
+          content: Text(
+            '${parts.join('\n\n')}\n\n${t.tr('cloudSyncMigrationOverLimitBody')}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.tr('cloudSyncMigrationOverLimitProceed')),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true) return;
+    }
+
     setState(() => _isLinking = true);
     final result = await ref
         .read(cloudSyncServiceProvider)
@@ -166,6 +214,45 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
           backgroundColor: Colors.green,
         ),
       );
+
+      // Get the owner's existing local catalog online right away as part
+      // of "joining the ecosystem in simple clicks" - without this, it
+      // silently stays local-only until they separately discover and
+      // press "Sync Now" themselves. Over-the-limit items were already
+      // warned about above and simply stay local-pending (each push
+      // still individually respects the plan limit, same as any other
+      // create/update).
+      setState(() { _isFullSyncing = true; _fullSyncStep = 0; _fullSyncStepName = ''; });
+      final syncResult = await ref.read(cloudSyncServiceProvider).fullSync(
+        onStepProgress: (current, total, stepName) {
+          if (mounted) {
+            setState(() {
+              _fullSyncStep = current;
+              _fullSyncTotal = total;
+              _fullSyncStepName = stepName;
+            });
+          }
+        },
+      );
+      if (!mounted) return;
+      setState(() { _isFullSyncing = false; _fullSyncStep = 0; _fullSyncStepName = ''; });
+      ProductService.invalidateGlobalCache();
+      _invalidateProviders();
+      ref.invalidate(productListProvider);
+      ref.invalidate(customerListProvider);
+      ref.invalidate(currencyListProvider);
+      ref.invalidate(categoryListProvider);
+      ref.invalidate(brandListProvider);
+      ref.invalidate(orderListProvider);
+      ref.invalidate(shopProfileProvider);
+      if (!syncResult.success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(t.tr('cloudSyncInitialSyncFailed')),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

@@ -592,6 +592,16 @@ const translationsAr = <String, String>{
   'cloudSyncUnlinkedSuccess': 'تم إلغاء الربط.',
   'cloudSyncUnlinkSyncFailed':
       'تعذر إكمال تحميل بياناتك قبل إلغاء الربط، لذا لم يتم تغيير أي شيء. تحقق من اتصالك وحاول مرة أخرى.',
+  'cloudSyncMigrationOverLimitTitle': 'خطتك لديها حد أقل أونلاين',
+  'cloudSyncMigrationOverLimitProducts':
+      'لديك {local} منتج على هذا الجهاز، لكن خطة هذا المتجر تسمح بـ {limit} فقط أونلاين.',
+  'cloudSyncMigrationOverLimitCustomers':
+      'لديك {local} عميل على هذا الجهاز، لكن خطة هذا المتجر تسمح بـ {limit} فقط أونلاين.',
+  'cloudSyncMigrationOverLimitBody':
+      'سنقوم بربط حسابك ومزامنة أكبر عدد تسمح به خطتك - وسيبقى الباقي على هذا الجهاز فقط حتى تحذف بعضها أونلاين أو تقوم بترقية خطتك. لن يتم حذف أي شيء.',
+  'cloudSyncMigrationOverLimitProceed': 'الربط على أي حال',
+  'cloudSyncInitialSyncFailed':
+      'تم الربط، لكن تعذر إكمال مزامنة الكتالوج الحالي بعد - استخدم "مزامنة الآن" أدناه بعد عودة الاتصال.',
   'cloudSyncSyncProducts': 'مزامنة المنتجات من السحابة',
   'cloudSyncSyncCustomers': 'مزامنة العملاء من السحابة',
   'cloudSyncSyncing': 'جارٍ المزامنة...',

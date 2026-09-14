@@ -596,6 +596,16 @@ const translationsEn = <String, String>{
   'cloudSyncUnlinkedSuccess': 'Account unlinked.',
   'cloudSyncUnlinkSyncFailed':
       "Couldn't finish downloading your data before unlinking, so nothing was changed. Check your connection and try again.",
+  'cloudSyncMigrationOverLimitTitle': 'Your plan has a lower limit online',
+  'cloudSyncMigrationOverLimitProducts':
+      'You have {local} products on this device, but this shop\'s plan allows {limit} online.',
+  'cloudSyncMigrationOverLimitCustomers':
+      'You have {local} customers on this device, but this shop\'s plan allows {limit} online.',
+  'cloudSyncMigrationOverLimitBody':
+      "We'll link your account and sync as many as your plan allows - the rest will stay on this device only until you remove some online or upgrade your plan. Nothing will be deleted.",
+  'cloudSyncMigrationOverLimitProceed': 'Link Anyway',
+  'cloudSyncInitialSyncFailed':
+      "Linked, but couldn't finish syncing your existing catalog yet - use \"Sync Now\" below once you're back online.",
   'cloudSyncSyncProducts': 'Sync Products from Cloud',
   'cloudSyncSyncCustomers': 'Sync Customers from Cloud',
   'cloudSyncSyncing': 'Syncing...',

@@ -69,6 +69,35 @@ class CloudSyncResult {
   final String? error;
 }
 
+/// Preview of what linking to a given shop would mean for this device's
+/// local catalog, computed *before* actually linking (see
+/// [CloudSyncService.previewLinkMigration]) so the owner can be told up
+/// front - not discover it as a silent partial failure later - when their
+/// local product/customer count already exceeds what the shop's plan
+/// allows online.
+class LinkMigrationPreview {
+  const LinkMigrationPreview({
+    required this.localProducts,
+    required this.localCustomers,
+    required this.productLimit,
+    required this.customerLimit,
+  });
+
+  final int localProducts;
+  final int localCustomers;
+
+  /// null means unlimited (matches the 0/null/-1 = unlimited convention
+  /// used everywhere else this session).
+  final int? productLimit;
+  final int? customerLimit;
+
+  bool get productsOverLimit =>
+      productLimit != null && localProducts > productLimit!;
+  bool get customersOverLimit =>
+      customerLimit != null && localCustomers > customerLimit!;
+  bool get anyOverLimit => productsOverLimit || customersOverLimit;
+}
+
 /// Result of pushing a single product/customer to Firestore - distinguishes
 /// "blocked because the shop is at its plan's limit" (a real, expected
 /// outcome the caller needs to react to differently - e.g. roll back a
@@ -227,6 +256,69 @@ class CloudSyncService {
     } catch (e) {
       debugPrint('[CloudSync] completeLink: error $e');
       return CloudSyncLinkResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Compares this device's local product/customer counts against the
+  /// target shop's plan limits, *before* actually linking - so the owner
+  /// can be warned up front if their local catalog is bigger than the
+  /// plan allows online, instead of finding out later as products/
+  /// customers silently fail to push one by one. Returns null if the
+  /// shop's plan/subscription can't be resolved at all (caller should
+  /// treat that the same as "can't tell, let completeLink's own checks
+  /// handle it" rather than blocking the link over a preview failure).
+  Future<LinkMigrationPreview?> previewLinkMigration(String shopId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return null;
+
+      final productCountRows = await _db.db.rawQuery(
+        'SELECT COUNT(*) as cnt FROM products',
+      );
+      final localProducts = (productCountRows.first['cnt'] as int?) ?? 0;
+      final customerCountRows = await _db.db.rawQuery(
+        'SELECT COUNT(*) as cnt FROM customers',
+      );
+      final localCustomers = (customerCountRows.first['cnt'] as int?) ?? 0;
+
+      final shop = await _getDoc('shops/$shopId', token);
+      final subscriptionId = shop != null ? _getString(shop['subscriptionId']) : null;
+      final subscription = subscriptionId != null && subscriptionId.isNotEmpty
+          ? await _getDoc('subscriptions/$subscriptionId', token)
+          : null;
+      if (subscription == null) {
+        // No resolvable plan at all - completeLink's own per-item checks
+        // will catch this the same way they do for any other shop without
+        // an active subscription; nothing useful to preview here.
+        return const LinkMigrationPreview(
+          localProducts: 0,
+          localCustomers: 0,
+          productLimit: null,
+          customerLimit: null,
+        );
+      }
+
+      final planId = _getString(shop!['planId']);
+      final plan = planId != null && planId.isNotEmpty
+          ? await _getDoc('plans/$planId', token)
+          : null;
+      final limits = plan?['limits']?['mapValue']?['fields'] as Map<String, dynamic>?;
+      final productLimitRaw = limits != null ? _getInt(limits['products']) : null;
+      final customerLimitRaw = limits != null ? _getInt(limits['customers']) : null;
+
+      return LinkMigrationPreview(
+        localProducts: localProducts,
+        localCustomers: localCustomers,
+        productLimit: (productLimitRaw == null || productLimitRaw == 0 || productLimitRaw == -1)
+            ? null
+            : productLimitRaw,
+        customerLimit: (customerLimitRaw == null || customerLimitRaw == 0 || customerLimitRaw == -1)
+            ? null
+            : customerLimitRaw,
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] previewLinkMigration: error $e');
+      return null;
     }
   }
 
