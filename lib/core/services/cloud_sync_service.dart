@@ -2284,20 +2284,25 @@ class CloudSyncService {
 
   /// Read-then-write the counter to an explicit new value (not a REST
   /// `transform`/increment write) so this is unambiguously a legitimate
-  /// +1 in firestore.rules' isSingleUnitCounterChange check regardless of
-  /// how it's expressed, and so it works even the first time a shop's
+  /// +1/-1 in firestore.rules' isSingleUnitCounterChange check regardless
+  /// of how it's expressed, and so it works even the first time a shop's
   /// shopCounters doc doesn't exist yet. Best-effort: never blocks the
-  /// product/customer push itself if it fails.
-  Future<void> _incrementShopCounter(String shopId, String field, String token) async {
+  /// product/customer push/delete itself if it fails. [delta] must be 1 or
+  /// -1 (matching the rule); a decrement is clamped at 0 rather than sent
+  /// negative - the rule would reject a negative value anyway, and 0 is
+  /// the safe (never-under-counts) floor.
+  Future<void> _incrementShopCounter(String shopId, String field, String token, {int delta = 1}) async {
     try {
       final counter = await _getDoc('shopCounters/$shopId', token);
       final current = counter != null ? (_getInt(counter[field]) ?? 0) : 0;
+      final next = (current + delta).clamp(0, 1 << 31);
+      if (next == current) return;
       final res = await http.patch(
         Uri.parse('$_firestoreBase/shopCounters/$shopId?updateMask.fieldPaths=$field&updateMask.fieldPaths=updatedAt'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
         body: jsonEncode({
           'fields': {
-            field: {'integerValue': '${current + 1}'},
+            field: {'integerValue': '$next'},
             'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
           },
         }),
@@ -2607,6 +2612,32 @@ class CloudSyncService {
     } catch (e) {
       debugPrint('[CloudSync] pushAllLocalCustomerEdits: error $e');
       return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Deletes a customer from Firestore given its cloud_id, and best-effort
+  /// decrements the shop's customer counter - the delete-side counterpart
+  /// to pushCustomerToCloud's create branch. Desktop never had a cloud
+  /// delete path before (products still don't - the UI only ever
+  /// deactivates them, never hard-deletes). Never blocks the caller: a
+  /// failure here just leaves a stale record in Firestore, which the
+  /// caller should treat as non-fatal, same as the rest of this file's
+  /// best-effort push/decrement patterns.
+  Future<void> deleteCustomerFromCloud(String cloudId, String shopId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return;
+      final res = await http.delete(
+        Uri.parse('$_firestoreBase/customers/$cloudId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (res.statusCode != 200 && res.statusCode != 404) {
+        debugPrint('[CloudSync] deleteCustomerFromCloud: failed ${res.statusCode}');
+        return;
+      }
+      await _incrementShopCounter(shopId, 'customers', token, delta: -1);
+    } catch (e) {
+      debugPrint('[CloudSync] deleteCustomerFromCloud: error $e');
     }
   }
 

@@ -234,6 +234,10 @@ class ProductService {
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     await _db.db.update('products', map, where: 'id = ?', whereArgs: [p.id]);
     _invalidateCache();
+
+    if (await _cloudSync.isSyncEnabled()) {
+      await _cloudSync.pushProductToCloud(p.id);
+    }
   }
 
   Future<void> adjustStock(int productId, int delta) async {
@@ -251,13 +255,27 @@ class ProductService {
     return rows.map(ProductEntity.fromMap).toList();
   }
 
+  /// Deactivating never used to mark the row 'pending' - meaning it was
+  /// silently invisible to both the immediate push below and the
+  /// background pushAllLocalProductEdits (which only ever looks at
+  /// 'pending' rows), so a deactivated product stayed "active" in
+  /// Firestore/web/mobile indefinitely. Now behaves like create/update:
+  /// marks pending, and if linked, pushes right away.
   Future<void> deactivate(int id) async {
     await _db.db.update(
       'products',
-      {'is_active': 0},
+      {
+        'is_active': 0,
+        'sync_status': 'pending',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
     _invalidateCache();
+
+    if (await _cloudSync.isSyncEnabled()) {
+      await _cloudSync.pushProductToCloud(id);
+    }
   }
 }

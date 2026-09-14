@@ -68,10 +68,33 @@ class CustomerService {
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     await _db.db.update('customers', map, where: 'id = ?', whereArgs: [c.id]);
+
+    if (await _cloudSync.isSyncEnabled()) {
+      await _cloudSync.pushCustomerToCloud(c.id);
+    }
   }
 
   Future<void> delete(int id) async {
+    String? cloudId;
+    if (await _cloudSync.isSyncEnabled()) {
+      final rows = await _db.db.query(
+        'customers',
+        columns: ['cloud_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) cloudId = rows.first['cloud_id'] as String?;
+    }
+
     await _db.db.delete('customers', where: 'id = ?', whereArgs: [id]);
+
+    if (cloudId != null && cloudId.isNotEmpty) {
+      final shopId = await _cloudSync.getLinkedShopId();
+      if (shopId != null) {
+        await _cloudSync.deleteCustomerFromCloud(cloudId, shopId);
+      }
+    }
   }
 
   /// Total outstanding dues for a customer.
