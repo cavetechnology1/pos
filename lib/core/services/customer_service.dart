@@ -1,7 +1,21 @@
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+
+/// Result of creating a customer - see [ProductCreateResult] in
+/// product_service.dart for the same shape/reasoning.
+class CustomerCreateResult {
+  const CustomerCreateResult._(this.id, this.limitReached);
+  const CustomerCreateResult.ok(int id) : this._(id, false);
+  const CustomerCreateResult.limitReached() : this._(null, true);
+  final int? id;
+  final bool limitReached;
+}
 
 class CustomerService {
+  CustomerService(this._cloudSync);
+
+  final CloudSyncService _cloudSync;
   final _db = AppDatabase.instance;
 
   Future<List<CustomerEntity>> listCustomers() async {
@@ -27,11 +41,26 @@ class CustomerService {
     return rows.map(CustomerEntity.fromMap).toList();
   }
 
-  Future<int> create(CustomerEntity c) async {
+  /// Creates a customer locally, then - if this shop is linked (online
+  /// mode) - immediately pushes it to Firestore before returning. See
+  /// ProductService.create's doc comment for the full reasoning (same
+  /// pattern): a plan-limit block rolls the local row back entirely and
+  /// creates nothing anywhere; any other push failure leaves it locally
+  /// pending for the next background sync.
+  Future<CustomerCreateResult> create(CustomerEntity c) async {
     final map = c.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    return await _db.db.insert('customers', map);
+    final id = await _db.db.insert('customers', map);
+
+    if (await _cloudSync.isSyncEnabled()) {
+      final result = await _cloudSync.pushCustomerToCloud(id);
+      if (result.limitReached) {
+        await _db.db.delete('customers', where: 'id = ?', whereArgs: [id]);
+        return const CustomerCreateResult.limitReached();
+      }
+    }
+    return CustomerCreateResult.ok(id);
   }
 
   Future<void> update(CustomerEntity c) async {

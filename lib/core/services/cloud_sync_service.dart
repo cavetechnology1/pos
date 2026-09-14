@@ -69,6 +69,23 @@ class CloudSyncResult {
   final String? error;
 }
 
+/// Result of pushing a single product/customer to Firestore - distinguishes
+/// "blocked because the shop is at its plan's limit" (a real, expected
+/// outcome the caller needs to react to differently - e.g. roll back a
+/// local insert and tell the cashier) from any other failure (network,
+/// auth, etc., where leaving the record locally pending for a later retry
+/// is the right move).
+class CloudPushResult {
+  const CloudPushResult._(this.success, this.limitReached, this.cloudId);
+  const CloudPushResult.ok(String cloudId) : this._(true, false, cloudId);
+  const CloudPushResult.limitReached() : this._(false, true, null);
+  const CloudPushResult.failed() : this._(false, false, null);
+
+  final bool success;
+  final bool limitReached;
+  final String? cloudId;
+}
+
 // ── Service ──────────────────────────────────────────────────────────────────
 
 /// Manages the optional cloud sync feature between the POS (SQLite) and
@@ -2218,15 +2235,103 @@ class CloudSyncService {
   // ── Product push (POS → Firestore) ──────────────────────────────────────
 
   /// Pushes a single product to Firestore `/products`.
-  Future<bool> pushProductToCloud(int localProductId) async {
+  /// Whether the linked shop can have one more [resourceType] ('products'
+  /// or 'customers') right now, per its plan's limit and shopCounters'
+  /// live count - the same shopCounters/{shopId} collection and
+  /// canCreateResource() logic firestore.rules enforces for web/mobile
+  /// direct writes, replicated here since desktop pushes via REST with a
+  /// normal user token (subject to the same rules, not the Admin SDK) and
+  /// enforces "at sync time" per product decision, not at local-create time.
+  /// Fails open (allows) only on a network/parse error talking to Firestore
+  /// itself - a plan lookup failing shouldn't block a sync outright - but
+  /// fails *closed* (blocks) for every actual "shop has no active plan" or
+  /// "at its limit" case, matching the rules' own fail-safe stance.
+  Future<bool> _canCreateResource(String shopId, String resourceType, String token) async {
+    try {
+      final shop = await _getDoc('shops/$shopId', token);
+      if (shop == null) return false;
+      final subscriptionId = _getString(shop['subscriptionId']);
+      if (subscriptionId == null || subscriptionId.isEmpty) return false;
+      final subscription = await _getDoc('subscriptions/$subscriptionId', token);
+      if (subscription == null) return false;
+
+      final status = _getString(subscription['status']);
+      final forcedExpired = status == 'canceled' || status == 'expired';
+      final endDateStr = subscription['endDate']?['timestampValue'] as String?;
+      final endDate = endDateStr != null ? DateTime.tryParse(endDateStr) : null;
+      final now = DateTime.now().toUtc();
+      final isActiveOrGrace = endDate == null
+          ? status == 'active'
+          : (!forcedExpired && now.isBefore(endDate.add(const Duration(days: 7))));
+      if (!isActiveOrGrace) return false;
+
+      final planId = _getString(shop['planId']);
+      if (planId == null || planId.isEmpty) return false;
+      final plan = await _getDoc('plans/$planId', token);
+      if (plan == null) return false;
+      final limits = plan['limits']?['mapValue']?['fields'] as Map<String, dynamic>?;
+      final limitValue = limits != null ? _getInt(limits[resourceType]) : null;
+      if (limitValue == null || limitValue == 0 || limitValue == -1) return true;
+
+      final counter = await _getDoc('shopCounters/$shopId', token);
+      final currentCount = counter != null ? (_getInt(counter[resourceType]) ?? 0) : 0;
+      return currentCount < limitValue;
+    } catch (e) {
+      debugPrint('[CloudSync] _canCreateResource: error $e - failing open');
+      return true;
+    }
+  }
+
+  /// Read-then-write the counter to an explicit new value (not a REST
+  /// `transform`/increment write) so this is unambiguously a legitimate
+  /// +1 in firestore.rules' isSingleUnitCounterChange check regardless of
+  /// how it's expressed, and so it works even the first time a shop's
+  /// shopCounters doc doesn't exist yet. Best-effort: never blocks the
+  /// product/customer push itself if it fails.
+  Future<void> _incrementShopCounter(String shopId, String field, String token) async {
+    try {
+      final counter = await _getDoc('shopCounters/$shopId', token);
+      final current = counter != null ? (_getInt(counter[field]) ?? 0) : 0;
+      final res = await http.patch(
+        Uri.parse('$_firestoreBase/shopCounters/$shopId?updateMask.fieldPaths=$field&updateMask.fieldPaths=updatedAt'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({
+          'fields': {
+            field: {'integerValue': '${current + 1}'},
+            'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+          },
+        }),
+      );
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] _incrementShopCounter($field) failed: ${res.statusCode} ${res.body}');
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] _incrementShopCounter($field): error $e');
+    }
+  }
+
+  /// GETs a single document by its collection-relative path (e.g.
+  /// 'shops/abc123'), returning its `fields` map or null if it doesn't
+  /// exist / the request fails.
+  Future<Map<String, dynamic>?> _getDoc(String path, String token) async {
+    final res = await http.get(
+      Uri.parse('$_firestoreBase/$path'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (res.statusCode != 200) return null;
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return data['fields'] as Map<String, dynamic>?;
+  }
+
+  Future<CloudPushResult> pushProductToCloud(int localProductId) async {
     try {
       final token = await _getValidToken();
-      if (token == null) return false;
+      if (token == null) return const CloudPushResult.failed();
       final shopId = await getLinkedShopId();
-      if (shopId == null) return false;
+      if (shopId == null) return const CloudPushResult.failed();
 
       final rows = await _db.db.query('products', where: 'id = ?', whereArgs: [localProductId], limit: 1);
-      if (rows.isEmpty) return false;
+      if (rows.isEmpty) return const CloudPushResult.failed();
       final p = rows.first;
 
       final cloudId = p['cloud_id'] as String?;
@@ -2294,6 +2399,7 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
+      String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
         // Update existing
         final res = await http.patch(
@@ -2303,10 +2409,17 @@ class CloudSyncService {
         );
         if (res.statusCode != 200) {
           debugPrint('[CloudSync] pushProduct PATCH failed: ${res.statusCode}');
-          return false;
+          return const CloudPushResult.failed();
         }
+        resultCloudId = cloudId;
       } else {
-        // Create new
+        // Create new - gated on the shop's plan still having room for one
+        // more product (see _canCreateResource's doc comment for why this
+        // check lives here rather than at local-create time).
+        if (!await _canCreateResource(shopId, 'products', token)) {
+          debugPrint('[CloudSync] pushProduct: blocked - shop is at its plan\'s product limit');
+          return const CloudPushResult.limitReached();
+        }
         fields['createdAt'] = {'timestampValue': now};
         final res = await http.post(
           Uri.parse('$_firestoreBase/products'),
@@ -2315,19 +2428,21 @@ class CloudSyncService {
         );
         if (res.statusCode != 200) {
           debugPrint('[CloudSync] pushProduct POST failed: ${res.statusCode}');
-          return false;
+          return const CloudPushResult.failed();
         }
         // Save cloud_id back
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final newDocId = (data['name'] as String).split('/').last;
         await _db.db.update('products', {'cloud_id': newDocId}, where: 'id = ?', whereArgs: [localProductId]);
+        await _incrementShopCounter(shopId, 'products', token);
+        resultCloudId = newDocId;
       }
 
       await _db.db.update('products', {'sync_status': 'synced', 'updated_at': now}, where: 'id = ?', whereArgs: [localProductId]);
-      return true;
+      return CloudPushResult.ok(resultCloudId);
     } catch (e) {
       debugPrint('[CloudSync] pushProductToCloud: error $e');
-      return false;
+      return const CloudPushResult.failed();
     }
   }
 
@@ -2389,7 +2504,7 @@ class CloudSyncService {
       int count = 0;
       for (int i = 0; i < pending.length; i++) {
         final id = pending[i]['id'] as int;
-        if (await pushProductToCloud(id)) count++;
+        if ((await pushProductToCloud(id)).success) count++;
         onProgress?.call(i + 1, pending.length);
       }
       debugPrint('[CloudSync] pushAllLocalProductEdits: $count/${pending.length}');
@@ -2403,15 +2518,15 @@ class CloudSyncService {
   // ── Customer push (POS → Firestore) ─────────────────────────────────────
 
   /// Pushes a single customer to Firestore `/customers`.
-  Future<bool> pushCustomerToCloud(int localCustomerId) async {
+  Future<CloudPushResult> pushCustomerToCloud(int localCustomerId) async {
     try {
       final token = await _getValidToken();
-      if (token == null) return false;
+      if (token == null) return const CloudPushResult.failed();
       final shopId = await getLinkedShopId();
-      if (shopId == null) return false;
+      if (shopId == null) return const CloudPushResult.failed();
 
       final rows = await _db.db.query('customers', where: 'id = ?', whereArgs: [localCustomerId], limit: 1);
-      if (rows.isEmpty) return false;
+      if (rows.isEmpty) return const CloudPushResult.failed();
       final c = rows.first;
 
       final cloudId = c['cloud_id'] as String?;
@@ -2429,6 +2544,7 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
+      String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
         final res = await http.patch(
           Uri.parse('$_firestoreBase/customers/$cloudId'),
@@ -2437,9 +2553,18 @@ class CloudSyncService {
         );
         if (res.statusCode != 200) {
           debugPrint('[CloudSync] pushCustomer PATCH failed: ${res.statusCode}');
-          return false;
+          return const CloudPushResult.failed();
         }
+        resultCloudId = cloudId;
       } else {
+        // Create new - gated on the shop's plan still having room for one
+        // more customer. Unlike web (which also has an anonymous-checkout
+        // guest-customer path exempted from this), every desktop customer
+        // record is staff-entered, so there's no such exemption needed here.
+        if (!await _canCreateResource(shopId, 'customers', token)) {
+          debugPrint('[CloudSync] pushCustomer: blocked - shop is at its plan\'s customer limit');
+          return const CloudPushResult.limitReached();
+        }
         fields['createdAt'] = {'timestampValue': now};
         final res = await http.post(
           Uri.parse('$_firestoreBase/customers'),
@@ -2448,18 +2573,20 @@ class CloudSyncService {
         );
         if (res.statusCode != 200) {
           debugPrint('[CloudSync] pushCustomer POST failed: ${res.statusCode}');
-          return false;
+          return const CloudPushResult.failed();
         }
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final newDocId = (data['name'] as String).split('/').last;
         await _db.db.update('customers', {'cloud_id': newDocId}, where: 'id = ?', whereArgs: [localCustomerId]);
+        await _incrementShopCounter(shopId, 'customers', token);
+        resultCloudId = newDocId;
       }
 
       await _db.db.update('customers', {'sync_status': 'synced', 'updated_at': now}, where: 'id = ?', whereArgs: [localCustomerId]);
-      return true;
+      return CloudPushResult.ok(resultCloudId);
     } catch (e) {
       debugPrint('[CloudSync] pushCustomerToCloud: error $e');
-      return false;
+      return const CloudPushResult.failed();
     }
   }
 
@@ -2472,7 +2599,7 @@ class CloudSyncService {
       int count = 0;
       for (int i = 0; i < pending.length; i++) {
         final id = pending[i]['id'] as int;
-        if (await pushCustomerToCloud(id)) count++;
+        if ((await pushCustomerToCloud(id)).success) count++;
         onProgress?.call(i + 1, pending.length);
       }
       debugPrint('[CloudSync] pushAllLocalCustomerEdits: $count/${pending.length}');

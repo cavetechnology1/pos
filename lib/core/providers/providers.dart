@@ -21,8 +21,12 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 // ── Service singletons ──────────────────────
 
 final authServiceProvider = Provider((_) => AuthService());
-final productServiceProvider = Provider((_) => ProductService());
-final customerServiceProvider = Provider((_) => CustomerService());
+final productServiceProvider = Provider(
+  (ref) => ProductService(ref.read(cloudSyncServiceProvider)),
+);
+final customerServiceProvider = Provider(
+  (ref) => CustomerService(ref.read(cloudSyncServiceProvider)),
+);
 final currencyServiceProvider = Provider((_) => CurrencyService());
 final orderServiceProvider = Provider((_) => OrderService());
 final printServiceProvider = Provider((_) => PrintService());
@@ -205,7 +209,9 @@ final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
 
 // ── Barcode Generator ────────────────────────
 
-final barcodeGeneratorServiceProvider = Provider<BarcodeGeneratorService>((ref) {
+final barcodeGeneratorServiceProvider = Provider<BarcodeGeneratorService>((
+  ref,
+) {
   return BarcodeGeneratorService(ref.read(preferencesServiceProvider));
 });
 

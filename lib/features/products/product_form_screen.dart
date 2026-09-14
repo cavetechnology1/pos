@@ -107,25 +107,39 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       barcode: _barcodeCtrl.text.trim(),
       costPrice: double.tryParse(_costPriceCtrl.text) ?? 0,
       sellPrice: double.tryParse(_sellPriceCtrl.text) ?? 0,
-      discountPrice: _discountPriceCtrl.text.trim().isEmpty
-          ? null
-          : double.tryParse(_discountPriceCtrl.text),
+      discountPrice:
+          _discountPriceCtrl.text.trim().isEmpty
+              ? null
+              : double.tryParse(_discountPriceCtrl.text),
       stockQty: int.tryParse(_stockCtrl.text) ?? 0,
       lowStockThreshold: int.tryParse(_lowStockCtrl.text) ?? 5,
       currencyCode: baseCurrency,
       categoryId: _categoryId,
       brandId: _brandId,
       imagePath: _imagePath,
-      description: _descriptionCtrl.text.trim().isEmpty
-          ? null
-          : _descriptionCtrl.text.trim(),
+      description:
+          _descriptionCtrl.text.trim().isEmpty
+              ? null
+              : _descriptionCtrl.text.trim(),
     );
 
     final svc = ref.read(productServiceProvider);
     if (_isEdit) {
       await svc.update(product);
     } else {
-      await svc.create(product);
+      final result = await svc.create(product);
+      if (result.limitReached) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context).tr('productLimitReached'),
+              ),
+            ),
+          );
+        }
+        return;
+      }
     }
 
     if (mounted) {
@@ -232,11 +246,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           labelText: t.tr('sku'),
                           hintText: skuRequired ? null : t.tr('optional'),
                         ),
-                        validator: skuRequired
-                            ? (v) => (v == null || v.isEmpty)
-                                ? t.tr('requiredField')
-                                : null
-                            : null,
+                        validator:
+                            skuRequired
+                                ? (v) =>
+                                    (v == null || v.isEmpty)
+                                        ? t.tr('requiredField')
+                                        : null
+                                : null,
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -244,25 +260,26 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       controller: _barcodeCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('barcode'),
-                        suffixIcon: _isGenerating
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                        suffixIcon:
+                            _isGenerating
+                                ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
                                   ),
+                                )
+                                : IconButton(
+                                  icon: const Icon(
+                                    Icons.auto_fix_high,
+                                    size: 18,
+                                  ),
+                                  tooltip: t.tr('generateBarcode'),
+                                  onPressed: _generateBarcode,
                                 ),
-                              )
-                            : IconButton(
-                                icon: const Icon(
-                                  Icons.auto_fix_high,
-                                  size: 18,
-                                ),
-                                tooltip: t.tr('generateBarcode'),
-                                onPressed: _generateBarcode,
-                              ),
                       ),
                     ),
                     if (_barcodeCtrl.text.isNotEmpty) ...[
@@ -273,17 +290,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           onPressed: () async {
                             final tmp = ProductEntity(
                               id: widget.productId ?? 0,
-                              name: _nameCtrl.text.trim().isNotEmpty
-                                  ? _nameCtrl.text.trim()
-                                  : '—',
+                              name:
+                                  _nameCtrl.text.trim().isNotEmpty
+                                      ? _nameCtrl.text.trim()
+                                      : '—',
                               sku: _skuCtrl.text.trim(),
                               barcode: _barcodeCtrl.text.trim(),
                               costPrice:
                                   double.tryParse(_costPriceCtrl.text) ?? 0,
                               sellPrice:
                                   double.tryParse(_sellPriceCtrl.text) ?? 0,
-                              stockQty:
-                                  int.tryParse(_stockCtrl.text) ?? 0,
+                              stockQty: int.tryParse(_stockCtrl.text) ?? 0,
                               lowStockThreshold:
                                   int.tryParse(_lowStockCtrl.text) ?? 5,
                               currencyCode: '',
@@ -368,49 +385,51 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     ),
                     const SizedBox(height: 12),
                     categories.when(
-                      data: (list) => DropdownButtonFormField<int?>(
-                        initialValue: _categoryId,
-                        decoration: InputDecoration(
-                          labelText: t.tr('category'),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text(t.tr('none')),
-                          ),
-                          ...list.map(
-                            (c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text(c.name),
+                      data:
+                          (list) => DropdownButtonFormField<int?>(
+                            initialValue: _categoryId,
+                            decoration: InputDecoration(
+                              labelText: t.tr('category'),
                             ),
+                            items: [
+                              DropdownMenuItem(
+                                value: null,
+                                child: Text(t.tr('none')),
+                              ),
+                              ...list.map(
+                                (c) => DropdownMenuItem(
+                                  value: c.id,
+                                  child: Text(c.name),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() => _categoryId = v),
                           ),
-                        ],
-                        onChanged: (v) => setState(() => _categoryId = v),
-                      ),
                       loading: () => const SizedBox.shrink(),
                       error: (_, __) => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: 12),
                     brands.when(
-                      data: (list) => DropdownButtonFormField<int?>(
-                        initialValue: _brandId,
-                        decoration: InputDecoration(
-                          labelText: t.tr('brand'),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text(t.tr('none')),
-                          ),
-                          ...list.map(
-                            (b) => DropdownMenuItem(
-                              value: b.id,
-                              child: Text(b.name),
+                      data:
+                          (list) => DropdownButtonFormField<int?>(
+                            initialValue: _brandId,
+                            decoration: InputDecoration(
+                              labelText: t.tr('brand'),
                             ),
+                            items: [
+                              DropdownMenuItem(
+                                value: null,
+                                child: Text(t.tr('none')),
+                              ),
+                              ...list.map(
+                                (b) => DropdownMenuItem(
+                                  value: b.id,
+                                  child: Text(b.name),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() => _brandId = v),
                           ),
-                        ],
-                        onChanged: (v) => setState(() => _brandId = v),
-                      ),
                       loading: () => const SizedBox.shrink(),
                       error: (_, __) => const SizedBox.shrink(),
                     ),

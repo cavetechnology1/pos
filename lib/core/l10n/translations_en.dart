@@ -214,6 +214,10 @@ const translationsEn = <String, String>{
   'stockValidationDesc':
       'Prevent adding more units to the cart than are available in stock.',
   'insufficientStock': 'Not enough stock',
+  'productLimitReached':
+      "You've reached your plan's product limit online. Remove one first, or upgrade your plan.",
+  'customerLimitReached':
+      "You've reached your plan's customer limit online. Remove one first, or upgrade your plan.",
   'confirmDeleteProduct': 'Delete Product?',
   'confirmDeleteProductDesc':
       'This product will be hidden from the POS and product list.',

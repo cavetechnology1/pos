@@ -68,7 +68,19 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     if (_isEdit) {
       await svc.update(customer);
     } else {
-      await svc.create(customer);
+      final result = await svc.create(customer);
+      if (result.limitReached) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context).tr('customerLimitReached'),
+              ),
+            ),
+          );
+        }
+        return;
+      }
     }
     if (mounted) Navigator.of(context).pop();
   }

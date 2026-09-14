@@ -10,6 +10,7 @@ import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/recovery_key_service.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -27,7 +28,7 @@ Future<void> main() async {
   await prefs.ensureTable();
   final savedPrefs = await _loadSavedPreferences(prefs);
 
-  unawaited(ProductService().warmUpCache());
+  unawaited(ProductService(CloudSyncService()).warmUpCache());
   unawaited(BackupService().ensureScheduledAutoBackup(prefs));
   unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
 

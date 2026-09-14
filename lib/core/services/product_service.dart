@@ -1,7 +1,22 @@
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+
+/// Result of creating a product: [id] is always the local row id (even when
+/// [limitReached] is true a local id would briefly have existed, but it's
+/// rolled back before this returns - see [ProductService.create]).
+class ProductCreateResult {
+  const ProductCreateResult._(this.id, this.limitReached);
+  const ProductCreateResult.ok(int id) : this._(id, false);
+  const ProductCreateResult.limitReached() : this._(null, true);
+  final int? id;
+  final bool limitReached;
+}
 
 class ProductService {
+  ProductService(this._cloudSync);
+
+  final CloudSyncService _cloudSync;
   final _db = AppDatabase.instance;
 
   static List<ProductEntity>? _activeProductsCache;
@@ -48,7 +63,10 @@ class ProductService {
   // ── Categories ──────────────────────────────
 
   Future<List<CategoryEntity>> listCategories() async {
-    final rows = await _db.db.query('categories', orderBy: 'display_order ASC, name ASC');
+    final rows = await _db.db.query(
+      'categories',
+      orderBy: 'display_order ASC, name ASC',
+    );
     return rows.map(CategoryEntity.fromMap).toList();
   }
 
@@ -61,12 +79,7 @@ class ProductService {
   Future<void> updateCategory(int id, String name, {String? imageUrl}) async {
     final data = <String, dynamic>{'name': name};
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
-    await _db.db.update(
-      'categories',
-      data,
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await _db.db.update('categories', data, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> deleteCategory(int id) async {
@@ -89,7 +102,10 @@ class ProductService {
   // ── Brands ────────────────────────────────
 
   Future<List<BrandEntity>> listBrands() async {
-    final rows = await _db.db.query('brands', orderBy: 'display_order ASC, name ASC');
+    final rows = await _db.db.query(
+      'brands',
+      orderBy: 'display_order ASC, name ASC',
+    );
     return rows.map(BrandEntity.fromMap).toList();
   }
 
@@ -102,12 +118,7 @@ class ProductService {
   Future<void> updateBrand(int id, String name, {String? imageUrl}) async {
     final data = <String, dynamic>{'name': name};
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
-    await _db.db.update(
-      'brands',
-      data,
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await _db.db.update('brands', data, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> deleteBrand(int id) async {
@@ -187,13 +198,34 @@ class ProductService {
     return rows.map(ProductEntity.fromMap).toList();
   }
 
-  Future<int> create(ProductEntity p) async {
+  /// Creates a product locally, then - if this shop is linked (online mode)
+  /// - immediately pushes it to Firestore before returning, so plan-limit
+  /// feedback ("you're at your product limit") happens right here at
+  /// creation time, the same moment web/mobile check it, instead of
+  /// surfacing later during a background sync. If the shop is over its
+  /// limit, the local row is rolled back entirely (nothing is created,
+  /// locally or remotely) and [ProductCreateResult.limitReached] is
+  /// returned. Any other push failure (e.g. temporarily offline even
+  /// though linked) leaves the product locally as 'pending' - it'll be
+  /// picked up by the next [CloudSyncService.pushAllLocalProductEdits],
+  /// same as it always has been. An unlinked (offline-mode) shop is
+  /// unaffected: this never talks to the network at all for it.
+  Future<ProductCreateResult> create(ProductEntity p) async {
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final id = await _db.db.insert('products', map);
     _invalidateCache();
-    return id;
+
+    if (await _cloudSync.isSyncEnabled()) {
+      final result = await _cloudSync.pushProductToCloud(id);
+      if (result.limitReached) {
+        await _db.db.delete('products', where: 'id = ?', whereArgs: [id]);
+        _invalidateCache();
+        return const ProductCreateResult.limitReached();
+      }
+    }
+    return ProductCreateResult.ok(id);
   }
 
   Future<void> update(ProductEntity p) async {
