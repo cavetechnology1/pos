@@ -668,4 +668,34 @@ const translationsEn = <String, String>{
   'copies': 'Copies',
   'savePdf': 'Save PDF',
   'print': 'Print',
+
+  // ── Desktop POS License / Subscription ─────
+  'posLicense': 'Subscription',
+  'posLicenseTitle': 'Desktop POS License',
+  'posLicenseDesc':
+      'Pay for your Cave POS software subscription - works whether this shop is online or fully offline.',
+  'posLicenseSignInPrompt':
+      'Sign in with your Cave account to manage your POS license.',
+  'posLicenseSignIn': 'Sign In',
+  'posLicenseSignedInAs': 'Signed in as',
+  'posLicenseNoLicense': 'No active license - using the free tier',
+  'posLicenseFreeTierDesc':
+      'Free tier limits: {products} products, {categories} categories, {brands} brands, {customers} customers.',
+  'posLicenseCurrentPlan': 'Current Plan',
+  'posLicenseExpiresOn': 'Expires on',
+  'posLicenseDaysRemaining': '{days} day(s) remaining',
+  'posLicenseExpiredInGrace':
+      'Expired - you have a few days left before new products/customers are blocked.',
+  'posLicenseExpiredLocked':
+      'License expired - renew to create new products, categories, brands, or customers. Sales and reports keep working.',
+  'posLicenseChoosePlan': 'Choose a Plan',
+  'posLicensePayWithWhish': 'Pay with Whish',
+  'posLicenseRefresh': 'Refresh License',
+  'posLicenseRefreshedSuccess': 'License refreshed.',
+  'posLicenseNoActiveLicenseFound':
+      'No active license found for this account yet.',
+  'posLicensePaymentOpened':
+      'Payment page opened in your browser. Once paid, come back and tap Refresh License.',
+  'posLicensePerMonth': '/mo',
+  'posLicensePerYear': '/yr',
 };

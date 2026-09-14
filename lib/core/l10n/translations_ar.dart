@@ -663,4 +663,33 @@ const translationsAr = <String, String>{
   'copies': 'النسخ',
   'savePdf': 'حفظ PDF',
   'print': 'طباعة',
+
+  // ── Desktop POS License / Subscription ─────
+  'posLicense': 'الاشتراك',
+  'posLicenseTitle': 'ترخيص نظام نقاط البيع',
+  'posLicenseDesc':
+      'ادفع اشتراك برنامج Cave POS - يعمل سواء كان هذا المتجر متصلاً بالإنترنت أو غير متصل تمامًا.',
+  'posLicenseSignInPrompt':
+      'سجّل الدخول بحساب Cave الخاص بك لإدارة ترخيص نظام نقاط البيع.',
+  'posLicenseSignIn': 'تسجيل الدخول',
+  'posLicenseSignedInAs': 'تم تسجيل الدخول باسم',
+  'posLicenseNoLicense': 'لا يوجد ترخيص نشط - يتم استخدام الخطة المجانية',
+  'posLicenseFreeTierDesc':
+      'حدود الخطة المجانية: {products} منتج، {categories} فئة، {brands} علامة تجارية، {customers} عميل.',
+  'posLicenseCurrentPlan': 'الخطة الحالية',
+  'posLicenseExpiresOn': 'تنتهي في',
+  'posLicenseDaysRemaining': 'متبقي {days} يوم',
+  'posLicenseExpiredInGrace':
+      'منتهية الصلاحية - أمامك بضعة أيام قبل حظر إضافة منتجات/عملاء جدد.',
+  'posLicenseExpiredLocked':
+      'انتهت صلاحية الترخيص - جدد الاشتراك لإنشاء منتجات أو فئات أو علامات تجارية أو عملاء جدد. المبيعات والتقارير تستمر بالعمل.',
+  'posLicenseChoosePlan': 'اختر خطة',
+  'posLicensePayWithWhish': 'ادفع عبر Whish',
+  'posLicenseRefresh': 'تحديث الترخيص',
+  'posLicenseRefreshedSuccess': 'تم تحديث الترخيص.',
+  'posLicenseNoActiveLicenseFound': 'لا يوجد ترخيص نشط لهذا الحساب بعد.',
+  'posLicensePaymentOpened':
+      'تم فتح صفحة الدفع في متصفحك. بعد الدفع، عد واضغط على تحديث الترخيص.',
+  'posLicensePerMonth': '/شهر',
+  'posLicensePerYear': '/سنة',
 };

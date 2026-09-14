@@ -16,6 +16,7 @@ import 'widgets/receipt_customization_tab.dart';
 import 'widgets/others_tab.dart';
 import 'widgets/hardware_tab.dart';
 import 'widgets/cloud_sync_tab.dart';
+import 'widgets/license_tab.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -31,7 +32,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 11, vsync: this);
+    _tabCtrl = TabController(length: 12, vsync: this);
   }
 
   @override
@@ -73,13 +74,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       const SizedBox(width: 6),
                       Badge(
                         label: Text('$pendingCount'),
-                        backgroundColor:
-                            Theme.of(context).colorScheme.error,
+                        backgroundColor: Theme.of(context).colorScheme.error,
                       ),
                     ],
                   ],
                 ),
               ),
+              Tab(text: t.tr('posLicense')),
             ],
           ),
           Expanded(
@@ -97,6 +98,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 OthersTab(),
                 HardwareTab(),
                 CloudSyncTab(),
+                LicenseTab(),
               ],
             ),
           ),

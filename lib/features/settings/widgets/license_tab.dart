@@ -1,0 +1,527 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
+import 'settings_shared.dart';
+
+/// Desktop POS license / subscription settings tab: the shop owner's own
+/// payment for the Cave POS software itself (via Whish), decoupled from
+/// any shop's online storefront subscription - works whether this shop is
+/// linked (online) or fully offline. See CloudSyncService.signInForLicense/
+/// createPosLicensePayment/fetchPosLicenseToken and LicenseService for the
+/// underlying sign-in-once, verify-offline design.
+class LicenseTab extends ConsumerStatefulWidget {
+  const LicenseTab({super.key});
+
+  @override
+  ConsumerState<LicenseTab> createState() => _LicenseTabState();
+}
+
+class _LicenseTabState extends ConsumerState<LicenseTab> {
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _licenseService = LicenseService();
+
+  bool _obscurePassword = true;
+  bool _isSigningIn = false;
+  bool _isPaying = false;
+  bool _isRefreshing = false;
+  bool _isSignedIn = false;
+  String? _signedInEmail;
+  List<PosPlanOption> _plans = [];
+  PosPlanOption? _selectedPlan;
+  LicensePayload? _cachedLicense;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final email = await ref.read(cloudSyncServiceProvider).getLinkedEmail();
+    final license = await _licenseService.getCachedLicense();
+    final plans =
+        await ref.read(cloudSyncServiceProvider).fetchAvailablePlans();
+    if (!mounted) return;
+    setState(() {
+      _isSignedIn = email != null && email.isNotEmpty;
+      _signedInEmail = email;
+      _cachedLicense = license;
+      _plans = plans;
+      _selectedPlan = plans.isNotEmpty ? plans.first : null;
+    });
+  }
+
+  Future<void> _signIn(AppLocalizations t) async {
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    if (email.isEmpty || password.isEmpty) return;
+
+    setState(() => _isSigningIn = true);
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .signInForLicense(email, password);
+    if (!mounted) return;
+    setState(() => _isSigningIn = false);
+
+    if (result.success) {
+      _passwordCtrl.clear();
+      setState(() {
+        _isSignedIn = true;
+        _signedInEmail = email;
+      });
+      await _refreshLicense(t, silent: true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.error ?? t.tr('error')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _pay(AppLocalizations t) async {
+    final plan = _selectedPlan;
+    if (plan == null) return;
+
+    setState(() => _isPaying = true);
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .createPosLicensePayment(plan.id);
+    if (!mounted) return;
+    setState(() => _isPaying = false);
+
+    if (result.success && result.collectUrl != null) {
+      await launchUrl(
+        Uri.parse(result.collectUrl!),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(t.tr('posLicensePaymentOpened'))));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.error ?? t.tr('error')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _refreshLicense(
+    AppLocalizations t, {
+    bool silent = false,
+  }) async {
+    setState(() => _isRefreshing = true);
+    final result =
+        await ref.read(cloudSyncServiceProvider).fetchPosLicenseToken();
+    if (!mounted) return;
+    setState(() => _isRefreshing = false);
+
+    if (!result.hasLicense || result.token == null) {
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.error ?? t.tr('posLicenseNoActiveLicenseFound'),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final cached = await _licenseService.cacheToken(result.token!);
+    if (!mounted) return;
+    if (cached) {
+      final license = await _licenseService.getCachedLicense();
+      if (!mounted) return;
+      setState(() => _cachedLicense = license);
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(t.tr('posLicenseRefreshedSuccess')),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    return SingleChildScrollView(
+      padding: kSettingsPagePadding,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SettingsSectionCard(
+                title: t.tr('posLicenseTitle'),
+                subtitle: t.tr('posLicenseDesc'),
+                child:
+                    _isSignedIn
+                        ? _SignedInStatus(email: _signedInEmail!, cs: cs)
+                        : _SignInForm(
+                          emailCtrl: _emailCtrl,
+                          passwordCtrl: _passwordCtrl,
+                          obscurePassword: _obscurePassword,
+                          isSigningIn: _isSigningIn,
+                          onToggleObscure:
+                              () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                          onSignIn: () => _signIn(t),
+                          t: t,
+                        ),
+              ),
+
+              if (_isSignedIn) ...[
+                kSettingsSectionGap,
+                SettingsSectionCard(
+                  title: t.tr('posLicenseCurrentPlan'),
+                  child: _LicenseStatus(
+                    license: _cachedLicense,
+                    licenseService: _licenseService,
+                    isRefreshing: _isRefreshing,
+                    onRefresh: () => _refreshLicense(t),
+                    t: t,
+                    cs: cs,
+                  ),
+                ),
+                kSettingsSectionGap,
+                SettingsSectionCard(
+                  title: t.tr('posLicenseChoosePlan'),
+                  child: _PlanPicker(
+                    plans: _plans,
+                    selectedPlan: _selectedPlan,
+                    isPaying: _isPaying,
+                    onPlanChanged:
+                        (plan) => setState(() => _selectedPlan = plan),
+                    onPay: () => _pay(t),
+                    t: t,
+                    cs: cs,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Sub-widgets ──────────────────────────────────────────────────────────────
+
+class _SignInForm extends StatelessWidget {
+  const _SignInForm({
+    required this.emailCtrl,
+    required this.passwordCtrl,
+    required this.obscurePassword,
+    required this.isSigningIn,
+    required this.onToggleObscure,
+    required this.onSignIn,
+    required this.t,
+  });
+
+  final TextEditingController emailCtrl;
+  final TextEditingController passwordCtrl;
+  final bool obscurePassword;
+  final bool isSigningIn;
+  final VoidCallback onToggleObscure;
+  final VoidCallback onSignIn;
+  final AppLocalizations t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          t.tr('posLicenseSignInPrompt'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: emailCtrl,
+          decoration: InputDecoration(
+            labelText: t.tr('email'),
+            prefixIcon: const Icon(Icons.email_outlined),
+            isDense: true,
+          ),
+          keyboardType: TextInputType.emailAddress,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: passwordCtrl,
+          decoration: InputDecoration(
+            labelText: t.tr('password'),
+            prefixIcon: const Icon(Icons.lock_outline),
+            isDense: true,
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscurePassword ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: onToggleObscure,
+            ),
+          ),
+          obscureText: obscurePassword,
+          onSubmitted: (_) => onSignIn(),
+        ),
+        const SizedBox(height: 16),
+        if (isSigningIn)
+          const LinearProgressIndicator()
+        else
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onSignIn,
+              icon: const Icon(Icons.login, size: 18),
+              label: Text(t.tr('posLicenseSignIn')),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SignedInStatus extends StatelessWidget {
+  const _SignedInStatus({required this.email, required this.cs});
+
+  final String email;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(Icons.verified_user, color: cs.primary, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            email,
+            style: TextStyle(fontWeight: FontWeight.w600, color: cs.primary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LicenseStatus extends StatelessWidget {
+  const _LicenseStatus({
+    required this.license,
+    required this.licenseService,
+    required this.isRefreshing,
+    required this.onRefresh,
+    required this.t,
+    required this.cs,
+  });
+
+  final LicensePayload? license;
+  final LicenseService licenseService;
+  final bool isRefreshing;
+  final VoidCallback onRefresh;
+  final AppLocalizations t;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = license;
+    final freeLimits = LicenseService.freeTierLimits;
+
+    Widget statusLine;
+    if (l == null) {
+      statusLine = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline, size: 16, color: cs.outline),
+              const SizedBox(width: 6),
+              Expanded(child: Text(t.tr('posLicenseNoLicense'))),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            t
+                .tr('posLicenseFreeTierDesc')
+                .replaceAll('{products}', '${freeLimits['products']}')
+                .replaceAll('{categories}', '${freeLimits['categories']}')
+                .replaceAll('{brands}', '${freeLimits['brands']}')
+                .replaceAll('{customers}', '${freeLimits['customers']}'),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ],
+      );
+    } else {
+      final isPastGrace = licenseService.isPastGrace(l);
+      final now = DateTime.now();
+      final daysRemaining = l.expiresAt.difference(now).inDays;
+      final expired = now.isAfter(l.expiresAt);
+
+      statusLine = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isPastGrace
+                    ? Icons.lock_outline
+                    : (expired
+                        ? Icons.warning_amber
+                        : Icons.check_circle_outline),
+                size: 16,
+                color:
+                    isPastGrace
+                        ? cs.error
+                        : (expired ? Colors.orange : Colors.green),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l.planName,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${t.tr("posLicenseExpiresOn")}: ${_formatDate(l.expiresAt)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (!expired)
+            Text(
+              t
+                  .tr('posLicenseDaysRemaining')
+                  .replaceAll('{days}', '$daysRemaining'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            )
+          else
+            Text(
+              isPastGrace
+                  ? t.tr('posLicenseExpiredLocked')
+                  : t.tr('posLicenseExpiredInGrace'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: isPastGrace ? cs.error : Colors.orange,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        statusLine,
+        const SizedBox(height: 12),
+        if (isRefreshing)
+          const LinearProgressIndicator()
+        else
+          OutlinedButton.icon(
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: Text(t.tr('posLicenseRefresh')),
+          ),
+      ],
+    );
+  }
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+  }
+}
+
+class _PlanPicker extends StatelessWidget {
+  const _PlanPicker({
+    required this.plans,
+    required this.selectedPlan,
+    required this.isPaying,
+    required this.onPlanChanged,
+    required this.onPay,
+    required this.t,
+    required this.cs,
+  });
+
+  final List<PosPlanOption> plans;
+  final PosPlanOption? selectedPlan;
+  final bool isPaying;
+  final ValueChanged<PosPlanOption?> onPlanChanged;
+  final VoidCallback onPay;
+  final AppLocalizations t;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    if (plans.isEmpty) {
+      return const LinearProgressIndicator();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<PosPlanOption>(
+          initialValue: selectedPlan,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items:
+              plans
+                  .map(
+                    (plan) => DropdownMenuItem<PosPlanOption>(
+                      value: plan,
+                      child: Text(
+                        '${plan.name} — ${plan.price.toStringAsFixed(2)} ${plan.currency}'
+                        '${plan.billingCycle == 'yearly' ? t.tr('posLicensePerYear') : t.tr('posLicensePerMonth')}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+          onChanged: isPaying ? null : onPlanChanged,
+        ),
+        const SizedBox(height: 16),
+        if (isPaying)
+          const LinearProgressIndicator()
+        else
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: selectedPlan != null ? onPay : null,
+              icon: const Icon(Icons.payment, size: 18),
+              label: Text(t.tr('posLicensePayWithWhish')),
+            ),
+          ),
+      ],
+    );
+  }
+}

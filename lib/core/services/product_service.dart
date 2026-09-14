@@ -1,6 +1,7 @@
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 
 /// Result of creating a product: [id] is always the local row id (even when
 /// [limitReached] is true a local id would briefly have existed, but it's
@@ -14,9 +15,11 @@ class ProductCreateResult {
 }
 
 class ProductService {
-  ProductService(this._cloudSync);
+  ProductService(this._cloudSync, [LicenseService? licenseService])
+    : _licenseService = licenseService ?? LicenseService();
 
   final CloudSyncService _cloudSync;
+  final LicenseService _licenseService;
   final _db = AppDatabase.instance;
 
   static List<ProductEntity>? _activeProductsCache;
@@ -211,13 +214,30 @@ class ProductService {
   /// same as it always has been. An unlinked (offline-mode) shop is
   /// unaffected: this never talks to the network at all for it.
   Future<ProductCreateResult> create(ProductEntity p) async {
+    final online = await _cloudSync.isSyncEnabled();
+
+    // Offline-mode shops have no shopCounters/plan-limit path to check
+    // against (no shop online at all in some cases) - this is the desktop
+    // POS license's own local, offline-verifiable limit instead. Checked
+    // *before* inserting, unlike the online path below, since there's
+    // nothing to roll back to check against here.
+    if (!online) {
+      final countRows = await _db.db.rawQuery(
+        'SELECT COUNT(*) as cnt FROM products',
+      );
+      final currentCount = (countRows.first['cnt'] as int?) ?? 0;
+      if (!await _licenseService.canCreateLocally('products', currentCount)) {
+        return const ProductCreateResult.limitReached();
+      }
+    }
+
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final id = await _db.db.insert('products', map);
     _invalidateCache();
 
-    if (await _cloudSync.isSyncEnabled()) {
+    if (online) {
       final result = await _cloudSync.pushProductToCloud(id);
       if (result.limitReached) {
         await _db.db.delete('products', where: 'id = ?', whereArgs: [id]);

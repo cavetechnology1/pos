@@ -1,6 +1,7 @@
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 
 /// Result of creating a customer - see [ProductCreateResult] in
 /// product_service.dart for the same shape/reasoning.
@@ -13,9 +14,11 @@ class CustomerCreateResult {
 }
 
 class CustomerService {
-  CustomerService(this._cloudSync);
+  CustomerService(this._cloudSync, [LicenseService? licenseService])
+    : _licenseService = licenseService ?? LicenseService();
 
   final CloudSyncService _cloudSync;
+  final LicenseService _licenseService;
   final _db = AppDatabase.instance;
 
   Future<List<CustomerEntity>> listCustomers() async {
@@ -48,12 +51,28 @@ class CustomerService {
   /// creates nothing anywhere; any other push failure leaves it locally
   /// pending for the next background sync.
   Future<CustomerCreateResult> create(CustomerEntity c) async {
+    final online = await _cloudSync.isSyncEnabled();
+
+    // See ProductService.create's matching comment - the desktop POS
+    // license's own local, offline-verifiable limit for offline-mode
+    // shops, checked before inserting since there's nothing to roll back
+    // to check against here.
+    if (!online) {
+      final countRows = await _db.db.rawQuery(
+        'SELECT COUNT(*) as cnt FROM customers',
+      );
+      final currentCount = (countRows.first['cnt'] as int?) ?? 0;
+      if (!await _licenseService.canCreateLocally('customers', currentCount)) {
+        return const CustomerCreateResult.limitReached();
+      }
+    }
+
     final map = c.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final id = await _db.db.insert('customers', map);
 
-    if (await _cloudSync.isSyncEnabled()) {
+    if (online) {
       final result = await _cloudSync.pushCustomerToCloud(id);
       if (result.limitReached) {
         await _db.db.delete('customers', where: 'id = ?', whereArgs: [id]);
