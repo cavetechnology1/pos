@@ -17,6 +17,7 @@ import 'widgets/others_tab.dart';
 import 'widgets/hardware_tab.dart';
 import 'widgets/cloud_sync_tab.dart';
 import 'widgets/license_tab.dart';
+import 'widgets/account_tab.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -32,7 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 12, vsync: this);
+    _tabCtrl = TabController(length: 13, vsync: this);
   }
 
   @override
@@ -65,6 +66,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               Tab(text: t.tr('receiptCustomization')),
               Tab(text: t.tr('others')),
               Tab(text: t.tr('hardwareSetup')),
+              Tab(text: t.tr('account')),
               Tab(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -97,6 +99,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 ReceiptCustomizationTab(),
                 OthersTab(),
                 HardwareTab(),
+                AccountTab(),
                 CloudSyncTab(),
                 LicenseTab(),
               ],

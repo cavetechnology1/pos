@@ -252,6 +252,176 @@ class CloudSyncService {
     return (success: result.success, error: result.error);
   }
 
+  /// Sends a Firebase Auth password-reset email via the Identity Toolkit
+  /// REST API (`accounts:sendOobCode`) - the same call web/mobile make
+  /// through the SDK's sendPasswordResetEmail, just without the SDK. Works
+  /// whether or not the caller is currently signed in on this device.
+  Future<({bool success, String? error})> sendAccountPasswordReset(
+    String email,
+  ) async {
+    try {
+      final res = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'requestType': 'PASSWORD_RESET', 'email': email}),
+      );
+      if (res.statusCode != 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        return (success: false, error: _friendlyAuthError(code));
+      }
+      return (success: true, error: null);
+    } catch (e) {
+      debugPrint('[CloudSync] sendAccountPasswordReset: error $e');
+      return (success: false, error: e.toString());
+    }
+  }
+
+  /// Changes the signed-in account's password: re-authenticates with the
+  /// current password first (so this can't be used to hijack a session
+  /// left logged in on a shared machine), then updates it via
+  /// `accounts:update`. Firebase invalidates previously-issued tokens on a
+  /// password change, so the fresh idToken/refreshToken it returns are
+  /// stored right away - otherwise every subsequent call on this device
+  /// would start failing with an expired-token error.
+  Future<({bool success, String? error})> changeAccountPassword({
+    required String email,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final reauth = await _authenticateAndStoreTokens(email, currentPassword);
+    if (!reauth.success) {
+      return (success: false, error: reauth.error);
+    }
+    try {
+      final idToken = (await _getValidToken())!;
+      final res = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'idToken': idToken,
+          'password': newPassword,
+          'returnSecureToken': true,
+        }),
+      );
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        return (success: false, error: _friendlyAuthError(code));
+      }
+      final newIdToken = body['idToken'] as String?;
+      final newRefreshToken = body['refreshToken'] as String?;
+      final expiresIn =
+          int.tryParse(body['expiresIn'] as String? ?? '3600') ?? 3600;
+      if (newIdToken != null) {
+        await _prefs.setString(_kIdToken, newIdToken);
+        await _prefs.setString(
+          _kTokenExpiry,
+          DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
+        );
+      }
+      if (newRefreshToken != null) {
+        await _prefs.setString(_kRefreshToken, newRefreshToken);
+      }
+      return (success: true, error: null);
+    } catch (e) {
+      debugPrint('[CloudSync] changeAccountPassword: error $e');
+      return (success: false, error: e.toString());
+    }
+  }
+
+  /// Fetches the signed-in account's own profile (display name/photo) via
+  /// `accounts:lookup` - there's no local cache for this the way email is
+  /// cached, since it can be edited from web/mobile too and should read
+  /// fresh each time the Account tab opens.
+  Future<({bool success, String? displayName, String? photoUrl, String? error})>
+  fetchAccountProfile() async {
+    final token = await _getValidToken();
+    if (token == null) {
+      return (
+        success: false,
+        displayName: null,
+        photoUrl: null,
+        error: 'Please sign in first.',
+      );
+    }
+    try {
+      final res = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': token}),
+      );
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        return (
+          success: false,
+          displayName: null,
+          photoUrl: null,
+          error: _friendlyAuthError(code),
+        );
+      }
+      final users = body['users'] as List<dynamic>?;
+      final user =
+          (users != null && users.isNotEmpty)
+              ? users.first as Map<String, dynamic>
+              : null;
+      return (
+        success: true,
+        displayName: user?['displayName'] as String?,
+        photoUrl: user?['photoUrl'] as String?,
+        error: null,
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] fetchAccountProfile: error $e');
+      return (
+        success: false,
+        displayName: null,
+        photoUrl: null,
+        error: e.toString(),
+      );
+    }
+  }
+
+  /// Updates the signed-in account's display name via `accounts:update`.
+  /// Unlike a password change, this does not invalidate existing tokens.
+  Future<({bool success, String? error})> updateAccountDisplayName(
+    String displayName,
+  ) async {
+    final token = await _getValidToken();
+    if (token == null) {
+      return (success: false, error: 'Please sign in first.');
+    }
+    try {
+      final res = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': token, 'displayName': displayName}),
+      );
+      if (res.statusCode != 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        return (success: false, error: _friendlyAuthError(code));
+      }
+      return (success: true, error: null);
+    } catch (e) {
+      debugPrint('[CloudSync] updateAccountDisplayName: error $e');
+      return (success: false, error: e.toString());
+    }
+  }
+
   /// Calls the createPosLicensePayment callable Cloud Function (a Whish
   /// payment for the signed-in owner's own desktop POS license - not a
   /// shop subscription). Requires signInForLicense/linkAccount to have
@@ -3419,7 +3589,8 @@ class CloudSyncService {
       // integerValue, but some plans.price docs were saved with price as
       // a stringValue (e.g. "14.99") - fall back to parsing it so those
       // plans don't silently show as free.
-      final v = field['doubleValue'] ?? field['integerValue'] ?? field['stringValue'];
+      final v =
+          field['doubleValue'] ?? field['integerValue'] ?? field['stringValue'];
       if (v is num) return v.toDouble();
       if (v is String) return double.tryParse(v);
     }
@@ -3470,6 +3641,9 @@ class CloudSyncService {
   // ── Auth error messages ───────────────────────────────────────────────────
 
   String _friendlyAuthError(String code) {
+    if (code.startsWith('WEAK_PASSWORD')) {
+      return 'Password should be at least 6 characters.';
+    }
     switch (code) {
       case 'EMAIL_NOT_FOUND':
       case 'USER_NOT_FOUND':
@@ -3483,6 +3657,8 @@ class CloudSyncService {
         return 'This account has been disabled.';
       case 'TOO_MANY_ATTEMPTS_TRY_LATER':
         return 'Too many failed attempts. Please try again later.';
+      case 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN':
+        return 'Please sign in again to continue.';
       default:
         return 'Authentication error ($code). Please try again.';
     }

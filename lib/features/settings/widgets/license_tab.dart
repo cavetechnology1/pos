@@ -92,6 +92,34 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     }
   }
 
+  Future<void> _forgotPassword(AppLocalizations t) async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t.tr('accountEnterEmailFirst')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .sendAccountPasswordReset(email);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.success
+              ? t.tr('accountResetEmailSent')
+              : (result.error ?? t.tr('error')),
+        ),
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
+      ),
+    );
+  }
+
   Future<void> _pay(AppLocalizations t) async {
     final plan = _selectedPlan;
     if (plan == null) return;
@@ -191,6 +219,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
                                 () => _obscurePassword = !_obscurePassword,
                               ),
                           onSignIn: () => _signIn(t),
+                          onForgotPassword: () => _forgotPassword(t),
                           t: t,
                         ),
               ),
@@ -241,6 +270,7 @@ class _SignInForm extends StatelessWidget {
     required this.isSigningIn,
     required this.onToggleObscure,
     required this.onSignIn,
+    required this.onForgotPassword,
     required this.t,
   });
 
@@ -250,6 +280,7 @@ class _SignInForm extends StatelessWidget {
   final bool isSigningIn;
   final VoidCallback onToggleObscure;
   final VoidCallback onSignIn;
+  final VoidCallback onForgotPassword;
   final AppLocalizations t;
 
   @override
@@ -288,7 +319,23 @@ class _SignInForm extends StatelessWidget {
           obscureText: obscurePassword,
           onSubmitted: (_) => onSignIn(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: onForgotPassword,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              t.tr('forgotPassword'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         if (isSigningIn)
           const LinearProgressIndicator()
         else

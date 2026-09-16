@@ -698,4 +698,28 @@ const translationsEn = <String, String>{
       'Payment page opened in your browser. Once paid, come back and tap Refresh License.',
   'posLicensePerMonth': '/mo',
   'posLicensePerYear': '/yr',
+
+  // ── Account (shared Cave identity) ─────────
+  'account': 'Account',
+  'accountTitle': 'Your Cave Account',
+  'accountDesc':
+      'This is your Cave account - the same sign-in used on shops.cave.technology and the mobile app. Signing in here works for both Cloud Sync and your POS License.',
+  'forgotPassword': 'Forgot password?',
+  'accountResetEmailSent':
+      'Password reset email sent. Check your inbox and follow the link.',
+  'accountEnterEmailFirst': 'Enter your email address first.',
+  'accountProfile': 'Profile',
+  'accountDisplayName': 'Display Name',
+  'accountSaveName': 'Save Name',
+  'accountNameSaved': 'Name updated.',
+  'accountChangePassword': 'Change Password',
+  'accountCurrentPassword': 'Current Password',
+  'accountNewPassword': 'New Password',
+  'accountConfirmNewPassword': 'Confirm New Password',
+  'accountPasswordMismatch': 'New passwords do not match.',
+  'accountPasswordChanged': 'Password changed.',
+  'accountSignOut': 'Sign Out',
+  'accountSignOutBlockedByShopLink':
+      'Unlink your shop from the Cloud Sync tab first, then you can sign out here.',
+  'accountSignedOut': 'Signed out.',
 };

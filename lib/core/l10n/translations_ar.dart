@@ -692,4 +692,28 @@ const translationsAr = <String, String>{
       'تم فتح صفحة الدفع في متصفحك. بعد الدفع، عد واضغط على تحديث الترخيص.',
   'posLicensePerMonth': '/شهر',
   'posLicensePerYear': '/سنة',
+
+  // ── Account (shared Cave identity) ─────────
+  'account': 'الحساب',
+  'accountTitle': 'حساب Cave الخاص بك',
+  'accountDesc':
+      'هذا هو حساب Cave الخاص بك - نفس تسجيل الدخول المستخدم في shops.cave.technology وتطبيق الجوال. تسجيل الدخول هنا يعمل لكل من المزامنة السحابية وترخيص نظام نقاط البيع.',
+  'forgotPassword': 'نسيت كلمة المرور؟',
+  'accountResetEmailSent':
+      'تم إرسال رابط إعادة تعيين كلمة المرور. تحقق من بريدك الإلكتروني واتبع الرابط.',
+  'accountEnterEmailFirst': 'أدخل بريدك الإلكتروني أولاً.',
+  'accountProfile': 'الملف الشخصي',
+  'accountDisplayName': 'الاسم المعروض',
+  'accountSaveName': 'حفظ الاسم',
+  'accountNameSaved': 'تم تحديث الاسم.',
+  'accountChangePassword': 'تغيير كلمة المرور',
+  'accountCurrentPassword': 'كلمة المرور الحالية',
+  'accountNewPassword': 'كلمة المرور الجديدة',
+  'accountConfirmNewPassword': 'تأكيد كلمة المرور الجديدة',
+  'accountPasswordMismatch': 'كلمتا المرور الجديدتان غير متطابقتين.',
+  'accountPasswordChanged': 'تم تغيير كلمة المرور.',
+  'accountSignOut': 'تسجيل الخروج',
+  'accountSignOutBlockedByShopLink':
+      'قم بإلغاء ربط متجرك من تبويب المزامنة السحابية أولاً، ثم يمكنك تسجيل الخروج من هنا.',
+  'accountSignedOut': 'تم تسجيل الخروج.',
 };

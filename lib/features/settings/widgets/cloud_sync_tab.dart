@@ -85,8 +85,9 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     if (email.isEmpty || password.isEmpty) return;
 
     setState(() => _isLinking = true);
-    final result =
-        await ref.read(cloudSyncServiceProvider).linkAccount(email, password);
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .linkAccount(email, password);
     if (!mounted) return;
     setState(() => _isLinking = false);
 
@@ -105,6 +106,34 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     }
   }
 
+  Future<void> _forgotPassword(AppLocalizations t) async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t.tr('accountEnterEmailFirst')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .sendAccountPasswordReset(email);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.success
+              ? t.tr('accountResetEmailSent')
+              : (result.error ?? t.tr('error')),
+        ),
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
+      ),
+    );
+  }
+
   // ── Step 2: Confirm the selected shop ─────────────────────────────────────
 
   Future<void> _confirmLink(AppLocalizations t) async {
@@ -121,23 +150,24 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         if (!mounted) return;
         final confirm = await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(t.tr('cloudSyncSwitchShop')),
-            content: Text(t.tr('cloudSyncSwitchWarning')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(t.tr('cancel')),
+          builder:
+              (ctx) => AlertDialog(
+                title: Text(t.tr('cloudSyncSwitchShop')),
+                content: Text(t.tr('cloudSyncSwitchWarning')),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(t.tr('cancel')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(ctx).colorScheme.primary,
+                    ),
+                    child: Text(t.tr('cloudSyncSwitchShop')),
+                  ),
+                ],
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.primary,
-                ),
-                child: Text(t.tr('cloudSyncSwitchShop')),
-              ),
-            ],
-          ),
         );
         if (confirm != true) return;
       }
@@ -171,22 +201,23 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       }
       final proceed = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(t.tr('cloudSyncMigrationOverLimitTitle')),
-          content: Text(
-            '${parts.join('\n\n')}\n\n${t.tr('cloudSyncMigrationOverLimitBody')}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(t.tr('cancel')),
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(t.tr('cloudSyncMigrationOverLimitTitle')),
+              content: Text(
+                '${parts.join('\n\n')}\n\n${t.tr('cloudSyncMigrationOverLimitBody')}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(t.tr('cancel')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(t.tr('cloudSyncMigrationOverLimitProceed')),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(t.tr('cloudSyncMigrationOverLimitProceed')),
-            ),
-          ],
-        ),
       );
       if (proceed != true) return;
     }
@@ -222,20 +253,30 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       // warned about above and simply stay local-pending (each push
       // still individually respects the plan limit, same as any other
       // create/update).
-      setState(() { _isFullSyncing = true; _fullSyncStep = 0; _fullSyncStepName = ''; });
-      final syncResult = await ref.read(cloudSyncServiceProvider).fullSync(
-        onStepProgress: (current, total, stepName) {
-          if (mounted) {
-            setState(() {
-              _fullSyncStep = current;
-              _fullSyncTotal = total;
-              _fullSyncStepName = stepName;
-            });
-          }
-        },
-      );
+      setState(() {
+        _isFullSyncing = true;
+        _fullSyncStep = 0;
+        _fullSyncStepName = '';
+      });
+      final syncResult = await ref
+          .read(cloudSyncServiceProvider)
+          .fullSync(
+            onStepProgress: (current, total, stepName) {
+              if (mounted) {
+                setState(() {
+                  _fullSyncStep = current;
+                  _fullSyncTotal = total;
+                  _fullSyncStepName = stepName;
+                });
+              }
+            },
+          );
       if (!mounted) return;
-      setState(() { _isFullSyncing = false; _fullSyncStep = 0; _fullSyncStepName = ''; });
+      setState(() {
+        _isFullSyncing = false;
+        _fullSyncStep = 0;
+        _fullSyncStepName = '';
+      });
       ProductService.invalidateGlobalCache();
       _invalidateProviders();
       ref.invalidate(productListProvider);
@@ -276,23 +317,24 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
   Future<void> _unlinkAccount(AppLocalizations t) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.tr('cloudSyncUnlink')),
-        content: Text(t.tr('cloudSyncUnlinkConfirm')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(t.tr('cancel')),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('cloudSyncUnlink')),
+            content: Text(t.tr('cloudSyncUnlinkConfirm')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+                child: Text(t.tr('cloudSyncUnlink')),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: Text(t.tr('cloudSyncUnlink')),
-          ),
-        ],
-      ),
     );
     if (confirm != true) return;
 
@@ -300,20 +342,30 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     // actually pulled down locally - reuses the same fullSync + progress
     // UI the "Sync Now" button below uses. If this fails, the shop stays
     // linked and nothing is lost; the user can retry.
-    setState(() { _isFullSyncing = true; _fullSyncStep = 0; _fullSyncStepName = ''; });
-    final syncResult = await ref.read(cloudSyncServiceProvider).fullSync(
-      onStepProgress: (current, total, stepName) {
-        if (mounted) {
-          setState(() {
-            _fullSyncStep = current;
-            _fullSyncTotal = total;
-            _fullSyncStepName = stepName;
-          });
-        }
-      },
-    );
+    setState(() {
+      _isFullSyncing = true;
+      _fullSyncStep = 0;
+      _fullSyncStepName = '';
+    });
+    final syncResult = await ref
+        .read(cloudSyncServiceProvider)
+        .fullSync(
+          onStepProgress: (current, total, stepName) {
+            if (mounted) {
+              setState(() {
+                _fullSyncStep = current;
+                _fullSyncTotal = total;
+                _fullSyncStepName = stepName;
+              });
+            }
+          },
+        );
     if (!mounted) return;
-    setState(() { _isFullSyncing = false; _fullSyncStep = 0; _fullSyncStepName = ''; });
+    setState(() {
+      _isFullSyncing = false;
+      _fullSyncStep = 0;
+      _fullSyncStepName = '';
+    });
 
     if (!syncResult.success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -336,17 +388,16 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(brandListProvider);
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(t.tr('cloudSyncUnlinkedSuccess'))),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(t.tr('cloudSyncUnlinkedSuccess'))));
   }
 
   // ── Sync actions ──────────────────────────────────────────────────────────
 
   Future<void> _syncShopProfile(AppLocalizations t) async {
     setState(() => _isSyncingProfile = true);
-    final result =
-        await ref.read(cloudSyncServiceProvider).syncShopProfile();
+    final result = await ref.read(cloudSyncServiceProvider).syncShopProfile();
     if (!mounted) return;
     setState(() => _isSyncingProfile = false);
     ref.invalidate(shopProfileProvider);
@@ -365,14 +416,28 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
   }
 
   Future<void> _syncProducts(AppLocalizations t) async {
-    setState(() { _isSyncingProducts = true; _productsCurrent = 0; _productsTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncProductsFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _productsCurrent = current; _productsTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingProducts = true;
+      _productsCurrent = 0;
+      _productsTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncProductsFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _productsCurrent = current;
+                _productsTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingProducts = false; _productsCurrent = 0; _productsTotal = 0; });
+    setState(() {
+      _isSyncingProducts = false;
+      _productsCurrent = 0;
+      _productsTotal = 0;
+    });
 
     ProductService.invalidateGlobalCache();
     ref.invalidate(cloudSyncSyncStatusProvider);
@@ -382,23 +447,40 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncProductsSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncProductsSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _syncCustomers(AppLocalizations t) async {
-    setState(() { _isSyncingCustomers = true; _customersCurrent = 0; _customersTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncCustomersFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _customersCurrent = current; _customersTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingCustomers = true;
+      _customersCurrent = 0;
+      _customersTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncCustomersFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _customersCurrent = current;
+                _customersTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingCustomers = false; _customersCurrent = 0; _customersTotal = 0; });
+    setState(() {
+      _isSyncingCustomers = false;
+      _customersCurrent = 0;
+      _customersTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(customerListProvider);
 
@@ -406,23 +488,40 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncCustomersSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncCustomersSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _syncCurrencies(AppLocalizations t) async {
-    setState(() { _isSyncingCurrencies = true; _currenciesCurrent = 0; _currenciesTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncCurrenciesFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _currenciesCurrent = current; _currenciesTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingCurrencies = true;
+      _currenciesCurrent = 0;
+      _currenciesTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncCurrenciesFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _currenciesCurrent = current;
+                _currenciesTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingCurrencies = false; _currenciesCurrent = 0; _currenciesTotal = 0; });
+    setState(() {
+      _isSyncingCurrencies = false;
+      _currenciesCurrent = 0;
+      _currenciesTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(currencyListProvider);
 
@@ -430,23 +529,40 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncCurrenciesSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncCurrenciesSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _syncCategories(AppLocalizations t) async {
-    setState(() { _isSyncingCategories = true; _categoriesCurrent = 0; _categoriesTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncCategoriesFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _categoriesCurrent = current; _categoriesTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingCategories = true;
+      _categoriesCurrent = 0;
+      _categoriesTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncCategoriesFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _categoriesCurrent = current;
+                _categoriesTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingCategories = false; _categoriesCurrent = 0; _categoriesTotal = 0; });
+    setState(() {
+      _isSyncingCategories = false;
+      _categoriesCurrent = 0;
+      _categoriesTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(categoryListProvider);
 
@@ -454,23 +570,40 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncCategoriesSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncCategoriesSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _syncBrands(AppLocalizations t) async {
-    setState(() { _isSyncingBrands = true; _brandsCurrent = 0; _brandsTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncBrandsFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _brandsCurrent = current; _brandsTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingBrands = true;
+      _brandsCurrent = 0;
+      _brandsTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncBrandsFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _brandsCurrent = current;
+                _brandsTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingBrands = false; _brandsCurrent = 0; _brandsTotal = 0; });
+    setState(() {
+      _isSyncingBrands = false;
+      _brandsCurrent = 0;
+      _brandsTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(brandListProvider);
 
@@ -478,23 +611,40 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncBrandsSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncBrandsSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _syncOrders(AppLocalizations t) async {
-    setState(() { _isSyncingOrders = true; _ordersCurrent = 0; _ordersTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).syncOrdersFromCloud(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _ordersCurrent = current; _ordersTotal = total; });
-      },
-    );
+    setState(() {
+      _isSyncingOrders = true;
+      _ordersCurrent = 0;
+      _ordersTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .syncOrdersFromCloud(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _ordersCurrent = current;
+                _ordersTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isSyncingOrders = false; _ordersCurrent = 0; _ordersTotal = 0; });
+    setState(() {
+      _isSyncingOrders = false;
+      _ordersCurrent = 0;
+      _ordersTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(orderListProvider);
 
@@ -502,29 +652,42 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.success
-              ? t.tr('cloudSyncOrdersSynced').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncOrdersSynced')
+                  .replaceAll('{count}', '${result.count}')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _fullSync(AppLocalizations t) async {
-    setState(() { _isFullSyncing = true; _fullSyncStep = 0; _fullSyncStepName = ''; });
-    final result = await ref.read(cloudSyncServiceProvider).fullSync(
-      onStepProgress: (current, total, stepName) {
-        if (mounted) {
-          setState(() {
-            _fullSyncStep = current;
-            _fullSyncTotal = total;
-            _fullSyncStepName = stepName;
-          });
-        }
-      },
-    );
+    setState(() {
+      _isFullSyncing = true;
+      _fullSyncStep = 0;
+      _fullSyncStepName = '';
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .fullSync(
+          onStepProgress: (current, total, stepName) {
+            if (mounted) {
+              setState(() {
+                _fullSyncStep = current;
+                _fullSyncTotal = total;
+                _fullSyncStepName = stepName;
+              });
+            }
+          },
+        );
     if (!mounted) return;
-    setState(() { _isFullSyncing = false; _fullSyncStep = 0; _fullSyncStepName = ''; });
+    setState(() {
+      _isFullSyncing = false;
+      _fullSyncStep = 0;
+      _fullSyncStepName = '';
+    });
 
     ProductService.invalidateGlobalCache();
     _invalidateProviders();
@@ -543,20 +706,35 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t.tr('cloudSyncFullSyncDone')
               : '${t.tr("cloudSyncError")}: ${result.error}',
         ),
-        backgroundColor: result.success ? Colors.green : Theme.of(context).colorScheme.error,
+        backgroundColor:
+            result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   Future<void> _retryPending(AppLocalizations t) async {
-    setState(() { _isRetrying = true; _retryingCurrent = 0; _retryingTotal = 0; });
-    final result = await ref.read(cloudSyncServiceProvider).retryPendingOrders(
-      onProgress: (current, total) {
-        if (mounted) setState(() { _retryingCurrent = current; _retryingTotal = total; });
-      },
-    );
+    setState(() {
+      _isRetrying = true;
+      _retryingCurrent = 0;
+      _retryingTotal = 0;
+    });
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .retryPendingOrders(
+          onProgress: (current, total) {
+            if (mounted)
+              setState(() {
+                _retryingCurrent = current;
+                _retryingTotal = total;
+              });
+          },
+        );
     if (!mounted) return;
-    setState(() { _isRetrying = false; _retryingCurrent = 0; _retryingTotal = 0; });
+    setState(() {
+      _isRetrying = false;
+      _retryingCurrent = 0;
+      _retryingTotal = 0;
+    });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(cloudSyncPendingCountProvider);
 
@@ -565,7 +743,9 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       SnackBar(
         content: Text(
           result.count > 0
-              ? t.tr('cloudSyncRetriedSuccess').replaceAll('{count}', '${result.count}')
+              ? t
+                  .tr('cloudSyncRetriedSuccess')
+                  .replaceAll('{count}', '${result.count}')
               : (result.error ?? t.tr('cloudSyncError')),
         ),
         backgroundColor: result.count > 0 ? Colors.green : cs.error,
@@ -625,9 +805,10 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         obscurePassword: _obscurePassword,
         isLinking: _isLinking,
         isChangingShop: _isChangingShop,
-        onToggleObscure: () =>
-            setState(() => _obscurePassword = !_obscurePassword),
+        onToggleObscure:
+            () => setState(() => _obscurePassword = !_obscurePassword),
         onFetchShops: () => _fetchShops(t),
+        onForgotPassword: () => _forgotPassword(t),
         onCancel: _isChangingShop ? _cancelShopSelection : null,
         t: t,
       );
@@ -672,24 +853,24 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                         ),
                         const SizedBox(height: 8),
                         LinearProgressIndicator(
-                          value: _fullSyncTotal > 0
-                              ? _fullSyncStep / _fullSyncTotal
-                              : null,
+                          value:
+                              _fullSyncTotal > 0
+                                  ? _fullSyncStep / _fullSyncTotal
+                                  : null,
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '$_fullSyncStep / $_fullSyncTotal',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: cs.primary,
-                              ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: cs.primary),
                         ),
                       ] else
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: posSyncEnabled
-                                ? () => _fullSync(t)
-                                : null,
+                            onPressed:
+                                posSyncEnabled ? () => _fullSync(t) : null,
                             icon: const Icon(Icons.sync, size: 18),
                             label: Text(t.tr('cloudSyncFullSync')),
                           ),
@@ -706,112 +887,113 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                   child: statusAsync.when(
                     loading: () => const LinearProgressIndicator(),
                     error: (e, _) => Text('${t.tr("error")}: $e'),
-                    data: (status) => Column(
-                      children: [
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncProducts'),
-                          lastSync: status.lastProductSync,
-                          isSyncing: _isSyncingProducts,
-                          currentProgress: _productsCurrent,
-                          totalProgress: _productsTotal,
-                          onSync: () => _syncProducts(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        const Divider(height: 16),
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncCustomers'),
-                          lastSync: status.lastCustomerSync,
-                          isSyncing: _isSyncingCustomers,
-                          currentProgress: _customersCurrent,
-                          totalProgress: _customersTotal,
-                          onSync: () => _syncCustomers(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        const Divider(height: 16),
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncCurrencies'),
-                          lastSync: status.lastCurrencySync,
-                          isSyncing: _isSyncingCurrencies,
-                          currentProgress: _currenciesCurrent,
-                          totalProgress: _currenciesTotal,
-                          onSync: () => _syncCurrencies(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        const Divider(height: 16),
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncCategories'),
-                          lastSync: status.lastCategorySync,
-                          isSyncing: _isSyncingCategories,
-                          currentProgress: _categoriesCurrent,
-                          totalProgress: _categoriesTotal,
-                          onSync: () => _syncCategories(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        const Divider(height: 16),
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncBrands'),
-                          lastSync: status.lastBrandSync,
-                          isSyncing: _isSyncingBrands,
-                          currentProgress: _brandsCurrent,
-                          totalProgress: _brandsTotal,
-                          onSync: () => _syncBrands(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        const Divider(height: 16),
-                        _SyncStatusRow(
-                          label: t.tr('cloudSyncSyncOrders'),
-                          lastSync: status.lastOrderSync,
-                          isSyncing: _isSyncingOrders,
-                          currentProgress: _ordersCurrent,
-                          totalProgress: _ordersTotal,
-                          onSync: () => _syncOrders(t),
-                          enabled: posSyncEnabled,
-                          t: t,
-                        ),
-                        if (status.lastOrderPush != null) ...[
-                          const Divider(height: 16),
-                          _LastSyncInfo(
-                            label: t.tr('cloudSyncLastOrderPush'),
-                            lastSync: status.lastOrderPush,
-                            t: t,
-                          ),
-                        ],
-                        if (status.pendingCount > 0) ...[
-                          const Divider(height: 16),
-                          _PendingUploadsRow(
-                            count: status.pendingCount,
-                            isRetrying: _isRetrying,
-                            onRetry: () => _retryPending(t),
-                            t: t,
-                            cs: cs,
-                            currentProgress: _retryingCurrent,
-                            totalProgress: _retryingTotal,
-                          ),
-                        ] else if (status.lastOrderPush != null) ...[
-                          const Divider(height: 16),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.check_circle_outline,
-                                size: 16,
-                                color: Colors.green,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                t.tr('cloudSyncEverythingSynced'),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: Colors.green),
+                    data:
+                        (status) => Column(
+                          children: [
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncProducts'),
+                              lastSync: status.lastProductSync,
+                              isSyncing: _isSyncingProducts,
+                              currentProgress: _productsCurrent,
+                              totalProgress: _productsTotal,
+                              onSync: () => _syncProducts(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            const Divider(height: 16),
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncCustomers'),
+                              lastSync: status.lastCustomerSync,
+                              isSyncing: _isSyncingCustomers,
+                              currentProgress: _customersCurrent,
+                              totalProgress: _customersTotal,
+                              onSync: () => _syncCustomers(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            const Divider(height: 16),
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncCurrencies'),
+                              lastSync: status.lastCurrencySync,
+                              isSyncing: _isSyncingCurrencies,
+                              currentProgress: _currenciesCurrent,
+                              totalProgress: _currenciesTotal,
+                              onSync: () => _syncCurrencies(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            const Divider(height: 16),
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncCategories'),
+                              lastSync: status.lastCategorySync,
+                              isSyncing: _isSyncingCategories,
+                              currentProgress: _categoriesCurrent,
+                              totalProgress: _categoriesTotal,
+                              onSync: () => _syncCategories(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            const Divider(height: 16),
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncBrands'),
+                              lastSync: status.lastBrandSync,
+                              isSyncing: _isSyncingBrands,
+                              currentProgress: _brandsCurrent,
+                              totalProgress: _brandsTotal,
+                              onSync: () => _syncBrands(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            const Divider(height: 16),
+                            _SyncStatusRow(
+                              label: t.tr('cloudSyncSyncOrders'),
+                              lastSync: status.lastOrderSync,
+                              isSyncing: _isSyncingOrders,
+                              currentProgress: _ordersCurrent,
+                              totalProgress: _ordersTotal,
+                              onSync: () => _syncOrders(t),
+                              enabled: posSyncEnabled,
+                              t: t,
+                            ),
+                            if (status.lastOrderPush != null) ...[
+                              const Divider(height: 16),
+                              _LastSyncInfo(
+                                label: t.tr('cloudSyncLastOrderPush'),
+                                lastSync: status.lastOrderPush,
+                                t: t,
                               ),
                             ],
-                          ),
-                        ],
-                      ],
-                    ),
+                            if (status.pendingCount > 0) ...[
+                              const Divider(height: 16),
+                              _PendingUploadsRow(
+                                count: status.pendingCount,
+                                isRetrying: _isRetrying,
+                                onRetry: () => _retryPending(t),
+                                t: t,
+                                cs: cs,
+                                currentProgress: _retryingCurrent,
+                                totalProgress: _retryingTotal,
+                              ),
+                            ] else if (status.lastOrderPush != null) ...[
+                              const Divider(height: 16),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_outline,
+                                    size: 16,
+                                    color: Colors.green,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    t.tr('cloudSyncEverythingSynced'),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: Colors.green),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                   ),
                 ),
               ],
@@ -853,9 +1035,9 @@ class _ShopSelectionWidget extends StatelessWidget {
       children: [
         Text(
           t.tr('cloudSyncSelectShop'),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<CloudSyncShop>(
@@ -869,18 +1051,19 @@ class _ShopSelectionWidget extends StatelessWidget {
               vertical: 10,
             ),
           ),
-          items: shops
-              .map(
-                (shop) => DropdownMenuItem<CloudSyncShop>(
-                  value: shop,
-                  child: Text(
-                    shop.name,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              )
-              .toList(),
+          items:
+              shops
+                  .map(
+                    (shop) => DropdownMenuItem<CloudSyncShop>(
+                      value: shop,
+                      child: Text(
+                        shop.name,
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
           onChanged: isLinking ? null : onShopChanged,
         ),
         const SizedBox(height: 16),
@@ -897,10 +1080,7 @@ class _ShopSelectionWidget extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: onCancel,
-                child: Text(t.tr('cancel')),
-              ),
+              OutlinedButton(onPressed: onCancel, child: Text(t.tr('cancel'))),
             ],
           ),
       ],
@@ -985,15 +1165,15 @@ class _LinkedAccountWidget extends StatelessWidget {
             ),
             isSyncingProfile
                 ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
                 : OutlinedButton.icon(
-                    onPressed: onSyncProfile,
-                    icon: const Icon(Icons.store_outlined, size: 16),
-                    label: Text(t.tr('cloudSyncSyncProfile')),
-                  ),
+                  onPressed: onSyncProfile,
+                  icon: const Icon(Icons.store_outlined, size: 16),
+                  label: Text(t.tr('cloudSyncSyncProfile')),
+                ),
             OutlinedButton.icon(
               onPressed: onChangeShop,
               icon: const Icon(Icons.swap_horiz, size: 16),
@@ -1026,16 +1206,17 @@ class _UpgradeRequiredCard extends StatelessWidget {
               children: [
                 Text(
                   t.tr('cloudSyncUpgradeRequired'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurface,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: cs.onSurface),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: () => launchUrl(
-                    Uri.parse('https://shops.cave.technology'),
-                    mode: LaunchMode.externalApplication,
-                  ),
+                  onPressed:
+                      () => launchUrl(
+                        Uri.parse('https://shops.cave.technology'),
+                        mode: LaunchMode.externalApplication,
+                      ),
                   icon: const Icon(Icons.open_in_new, size: 14),
                   label: Text(t.tr('cloudSyncUpgradeButton')),
                   style: OutlinedButton.styleFrom(
@@ -1061,6 +1242,7 @@ class _LinkFormWidget extends StatelessWidget {
     required this.isChangingShop,
     required this.onToggleObscure,
     required this.onFetchShops,
+    required this.onForgotPassword,
     required this.onCancel,
     required this.t,
   });
@@ -1072,6 +1254,7 @@ class _LinkFormWidget extends StatelessWidget {
   final bool isChangingShop;
   final VoidCallback onToggleObscure;
   final VoidCallback onFetchShops;
+  final VoidCallback onForgotPassword;
   final VoidCallback? onCancel;
   final AppLocalizations t;
 
@@ -1124,7 +1307,23 @@ class _LinkFormWidget extends StatelessWidget {
           obscureText: obscurePassword,
           onSubmitted: (_) => onFetchShops(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: onForgotPassword,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              t.tr('forgotPassword'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         if (isLinking)
           const LinearProgressIndicator()
         else
@@ -1183,7 +1382,10 @@ class _SyncStatusRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+                  Text(
+                    label,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
                   _LastSyncInfo(lastSync: lastSync, t: t),
                 ],
               ),
@@ -1193,9 +1395,9 @@ class _SyncStatusRow extends StatelessWidget {
               Text(
                 '$currentProgress / $totalProgress',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w500,
+                ),
               )
             else if (isSyncing)
               const SizedBox(
@@ -1258,9 +1460,9 @@ class _PendingUploadsRow extends StatelessWidget {
           child: Text(
             t.tr('cloudSyncPendingOrders').replaceAll('{count}', '$count'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: cs.error,
-                  fontWeight: FontWeight.w500,
-                ),
+              color: cs.error,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -1274,23 +1476,23 @@ class _PendingUploadsRow extends StatelessWidget {
           ),
         isRetrying
             ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
             : OutlinedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.upload, size: 14),
-                label: Text(t.tr('cloudSyncRetryUploads')),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: cs.error,
-                  side: BorderSide(color: cs.error),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
+              onPressed: onRetry,
+              icon: const Icon(Icons.upload, size: 14),
+              label: Text(t.tr('cloudSyncRetryUploads')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: cs.error,
+                side: BorderSide(color: cs.error),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
                 ),
               ),
+            ),
       ],
     );
   }
@@ -1305,15 +1507,14 @@ class _LastSyncInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = lastSync == null
-        ? t.tr('cloudSyncNever')
-        : _formatDateTime(lastSync!);
+    final text =
+        lastSync == null ? t.tr('cloudSyncNever') : _formatDateTime(lastSync!);
     final prefix = label ?? t.tr('cloudSyncLastSync');
     return Text(
       '$prefix: $text',
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.outline,
-          ),
+        color: Theme.of(context).colorScheme.outline,
+      ),
     );
   }
 
