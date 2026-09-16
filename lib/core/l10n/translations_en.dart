@@ -494,6 +494,13 @@ const translationsEn = <String, String>{
   'setDiscount': 'Set Discount',
   'discountAmount': 'Discount Amount',
   'discountSaved': 'Discount updated.',
+  'discountCode': 'Discount Code',
+  'discountCodeApplied': 'Code "{code}" applied',
+  'discountCodeInvalid': 'Invalid or expired code',
+  'discountCodeMinAmount': 'Minimum order amount is {amount}',
+  'discountCodeCheckConnection': 'Check your connection and try again.',
+  'discountCodeRequiresConnection':
+      'Discount codes need an internet connection.',
   'cancelCurrentOrder': 'Cancel current order?',
   'cancelOrderWarning': 'This will clear all items from cart.',
   'shortcutHintPos': 'F2 Search • F4 Discount • F8 Checkout • Esc Cancel',

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 
@@ -707,6 +708,133 @@ class CloudSyncService {
     } catch (e) {
       debugPrint('[CloudSync] fetchAvailablePlans: error $e');
       return [];
+    }
+  }
+
+  // ── Discount codes (POS checkout, online-only) ─────────────────────────
+
+  /// Looks up one of this shop's OWN discount codes by its text - never a
+  /// global admin-issued code (those are subscription/POS-license-only,
+  /// see firestore.rules' discount_codes match block), and never another
+  /// shop's code (the shopId filter here plus that same rule both enforce
+  /// it). Deliberately always a live query, no local cache: see
+  /// pos_screen.dart's doc comment for why this feature is online-only by
+  /// design rather than synced down like products/customers.
+  ///
+  /// Returns a `(found: true, code: ...)` result on a genuine "no such
+  /// code" (so the caller can show "invalid code"), vs. a `(found: false,
+  /// error: ...)` result when the lookup itself couldn't complete (no
+  /// connection, auth expired, etc.) - the caller needs to tell those
+  /// apart to show "check your connection" instead of "invalid code".
+  Future<({bool found, DiscountCode? code, String? error})> fetchDiscountCode(
+    String rawCode,
+    String shopId,
+  ) async {
+    final token = await _getValidToken();
+    if (token == null) {
+      return (found: false, code: null, error: 'Not signed in.');
+    }
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_firestoreBase:runQuery'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'structuredQuery': {
+                'from': [
+                  {'collectionId': 'discount_codes'},
+                ],
+                'where': {
+                  'fieldFilter': {
+                    'field': {'fieldPath': 'code'},
+                    'op': 'EQUAL',
+                    'value': {'stringValue': rawCode.trim().toUpperCase()},
+                  },
+                },
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        return (found: false, code: null, error: 'Could not reach the server.');
+      }
+      final results = jsonDecode(res.body) as List<dynamic>;
+      for (final entry in results) {
+        final doc =
+            (entry as Map<String, dynamic>)['document']
+                as Map<String, dynamic>?;
+        if (doc == null) continue;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+        final docShopId = _getString(fields['shopId']);
+        if (docShopId != shopId) continue;
+        final id = (doc['name'] as String).split('/').last;
+        return (
+          found: true,
+          code: DiscountCode(
+            id: id,
+            code: _getString(fields['code']) ?? rawCode,
+            type: _getString(fields['type']) ?? 'percentage',
+            value: _getDouble(fields['value']) ?? 0,
+            minAmount: _getDouble(fields['minAmount']) ?? 0,
+            maxDiscountAmount: _getDouble(fields['maxDiscountAmount']),
+            startDate: DateTime.tryParse(
+              fields['startDate']?['timestampValue'] as String? ?? '',
+            ),
+            endDate: DateTime.tryParse(
+              fields['endDate']?['timestampValue'] as String? ?? '',
+            ),
+            usageLimit: _getInt(fields['usageLimit']),
+            usageCount: _getInt(fields['usageCount']) ?? 0,
+            isActive: _getBool(fields['isActive']) ?? true,
+            shopId: docShopId,
+          ),
+          error: null,
+        );
+      }
+      return (found: true, code: null, error: null);
+    } on TimeoutException {
+      return (
+        found: false,
+        code: null,
+        error: 'Request timed out. Check your connection.',
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] fetchDiscountCode: error $e');
+      return (found: false, code: null, error: 'Check your connection.');
+    }
+  }
+
+  /// Best-effort, matching _incrementShopCounter's own stance: never
+  /// blocks or undoes an already-completed sale if this fails.
+  Future<void> incrementDiscountCodeUsage(
+    String discountCodeId,
+    int newUsageCount,
+  ) async {
+    final token = await _getValidToken();
+    if (token == null) return;
+    try {
+      await http.patch(
+        Uri.parse(
+          '$_firestoreBase/discount_codes/$discountCodeId?updateMask.fieldPaths=usageCount&updateMask.fieldPaths=updatedAt',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'usageCount': {'integerValue': '$newUsageCount'},
+            'updatedAt': {
+              'timestampValue': DateTime.now().toUtc().toIso8601String(),
+            },
+          },
+        }),
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] incrementDiscountCodeUsage: error $e');
     }
   }
 

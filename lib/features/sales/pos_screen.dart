@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -29,6 +30,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   // Checkout fields
   int? _selectedCustomerId;
   double _discountAmount = 0;
+
+  /// Set only when the current discount came from a live-validated shop
+  /// coupon (online-only, see _applyDiscountQuick) rather than the manual
+  /// amount field - kept so the usage count can be incremented once the
+  /// sale actually completes.
+  DiscountCode? _appliedDiscountCode;
   double _taxAmount = 0;
   String _paymentMethod = 'cash';
   bool _isCheckoutPrinting = false;
@@ -42,22 +49,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     // Filter by category
     if (_selectedCategoryId != null) {
-      results = results
-          .where((p) => p.categoryId == _selectedCategoryId)
-          .toList();
+      results =
+          results.where((p) => p.categoryId == _selectedCategoryId).toList();
     }
 
     // Filter by search query
     final query = _searchCtrl.text.trim().toLowerCase();
     if (query.isNotEmpty) {
-      results = results
-          .where(
-            (p) =>
-                p.name.toLowerCase().contains(query) ||
-                p.sku.toLowerCase().contains(query) ||
-                p.barcode.toLowerCase().contains(query),
-          )
-          .toList();
+      results =
+          results
+              .where(
+                (p) =>
+                    p.name.toLowerCase().contains(query) ||
+                    p.sku.toLowerCase().contains(query) ||
+                    p.barcode.toLowerCase().contains(query),
+              )
+              .toList();
     }
 
     return results;
@@ -107,42 +114,184 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
   }
 
+  // A discount-code field only makes sense when linked (it validates
+  // live against this shop's own coupons in Firestore - see
+  // CloudSyncService.fetchDiscountCode's doc comment for why this isn't
+  // synced down and cached like products/customers are). An unlinked
+  // shop only ever sees the manual amount field, exactly as before;
+  // a linked shop that happens to have no signal at the moment gets a
+  // clear "check your connection" error instead of the field just
+  // silently failing.
   Future<void> _applyDiscountQuick() async {
     final t = AppLocalizations.of(context);
+    final cloudSync = ref.read(cloudSyncServiceProvider);
+    final isOnline = await cloudSync.isSyncEnabled();
+    final shopId = isOnline ? await cloudSync.getLinkedShopId() : null;
+    if (!mounted) return;
+
+    final subtotal = ref.read(cartProvider.notifier).subtotal;
     final discountCtrl = TextEditingController(
       text: _discountAmount == 0 ? '' : _discountAmount.toStringAsFixed(2),
     );
+    final codeCtrl = TextEditingController(
+      text: _appliedDiscountCode?.code ?? '',
+    );
+    DiscountCode? appliedCode = _appliedDiscountCode;
+    bool isApplyingCode = false;
+    String? codeError;
 
-    final result = await showDialog<double?>(
+    final result = await showDialog<({double amount, DiscountCode? code})?>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('setDiscount')),
-            content: TextField(
-              controller: discountCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: t.tr('discountAmount')),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed:
-                    () => Navigator.pop(
-                      ctx,
-                      double.tryParse(discountCtrl.text.trim()) ?? 0,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> applyCode() async {
+              final code = codeCtrl.text.trim();
+              if (code.isEmpty || shopId == null) return;
+              setDialogState(() {
+                isApplyingCode = true;
+                codeError = null;
+              });
+              final lookup = await cloudSync.fetchDiscountCode(code, shopId);
+              if (!ctx.mounted) return;
+
+              if (lookup.code == null) {
+                setDialogState(() {
+                  isApplyingCode = false;
+                  codeError = lookup.error ?? t.tr('discountCodeInvalid');
+                });
+                return;
+              }
+              if (!lookup.code!.isValid()) {
+                setDialogState(() {
+                  isApplyingCode = false;
+                  codeError = t.tr('discountCodeInvalid');
+                });
+                return;
+              }
+              if (subtotal < lookup.code!.minAmount) {
+                setDialogState(() {
+                  isApplyingCode = false;
+                  codeError = t
+                      .tr('discountCodeMinAmount')
+                      .replaceAll('{amount}', '${lookup.code!.minAmount}');
+                });
+                return;
+              }
+              setDialogState(() {
+                appliedCode = lookup.code;
+                isApplyingCode = false;
+                discountCtrl.clear();
+              });
+            }
+
+            final effectiveAmount =
+                appliedCode != null
+                    ? appliedCode!.calculateDiscount(subtotal).toDouble()
+                    : (double.tryParse(discountCtrl.text.trim()) ?? 0);
+
+            return AlertDialog(
+              title: Text(t.tr('setDiscount')),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isOnline) ...[
+                    if (appliedCode != null)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              t
+                                  .tr('discountCodeApplied')
+                                  .replaceAll('{code}', appliedCode!.code),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed:
+                                () => setDialogState(() {
+                                  appliedCode = null;
+                                  codeCtrl.clear();
+                                }),
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: codeCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: InputDecoration(
+                                labelText: t.tr('discountCode'),
+                                errorText: codeError,
+                              ),
+                              onSubmitted: (_) => applyCode(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          isApplyingCode
+                              ? const Padding(
+                                padding: EdgeInsets.only(top: 12),
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                              : Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: TextButton(
+                                  onPressed: applyCode,
+                                  child: Text(t.tr('apply')),
+                                ),
+                              ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (appliedCode == null)
+                    TextField(
+                      controller: discountCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: t.tr('discountAmount'),
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                child: Text(t.tr('confirm')),
+                ],
               ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(t.tr('cancel')),
+                ),
+                FilledButton(
+                  onPressed:
+                      () => Navigator.pop(ctx, (
+                        amount: effectiveAmount,
+                        code: appliedCode,
+                      )),
+                  child: Text(t.tr('confirm')),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
 
     if (result == null) return;
     if (!mounted) return;
-    setState(() => _discountAmount = result < 0 ? 0 : result);
+    setState(() {
+      _discountAmount = result.amount < 0 ? 0 : result.amount;
+      _appliedDiscountCode = result.code;
+    });
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(t.tr('discountSaved'))));
@@ -182,6 +331,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       setState(() {
         _discountAmount = 0;
         _taxAmount = 0;
+        _appliedDiscountCode = null;
       });
     }
   }
@@ -365,13 +515,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             paidAmount: paidAmount,
             paymentMethod: _paymentMethod,
             currencyCode: paymentCurrency,
-            exchangeRate: currencies
-                .cast<CurrencyEntity?>()
-                .firstWhere(
-                  (c) => c!.code == paymentCurrency,
-                  orElse: () => null,
-                )
-                ?.rateToBase ??
+            exchangeRate:
+                currencies
+                    .cast<CurrencyEntity?>()
+                    .firstWhere(
+                      (c) => c!.code == paymentCurrency,
+                      orElse: () => null,
+                    )
+                    ?.rateToBase ??
                 1.0,
           );
     } on ArgumentError {
@@ -383,12 +534,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       return;
     }
 
+    // Best-effort, matching CloudSyncService's own stance elsewhere: never
+    // blocks or undoes an already-completed sale if this fails.
+    if (_appliedDiscountCode != null) {
+      ref
+          .read(cloudSyncServiceProvider)
+          .incrementDiscountCodeUsage(
+            _appliedDiscountCode!.id,
+            _appliedDiscountCode!.usageCount + 1,
+          );
+    }
+
     ref.read(cartProvider.notifier).clear();
     setState(() {
       _discountAmount = 0;
       _taxAmount = 0;
       _selectedCustomerId = null;
       _paymentMethod = 'cash';
+      _appliedDiscountCode = null;
     });
 
     // Print receipt — use the entity returned by createOrder directly,
@@ -429,13 +592,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     // Fire-and-forget cloud sync push (no await — never blocks checkout UX)
     unawaited(
-      ref
-          .read(cloudSyncServiceProvider)
-          .pushOrderToCloud(sale, items)
-          .then((_) {
-            ref.invalidate(cloudSyncSyncStatusProvider);
-            ref.invalidate(cloudSyncPendingCountProvider);
-          }),
+      ref.read(cloudSyncServiceProvider).pushOrderToCloud(sale, items).then((
+        _,
+      ) {
+        ref.invalidate(cloudSyncSyncStatusProvider);
+        ref.invalidate(cloudSyncPendingCountProvider);
+      }),
     );
     // Also push this sale's stock decrement to Firestore right away, rather
     // than waiting for the next full sync - otherwise a manual/full sync
@@ -760,9 +922,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     child: FilterChip(
                                       label: Text(t.tr('allCategories')),
                                       selected: _selectedCategoryId == null,
-                                      onSelected: (_) => setState(
-                                        () => _selectedCategoryId = null,
-                                      ),
+                                      onSelected:
+                                          (_) => setState(
+                                            () => _selectedCategoryId = null,
+                                          ),
                                     ),
                                   ),
                                   ...categories.map(
@@ -770,14 +933,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       padding: const EdgeInsets.only(right: 6),
                                       child: FilterChip(
                                         label: Text(c.name),
-                                        selected:
-                                            _selectedCategoryId == c.id,
-                                        onSelected: (_) => setState(
-                                          () => _selectedCategoryId =
-                                              _selectedCategoryId == c.id
-                                                  ? null
-                                                  : c.id,
-                                        ),
+                                        selected: _selectedCategoryId == c.id,
+                                        onSelected:
+                                            (_) => setState(
+                                              () =>
+                                                  _selectedCategoryId =
+                                                      _selectedCategoryId ==
+                                                              c.id
+                                                          ? null
+                                                          : c.id,
+                                            ),
                                       ),
                                     ),
                                   ),
@@ -813,9 +978,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       maxCrossAxisExtent: 220,
                                       mainAxisSpacing: 12,
                                       crossAxisSpacing: 12,
-                                      childAspectRatio: imageOnly
-                                          ? 1.0
-                                          : showImages
+                                      childAspectRatio:
+                                          imageOnly
+                                              ? 1.0
+                                              : showImages
                                               ? 0.78
                                               : 1.28,
                                     ),
