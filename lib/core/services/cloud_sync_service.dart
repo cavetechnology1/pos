@@ -422,6 +422,148 @@ class CloudSyncService {
     }
   }
 
+  // ── Device pairing (sign in via a code entered on shops.cave.technology) ──
+
+  /// Starts a device-pairing attempt: calls the (unauthenticated)
+  /// createDevicePairingRequest Cloud Function for a short code to show
+  /// the user. See functions/devicePairing/devicePairingFunctions.js for
+  /// why this exists instead of a literal "Sign in with Google" button -
+  /// this works for ANY sign-in method the web account already uses, not
+  /// just Google, and needs no Google Cloud OAuth client this project
+  /// doesn't have.
+  Future<({bool success, String? code, String? error})>
+  startDevicePairing() async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_functionsBase/createDevicePairingRequest'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'data': {}}),
+      );
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final message = (body['error'] as Map?)?['message'] as String?;
+        return (
+          success: false,
+          code: null,
+          error: message ?? 'Failed to start pairing.',
+        );
+      }
+      final result = body['result'] as Map<String, dynamic>?;
+      return (success: true, code: result?['code'] as String?, error: null);
+    } catch (e) {
+      debugPrint('[CloudSync] startDevicePairing: error $e');
+      return (success: false, code: null, error: e.toString());
+    }
+  }
+
+  /// Polls the (unauthenticated) checkDevicePairingStatus Cloud Function
+  /// once. On 'completed' this also redeems the one-time custom token
+  /// right away (accounts:signInWithCustomToken) and stores the resulting
+  /// session exactly like _authenticateAndStoreTokens does, plus a
+  /// follow-up accounts:lookup for the email (the custom-token sign-in
+  /// response itself doesn't include it) - so a caller only needs to
+  /// react to the returned status, the actual sign-in is already done by
+  /// the time 'completed' comes back.
+  Future<({String status, String? error})> pollDevicePairing(
+    String code,
+  ) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$_functionsBase/checkDevicePairingStatus'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'data': {'code': code},
+        }),
+      );
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final message = (body['error'] as Map?)?['message'] as String?;
+        return (
+          status: 'error',
+          error: message ?? 'Failed to check pairing status.',
+        );
+      }
+      final result = body['result'] as Map<String, dynamic>?;
+      final status = result?['status'] as String? ?? 'error';
+      if (status != 'completed') {
+        return (status: status, error: null);
+      }
+
+      final customToken = result?['customToken'] as String?;
+      if (customToken == null) {
+        return (status: 'error', error: 'No token returned.');
+      }
+      final signedIn = await _redeemCustomToken(customToken);
+      if (!signedIn) {
+        return (status: 'error', error: 'Could not complete sign-in.');
+      }
+      return (status: 'completed', error: null);
+    } catch (e) {
+      debugPrint('[CloudSync] pollDevicePairing: error $e');
+      return (status: 'error', error: e.toString());
+    }
+  }
+
+  /// Exchanges a Firebase custom token for a real idToken/refreshToken via
+  /// accounts:signInWithCustomToken, then looks up and stores the email -
+  /// mirrors _authenticateAndStoreTokens's storage step exactly, since
+  /// from here on this is just another way of populating the same
+  /// _kEmail/_kIdToken/_kRefreshToken/_kTokenExpiry identity the rest of
+  /// this file already reads.
+  Future<bool> _redeemCustomToken(String customToken) async {
+    try {
+      final res = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'token': customToken, 'returnSecureToken': true}),
+      );
+      if (res.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] _redeemCustomToken: status=${res.statusCode} body=${res.body}',
+        );
+        return false;
+      }
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final idToken = body['idToken'] as String?;
+      final refreshToken = body['refreshToken'] as String?;
+      final expiresIn =
+          int.tryParse(body['expiresIn'] as String? ?? '3600') ?? 3600;
+      if (idToken == null || refreshToken == null) return false;
+
+      await _prefs.setString(_kIdToken, idToken);
+      await _prefs.setString(_kRefreshToken, refreshToken);
+      await _prefs.setString(
+        _kTokenExpiry,
+        DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
+      );
+
+      final lookupRes = await http.post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': idToken}),
+      );
+      if (lookupRes.statusCode == 200) {
+        final lookupBody = jsonDecode(lookupRes.body) as Map<String, dynamic>;
+        final users = lookupBody['users'] as List<dynamic>?;
+        final email =
+            (users != null && users.isNotEmpty)
+                ? (users.first as Map<String, dynamic>)['email'] as String?
+                : null;
+        if (email != null) {
+          await _prefs.setString(_kEmail, email);
+        }
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] _redeemCustomToken: error $e');
+      return false;
+    }
+  }
+
   /// Calls the createPosLicensePayment callable Cloud Function (a Whish
   /// payment for the signed-in owner's own desktop POS license - not a
   /// shop subscription). Requires signInForLicense/linkAccount to have

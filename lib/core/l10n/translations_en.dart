@@ -722,4 +722,10 @@ const translationsEn = <String, String>{
   'accountSignOutBlockedByShopLink':
       'Unlink your shop from the Cloud Sync tab first, then you can sign out here.',
   'accountSignedOut': 'Signed out.',
+  'accountUseDeviceCode': 'Sign in with a code instead',
+  'accountDeviceCodeInstructions':
+      'On any device, go to shops.cave.technology/link-device while signed in, and enter this code:',
+  'accountDeviceCodeWaiting': 'Waiting for you to enter the code...',
+  'accountDeviceCodeLinked': 'Signed in!',
+  'accountDeviceCodeExpired': 'This code expired. Try again.',
 };

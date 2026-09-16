@@ -716,4 +716,10 @@ const translationsAr = <String, String>{
   'accountSignOutBlockedByShopLink':
       'قم بإلغاء ربط متجرك من تبويب المزامنة السحابية أولاً، ثم يمكنك تسجيل الخروج من هنا.',
   'accountSignedOut': 'تم تسجيل الخروج.',
+  'accountUseDeviceCode': 'تسجيل الدخول برمز بدلاً من ذلك',
+  'accountDeviceCodeInstructions':
+      'من أي جهاز، اذهب إلى shops.cave.technology/link-device وأنت مسجل الدخول، وأدخل هذا الرمز:',
+  'accountDeviceCodeWaiting': 'في انتظار إدخال الرمز...',
+  'accountDeviceCodeLinked': 'تم تسجيل الدخول!',
+  'accountDeviceCodeExpired': 'انتهت صلاحية هذا الرمز. حاول مرة أخرى.',
 };

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -39,6 +40,11 @@ class _AccountTabState extends ConsumerState<AccountTab> {
   bool _isShopLinked = false;
   String? _signedInEmail;
 
+  bool _useDeviceCode = false;
+  bool _isStartingPairing = false;
+  String? _pairingCode;
+  Timer? _pairingPollTimer;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +53,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 
   @override
   void dispose() {
+    _pairingPollTimer?.cancel();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _nameCtrl.dispose();
@@ -113,6 +120,65 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     } else {
       _showSnack(result.error ?? t.tr('error'), isError: true);
     }
+  }
+
+  Future<void> _startDeviceCodeSignIn(AppLocalizations t) async {
+    setState(() {
+      _useDeviceCode = true;
+      _isStartingPairing = true;
+    });
+    final result =
+        await ref.read(cloudSyncServiceProvider).startDevicePairing();
+    if (!mounted) return;
+    setState(() => _isStartingPairing = false);
+
+    if (!result.success || result.code == null) {
+      _showSnack(result.error ?? t.tr('error'), isError: true);
+      setState(() => _useDeviceCode = false);
+      return;
+    }
+
+    setState(() => _pairingCode = result.code);
+    _pairingPollTimer?.cancel();
+    _pairingPollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pollPairing(t),
+    );
+  }
+
+  Future<void> _pollPairing(AppLocalizations t) async {
+    final code = _pairingCode;
+    if (code == null) return;
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .pollDevicePairing(code);
+    if (!mounted) return;
+
+    if (result.status == 'completed') {
+      _pairingPollTimer?.cancel();
+      _pairingPollTimer = null;
+      setState(() {
+        _pairingCode = null;
+        _useDeviceCode = false;
+      });
+      await _load();
+      _showSnack(t.tr('accountDeviceCodeLinked'));
+    } else if (result.status == 'expired') {
+      _pairingPollTimer?.cancel();
+      _pairingPollTimer = null;
+      setState(() => _pairingCode = null);
+      _showSnack(t.tr('accountDeviceCodeExpired'), isError: true);
+    }
+    // 'pending' - keep polling silently, no need to react.
+  }
+
+  void _cancelDeviceCodeSignIn() {
+    _pairingPollTimer?.cancel();
+    _pairingPollTimer = null;
+    setState(() {
+      _pairingCode = null;
+      _useDeviceCode = false;
+    });
   }
 
   Future<void> _saveName(AppLocalizations t) async {
@@ -191,6 +257,34 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     );
   }
 
+  Widget _buildIdentityCardChild(AppLocalizations t, ColorScheme cs) {
+    if (_isSignedIn) {
+      return _SignedInHeader(email: _signedInEmail!, cs: cs);
+    }
+    if (_useDeviceCode) {
+      return _DeviceCodeCard(
+        code: _pairingCode,
+        isStarting: _isStartingPairing,
+        onCancel: _cancelDeviceCodeSignIn,
+        t: t,
+        cs: cs,
+      );
+    }
+    return _AccountSignInForm(
+      emailCtrl: _emailCtrl,
+      passwordCtrl: _passwordCtrl,
+      obscurePassword: _obscurePassword,
+      isSigningIn: _isSigningIn,
+      isSendingReset: _isSendingReset,
+      onToggleObscure:
+          () => setState(() => _obscurePassword = !_obscurePassword),
+      onSignIn: () => _signIn(t),
+      onForgotPassword: () => _forgotPassword(t),
+      onUseDeviceCode: () => _startDeviceCodeSignIn(t),
+      t: t,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
@@ -207,23 +301,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
               SettingsSectionCard(
                 title: t.tr('accountTitle'),
                 subtitle: t.tr('accountDesc'),
-                child:
-                    _isSignedIn
-                        ? _SignedInHeader(email: _signedInEmail!, cs: cs)
-                        : _AccountSignInForm(
-                          emailCtrl: _emailCtrl,
-                          passwordCtrl: _passwordCtrl,
-                          obscurePassword: _obscurePassword,
-                          isSigningIn: _isSigningIn,
-                          isSendingReset: _isSendingReset,
-                          onToggleObscure:
-                              () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                          onSignIn: () => _signIn(t),
-                          onForgotPassword: () => _forgotPassword(t),
-                          t: t,
-                        ),
+                child: _buildIdentityCardChild(t, cs),
               ),
 
               if (_isSignedIn) ...[
@@ -364,6 +442,7 @@ class _AccountSignInForm extends StatelessWidget {
     required this.onToggleObscure,
     required this.onSignIn,
     required this.onForgotPassword,
+    required this.onUseDeviceCode,
     required this.t,
   });
 
@@ -375,6 +454,7 @@ class _AccountSignInForm extends StatelessWidget {
   final VoidCallback onToggleObscure;
   final VoidCallback onSignIn;
   final VoidCallback onForgotPassword;
+  final VoidCallback onUseDeviceCode;
   final AppLocalizations t;
 
   @override
@@ -446,6 +526,90 @@ class _AccountSignInForm extends StatelessWidget {
               label: Text(t.tr('login')),
             ),
           ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: isSigningIn ? null : onUseDeviceCode,
+            icon: const Icon(Icons.qr_code_2, size: 16),
+            label: Text(t.tr('accountUseDeviceCode')),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeviceCodeCard extends StatelessWidget {
+  const _DeviceCodeCard({
+    required this.code,
+    required this.isStarting,
+    required this.onCancel,
+    required this.t,
+    required this.cs,
+  });
+
+  final String? code;
+  final bool isStarting;
+  final VoidCallback onCancel;
+  final AppLocalizations t;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isStarting || code == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          t.tr('accountDeviceCodeInstructions'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
+          ),
+          child: Center(
+            child: Text(
+              code!,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 4,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              t.tr('accountDeviceCodeWaiting'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: TextButton(onPressed: onCancel, child: Text(t.tr('cancel'))),
+        ),
       ],
     );
   }
