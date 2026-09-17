@@ -3668,6 +3668,78 @@ class CloudSyncService {
 
   // ── Shop profile push (POS → Firestore) ─────────────────────────────────
 
+  /// Storage bucket backing this Firebase project's Storage - matches
+  /// shops.cave.technology's `REACT_APP_FIREBASE_STORAGE_BUCKET`.
+  static const _storageBucket = 'cave-shops.firebasestorage.app';
+
+  /// Whether [logoPath] is a real user-picked logo file (saved by
+  /// branding_tab.dart's `_persistLogoFile` as `shop_logo_<timestamp><ext>`)
+  /// rather than a bundled asset (`assets/...`) or this same file's own
+  /// locally-cached copy of the *cloud's* logo (saved by [syncShopProfile]
+  /// as `cloud_logo<ext>`) - only the former should ever be uploaded back
+  /// up, or every pull-then-push cycle would re-upload the cloud's own
+  /// image to itself.
+  bool _isUserPickedLogo(String? logoPath) {
+    if (logoPath == null || logoPath.isEmpty) return false;
+    if (logoPath.startsWith('assets/')) return false;
+    return p.basename(logoPath).startsWith('shop_logo_');
+  }
+
+  /// Uploads a local image file to this shop's Storage folder and returns
+  /// its public download URL, or null on failure. Mirrors the path
+  /// convention web's `storageService.uploadShopLogo` uses
+  /// (`shops/{shopId}/logo_...`) so any client reading the shop doc's
+  /// `imageUrl` sees a normal Storage-hosted image either way.
+  Future<String?> _uploadShopLogo(
+    String localPath,
+    String shopId,
+    String token,
+  ) async {
+    try {
+      final file = File(localPath);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      final ext = p.extension(localPath).toLowerCase();
+      final contentType = switch (ext) {
+        '.png' => 'image/png',
+        '.gif' => 'image/gif',
+        '.webp' => 'image/webp',
+        _ => 'image/jpeg',
+      };
+      final objectPath =
+          'shops/$shopId/logo_${DateTime.now().millisecondsSinceEpoch}$ext';
+      final uploadUrl = Uri.parse(
+        'https://firebasestorage.googleapis.com/v0/b/$_storageBucket/o'
+        '?name=${Uri.encodeComponent(objectPath)}',
+      );
+
+      final res = await http.post(
+        uploadUrl,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': contentType,
+        },
+        body: bytes,
+      );
+      if (res.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] _uploadShopLogo failed: ${res.statusCode} ${res.body}',
+        );
+        return null;
+      }
+
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final downloadToken = body['downloadTokens'] as String?;
+      final encodedPath = Uri.encodeComponent(objectPath);
+      return 'https://firebasestorage.googleapis.com/v0/b/$_storageBucket/o/'
+          '$encodedPath?alt=media'
+          '${downloadToken != null ? '&token=$downloadToken' : ''}';
+    } catch (e) {
+      debugPrint('[CloudSync] _uploadShopLogo: error $e');
+      return null;
+    }
+  }
+
   /// Pushes POS-managed shop profile fields to Firestore `/shops/{shopId}`.
   Future<bool> pushShopProfileToCloud() async {
     try {
@@ -3686,6 +3758,23 @@ class CloudSyncService {
       final address = shop['address'] as String? ?? '';
       final taxId = shop['tax_id'] as String?;
       final baseCurrency = shop['base_currency'] as String? ?? 'USD';
+      final logoPath = shop['logo_path'] as String?;
+
+      // Only a freshly user-picked logo gets uploaded - see
+      // _isUserPickedLogo's doc comment for why a cached cloud-download
+      // copy must never be re-uploaded.
+      String? uploadedLogoUrl;
+      if (_isUserPickedLogo(logoPath)) {
+        uploadedLogoUrl = await _uploadShopLogo(logoPath!, shopId, token);
+        if (uploadedLogoUrl != null) {
+          await _db.db.update(
+            'shop_profile',
+            {'cloud_logo_url': uploadedLogoUrl},
+            where: 'id = ?',
+            whereArgs: [1],
+          );
+        }
+      }
 
       // Use updateMask to only update specific fields, not overwrite the entire shop doc
       final updateMask =
@@ -3693,9 +3782,12 @@ class CloudSyncService {
           '&updateMask.fieldPaths=taxId'
           '&updateMask.fieldPaths=currencyConfig.baseCurrency'
           '&updateMask.fieldPaths=translations'
+          '${uploadedLogoUrl != null ? '&updateMask.fieldPaths=imageUrl' : ''}'
           '&updateMask.fieldPaths=updatedAt';
 
       final fields = <String, dynamic>{
+        if (uploadedLogoUrl != null)
+          'imageUrl': {'stringValue': uploadedLogoUrl},
         'phoneNumber': {'stringValue': phone},
         'taxId':
             taxId != null && taxId.isNotEmpty

@@ -39,6 +39,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
   bool _isSignedIn = false;
   bool _isShopLinked = false;
   String? _signedInEmail;
+  String? _photoUrl;
 
   bool _useDeviceCode = false;
   bool _isStartingPairing = false;
@@ -79,6 +80,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       if (!mounted) return;
       if (profile.success) {
         _nameCtrl.text = profile.displayName ?? '';
+        setState(() => _photoUrl = profile.photoUrl);
       }
     }
   }
@@ -236,6 +238,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _isSignedIn = false;
       _signedInEmail = null;
       _isShopLinked = false;
+      _photoUrl = null;
     });
     _nameCtrl.clear();
     ref.invalidate(cloudSyncLinkedEmailProvider);
@@ -259,7 +262,11 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 
   Widget _buildIdentityCardChild(AppLocalizations t, ColorScheme cs) {
     if (_isSignedIn) {
-      return _SignedInHeader(email: _signedInEmail!, cs: cs);
+      return _SignedInHeader(
+        email: _signedInEmail!,
+        photoUrl: _photoUrl,
+        cs: cs,
+      );
     }
     if (_useDeviceCode) {
       return _DeviceCodeCard(
@@ -410,16 +417,28 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 // ── Sub-widgets ──────────────────────────────────────────────────────────────
 
 class _SignedInHeader extends StatelessWidget {
-  const _SignedInHeader({required this.email, required this.cs});
+  const _SignedInHeader({
+    required this.email,
+    required this.cs,
+    this.photoUrl,
+  });
 
   final String email;
   final ColorScheme cs;
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(Icons.account_circle, color: cs.primary, size: 22),
+        (photoUrl != null && photoUrl!.isNotEmpty)
+            ? CircleAvatar(
+                radius: 11,
+                backgroundColor: cs.primaryContainer,
+                backgroundImage: NetworkImage(photoUrl!),
+                onBackgroundImageError: (_, __) {},
+              )
+            : Icon(Icons.account_circle, color: cs.primary, size: 22),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
