@@ -194,7 +194,9 @@ class BarcodeLabelService {
           if (cfg.showPrice) ...[
             pw.SizedBox(height: 1 * PdfPageFormat.mm),
             pw.Text(
-              '${product.sellPrice.toStringAsFixed(2)} $currency',
+              product.isWeightBased
+                  ? '${product.sellPrice.toStringAsFixed(2)} $currency / ${product.unit ?? 'kg'}'
+                  : '${product.sellPrice.toStringAsFixed(2)} $currency',
               style: pw.TextStyle(
                 font: font,
                 fontSize: 7,

@@ -44,7 +44,10 @@ String displayMoney({
   return '$prefix${converted.toStringAsFixed(2)}';
 }
 
-/// Returns a formatted sell price string for a product in the display currency.
+/// Returns a formatted sell price string for a product in the display
+/// currency. For a weight-based product, [product.sellPrice] is the price
+/// per unit (see [ProductEntity.pricingMethod]), so the label is suffixed
+/// with "/ unit" (e.g. "$ 4.50 / kg") rather than shown as a flat price.
 String productPriceLabel({
   required ProductEntity product,
   required List<CurrencyEntity> currencies,
@@ -61,5 +64,27 @@ String productPriceLabel({
       displayCurrency?.symbol.isNotEmpty == true
           ? displayCurrency!.symbol
           : displayCode;
-  return '$symbol ${converted.toStringAsFixed(2)}';
+  final base = '$symbol ${converted.toStringAsFixed(2)}';
+  if (!product.isWeightBased) return base;
+  return '$base / ${product.unit ?? 'kg'}';
+}
+
+/// Formats a raw quantity value (e.g. an order line's qty) for display: a
+/// whole number shows with no decimals (e.g. "1"), matching pre-decimal
+/// behavior for ordinary fixed-price items; a fractional value (only
+/// possible for a weight-based item) shows up to 3 decimals (e.g. "0.348").
+String formatQty(double qty) =>
+    qty % 1 == 0 ? qty.toStringAsFixed(0) : qty.toStringAsFixed(3);
+
+/// Formats a product's stock quantity for display: a weight-based product
+/// shows 3 decimals with its unit (e.g. "0.348 kg"), since stock is now
+/// decimal-capable; a fixed-price product shows a plain whole number (no
+/// trailing ".0") since its qty is always a whole unit count in practice.
+String productQtyLabel(ProductEntity product) {
+  if (product.isWeightBased) {
+    final unit = product.unit ?? 'kg';
+    return '${product.stockQty.toStringAsFixed(3)} $unit';
+  }
+  final qty = product.stockQty;
+  return qty % 1 == 0 ? qty.toStringAsFixed(0) : qty.toStringAsFixed(2);
 }

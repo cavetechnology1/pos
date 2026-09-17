@@ -735,4 +735,34 @@ const translationsEn = <String, String>{
   'accountDeviceCodeWaiting': 'Waiting for you to enter the code...',
   'accountDeviceCodeLinked': 'Signed in!',
   'accountDeviceCodeExpired': 'This code expired. Try again.',
+
+  // ── Weight-based products ──────────────────
+  'soldByWeight': 'Sold by Weight',
+  'soldByWeightDesc':
+      'Priced per unit weight (e.g. per kg). Barcode is generated fresh by the in-store scale each time it\'s weighed.',
+  'unit': 'Unit',
+  'unitKg': 'Kilogram (kg)',
+  'unitG': 'Gram (g)',
+  'unitLb': 'Pound (lb)',
+  'pricePerUnit': 'Price per {unit}',
+  'editQuantity': 'Edit Quantity',
+  'quantityInUnit': 'Quantity',
+  'bulkGenerateWeightSkipped':
+      '{count} weight-based product(s) skipped - their barcode comes from the scale, not the generator.',
+
+  // ── Scale Barcode Config (read-only, synced) ─
+  'scaleBarcodeConfigTitle': 'Scale Barcode Config',
+  'scaleBarcodeConfigDesc':
+      'How this shop\'s scale encodes weight/price into a barcode. Edited from Shop Settings on web or mobile - read-only here.',
+  'scaleBarcodeNotConfigured': 'Not configured for this shop yet.',
+  'scaleBarcodeEnabled': 'Enabled',
+  'scaleBarcodeDisabled': 'Disabled',
+  'scaleBarcodePrefixes': 'Prefixes',
+  'scaleBarcodeTotalLength': 'Total Length',
+  'scaleBarcodePluLength': 'PLU Length',
+  'scaleBarcodeValueLength': 'Value Length',
+  'scaleBarcodeValueType': 'Value Type',
+  'scaleBarcodeValueDecimals': 'Value Decimals',
+  'scaleBarcodeValueTypeWeight': 'Weight (grams)',
+  'scaleBarcodeValueTypePrice': 'Price',
 };

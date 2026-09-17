@@ -1206,6 +1206,9 @@ class CloudSyncService {
           _getString(fields['logoURL']) ??
           _getString(fields['logoPath']);
       final trackStock = _getBool(fields['stockTrackingEnabled']) ?? false;
+      final scaleBarcodeConfigJson = _decodeScaleBarcodeConfig(
+        fields['scaleBarcodeConfig'],
+      );
 
       // Cache logo URL in prefs for quick access
       if (logoUrl != null && logoUrl.isNotEmpty) {
@@ -1235,6 +1238,7 @@ class CloudSyncService {
       if (logoUrl != null) updates['cloud_logo_url'] = logoUrl;
       if (localLogoPath != null) updates['logo_path'] = localLogoPath;
       updates['track_stock'] = trackStock ? 1 : 0;
+      updates['scale_barcode_config'] = scaleBarcodeConfigJson;
 
       if (updates.isNotEmpty) {
         await _db.db.update(
@@ -1532,13 +1536,18 @@ class CloudSyncService {
         if (name.isEmpty) continue;
 
         final sellPrice = _getDouble(fields['price']) ?? 0.0;
-        final stockQty = _getInt(fields['stockQuantity']) ?? 0;
+        // Decimal-capable (weight-based products track fractional kg on
+        // hand) - _getDouble (not _getInt) so a fractional Firestore value
+        // isn't truncated on the way in.
+        final stockQty = _getDouble(fields['stockQuantity']) ?? 0;
         final rawSku = _getString(fields['sku'])?.trim() ?? '';
         final sku = rawSku.isNotEmpty ? rawSku : 'cloud_$docId';
         final barcode = _getString(fields['barcode']) ?? '';
         final isActive = _getBool(fields['isAvailable']) ?? true;
-        final lowStock = _getInt(fields['lowStockThreshold']) ?? 5;
+        final lowStock = _getDouble(fields['lowStockThreshold']) ?? 5;
         final currency = _getString(fields['currency']) ?? 'USD';
+        final pricingMethod = _getString(fields['pricingMethod']) ?? 'fixed';
+        final unit = _getString(fields['unit']);
         final imageUrl =
             _getString(fields['imageUrl']) ??
             _getString(fields['image']) ??
@@ -1626,6 +1635,8 @@ class CloudSyncService {
           'currency_code': currency,
           'is_active': isActive ? 1 : 0,
           'cloud_id': docId,
+          'pricing_method': pricingMethod,
+          'unit': unit,
           if (localCategoryId != null) 'category_id': localCategoryId,
           if (localBrandId != null) 'brand_id': localBrandId,
           if (localImagePath != null) 'image_path': localImagePath,
@@ -2810,7 +2821,11 @@ class CloudSyncService {
               'productName': {'stringValue': '${r['product_name'] ?? ''}'},
               'productNameAr': {'stringValue': ''},
               'sku': {'stringValue': ''},
-              'quantity': {'integerValue': '${r['qty'] ?? 0}'},
+              // doubleValue (not integerValue) - orders.items[].quantity is
+              // decimal-capable now (weight-based line items).
+              'quantity': {
+                'doubleValue': (r['qty'] as num?)?.toDouble() ?? 0,
+              },
               'unitPrice': {
                 'doubleValue': (r['unit_price'] as num?)?.toDouble() ?? 0,
               },
@@ -3071,8 +3086,9 @@ class CloudSyncService {
       if (f == null) continue;
 
       final productName = f['productName']?['stringValue'] as String? ?? '';
-      final qty =
-          int.tryParse(f['quantity']?['integerValue']?.toString() ?? '0') ?? 0;
+      // decimal-capable (weight-based line items) - _fDouble handles
+      // either a doubleValue or an (older/legacy) integerValue.
+      final qty = _fDouble(f['quantity']);
       final unitPrice = _fDouble(f['unitPrice']);
       final discount = _fDouble(f['discount']);
       final lineTotal = _fDouble(
@@ -3309,11 +3325,22 @@ class CloudSyncService {
         'cost': {'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0},
         if (discountPrice != null)
           'discountPrice': {'doubleValue': discountPrice},
-        'stockQuantity': {'integerValue': '${p['stock_qty'] ?? 0}'},
+        // doubleValue (not integerValue) - a weight-based product's stock
+        // is decimal-capable (fractional kg on hand).
+        'stockQuantity': {
+          'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
+        },
         'lowStockThreshold': {
-          'integerValue': '${p['low_stock_threshold'] ?? 5}',
+          'doubleValue': (p['low_stock_threshold'] as num?)?.toDouble() ?? 5,
         },
         'currency': {'stringValue': p['currency_code'] as String? ?? 'USD'},
+        'pricingMethod': {
+          'stringValue': p['pricing_method'] as String? ?? 'fixed',
+        },
+        'unit':
+            (p['unit'] as String?)?.isNotEmpty == true
+                ? {'stringValue': p['unit'] as String}
+                : {'nullValue': null},
         'categoryId':
             categoryCloudId != null
                 ? {'stringValue': categoryCloudId}
@@ -3432,7 +3459,9 @@ class CloudSyncService {
             'fieldTransforms': [
               {
                 'fieldPath': 'stockQuantity',
-                'increment': {'integerValue': '${-item.qty}'},
+                // doubleValue (not integerValue) - a weight-based item's
+                // qty (and so this decrement) can be fractional.
+                'increment': {'doubleValue': -item.qty},
               },
             ],
           },
@@ -3887,6 +3916,33 @@ class CloudSyncService {
       if (mapValue is Map) return mapValue['fields'] as Map<String, dynamic>?;
     }
     return null;
+  }
+
+  /// Converts a Firestore `shops/{shopId}.scaleBarcodeConfig` field (see
+  /// docs/shared-data-contract.md's `scaleBarcodeConfig` subsection) into a
+  /// JSON string ready for [ShopProfile.scaleBarcodeConfig]'s
+  /// `ScaleBarcodeConfig.fromJson`, or null if the shop hasn't set one yet.
+  String? _decodeScaleBarcodeConfig(dynamic field) {
+    final mapFields = _getMapFields(field);
+    if (mapFields == null) return null;
+
+    final prefixesArray =
+        mapFields['prefixes']?['arrayValue']?['values'] as List?;
+    final prefixes =
+        prefixesArray
+            ?.map((v) => _getString(v) ?? '')
+            .where((v) => v.isNotEmpty)
+            .toList();
+
+    return jsonEncode({
+      'enabled': _getBool(mapFields['enabled']) ?? false,
+      if (prefixes != null && prefixes.isNotEmpty) 'prefixes': prefixes,
+      'totalLength': _getInt(mapFields['totalLength']) ?? 13,
+      'pluLength': _getInt(mapFields['pluLength']) ?? 5,
+      'valueLength': _getInt(mapFields['valueLength']) ?? 5,
+      'valueType': _getString(mapFields['valueType']) ?? 'weightGrams',
+      'valueDecimals': _getInt(mapFields['valueDecimals']) ?? 0,
+    });
   }
 
   /// Extracts product name from Firestore fields.

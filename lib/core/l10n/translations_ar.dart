@@ -728,4 +728,34 @@ const translationsAr = <String, String>{
   'accountDeviceCodeWaiting': 'في انتظار إدخال الرمز...',
   'accountDeviceCodeLinked': 'تم تسجيل الدخول!',
   'accountDeviceCodeExpired': 'انتهت صلاحية هذا الرمز. حاول مرة أخرى.',
+
+  // ── Weight-based products ──────────────────
+  'soldByWeight': 'يُباع بالوزن',
+  'soldByWeightDesc':
+      'السعر لكل وحدة وزن (مثلاً لكل كيلوغرام). يتم إنشاء الباركود من قبل الميزان في كل مرة يوزن فيها الصنف.',
+  'unit': 'الوحدة',
+  'unitKg': 'كيلوغرام (kg)',
+  'unitG': 'غرام (g)',
+  'unitLb': 'رطل (lb)',
+  'pricePerUnit': 'السعر لكل {unit}',
+  'editQuantity': 'تعديل الكمية',
+  'quantityInUnit': 'الكمية',
+  'bulkGenerateWeightSkipped':
+      'تم تخطي {count} منتج(ات) تُباع بالوزن - الباركود الخاص بها يأتي من الميزان وليس من المولّد.',
+
+  // ── Scale Barcode Config (read-only, synced) ─
+  'scaleBarcodeConfigTitle': 'إعدادات باركود الميزان',
+  'scaleBarcodeConfigDesc':
+      'كيفية ترميز الميزان للوزن/السعر داخل الباركود. يتم تعديله من إعدادات المتجر عبر الموقع أو التطبيق - للعرض فقط هنا.',
+  'scaleBarcodeNotConfigured': 'لم يتم إعداده لهذا المتجر بعد.',
+  'scaleBarcodeEnabled': 'مفعّل',
+  'scaleBarcodeDisabled': 'معطّل',
+  'scaleBarcodePrefixes': 'البادئات',
+  'scaleBarcodeTotalLength': 'الطول الكلي',
+  'scaleBarcodePluLength': 'طول رمز الصنف (PLU)',
+  'scaleBarcodeValueLength': 'طول القيمة',
+  'scaleBarcodeValueType': 'نوع القيمة',
+  'scaleBarcodeValueDecimals': 'الخانات العشرية للقيمة',
+  'scaleBarcodeValueTypeWeight': 'الوزن (غرام)',
+  'scaleBarcodeValueTypePrice': 'السعر',
 };

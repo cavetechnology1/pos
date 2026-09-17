@@ -287,7 +287,7 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   /// Returns `false` if the item was blocked by stock validation, `true` otherwise.
   bool addItem(
     ProductEntity product, {
-    int qty = 1,
+    double qty = 1,
     bool validateStock = false,
   }) {
     final idx = state.indexWhere((i) => i.product.id == product.id);
@@ -314,13 +314,18 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   }
 
   /// [maxQty] — when non-null, caps the quantity at that value.
-  void updateQty(int productId, int qty, {int? maxQty}) {
+  void updateQty(int productId, double qty, {double? maxQty}) {
     final idx = state.indexWhere((i) => i.product.id == productId);
     if (idx >= 0) {
       if (qty <= 0) {
         removeItem(productId);
       } else {
-        final clampedQty = maxQty != null ? qty.clamp(1, maxQty) : qty;
+        // Lower bound is 0 (not 1) so a weight-based item's decoded/edited
+        // fractional qty, e.g. 0.348, isn't forced up to a whole unit - the
+        // qty <= 0 check above already routes non-positive values to
+        // removeItem instead of reaching here.
+        final clampedQty =
+            maxQty != null ? qty.clamp(0, maxQty).toDouble() : qty;
         state = [
           for (int i = 0; i < state.length; i++)
             if (i == idx) state[i].copyWith(qty: clampedQty) else state[i],

@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -662,7 +663,7 @@ class PrintService {
                             .map(
                               (i) => [
                                 i.productName,
-                                '${i.qty}',
+                                formatQty(i.qty),
                                 i.unitPrice.toStringAsFixed(2),
                                 i.lineTotal.toStringAsFixed(2),
                               ],

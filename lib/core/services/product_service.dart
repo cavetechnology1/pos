@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/scale_barcode_parser.dart';
 
 /// Result of creating a product: [id] is always the local row id (even when
 /// [limitReached] is true a local id would briefly have existed, but it's
@@ -12,6 +15,22 @@ class ProductCreateResult {
   const ProductCreateResult.limitReached() : this._(null, true);
   final int? id;
   final bool limitReached;
+}
+
+/// Result of [ProductService.findByScannedCode]: a matched product, plus
+/// (for a weight-based product matched via a decoded scale barcode) the
+/// weight that was scanned.
+class ScannedProductMatch {
+  const ScannedProductMatch({required this.product, this.decodedWeightKg});
+
+  final ProductEntity product;
+
+  /// Weight decoded from a scale barcode, normalized to kg regardless of
+  /// whether the shop's [ScaleBarcodeConfig.valueType] is 'weightGrams' or
+  /// 'price' (for 'price', this is `decodedPrice / product.sellPrice`).
+  /// Null for an ordinary exact-barcode match, since no scale decoding was
+  /// involved.
+  final double? decodedWeightKg;
 }
 
 class ProductService {
@@ -183,6 +202,55 @@ class ProductService {
     return rows.isEmpty ? null : ProductEntity.fromMap(rows.first);
   }
 
+  /// Tries an exact barcode match first (same as [findByBarcode]); if that
+  /// fails and this shop has a scale-barcode config enabled, tries decoding
+  /// [raw] as a scale-printed barcode (PLU + weight/price) and matching a
+  /// weight-based product by its PLU. Returns null if neither matches.
+  Future<ScannedProductMatch?> findByScannedCode(String raw) async {
+    final exact = await findByBarcode(raw);
+    if (exact != null) return ScannedProductMatch(product: exact);
+
+    final config = await _scaleBarcodeConfig();
+    if (config == null || !config.enabled) return null;
+
+    final decoded = ScaleBarcodeParser.parse(_normalizeBarcode(raw), config);
+    if (decoded == null) return null;
+
+    final rows = await _db.db.query(
+      'products',
+      where: "barcode = ? AND pricing_method = 'weight' AND is_active = 1",
+      whereArgs: [decoded.plu],
+    );
+    if (rows.isEmpty) return null;
+    final product = ProductEntity.fromMap(rows.first);
+
+    var weightKg = decoded.weightKg;
+    if (weightKg == null &&
+        decoded.decodedPrice != null &&
+        product.sellPrice > 0) {
+      weightKg = decoded.decodedPrice! / product.sellPrice;
+    }
+    return ScannedProductMatch(product: product, decodedWeightKg: weightKg);
+  }
+
+  Future<ScaleBarcodeConfig?> _scaleBarcodeConfig() async {
+    final rows = await _db.db.query(
+      'shop_profile',
+      columns: ['scale_barcode_config'],
+      where: 'id = 1',
+    );
+    if (rows.isEmpty) return null;
+    final raw = rows.first['scale_barcode_config'] as String?;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return ScaleBarcodeConfig.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<ProductEntity?> findBySku(String sku) async {
     final rows = await _db.db.query(
       'products',
@@ -260,7 +328,7 @@ class ProductService {
     }
   }
 
-  Future<void> adjustStock(int productId, int delta) async {
+  Future<void> adjustStock(int productId, double delta) async {
     await _db.db.rawUpdate(
       'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?',
       [delta, productId],

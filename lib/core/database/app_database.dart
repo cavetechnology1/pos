@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -65,7 +65,8 @@ class AppDatabase {
         receipt_footer  TEXT,
         base_currency   TEXT NOT NULL DEFAULT 'USD',
         cloud_logo_url  TEXT,
-        track_stock     INTEGER NOT NULL DEFAULT 0
+        track_stock     INTEGER NOT NULL DEFAULT 0,
+        scale_barcode_config TEXT
       )
     ''');
 
@@ -129,6 +130,8 @@ class AppDatabase {
         sell_price          REAL    NOT NULL,
         stock_qty           INTEGER NOT NULL DEFAULT 0,
         low_stock_threshold INTEGER NOT NULL DEFAULT 5,
+        pricing_method      TEXT    NOT NULL DEFAULT 'fixed',
+        unit                TEXT,
         currency_code       TEXT    NOT NULL DEFAULT 'USD',
         category_id         INTEGER,
         brand_id            INTEGER,
@@ -500,6 +503,31 @@ class AppDatabase {
       try {
         await db.execute(
           'ALTER TABLE shop_profile ADD COLUMN track_stock INTEGER NOT NULL DEFAULT 0',
+        );
+      } catch (_) {}
+    }
+
+    if (oldVersion < 10) {
+      // Weight-based products (scale-printed barcodes for items like
+      // cheese/meat sold by weight) - see docs/shared-data-contract.md's
+      // "Weight-based products" subsection. `barcode`/`sku` on a weight
+      // product holds the short PLU the scale is configured with, not the
+      // full scale-printed barcode.
+      try {
+        await db.execute(
+          "ALTER TABLE products ADD COLUMN pricing_method TEXT NOT NULL DEFAULT 'fixed'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE products ADD COLUMN unit TEXT');
+      } catch (_) {}
+
+      // Shop's own scale-barcode decode config, synced down (read-only)
+      // from Firestore shops/{shopId}.scaleBarcodeConfig - same pull-only
+      // pattern as track_stock above. Stored as a JSON string.
+      try {
+        await db.execute(
+          'ALTER TABLE shop_profile ADD COLUMN scale_barcode_config TEXT',
         );
       } catch (_) {}
     }

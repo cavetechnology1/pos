@@ -427,7 +427,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('${product.stockQty}'),
+                                Text(productQtyLabel(product)),
                                 if (product.isLowStock)
                                   const Padding(
                                     padding: EdgeInsets.only(left: 4),
@@ -595,7 +595,7 @@ class _ProductCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${product.stockQty}',
+                                  productQtyLabel(product),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color:
@@ -661,7 +661,7 @@ class _ProductCard extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        '${product.stockQty}',
+                                        productQtyLabel(product),
                                         style: TextStyle(
                                           fontSize: 12,
                                           color:

@@ -42,10 +42,18 @@ class _BulkBarcodeDialogState extends ConsumerState<_BulkBarcodeDialog> {
     _load();
   }
 
+  // Weight-based products with no barcode yet: their `barcode` is the PLU
+  // the scale is configured with, not something BarcodeGeneratorService
+  // (which makes shop-labeled EAN-13/Code128 barcodes) should ever
+  // generate - shown separately below as a skipped/needs-attention count.
+  int _skippedWeightBased = 0;
+
   Future<void> _load() async {
     final all =
         await ref.read(productServiceProvider).listProducts(activeOnly: true);
-    final noBarcode = all.where((p) => p.barcode.trim().isEmpty).toList();
+    final eligible = all.where((p) => p.barcode.trim().isEmpty).toList();
+    final noBarcode = eligible.where((p) => !p.isWeightBased).toList();
+    _skippedWeightBased = eligible.length - noBarcode.length;
 
     // Build preview barcodes without incrementing the counter
     final service = ref.read(barcodeGeneratorServiceProvider);
@@ -131,6 +139,16 @@ class _BulkBarcodeDialogState extends ConsumerState<_BulkBarcodeDialog> {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
+                  if (_skippedWeightBased > 0) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      t
+                          .tr('bulkGenerateWeightSkipped')
+                          .replaceAll('{count}', '$_skippedWeightBased'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ],
               )
             : Column(
@@ -148,6 +166,15 @@ class _BulkBarcodeDialogState extends ConsumerState<_BulkBarcodeDialog> {
                     backgroundColor: cs.primaryContainer,
                     labelStyle: TextStyle(color: cs.onPrimaryContainer),
                   ),
+                  if (_skippedWeightBased > 0) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      t
+                          .tr('bulkGenerateWeightSkipped')
+                          .replaceAll('{count}', '$_skippedWeightBased'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   // Preview table
                   ConstrainedBox(

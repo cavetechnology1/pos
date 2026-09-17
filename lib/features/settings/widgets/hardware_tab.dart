@@ -321,6 +321,9 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
           ),
           kSettingsSectionGap,
 
+          const _ScaleBarcodeConfigSection(),
+          kSettingsSectionGap,
+
           SettingsSectionCard(
             title: t.tr('cardReaderSetup'),
             child: Row(
@@ -333,6 +336,108 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                 const SizedBox(width: 8),
                 Expanded(child: Text(t.tr('cardReaderInfo'))),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Read-only display of this shop's scale-barcode decode config - synced
+/// down (pull-only) from the linked shop's Firestore doc, same pattern as
+/// [ShopProfile.trackStock]. Desktop is a till, not where this is
+/// authored; it's edited from Shop Settings on web or mobile.
+class _ScaleBarcodeConfigSection extends ConsumerWidget {
+  const _ScaleBarcodeConfigSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final shopProfileAsync = ref.watch(shopProfileProvider);
+    final config = shopProfileAsync.valueOrNull?.scaleBarcodeConfig;
+
+    return SettingsSectionCard(
+      title: t.tr('scaleBarcodeConfigTitle'),
+      subtitle: t.tr('scaleBarcodeConfigDesc'),
+      child:
+          config == null
+              ? Text(
+                t.tr('scaleBarcodeNotConfigured'),
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        config.enabled
+                            ? Icons.check_circle
+                            : Icons.cancel_outlined,
+                        size: 18,
+                        color: config.enabled ? Colors.green : Colors.grey,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        config.enabled
+                            ? t.tr('scaleBarcodeEnabled')
+                            : t.tr('scaleBarcodeDisabled'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodePrefixes'),
+                    config.prefixes.join(', '),
+                  ),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodeTotalLength'),
+                    '${config.totalLength}',
+                  ),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodePluLength'),
+                    '${config.pluLength}',
+                  ),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodeValueLength'),
+                    '${config.valueLength}',
+                  ),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodeValueType'),
+                    config.valueType == 'price'
+                        ? t.tr('scaleBarcodeValueTypePrice')
+                        : t.tr('scaleBarcodeValueTypeWeight'),
+                  ),
+                  _configRow(
+                    context,
+                    t.tr('scaleBarcodeValueDecimals'),
+                    '${config.valueDecimals}',
+                  ),
+                ],
+              ),
+    );
+  }
+
+  Widget _configRow(BuildContext context, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),
         ],

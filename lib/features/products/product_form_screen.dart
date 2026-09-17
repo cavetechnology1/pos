@@ -33,6 +33,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   String? _imagePath;
   bool _loading = true;
   bool _isGenerating = false;
+  bool _soldByWeight = false;
+  String _unit = 'kg';
 
   bool get _isEdit => widget.productId != null;
 
@@ -61,6 +63,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       _categoryId = p.categoryId;
       _brandId = p.brandId;
       _imagePath = p.imagePath;
+      _soldByWeight = p.isWeightBased;
+      _unit = p.unit ?? 'kg';
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -111,8 +115,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           _discountPriceCtrl.text.trim().isEmpty
               ? null
               : double.tryParse(_discountPriceCtrl.text),
-      stockQty: int.tryParse(_stockCtrl.text) ?? 0,
-      lowStockThreshold: int.tryParse(_lowStockCtrl.text) ?? 5,
+      stockQty: double.tryParse(_stockCtrl.text) ?? 0,
+      lowStockThreshold: double.tryParse(_lowStockCtrl.text) ?? 5,
       currencyCode: baseCurrency,
       categoryId: _categoryId,
       brandId: _brandId,
@@ -121,6 +125,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           _descriptionCtrl.text.trim().isEmpty
               ? null
               : _descriptionCtrl.text.trim(),
+      pricingMethod: _soldByWeight ? 'weight' : 'fixed',
+      unit: _soldByWeight ? _unit : null,
     );
 
     final svc = ref.read(productServiceProvider);
@@ -300,12 +306,14 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                   double.tryParse(_costPriceCtrl.text) ?? 0,
                               sellPrice:
                                   double.tryParse(_sellPriceCtrl.text) ?? 0,
-                              stockQty: int.tryParse(_stockCtrl.text) ?? 0,
+                              stockQty: double.tryParse(_stockCtrl.text) ?? 0,
                               lowStockThreshold:
-                                  int.tryParse(_lowStockCtrl.text) ?? 5,
+                                  double.tryParse(_lowStockCtrl.text) ?? 5,
                               currencyCode: '',
                               categoryId: _categoryId,
                               imagePath: _imagePath,
+                              pricingMethod: _soldByWeight ? 'weight' : 'fixed',
+                              unit: _soldByWeight ? _unit : null,
                             );
                             await showLabelPrintDialog(context, ref, tmp);
                           },
@@ -331,7 +339,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           child: TextFormField(
                             controller: _sellPriceCtrl,
                             decoration: InputDecoration(
-                              labelText: t.tr('sellPrice'),
+                              labelText:
+                                  _soldByWeight
+                                      ? t
+                                          .tr('pricePerUnit')
+                                          .replaceAll('{unit}', _unit)
+                                      : t.tr('sellPrice'),
                             ),
                             keyboardType: TextInputType.number,
                             validator:
@@ -342,6 +355,40 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(t.tr('soldByWeight')),
+                      subtitle: Text(t.tr('soldByWeightDesc')),
+                      value: _soldByWeight,
+                      onChanged:
+                          (v) => setState(() {
+                            _soldByWeight = v;
+                          }),
+                    ),
+                    if (_soldByWeight) ...[
+                      const SizedBox(height: 4),
+                      DropdownButtonFormField<String>(
+                        initialValue: _unit,
+                        decoration: InputDecoration(labelText: t.tr('unit')),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'kg',
+                            child: Text(t.tr('unitKg')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'g',
+                            child: Text(t.tr('unitG')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'lb',
+                            child: Text(t.tr('unitLb')),
+                          ),
+                        ],
+                        onChanged:
+                            (v) => setState(() => _unit = v ?? 'kg'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
                       controller: _discountPriceCtrl,
                       decoration: InputDecoration(
@@ -359,7 +406,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             decoration: InputDecoration(
                               labelText: t.tr('stock'),
                             ),
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -369,7 +418,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             decoration: InputDecoration(
                               labelText: t.tr('lowStockThreshold'),
                             ),
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
                           ),
                         ),
                       ],

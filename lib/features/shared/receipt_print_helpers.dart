@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/print_service.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 ReceiptTexts localizedReceiptTexts(BuildContext context) {
@@ -82,7 +83,7 @@ String buildWhatsAppReceiptText(
   for (final item in items) {
     lines.add(item.productName);
     lines.add(
-      '  ${item.qty} × ${item.unitPrice.toStringAsFixed(2)}'
+      '  ${formatQty(item.qty)} × ${item.unitPrice.toStringAsFixed(2)}'
       ' = ${item.lineTotal.toStringAsFixed(2)} ${sale.currencyCode}',
     );
   }

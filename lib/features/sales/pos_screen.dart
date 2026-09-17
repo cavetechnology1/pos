@@ -10,6 +10,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/barcode_service.dart';
+import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
@@ -86,16 +87,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _searchCtrl.clear();
     setState(() {});
 
-    final product = await ref
+    final match = await ref
         .read(productServiceProvider)
-        .findByBarcode(barcode);
+        .findByScannedCode(barcode);
     if (!mounted) return;
-    if (product != null) {
+    if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
       final added = ref
           .read(cartProvider.notifier)
-          .addItem(product, validateStock: validateStock);
+          .addItem(
+            match.product,
+            qty: match.decodedWeightKg ?? 1,
+            validateStock: validateStock,
+          );
       if (!added) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -341,9 +346,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (query.isEmpty) return;
 
     final productService = ref.read(productServiceProvider);
-    ProductEntity? product = await productService.findByBarcode(query);
+    ScannedProductMatch? match = await productService.findByScannedCode(
+      query,
+    );
 
-    if (product == null) {
+    if (match == null) {
       final products = ref.read(productListProvider).valueOrNull;
       if (products != null && products.isNotEmpty) {
         final q = query.toLowerCase();
@@ -354,19 +361,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               p.barcode.toLowerCase() == q,
         );
         if (candidates.isNotEmpty) {
-          product = candidates.first;
+          match = ScannedProductMatch(product: candidates.first);
         }
       }
     }
 
     if (!mounted) return;
 
-    if (product != null) {
+    if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
       final added = ref
           .read(cartProvider.notifier)
-          .addItem(product, validateStock: validateStock);
+          .addItem(
+            match.product,
+            qty: match.decodedWeightKg ?? 1,
+            validateStock: validateStock,
+          );
       if (added) {
         _searchCtrl.clear();
         _searchFieldFocus.requestFocus();
@@ -387,6 +398,69 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         ),
       );
     }
+  }
+
+  /// Cart-row quantity display: a weight-based item shows its decoded/edited
+  /// weight to 3 decimals with its unit (e.g. "0.348 kg"); a fixed-price
+  /// item shows a plain whole number, same as before qty became a double.
+  String _formatCartQty(CartItem item) {
+    if (item.product.isWeightBased) {
+      final unit = item.product.unit ?? 'kg';
+      return '${item.qty.toStringAsFixed(3)} $unit';
+    }
+    return item.qty.toStringAsFixed(item.qty % 1 == 0 ? 0 : 2);
+  }
+
+  /// Manual correction for a weight-based cart line - the scale's decoded
+  /// weight is usually right, but this lets the cashier fix a bad scan
+  /// (e.g. the scale barcode misread) without rescanning.
+  Future<void> _editWeightQty(CartItem item) async {
+    final t = AppLocalizations.of(context);
+    final unit = item.product.unit ?? 'kg';
+    final ctrl = TextEditingController(text: item.qty.toStringAsFixed(3));
+
+    final result = await showDialog<double?>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('editQuantity')),
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: '${t.tr('quantityInUnit')} ($unit)',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed:
+                    () => Navigator.pop(
+                      ctx,
+                      double.tryParse(ctrl.text.trim()),
+                    ),
+                child: Text(t.tr('confirm')),
+              ),
+            ],
+          ),
+    );
+
+    if (result == null || result <= 0 || !mounted) return;
+    final validateStock =
+        ref.read(stockValidationEnabledProvider).value ?? true;
+    ref
+        .read(cartProvider.notifier)
+        .updateQty(
+          item.product.id,
+          result,
+          maxQty: validateStock ? item.product.stockQty : null,
+        );
   }
 
   Future<void> _checkout() async {
@@ -1086,7 +1160,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                 width: 4,
                                                               ),
                                                               Text(
-                                                                '${p.stockQty}',
+                                                                productQtyLabel(p),
                                                                 style: TextStyle(
                                                                   color:
                                                                       p.isLowStock
@@ -1163,7 +1237,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                       width: 4,
                                                                     ),
                                                                     Text(
-                                                                      '${p.stockQty}',
+                                                                      productQtyLabel(p),
                                                                       style: TextStyle(
                                                                         color:
                                                                             p.isLowStock
@@ -1237,6 +1311,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     itemCount: cart.length,
                                     itemBuilder: (_, i) {
                                       final item = cart[i];
+                                      final isWeight =
+                                          item.product.isWeightBased;
                                       return ListTile(
                                         dense: true,
                                         title: Text(
@@ -1245,7 +1321,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         subtitle: Text(
-                                          '${item.unitPrice.toStringAsFixed(2)} x ${item.qty}',
+                                          '${item.unitPrice.toStringAsFixed(2)} x ${_formatCartQty(item)}',
                                         ),
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
@@ -1257,34 +1333,68 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.remove_circle,
-                                                size: 18,
-                                              ),
-                                              onPressed:
-                                                  () => cartNotifier.updateQty(
-                                                    item.product.id,
-                                                    item.qty - 1,
+                                            if (isWeight)
+                                              InkWell(
+                                                onTap:
+                                                    () => _editWeightQty(item),
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                      ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Text(
+                                                        _formatCartQty(item),
+                                                        style: const TextStyle(
+                                                          decoration:
+                                                              TextDecoration
+                                                                  .underline,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 2),
+                                                      const Icon(
+                                                        Icons.edit,
+                                                        size: 14,
+                                                      ),
+                                                    ],
                                                   ),
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.add_circle,
-                                                size: 18,
+                                                ),
+                                              )
+                                            else ...[
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.remove_circle,
+                                                  size: 18,
+                                                ),
+                                                onPressed:
+                                                    () => cartNotifier.updateQty(
+                                                      item.product.id,
+                                                      item.qty - 1,
+                                                    ),
                                               ),
-                                              onPressed:
-                                                  () => cartNotifier.updateQty(
-                                                    item.product.id,
-                                                    item.qty + 1,
-                                                    maxQty:
-                                                        validateStock
-                                                            ? item
-                                                                .product
-                                                                .stockQty
-                                                            : null,
-                                                  ),
-                                            ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.add_circle,
+                                                  size: 18,
+                                                ),
+                                                onPressed:
+                                                    () => cartNotifier.updateQty(
+                                                      item.product.id,
+                                                      item.qty + 1,
+                                                      maxQty:
+                                                          validateStock
+                                                              ? item
+                                                                  .product
+                                                                  .stockQty
+                                                              : null,
+                                                    ),
+                                              ),
+                                            ],
                                             IconButton(
                                               icon: const Icon(
                                                 Icons.delete,
@@ -1718,7 +1828,7 @@ class _HoverProductCardState extends State<_HoverProductCard> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${p.stockQty}',
+                            productQtyLabel(p),
                             style: TextStyle(
                               color:
                                   p.isLowStock ? Colors.orange : Colors.white60,

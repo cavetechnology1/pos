@@ -2,6 +2,20 @@
 //  Domain entities — plain Dart, zero dependencies
 // ──────────────────────────────────────────────
 
+import 'dart:convert';
+import 'package:cave_pos/core/services/scale_barcode_parser.dart';
+
+/// Parses a `shop_profile.scale_barcode_config` JSON column value into a
+/// typed [ScaleBarcodeConfig], or null if absent/malformed.
+ScaleBarcodeConfig? _parseScaleBarcodeConfig(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    return ScaleBarcodeConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  } catch (_) {
+    return null;
+  }
+}
+
 // ── Auth / Users ────────────────────────────
 
 class UserEntity {
@@ -72,6 +86,7 @@ class ShopProfile {
     required this.baseCurrency,
     this.cloudLogoUrl,
     this.trackStock = false,
+    this.scaleBarcodeConfig,
   });
 
   final int id;
@@ -87,6 +102,11 @@ class ShopProfile {
   /// Synced down from the linked shop's stockTrackingEnabled (Firestore) -
   /// not editable locally, only via web/mobile Shop Settings.
   final bool trackStock;
+  /// Synced down from the linked shop's scaleBarcodeConfig (Firestore) -
+  /// not editable locally, only via web/mobile Shop Settings. Same
+  /// pull-only pattern as [trackStock]. Null until a linked shop has ever
+  /// synced its shop profile.
+  final ScaleBarcodeConfig? scaleBarcodeConfig;
 
   factory ShopProfile.fromMap(Map<String, Object?> map) => ShopProfile(
     id: map['id'] as int,
@@ -99,6 +119,9 @@ class ShopProfile {
     baseCurrency: map['base_currency'] as String,
     cloudLogoUrl: map['cloud_logo_url'] as String?,
     trackStock: (map['track_stock'] as int?) == 1,
+    scaleBarcodeConfig: _parseScaleBarcodeConfig(
+      map['scale_barcode_config'] as String?,
+    ),
   );
 
   Map<String, Object?> toMap() => {
@@ -296,6 +319,8 @@ class ProductEntity {
     this.cloudId,
     this.syncStatus = 'synced',
     this.updatedAt,
+    this.pricingMethod = 'fixed',
+    this.unit,
   });
 
   final int id;
@@ -305,8 +330,8 @@ class ProductEntity {
   final double costPrice;
   final double sellPrice;
   final double? discountPrice;
-  final int stockQty;
-  final int lowStockThreshold;
+  final double stockQty;
+  final double lowStockThreshold;
   final String currencyCode;
   final int? categoryId;
   final int? brandId;
@@ -316,7 +341,16 @@ class ProductEntity {
   final String? cloudId;
   final String syncStatus; // 'synced' | 'pending'
   final String? updatedAt;
+  /// 'fixed' (default) | 'weight'. When 'weight', [sellPrice] is reused as
+  /// "price per unit" (see [unit]), and [barcode]/[sku] holds the short
+  /// PLU/item lookup code the shop's scale is configured with - not the
+  /// full scale-printed barcode, which is generated fresh every time the
+  /// item is weighed (see ScaleBarcodeParser).
+  final String pricingMethod;
+  /// 'kg' | 'g' | 'lb' - present only when [pricingMethod] is 'weight'.
+  final String? unit;
 
+  bool get isWeightBased => pricingMethod == 'weight';
   bool get isLowStock => stockQty <= lowStockThreshold;
 
   factory ProductEntity.fromMap(Map<String, Object?> map) => ProductEntity(
@@ -327,8 +361,8 @@ class ProductEntity {
     costPrice: (map['cost_price'] as num).toDouble(),
     sellPrice: (map['sell_price'] as num).toDouble(),
     discountPrice: (map['discount_price'] as num?)?.toDouble(),
-    stockQty: map['stock_qty'] as int,
-    lowStockThreshold: map['low_stock_threshold'] as int,
+    stockQty: (map['stock_qty'] as num).toDouble(),
+    lowStockThreshold: (map['low_stock_threshold'] as num).toDouble(),
     currencyCode: map['currency_code'] as String,
     categoryId: map['category_id'] as int?,
     brandId: map['brand_id'] as int?,
@@ -338,6 +372,8 @@ class ProductEntity {
     cloudId: map['cloud_id'] as String?,
     syncStatus: map['sync_status'] as String? ?? 'synced',
     updatedAt: map['updated_at'] as String?,
+    pricingMethod: map['pricing_method'] as String? ?? 'fixed',
+    unit: map['unit'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -359,6 +395,8 @@ class ProductEntity {
     'cloud_id': cloudId,
     'sync_status': syncStatus,
     'updated_at': updatedAt,
+    'pricing_method': pricingMethod,
+    'unit': unit,
   };
 
   ProductEntity copyWith({
@@ -368,8 +406,8 @@ class ProductEntity {
     double? costPrice,
     double? sellPrice,
     double? discountPrice,
-    int? stockQty,
-    int? lowStockThreshold,
+    double? stockQty,
+    double? lowStockThreshold,
     String? currencyCode,
     int? categoryId,
     int? brandId,
@@ -379,6 +417,8 @@ class ProductEntity {
     String? cloudId,
     String? syncStatus,
     String? updatedAt,
+    String? pricingMethod,
+    String? unit,
   }) => ProductEntity(
     id: id,
     name: name ?? this.name,
@@ -398,6 +438,8 @@ class ProductEntity {
     cloudId: cloudId ?? this.cloudId,
     syncStatus: syncStatus ?? this.syncStatus,
     updatedAt: updatedAt ?? this.updatedAt,
+    pricingMethod: pricingMethod ?? this.pricingMethod,
+    unit: unit ?? this.unit,
   );
 }
 
@@ -616,7 +658,7 @@ class OrderItemEntity {
   final int orderId;
   final int productId;
   final String productName;
-  final int qty;
+  final double qty;
   final double unitPrice;
   final double discount;
   final double lineTotal;
@@ -626,7 +668,7 @@ class OrderItemEntity {
     orderId: map['order_id'] as int,
     productId: map['product_id'] as int,
     productName: map['product_name'] as String,
-    qty: map['qty'] as int,
+    qty: (map['qty'] as num).toDouble(),
     unitPrice: (map['unit_price'] as num).toDouble(),
     discount: (map['discount'] as num).toDouble(),
     lineTotal: (map['line_total'] as num).toDouble(),
@@ -765,7 +807,7 @@ class CartItem {
   });
 
   final ProductEntity product;
-  final int qty;
+  final double qty;
   final double unitPrice;
   final double discount;
 
@@ -773,7 +815,7 @@ class CartItem {
 
   CartItem copyWith({
     ProductEntity? product,
-    int? qty,
+    double? qty,
     double? unitPrice,
     double? discount,
   }) {
