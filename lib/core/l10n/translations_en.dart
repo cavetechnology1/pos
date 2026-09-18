@@ -711,7 +711,10 @@ const translationsEn = <String, String>{
   'posLicenseNoActiveLicenseFound':
       'No active license found for this account yet.',
   'posLicensePaymentOpened':
-      'Payment page opened in your browser. Once paid, come back and tap Refresh License.',
+      'Payment page opened in your browser. Complete your payment there - this screen will update on its own once it goes through.',
+  'posLicenseWaitingForPayment':
+      'Waiting for payment confirmation... this updates automatically, no need to refresh.',
+  'posLicenseActivatedAfterPayment': 'Payment confirmed - your license is now active!',
   'posLicensePerMonth': '/mo',
   'posLicensePerYear': '/yr',
 

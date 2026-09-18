@@ -704,7 +704,10 @@ const translationsAr = <String, String>{
   'posLicenseRefreshedSuccess': 'تم تحديث الترخيص.',
   'posLicenseNoActiveLicenseFound': 'لا يوجد ترخيص نشط لهذا الحساب بعد.',
   'posLicensePaymentOpened':
-      'تم فتح صفحة الدفع في متصفحك. بعد الدفع، عد واضغط على تحديث الترخيص.',
+      'تم فتح صفحة الدفع في متصفحك. أكمل الدفع هناك - ستتحدث هذه الشاشة تلقائياً بمجرد إتمام العملية.',
+  'posLicenseWaitingForPayment':
+      'بانتظار تأكيد الدفع... يتم التحديث تلقائياً، لا حاجة للضغط على تحديث.',
+  'posLicenseActivatedAfterPayment': 'تم تأكيد الدفع - ترخيصك نشط الآن!',
   'posLicensePerMonth': '/شهر',
   'posLicensePerYear': '/سنة',
 

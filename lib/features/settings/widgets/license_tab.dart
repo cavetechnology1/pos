@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,10 +32,12 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
   bool _isPaying = false;
   bool _isRefreshing = false;
   bool _isSignedIn = false;
+  bool _isWaitingForActivation = false;
   String? _signedInEmail;
   List<PosPlanOption> _plans = [];
   PosPlanOption? _selectedPlan;
   LicensePayload? _cachedLicense;
+  Timer? _activationPollTimer;
 
   @override
   void initState() {
@@ -43,6 +47,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
 
   @override
   void dispose() {
+    _activationPollTimer?.cancel();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
@@ -140,6 +145,16 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(t.tr('posLicensePaymentOpened'))));
+      // Whish's checkout page is an external browser tab, not something
+      // this app gets a callback into when the user finishes paying - the
+      // backend activates the license via its own webhook independently
+      // (see posLicenseFunctions.js's activatePosLicense), on its own
+      // timeline. Without this, the only way to see that reflected here
+      // was to know to come back and press "Refresh" - a real payment
+      // could (and did) go through with this screen never updating,
+      // looking exactly like the money vanished. Poll instead of waiting
+      // on the user to notice.
+      _startPollingForActivation(t);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -150,10 +165,66 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     }
   }
 
+  /// Polls for the license activating in the background after a payment,
+  /// instead of leaving the user staring at an unchanged screen wondering
+  /// whether their money went through - see the doc comment where this is
+  /// called from _pay(). Every 5s for up to 5 minutes (Whish's own
+  /// checkout + webhook round trip is normally well under a minute, but
+  /// this leaves real slack); stops the moment activation is detected, or
+  /// silently gives up after the window (the "Refresh" button - and this
+  /// same poll, next time they open a payment - both still work as a
+  /// fallback, this just removes the need to know that's necessary).
+  void _startPollingForActivation(AppLocalizations t) {
+    _activationPollTimer?.cancel();
+    setState(() => _isWaitingForActivation = true);
+
+    var attempts = 0;
+    const maxAttempts = 60; // 60 * 5s = 5 minutes
+    _activationPollTimer = Timer.periodic(const Duration(seconds: 5), (
+      timer,
+    ) async {
+      attempts++;
+      final result =
+          await ref.read(cloudSyncServiceProvider).fetchPosLicenseToken();
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (result.hasLicense && result.token != null) {
+        timer.cancel();
+        final cached = await _licenseService.cacheToken(result.token!);
+        if (!mounted) return;
+        final license = cached ? await _licenseService.getCachedLicense() : null;
+        if (!mounted) return;
+        setState(() {
+          _isWaitingForActivation = false;
+          if (license != null) _cachedLicense = license;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(t.tr('posLicenseActivatedAfterPayment')),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+        return;
+      }
+
+      if (attempts >= maxAttempts) {
+        timer.cancel();
+        if (!mounted) return;
+        setState(() => _isWaitingForActivation = false);
+      }
+    });
+  }
+
   Future<void> _refreshLicense(
     AppLocalizations t, {
     bool silent = false,
   }) async {
+    _activationPollTimer?.cancel();
+    if (_isWaitingForActivation) setState(() => _isWaitingForActivation = false);
     setState(() => _isRefreshing = true);
     final result =
         await ref.read(cloudSyncServiceProvider).fetchPosLicenseToken();
@@ -251,6 +322,34 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
                     cs: cs,
                   ),
                 ),
+                if (_isWaitingForActivation) ...[
+                  kSettingsSectionGap,
+                  Card(
+                    color: cs.secondaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: cs.onSecondaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              t.tr('posLicenseWaitingForPayment'),
+                              style: TextStyle(color: cs.onSecondaryContainer),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
