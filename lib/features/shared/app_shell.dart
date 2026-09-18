@@ -733,6 +733,52 @@ class AppShell extends ConsumerWidget {
     );
   }
 
+  /// A slim, non-blocking strip - not a popup or a modal, since staying
+  /// usable while offline is this app's whole design strength. Only takes
+  /// up space when there's actually something to say (offline, or items
+  /// waiting to sync); invisible the rest of the time. Never shown at all
+  /// for a shop that's never linked cloud sync - offline/online state
+  /// isn't meaningful to them.
+  Widget? _buildSyncStatusBar(BuildContext context, WidgetRef ref) {
+    final syncEnabled = ref.watch(cloudSyncEnabledProvider).valueOrNull;
+    if (syncEnabled != true) return null;
+
+    final isOnline = ref.watch(isOnlineProvider).valueOrNull ?? true;
+    final pendingCount = ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
+    if (isOnline && pendingCount == 0) return null;
+
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final label = !isOnline
+        ? t.tr('syncOffline')
+        : t.tr('cloudSyncPendingItems').replaceAll('{count}', '$pendingCount');
+
+    return Material(
+      color: isOnline ? cs.secondaryContainer : cs.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isOnline ? Icons.cloud_upload_outlined : Icons.cloud_off,
+              size: 14,
+              color: isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
@@ -740,11 +786,13 @@ class AppShell extends ConsumerWidget {
     final bannerDismissed = ref.watch(updateBannerDismissedProvider);
     final updateResult = updateAsync.valueOrNull;
     final showBanner = updateResult != null && !bannerDismissed;
+    final syncStatusBar = _buildSyncStatusBar(context, ref);
 
     return Scaffold(
       body: Column(
         children: [
           if (showBanner) _buildUpdateBanner(context, ref, updateResult, t),
+          if (syncStatusBar != null) syncStatusBar,
           Expanded(
             child: CallbackShortcuts(
               bindings: {

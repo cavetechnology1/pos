@@ -178,6 +178,7 @@ class CurrencyEntity {
     this.decimalPlaces = 2,
     this.symbolPosition = 'before',
     this.nameAr,
+    this.syncStatus = 'synced',
   });
 
   final String code;
@@ -188,6 +189,7 @@ class CurrencyEntity {
   final int decimalPlaces;
   final String symbolPosition; // 'before' | 'after'
   final String? nameAr;
+  final String syncStatus; // 'synced' | 'pending'
 
   factory CurrencyEntity.fromMap(Map<String, Object?> map) => CurrencyEntity(
     code: map['code'] as String,
@@ -198,6 +200,7 @@ class CurrencyEntity {
     decimalPlaces: map['decimal_places'] as int? ?? 2,
     symbolPosition: map['symbol_position'] as String? ?? 'before',
     nameAr: map['name_ar'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'synced',
   );
 
   Map<String, Object?> toMap() => {
@@ -209,6 +212,7 @@ class CurrencyEntity {
     'decimal_places': decimalPlaces,
     'symbol_position': symbolPosition,
     'name_ar': nameAr,
+    'sync_status': syncStatus,
   };
 }
 
@@ -225,6 +229,7 @@ class CategoryEntity {
     this.parentId,
     this.createdAt,
     this.updatedAt,
+    this.syncStatus = 'synced',
   });
 
   final int id;
@@ -236,6 +241,7 @@ class CategoryEntity {
   final int? parentId;
   final String? createdAt;
   final String? updatedAt;
+  final String syncStatus; // 'synced' | 'pending'
 
   factory CategoryEntity.fromMap(Map<String, Object?> map) => CategoryEntity(
     id: map['id'] as int,
@@ -247,6 +253,7 @@ class CategoryEntity {
     parentId: map['parent_id'] as int?,
     createdAt: map['created_at'] as String?,
     updatedAt: map['updated_at'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'synced',
   );
 
   Map<String, Object?> toMap() => {
@@ -259,6 +266,7 @@ class CategoryEntity {
     'parent_id': parentId,
     'created_at': createdAt,
     'updated_at': updatedAt,
+    'sync_status': syncStatus,
   };
 }
 
@@ -274,6 +282,7 @@ class BrandEntity {
     this.displayOrder = 0,
     this.createdAt,
     this.updatedAt,
+    this.syncStatus = 'synced',
   });
 
   final int id;
@@ -284,6 +293,7 @@ class BrandEntity {
   final int displayOrder;
   final String? createdAt;
   final String? updatedAt;
+  final String syncStatus; // 'synced' | 'pending'
 
   factory BrandEntity.fromMap(Map<String, Object?> map) => BrandEntity(
     id: map['id'] as int,
@@ -294,6 +304,7 @@ class BrandEntity {
     displayOrder: map['display_order'] as int? ?? 0,
     createdAt: map['created_at'] as String?,
     updatedAt: map['updated_at'] as String?,
+    syncStatus: map['sync_status'] as String? ?? 'synced',
   );
 
   Map<String, Object?> toMap() => {
@@ -305,6 +316,7 @@ class BrandEntity {
     'display_order': displayOrder,
     'created_at': createdAt,
     'updated_at': updatedAt,
+    'sync_status': syncStatus,
   };
 }
 

@@ -17,6 +17,7 @@ import 'package:cave_pos/core/services/shift_service.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/services/barcode_generator_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/connectivity_service.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -229,6 +230,20 @@ final barcodeGenCounterProvider = FutureProvider<int>((ref) async {
   return v ?? 1;
 });
 
+// ── Connectivity ─────────────────────────────
+
+/// Real internet reachability (see ConnectivityService's doc comment) -
+/// `true`/`false`, never null once the first probe completes. Backed by a
+/// singleton that keeps watching for the app's whole lifetime, so this
+/// provider is cheap to watch from anywhere (AppShell, the sync scheduler)
+/// without each watcher spinning up its own polling.
+final isOnlineProvider = StreamProvider<bool>((ref) async* {
+  final service = ConnectivityService.instance;
+  service.start();
+  yield service.lastKnownOnline;
+  yield* service.onStatusChanged;
+});
+
 // ── Cloud Sync ───────────────────────────────
 
 final cloudSyncServiceProvider = Provider((_) => CloudSyncService());
@@ -249,8 +264,12 @@ final cloudSyncPosSyncEnabledProvider = FutureProvider<bool>((ref) async {
   return ref.read(cloudSyncServiceProvider).isPosSyncEnabled();
 });
 
+/// Total pending across every synced entity type (orders/products/
+/// customers/categories/brands/currencies) - not just orders, now that all
+/// six track sync_status. Watched by both Settings and AppShell's
+/// always-visible indicator.
 final cloudSyncPendingCountProvider = FutureProvider<int>((ref) async {
-  return ref.read(cloudSyncServiceProvider).getPendingOrdersCount();
+  return ref.read(cloudSyncServiceProvider).getTotalPendingCount();
 });
 
 final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
@@ -265,7 +284,7 @@ final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
     lastCurrencySync: await service.getLastCurrencySync(),
     lastCategorySync: await service.getLastCategorySync(),
     lastBrandSync: await service.getLastBrandSync(),
-    pendingCount: await service.getPendingOrdersCount(),
+    pendingCount: await service.getTotalPendingCount(),
   );
 });
 

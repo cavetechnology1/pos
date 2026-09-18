@@ -104,6 +104,7 @@ class ProductService {
       'display_order': displayOrder,
       'is_active': isActive ? 1 : 0,
       'parent_id': parentId,
+      'sync_status': 'pending',
     };
     if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
     return await _db.db.insert('categories', data);
@@ -122,6 +123,7 @@ class ProductService {
       'display_order': displayOrder,
       'is_active': isActive ? 1 : 0,
       'parent_id': parentId,
+      'sync_status': 'pending',
     };
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
     await _db.db.update('categories', data, where: 'id = ?', whereArgs: [id]);
@@ -164,6 +166,7 @@ class ProductService {
       'name': name,
       'display_order': displayOrder,
       'is_active': isActive ? 1 : 0,
+      'sync_status': 'pending',
     };
     if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
     return await _db.db.insert('brands', data);
@@ -180,6 +183,7 @@ class ProductService {
       'name': name,
       'display_order': displayOrder,
       'is_active': isActive ? 1 : 0,
+      'sync_status': 'pending',
     };
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
     await _db.db.update('brands', data, where: 'id = ?', whereArgs: [id]);

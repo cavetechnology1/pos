@@ -161,6 +161,44 @@ class CloudSyncService {
   static const _functionsBase =
       'https://us-central1-$_projectId.cloudfunctions.net';
 
+  // ── Network helpers ──────────────────────────────────────────────────────
+  // Every REST call in this file goes through these instead of calling
+  // package:http directly, so a hung connection fails fast instead of
+  // blocking indefinitely - previously only one call site (out of ~50) had
+  // its own explicit timeout.
+  static const _networkTimeout = Duration(seconds: 15);
+
+  Future<http.Response> _get(Uri url, {Map<String, String>? headers}) => http
+      .get(url, headers: headers)
+      .timeout(_networkTimeout);
+
+  Future<http.Response> _post(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) => http
+      .post(url, headers: headers, body: body, encoding: encoding)
+      .timeout(_networkTimeout);
+
+  Future<http.Response> _patch(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) => http
+      .patch(url, headers: headers, body: body, encoding: encoding)
+      .timeout(_networkTimeout);
+
+  Future<http.Response> _delete(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) => http
+      .delete(url, headers: headers, body: body, encoding: encoding)
+      .timeout(_networkTimeout);
+
   // ── SQLite preference keys ─────────────────────────────────────────────────
   static const _kEmail = 'cloud_sync_email';
   static const _kShopId = 'cloud_sync_shop_id';
@@ -200,7 +238,7 @@ class CloudSyncService {
     try {
       debugPrint('[CloudSync] auth: calling Firebase Auth REST API');
 
-      final authRes = await http.post(
+      final authRes = await _post(
         Uri.parse(_authUrl),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -261,7 +299,7 @@ class CloudSyncService {
     String email,
   ) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=$_apiKey',
         ),
@@ -299,7 +337,7 @@ class CloudSyncService {
     }
     try {
       final idToken = (await _getValidToken())!;
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_apiKey',
         ),
@@ -353,7 +391,7 @@ class CloudSyncService {
       );
     }
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
         ),
@@ -403,7 +441,7 @@ class CloudSyncService {
       return (success: false, error: 'Please sign in first.');
     }
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_apiKey',
         ),
@@ -435,7 +473,7 @@ class CloudSyncService {
   Future<({bool success, String? code, String? error})>
   startDevicePairing() async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_functionsBase/createDevicePairingRequest'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'data': {}}),
@@ -469,7 +507,7 @@ class CloudSyncService {
     String code,
   ) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_functionsBase/checkDevicePairingStatus'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -513,7 +551,7 @@ class CloudSyncService {
   /// this file already reads.
   Future<bool> _redeemCustomToken(String customToken) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=$_apiKey',
         ),
@@ -540,7 +578,7 @@ class CloudSyncService {
         DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
       );
 
-      final lookupRes = await http.post(
+      final lookupRes = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
         ),
@@ -578,7 +616,7 @@ class CloudSyncService {
       return (success: false, error: 'Please sign in first.', collectUrl: null);
     }
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_functionsBase/createPosLicensePayment'),
         headers: {
           'Content-Type': 'application/json',
@@ -623,7 +661,7 @@ class CloudSyncService {
       return (hasLicense: false, token: null, error: 'Please sign in first.');
     }
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_functionsBase/getPosLicenseToken'),
         headers: {
           'Content-Type': 'application/json',
@@ -660,7 +698,7 @@ class CloudSyncService {
   /// signInForLicense - no token required.
   Future<List<PosPlanOption>> fetchAvailablePlans() async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -816,7 +854,7 @@ class CloudSyncService {
     final token = await _getValidToken();
     if (token == null) return;
     try {
-      await http.patch(
+      await _patch(
         Uri.parse(
           '$_firestoreBase/discount_codes/$discountCodeId?updateMask.fieldPaths=usageCount&updateMask.fieldPaths=updatedAt',
         ),
@@ -1099,6 +1137,34 @@ class CloudSyncService {
     }
   }
 
+  /// Total pending across every synced entity type, not just orders - used
+  /// wherever sync status needs to be genuinely honest (AppShell's
+  /// always-visible indicator) rather than only reflecting the one type
+  /// [getPendingOrdersCount] originally covered.
+  Future<int> getTotalPendingCount() async {
+    final enabled = await isSyncEnabled();
+    if (!enabled) return 0;
+    try {
+      var total = 0;
+      for (final table in [
+        'orders',
+        'products',
+        'customers',
+        'categories',
+        'brands',
+        'currencies',
+      ]) {
+        final result = await _db.db.rawQuery(
+          "SELECT COUNT(*) AS count FROM $table WHERE sync_status = 'pending'",
+        );
+        total += (result.first['count'] as int?) ?? 0;
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   // ── Token management ───────────────────────────────────────────────────────
 
   Future<String?> _getValidToken() async {
@@ -1130,7 +1196,7 @@ class CloudSyncService {
     }
 
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse(_tokenUrl),
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: 'grant_type=refresh_token&refresh_token=$refreshToken',
@@ -1178,7 +1244,7 @@ class CloudSyncService {
       }
 
       debugPrint('[CloudSync] syncShopProfile: GET shops/$shopId');
-      final res = await http.get(
+      final res = await _get(
         Uri.parse('$_firestoreBase/shops/$shopId'),
         headers: {'Authorization': 'Bearer $token'},
       );
@@ -1269,7 +1335,7 @@ class CloudSyncService {
       final headers = {'Authorization': 'Bearer $token'};
 
       // Step 1: Fetch shop document to get planId
-      final shopRes = await http.get(
+      final shopRes = await _get(
         Uri.parse('$_firestoreBase/shops/$shopId'),
         headers: headers,
       );
@@ -1295,7 +1361,7 @@ class CloudSyncService {
       }
 
       // Step 2: Fetch plan document to get features array
-      final planRes = await http.get(
+      final planRes = await _get(
         Uri.parse('$_firestoreBase/plans/$planId'),
         headers: headers,
       );
@@ -1361,7 +1427,7 @@ class CloudSyncService {
     String token,
   ) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -1395,7 +1461,7 @@ class CloudSyncService {
     String token,
   ) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -1470,7 +1536,7 @@ class CloudSyncService {
         '[CloudSync] syncProducts: querying /products where shopId=$shopId',
       );
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -1694,7 +1760,7 @@ class CloudSyncService {
         '[CloudSync] syncCustomers: querying /customers where shopId=$shopId',
       );
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -1821,7 +1887,7 @@ class CloudSyncService {
         '[CloudSync] syncCurrencies: querying /currencies where shopId=$shopId',
       );
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -1965,7 +2031,7 @@ class CloudSyncService {
         '[CloudSync] syncCategories: querying /categories where shopId=$shopId',
       );
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -2129,7 +2195,7 @@ class CloudSyncService {
         '[CloudSync] syncBrands: querying /brands where shopId=$shopId',
       );
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -2246,7 +2312,7 @@ class CloudSyncService {
     String code,
   ) async {
     try {
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -2329,7 +2395,7 @@ class CloudSyncService {
         debugPrint(
           '[CloudSync] pushCurrency: updating ${c.code} (doc=$existingDocId)',
         );
-        final res = await http.patch(
+        final res = await _patch(
           Uri.parse('$_firestoreBase/currencies/$existingDocId'),
           headers: {
             'Content-Type': 'application/json',
@@ -2341,13 +2407,13 @@ class CloudSyncService {
           debugPrint(
             '[CloudSync] pushCurrency PATCH failed: ${res.statusCode} ${res.body}',
           );
+          return false;
         }
-        return res.statusCode == 200;
       } else {
         // Create new document
         debugPrint('[CloudSync] pushCurrency: creating ${c.code}');
         fields['createdAt'] = {'timestampValue': now};
-        final res = await http.post(
+        final res = await _post(
           Uri.parse('$_firestoreBase/currencies'),
           headers: {
             'Content-Type': 'application/json',
@@ -2359,9 +2425,16 @@ class CloudSyncService {
           debugPrint(
             '[CloudSync] pushCurrency POST failed: ${res.statusCode} ${res.body}',
           );
+          return false;
         }
-        return res.statusCode == 200;
       }
+      await _db.db.update(
+        'currencies',
+        {'sync_status': 'synced'},
+        where: 'code = ?',
+        whereArgs: [c.code],
+      );
+      return true;
     } catch (e) {
       debugPrint('[CloudSync] pushCurrencyToCloud: error $e');
       return false;
@@ -2407,7 +2480,7 @@ class CloudSyncService {
       };
 
       if (cloudId != null && cloudId.isNotEmpty) {
-        final res = await http.patch(
+        final res = await _patch(
           Uri.parse('$_firestoreBase/categories/$cloudId'),
           headers: {
             'Content-Type': 'application/json',
@@ -2415,10 +2488,10 @@ class CloudSyncService {
           },
           body: jsonEncode({'fields': fields}),
         );
-        return res.statusCode == 200;
+        if (res.statusCode != 200) return false;
       } else {
         fields['createdAt'] = {'timestampValue': now};
-        final res = await http.post(
+        final res = await _post(
           Uri.parse('$_firestoreBase/categories'),
           headers: {
             'Content-Type': 'application/json',
@@ -2435,8 +2508,14 @@ class CloudSyncService {
           where: 'id = ?',
           whereArgs: [localId],
         );
-        return true;
       }
+      await _db.db.update(
+        'categories',
+        {'sync_status': 'synced'},
+        where: 'id = ?',
+        whereArgs: [localId],
+      );
+      return true;
     } catch (e) {
       debugPrint('[CloudSync] pushCategoryToCloud: error $e');
       return false;
@@ -2478,7 +2557,7 @@ class CloudSyncService {
       };
 
       if (cloudId != null && cloudId.isNotEmpty) {
-        final res = await http.patch(
+        final res = await _patch(
           Uri.parse('$_firestoreBase/brands/$cloudId'),
           headers: {
             'Content-Type': 'application/json',
@@ -2486,10 +2565,10 @@ class CloudSyncService {
           },
           body: jsonEncode({'fields': fields}),
         );
-        return res.statusCode == 200;
+        if (res.statusCode != 200) return false;
       } else {
         fields['createdAt'] = {'timestampValue': now};
-        final res = await http.post(
+        final res = await _post(
           Uri.parse('$_firestoreBase/brands'),
           headers: {
             'Content-Type': 'application/json',
@@ -2506,8 +2585,14 @@ class CloudSyncService {
           where: 'id = ?',
           whereArgs: [localId],
         );
-        return true;
       }
+      await _db.db.update(
+        'brands',
+        {'sync_status': 'synced'},
+        where: 'id = ?',
+        whereArgs: [localId],
+      );
+      return true;
     } catch (e) {
       debugPrint('[CloudSync] pushBrandToCloud: error $e');
       return false;
@@ -2525,7 +2610,7 @@ class CloudSyncService {
       final docId = await _findCurrencyDocId(token, shopId, code);
       if (docId == null) return true; // Already gone
 
-      final res = await http.delete(
+      final res = await _delete(
         Uri.parse('$_firestoreBase/currencies/$docId'),
         headers: {'Authorization': 'Bearer $token'},
       );
@@ -2546,7 +2631,7 @@ class CloudSyncService {
       if (shopId == null) return false;
 
       // Fetch all currencies for this shop
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -2585,7 +2670,7 @@ class CloudSyncService {
         final fields = doc['fields'] as Map<String, dynamic>? ?? {};
         final code = _getString(fields['code']) ?? '';
 
-        await http.patch(
+        await _patch(
           Uri.parse(
             '$_firestoreBase/currencies/$docId?updateMask.fieldPaths=isBase&updateMask.fieldPaths=updatedAt',
           ),
@@ -2823,7 +2908,7 @@ class CloudSyncService {
 
     try {
       // Query for existing walk-in customer (by shopId only, filter name client-side)
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -2863,7 +2948,7 @@ class CloudSyncService {
 
       // Create walk-in customer
       final now = DateTime.now().toUtc().toIso8601String();
-      final createRes = await http.post(
+      final createRes = await _post(
         Uri.parse('$_firestoreBase/customers'),
         headers: {
           'Content-Type': 'application/json',
@@ -3026,7 +3111,7 @@ class CloudSyncService {
         },
       };
 
-      final res = await http.patch(
+      final res = await _patch(
         Uri.parse('$_firestoreBase/orders/$docId'),
         headers: {
           'Content-Type': 'application/json',
@@ -3124,7 +3209,7 @@ class CloudSyncService {
         },
       };
 
-      final res = await http.patch(
+      final res = await _patch(
         Uri.parse(
           '$_firestoreBase/orders/$docId'
           '?updateMask.fieldPaths=payments'
@@ -3173,7 +3258,7 @@ class CloudSyncService {
             0,
             double.infinity,
           );
-          await http.patch(
+          await _patch(
             Uri.parse(
               '$_firestoreBase/customers/$customerCloudId'
               '?updateMask.fieldPaths=balance'
@@ -3218,7 +3303,7 @@ class CloudSyncService {
       if (shopId == null) return const CloudSyncResult(success: false);
 
       // Query orders for this shop
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:runQuery'),
         headers: {
           'Content-Type': 'application/json',
@@ -3505,7 +3590,7 @@ class CloudSyncService {
       final current = counter != null ? (_getInt(counter[field]) ?? 0) : 0;
       final next = (current + delta).clamp(0, 1 << 31);
       if (next == current) return;
-      final res = await http.patch(
+      final res = await _patch(
         Uri.parse(
           '$_firestoreBase/shopCounters/$shopId?updateMask.fieldPaths=$field&updateMask.fieldPaths=updatedAt',
         ),
@@ -3536,7 +3621,7 @@ class CloudSyncService {
   /// 'shops/abc123'), returning its `fields` map or null if it doesn't
   /// exist / the request fails.
   Future<Map<String, dynamic>?> _getDoc(String path, String token) async {
-    final res = await http.get(
+    final res = await _get(
       Uri.parse('$_firestoreBase/$path'),
       headers: {'Authorization': 'Bearer $token'},
     );
@@ -3657,7 +3742,7 @@ class CloudSyncService {
       String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
         // Update existing
-        final res = await http.patch(
+        final res = await _patch(
           Uri.parse('$_firestoreBase/products/$cloudId'),
           headers: {
             'Content-Type': 'application/json',
@@ -3681,7 +3766,7 @@ class CloudSyncService {
           return const CloudPushResult.limitReached();
         }
         fields['createdAt'] = {'timestampValue': now};
-        final res = await http.post(
+        final res = await _post(
           Uri.parse('$_firestoreBase/products'),
           headers: {
             'Content-Type': 'application/json',
@@ -3770,7 +3855,7 @@ class CloudSyncService {
       }
       if (writes.isEmpty) return true;
 
-      final res = await http.post(
+      final res = await _post(
         Uri.parse('$_firestoreBase:commit'),
         headers: {
           'Content-Type': 'application/json',
@@ -3882,7 +3967,7 @@ class CloudSyncService {
 
       String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
-        final res = await http.patch(
+        final res = await _patch(
           Uri.parse('$_firestoreBase/customers/$cloudId?$updateMask'),
           headers: {
             'Content-Type': 'application/json',
@@ -3909,7 +3994,7 @@ class CloudSyncService {
           return const CloudPushResult.limitReached();
         }
         fields['createdAt'] = {'timestampValue': now};
-        final res = await http.post(
+        final res = await _post(
           Uri.parse('$_firestoreBase/customers'),
           headers: {
             'Content-Type': 'application/json',
@@ -3970,6 +4055,83 @@ class CloudSyncService {
     }
   }
 
+  /// Pushes all locally-edited categories to Firestore. See
+  /// [pushAllLocalCustomerEdits] - same pattern, added alongside
+  /// categories/brands/currencies finally getting a sync_status column.
+  Future<CloudSyncResult> pushAllLocalCategoryEdits({
+    SyncProgressCallback? onProgress,
+  }) async {
+    try {
+      final pending = await _db.db.rawQuery(
+        "SELECT id FROM categories WHERE sync_status = 'pending'",
+      );
+      int count = 0;
+      for (int i = 0; i < pending.length; i++) {
+        final id = pending[i]['id'] as int;
+        if (await pushCategoryToCloud(id)) count++;
+        onProgress?.call(i + 1, pending.length);
+      }
+      debugPrint(
+        '[CloudSync] pushAllLocalCategoryEdits: $count/${pending.length}',
+      );
+      return CloudSyncResult(success: true, count: count);
+    } catch (e) {
+      debugPrint('[CloudSync] pushAllLocalCategoryEdits: error $e');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Pushes all locally-edited brands to Firestore. See
+  /// [pushAllLocalCategoryEdits].
+  Future<CloudSyncResult> pushAllLocalBrandEdits({
+    SyncProgressCallback? onProgress,
+  }) async {
+    try {
+      final pending = await _db.db.rawQuery(
+        "SELECT id FROM brands WHERE sync_status = 'pending'",
+      );
+      int count = 0;
+      for (int i = 0; i < pending.length; i++) {
+        final id = pending[i]['id'] as int;
+        if (await pushBrandToCloud(id)) count++;
+        onProgress?.call(i + 1, pending.length);
+      }
+      debugPrint(
+        '[CloudSync] pushAllLocalBrandEdits: $count/${pending.length}',
+      );
+      return CloudSyncResult(success: true, count: count);
+    } catch (e) {
+      debugPrint('[CloudSync] pushAllLocalBrandEdits: error $e');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Pushes all locally-edited currencies to Firestore. See
+  /// [pushAllLocalCategoryEdits].
+  Future<CloudSyncResult> pushAllLocalCurrencyEdits({
+    SyncProgressCallback? onProgress,
+  }) async {
+    try {
+      final pending = await _db.db.query(
+        'currencies',
+        where: "sync_status = 'pending'",
+      );
+      int count = 0;
+      for (int i = 0; i < pending.length; i++) {
+        final entity = CurrencyEntity.fromMap(pending[i]);
+        if (await pushCurrencyToCloud(entity)) count++;
+        onProgress?.call(i + 1, pending.length);
+      }
+      debugPrint(
+        '[CloudSync] pushAllLocalCurrencyEdits: $count/${pending.length}',
+      );
+      return CloudSyncResult(success: true, count: count);
+    } catch (e) {
+      debugPrint('[CloudSync] pushAllLocalCurrencyEdits: error $e');
+      return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
   /// Deletes a customer from Firestore given its cloud_id, and best-effort
   /// decrements the shop's customer counter - the delete-side counterpart
   /// to pushCustomerToCloud's create branch. Desktop never had a cloud
@@ -3982,7 +4144,7 @@ class CloudSyncService {
     try {
       final token = await _getValidToken();
       if (token == null) return;
-      final res = await http.delete(
+      final res = await _delete(
         Uri.parse('$_firestoreBase/customers/$cloudId'),
         headers: {'Authorization': 'Bearer $token'},
       );
@@ -4045,7 +4207,7 @@ class CloudSyncService {
         '?name=${Uri.encodeComponent(objectPath)}',
       );
 
-      final res = await http.post(
+      final res = await _post(
         uploadUrl,
         headers: {
           'Authorization': 'Bearer $token',
@@ -4149,7 +4311,7 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
-      final res = await http.patch(
+      final res = await _patch(
         Uri.parse('$_firestoreBase/shops/$shopId?$updateMask'),
         headers: {
           'Content-Type': 'application/json',
@@ -4281,7 +4443,7 @@ class CloudSyncService {
   /// Returns `true` on success, `false` on any error.
   Future<bool> _downloadImageToFile(String url, String destPath) async {
     try {
-      final res = await http.get(Uri.parse(url));
+      final res = await _get(Uri.parse(url));
       if (res.statusCode != 200) {
         debugPrint(
           '[CloudSync] _downloadImageToFile: HTTP ${res.statusCode} url=$url',

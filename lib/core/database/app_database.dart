@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 11,
+        version: 12,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -80,7 +80,8 @@ class AppDatabase {
         is_base         INTEGER NOT NULL DEFAULT 0,
         decimal_places  INTEGER NOT NULL DEFAULT 2,
         symbol_position TEXT NOT NULL DEFAULT 'before',
-        name_ar         TEXT
+        name_ar         TEXT,
+        sync_status     TEXT NOT NULL DEFAULT 'pending'
       )
     ''');
 
@@ -95,7 +96,8 @@ class AppDatabase {
         is_active     INTEGER NOT NULL DEFAULT 1,
         parent_id     INTEGER,
         created_at    TEXT,
-        updated_at    TEXT
+        updated_at    TEXT,
+        sync_status   TEXT NOT NULL DEFAULT 'pending'
       )
     ''');
     batch.execute(
@@ -112,7 +114,8 @@ class AppDatabase {
         is_active     INTEGER NOT NULL DEFAULT 1,
         display_order INTEGER NOT NULL DEFAULT 0,
         created_at    TEXT,
-        updated_at    TEXT
+        updated_at    TEXT,
+        sync_status   TEXT NOT NULL DEFAULT 'pending'
       )
     ''');
     batch.execute(
@@ -568,6 +571,21 @@ class AppDatabase {
           );
         });
       } catch (_) {}
+    }
+
+    if (oldVersion < 12) {
+      // categories/brands/currencies never got a sync_status column, unlike
+      // products/customers/orders - meaning a failed push for any of them
+      // (e.g. while offline) had no way to ever be retried; the edit was
+      // just silently lost. Matches every other table's 'pending'/'synced'
+      // convention.
+      for (final table in ['categories', 'brands', 'currencies']) {
+        try {
+          await db.execute(
+            "ALTER TABLE $table ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'",
+          );
+        } catch (_) {}
+      }
     }
   }
 

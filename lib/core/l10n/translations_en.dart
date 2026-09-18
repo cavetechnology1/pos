@@ -641,7 +641,9 @@ const translationsEn = <String, String>{
       'Cloud Sync requires a plan with POS access. Upgrade at shops.cave.technology.',
   'cloudSyncUpgradeButton': 'Upgrade Plan',
   'cloudSyncPendingOrders': '{count} order(s) pending upload',
-  'cloudSyncEverythingSynced': 'All orders synced',
+  'cloudSyncPendingItems': '{count} item(s) pending upload',
+  'cloudSyncEverythingSynced': 'Everything synced',
+  'syncOffline': 'Offline - changes will sync once reconnected',
   'cloudSyncSyncedFromCloud': 'Synced from cloud',
   'cloudSyncEditOnCloud': 'Edit on shops.cave.technology',
   'brandingCloudSyncNote':

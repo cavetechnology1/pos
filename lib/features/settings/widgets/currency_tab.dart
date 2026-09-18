@@ -119,6 +119,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                           decimalPlaces:
                               int.tryParse(decimalPlacesCtrl.text) ?? 2,
                           symbolPosition: symbolPosition,
+                          syncStatus: 'pending',
                         );
                         await ref.read(currencyServiceProvider).upsert(c);
                         ref.invalidate(currencyListProvider);
@@ -245,6 +246,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                               int.tryParse(decimalPlacesCtrl.text) ?? 2,
                           symbolPosition: symbolPosition,
                           isBase: currency.isBase,
+                          syncStatus: 'pending',
                         );
                         await ref
                             .read(currencyServiceProvider)

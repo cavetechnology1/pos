@@ -11,6 +11,7 @@ import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/recovery_key_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/sync_scheduler.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -21,18 +22,83 @@ Future<void> main() async {
     await windowManager.ensureInitialized();
   }
 
-  await AppDatabase.instance.init();
+  // A rare-but-real failure here (a locked db file, a full disk, a
+  // corrupted database, a failed migration) used to propagate straight out
+  // of main() unhandled - the app just failed to launch with no UI at all.
+  // Now it's caught and shown as an actual error screen instead of a
+  // silent crash.
+  try {
+    await AppDatabase.instance.init();
 
-  // Ensure preferences table exists and load saved prefs
-  final prefs = PreferencesService();
-  await prefs.ensureTable();
-  final savedPrefs = await _loadSavedPreferences(prefs);
+    // Ensure preferences table exists and load saved prefs
+    final prefs = PreferencesService();
+    await prefs.ensureTable();
+    final savedPrefs = await _loadSavedPreferences(prefs);
 
-  unawaited(ProductService(CloudSyncService()).warmUpCache());
-  unawaited(BackupService().ensureScheduledAutoBackup(prefs));
-  unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
+    unawaited(ProductService(CloudSyncService()).warmUpCache());
+    unawaited(BackupService().ensureScheduledAutoBackup(prefs));
+    unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
+    SyncScheduler(CloudSyncService()).start();
 
-  runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
+    runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
+  } catch (e, st) {
+    debugPrint('[main] startup failed: $e\n$st');
+    runApp(_StartupErrorApp(error: e));
+  }
+}
+
+/// Shown when the app can't even get past database initialization - the
+/// one failure mode nothing else in the app can recover from or explain to
+/// the user on its own.
+class _StartupErrorApp extends StatelessWidget {
+  const _StartupErrorApp({required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: const Color(0xFFF6F7F5),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                const SizedBox(height: 16),
+                const Text(
+                  "Couldn't open the local database",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'The app data file may be locked by another program, the '
+                  'disk may be full, or the file may be damaged. Try '
+                  'restarting the app or the computer. If this keeps '
+                  'happening, contact support with the details below.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                SelectableText(
+                  '$error',
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    color: Colors.black54,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {

@@ -712,23 +712,32 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     );
   }
 
+  /// Retries every pending entity type, not just orders - the pending
+  /// count shown next to this button now reflects products/customers/
+  /// categories/brands/currencies too (see getTotalPendingCount), so this
+  /// needs to clear all of them or the count would stay stuck after a
+  /// "successful" retry with no explanation.
   Future<void> _retryPending(AppLocalizations t) async {
     setState(() {
       _isRetrying = true;
       _retryingCurrent = 0;
       _retryingTotal = 0;
     });
-    final result = await ref
-        .read(cloudSyncServiceProvider)
-        .retryPendingOrders(
-          onProgress: (current, total) {
-            if (mounted)
-              setState(() {
-                _retryingCurrent = current;
-                _retryingTotal = total;
-              });
-          },
-        );
+    final service = ref.read(cloudSyncServiceProvider);
+    final orderResult = await service.retryPendingOrders(
+      onProgress: (current, total) {
+        if (mounted)
+          setState(() {
+            _retryingCurrent = current;
+            _retryingTotal = total;
+          });
+      },
+    );
+    final productResult = await service.pushAllLocalProductEdits();
+    final customerResult = await service.pushAllLocalCustomerEdits();
+    final categoryResult = await service.pushAllLocalCategoryEdits();
+    final brandResult = await service.pushAllLocalBrandEdits();
+    final currencyResult = await service.pushAllLocalCurrencyEdits();
     if (!mounted) return;
     setState(() {
       _isRetrying = false;
@@ -738,17 +747,34 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(cloudSyncPendingCountProvider);
 
+    final totalCount =
+        orderResult.count +
+        productResult.count +
+        customerResult.count +
+        categoryResult.count +
+        brandResult.count +
+        currencyResult.count;
+    final anyFailed =
+        !orderResult.success ||
+        !productResult.success ||
+        !customerResult.success ||
+        !categoryResult.success ||
+        !brandResult.success ||
+        !currencyResult.success;
+
     final cs = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          result.count > 0
+          totalCount > 0
               ? t
                   .tr('cloudSyncRetriedSuccess')
-                  .replaceAll('{count}', '${result.count}')
-              : (result.error ?? t.tr('cloudSyncError')),
+                  .replaceAll('{count}', '$totalCount')
+              : (anyFailed
+                  ? (orderResult.error ?? t.tr('cloudSyncError'))
+                  : t.tr('cloudSyncError')),
         ),
-        backgroundColor: result.count > 0 ? Colors.green : cs.error,
+        backgroundColor: totalCount > 0 ? Colors.green : cs.error,
       ),
     );
   }
@@ -1458,7 +1484,7 @@ class _PendingUploadsRow extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            t.tr('cloudSyncPendingOrders').replaceAll('{count}', '$count'),
+            t.tr('cloudSyncPendingItems').replaceAll('{count}', '$count'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: cs.error,
               fontWeight: FontWeight.w500,
