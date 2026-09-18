@@ -137,15 +137,18 @@ class OrderService {
     return rows.map(OrderItemEntity.fromMap).toList();
   }
 
-  /// Record a due payment and update the order.
-  Future<void> recordDuePayment({
+  /// Record a due payment and update the order. Returns the new
+  /// `due_payments` row id, so callers can push the payment to the cloud
+  /// (see CloudSyncService.pushDuePaymentToCloud) with a stable reference.
+  Future<int> recordDuePayment({
     required int orderId,
     required double amount,
     required String method,
     required int userId,
   }) async {
+    late final int paymentId;
     await _db.db.transaction((txn) async {
-      await txn.insert('due_payments', {
+      paymentId = await txn.insert('due_payments', {
         'order_id': orderId,
         'amount': amount,
         'method': method,
@@ -161,6 +164,7 @@ class OrderService {
         [orderId],
       );
     });
+    return paymentId;
   }
 
   /// List orders with outstanding dues.

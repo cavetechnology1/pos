@@ -133,6 +133,11 @@ class ShopProfile {
     'logo_path': logoPath,
     'receipt_footer': receiptFooter,
     'base_currency': baseCurrency,
+    'cloud_logo_url': cloudLogoUrl,
+    'track_stock': trackStock ? 1 : 0,
+    'scale_barcode_config': scaleBarcodeConfig == null
+        ? null
+        : jsonEncode(scaleBarcodeConfig!.toJson()),
   };
 
   ShopProfile copyWith({
@@ -143,6 +148,9 @@ class ShopProfile {
     String? logoPath,
     String? receiptFooter,
     String? baseCurrency,
+    String? cloudLogoUrl,
+    bool? trackStock,
+    ScaleBarcodeConfig? scaleBarcodeConfig,
   }) => ShopProfile(
     id: id,
     name: name ?? this.name,
@@ -152,6 +160,9 @@ class ShopProfile {
     logoPath: logoPath ?? this.logoPath,
     receiptFooter: receiptFooter ?? this.receiptFooter,
     baseCurrency: baseCurrency ?? this.baseCurrency,
+    cloudLogoUrl: cloudLogoUrl ?? this.cloudLogoUrl,
+    trackStock: trackStock ?? this.trackStock,
+    scaleBarcodeConfig: scaleBarcodeConfig ?? this.scaleBarcodeConfig,
   );
 }
 

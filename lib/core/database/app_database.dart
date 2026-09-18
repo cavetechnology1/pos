@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 10,
+        version: 11,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -213,7 +213,7 @@ class AppDatabase {
         order_id     INTEGER NOT NULL,
         product_id   INTEGER NOT NULL,
         product_name TEXT    NOT NULL,
-        qty          INTEGER NOT NULL,
+        qty          REAL    NOT NULL,
         unit_price   REAL    NOT NULL,
         discount     REAL    NOT NULL DEFAULT 0,
         line_total   REAL    NOT NULL,
@@ -529,6 +529,44 @@ class AppDatabase {
         await db.execute(
           'ALTER TABLE shop_profile ADD COLUMN scale_barcode_config TEXT',
         );
+      } catch (_) {}
+    }
+
+    if (oldVersion < 11) {
+      // order_items.qty was declared INTEGER from before weight-based
+      // products existed - SQLite's lenient INTEGER-affinity storage means
+      // fractional values already round-tripped correctly (confirmed by
+      // this app's own test suite), but the declared type no longer
+      // describes reality. SQLite has no ALTER COLUMN TYPE, so this
+      // rebuilds the table - wrapped in a transaction so a partial
+      // failure can't leave order history half-migrated.
+      try {
+        await db.transaction((txn) async {
+          await txn.execute('''
+            CREATE TABLE order_items_v11 (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              order_id     INTEGER NOT NULL,
+              product_id   INTEGER NOT NULL,
+              product_name TEXT    NOT NULL,
+              qty          REAL    NOT NULL,
+              unit_price   REAL    NOT NULL,
+              discount     REAL    NOT NULL DEFAULT 0,
+              line_total   REAL    NOT NULL,
+              FOREIGN KEY (order_id)   REFERENCES orders(id),
+              FOREIGN KEY (product_id) REFERENCES products(id)
+            )
+          ''');
+          await txn.execute('''
+            INSERT INTO order_items_v11
+              (id, order_id, product_id, product_name, qty, unit_price, discount, line_total)
+            SELECT id, order_id, product_id, product_name, qty, unit_price, discount, line_total
+            FROM order_items
+          ''');
+          await txn.execute('DROP TABLE order_items');
+          await txn.execute(
+            'ALTER TABLE order_items_v11 RENAME TO order_items',
+          );
+        });
       } catch (_) {}
     }
   }

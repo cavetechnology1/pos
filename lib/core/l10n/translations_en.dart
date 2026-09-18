@@ -51,6 +51,8 @@ const translationsEn = <String, String>{
   'adminRole': 'Admin',
   'shopAdminRole': 'Shop Admin',
   'active': 'Active',
+  'displayOrder': 'Display order',
+  'parentCategory': 'Parent category',
   'inactive': 'Inactive',
   'disabled': 'Disabled',
 
@@ -308,9 +310,14 @@ const translationsEn = <String, String>{
   'editCurrency': 'Edit Currency',
   'currencyCode': 'Code (e.g. EUR)',
   'currencyName': 'Name (e.g. Euro)',
+  'currencyNameAr': 'Name (Arabic)',
   'currencySymbol': 'Symbol (e.g. €)',
   'rateToBase': 'Rate to Base',
   'rateToBaseLabel': 'Rate to base',
+  'decimalPlaces': 'Decimal places',
+  'symbolPosition': 'Symbol position',
+  'symbolBeforeAmount': 'Before amount (e.g. \$10)',
+  'symbolAfterAmount': 'After amount (e.g. 10\$)',
   'noCurrencies': 'No currencies.',
 
   // ── Users ──────────────────────────────────

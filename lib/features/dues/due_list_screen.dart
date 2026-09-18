@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
@@ -85,7 +87,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     final amount = double.tryParse(amountCtrl.text) ?? 0;
     if (amount <= 0) return;
 
-    await ref
+    final paymentId = await ref
         .read(orderServiceProvider)
         .recordDuePayment(
           orderId: sale.id,
@@ -93,6 +95,21 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
           method: method,
           userId: user.id,
         );
+
+    // Best-effort: reflect this payment in the cloud order's payment
+    // history (and the linked customer's balance) if cloud sync is set up.
+    // Never blocks the UI on network - the local record is already saved.
+    unawaited(
+      ref
+          .read(cloudSyncServiceProvider)
+          .pushDuePaymentToCloud(
+            orderId: sale.id,
+            localPaymentId: paymentId,
+            amount: amount,
+            method: method,
+            userId: user.id,
+          ),
+    );
 
     ref.invalidate(dueOrdersProvider);
     ref.invalidate(orderListProvider);

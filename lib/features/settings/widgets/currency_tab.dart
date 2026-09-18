@@ -16,127 +16,246 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
   void _showAddDialog() {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
+    final nameArCtrl = TextEditingController();
     final symbolCtrl = TextEditingController();
     final rateCtrl = TextEditingController(text: '1.0');
+    final decimalPlacesCtrl = TextEditingController(text: '2');
+    var symbolPosition = 'before';
     final t = AppLocalizations.of(context);
 
     showDialog(
       context: context,
       builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('addCurrency')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: codeCtrl,
-                  decoration: InputDecoration(labelText: t.tr('currencyCode')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(labelText: t.tr('currencyName')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: symbolCtrl,
-                  decoration: InputDecoration(
-                    labelText: t.tr('currencySymbol'),
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(t.tr('addCurrency')),
+                  content: SizedBox(
+                    width: 360,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: codeCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyCode'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: nameCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyName'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: nameArCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyNameAr'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: symbolCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencySymbol'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: rateCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('rateToBase'),
+                          ),
+                          keyboardType: TextInputType.number,
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: decimalPlacesCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('decimalPlaces'),
+                          ),
+                          keyboardType: TextInputType.number,
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: symbolPosition,
+                          decoration: InputDecoration(
+                            labelText: t.tr('symbolPosition'),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'before',
+                              child: Text(t.tr('symbolBeforeAmount')),
+                            ),
+                            DropdownMenuItem(
+                              value: 'after',
+                              child: Text(t.tr('symbolAfterAmount')),
+                            ),
+                          ],
+                          onChanged: (v) => setDialogState(
+                            () => symbolPosition = v ?? 'before',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        final c = CurrencyEntity(
+                          code: codeCtrl.text.trim().toUpperCase(),
+                          name: nameCtrl.text.trim(),
+                          nameAr: nameArCtrl.text.trim().isEmpty
+                              ? null
+                              : nameArCtrl.text.trim(),
+                          symbol: symbolCtrl.text.trim(),
+                          rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                          decimalPlaces:
+                              int.tryParse(decimalPlacesCtrl.text) ?? 2,
+                          symbolPosition: symbolPosition,
+                        );
+                        await ref.read(currencyServiceProvider).upsert(c);
+                        ref.invalidate(currencyListProvider);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: rateCtrl,
-                  decoration: InputDecoration(labelText: t.tr('rateToBase')),
-                  keyboardType: TextInputType.number,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final c = CurrencyEntity(
-                    code: codeCtrl.text.trim().toUpperCase(),
-                    name: nameCtrl.text.trim(),
-                    symbol: symbolCtrl.text.trim(),
-                    rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
-                  );
-                  await ref.read(currencyServiceProvider).upsert(c);
-                  ref.invalidate(currencyListProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: Text(t.tr('save')),
-              ),
-            ],
           ),
     );
   }
 
   void _showEditDialog(CurrencyEntity currency) {
     final nameCtrl = TextEditingController(text: currency.name);
+    final nameArCtrl = TextEditingController(text: currency.nameAr ?? '');
     final symbolCtrl = TextEditingController(text: currency.symbol);
     final rateCtrl = TextEditingController(
       text: currency.rateToBase.toString(),
     );
+    final decimalPlacesCtrl = TextEditingController(
+      text: '${currency.decimalPlaces}',
+    );
+    var symbolPosition = currency.symbolPosition;
     final t = AppLocalizations.of(context);
 
     showDialog(
       context: context,
       builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('editCurrency')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  readOnly: true,
-                  controller: TextEditingController(text: currency.code),
-                  decoration: InputDecoration(labelText: t.tr('currencyCode')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(labelText: t.tr('currencyName')),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: symbolCtrl,
-                  decoration: InputDecoration(
-                    labelText: t.tr('currencySymbol'),
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(t.tr('editCurrency')),
+                  content: SizedBox(
+                    width: 360,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          readOnly: true,
+                          controller: TextEditingController(
+                            text: currency.code,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyCode'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: nameCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyName'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: nameArCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencyNameAr'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: symbolCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('currencySymbol'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: rateCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: t.tr('rateToBase'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: decimalPlacesCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: t.tr('decimalPlaces'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: symbolPosition,
+                          decoration: InputDecoration(
+                            labelText: t.tr('symbolPosition'),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'before',
+                              child: Text(t.tr('symbolBeforeAmount')),
+                            ),
+                            DropdownMenuItem(
+                              value: 'after',
+                              child: Text(t.tr('symbolAfterAmount')),
+                            ),
+                          ],
+                          onChanged: (v) => setDialogState(
+                            () => symbolPosition = v ?? 'before',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        final updated = CurrencyEntity(
+                          code: currency.code,
+                          name: nameCtrl.text.trim(),
+                          nameAr: nameArCtrl.text.trim().isEmpty
+                              ? null
+                              : nameArCtrl.text.trim(),
+                          symbol: symbolCtrl.text.trim(),
+                          rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                          decimalPlaces:
+                              int.tryParse(decimalPlacesCtrl.text) ?? 2,
+                          symbolPosition: symbolPosition,
+                          isBase: currency.isBase,
+                        );
+                        await ref
+                            .read(currencyServiceProvider)
+                            .upsert(updated);
+                        ref.invalidate(currencyListProvider);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: rateCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: t.tr('rateToBase')),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final updated = CurrencyEntity(
-                    code: currency.code,
-                    name: nameCtrl.text.trim(),
-                    symbol: symbolCtrl.text.trim(),
-                    rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
-                  );
-                  await ref.read(currencyServiceProvider).upsert(updated);
-                  ref.invalidate(currencyListProvider);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: Text(t.tr('save')),
-              ),
-            ],
           ),
     );
   }

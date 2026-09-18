@@ -51,6 +51,8 @@ const translationsAr = <String, String>{
   'adminRole': 'مدير النظام',
   'shopAdminRole': 'مدير المتجر',
   'active': 'نشط',
+  'displayOrder': 'ترتيب العرض',
+  'parentCategory': 'الفئة الرئيسية',
   'inactive': 'غير نشط',
   'disabled': 'معطّل',
 
@@ -306,9 +308,14 @@ const translationsAr = <String, String>{
   'editCurrency': 'تعديل العملة',
   'currencyCode': 'الرمز (مثل EUR)',
   'currencyName': 'الاسم (مثل يورو)',
+  'currencyNameAr': 'الاسم (بالعربية)',
   'currencySymbol': 'الرمز (مثل €)',
   'rateToBase': 'السعر مقابل الأساسية',
   'rateToBaseLabel': 'السعر مقابل الأساس',
+  'decimalPlaces': 'الخانات العشرية',
+  'symbolPosition': 'موضع الرمز',
+  'symbolBeforeAmount': 'قبل المبلغ (مثل \$10)',
+  'symbolAfterAmount': 'بعد المبلغ (مثل 10\$)',
   'noCurrencies': 'لا توجد عملات.',
 
   // ── Users ──────────────────────────────────

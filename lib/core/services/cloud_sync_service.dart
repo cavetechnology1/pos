@@ -2368,6 +2368,152 @@ class CloudSyncService {
     }
   }
 
+  /// Pushes a locally created/edited category to Firestore `/categories`.
+  /// Categories/brands aren't plan-limited resources (unlike products/
+  /// customers), so there's no [_canCreateResource] gate here - and
+  /// unlike customers, nothing else ever writes computed fields onto a
+  /// category doc, so a full-document PATCH (no updateMask) is safe,
+  /// matching [pushCurrencyToCloud]'s pattern.
+  Future<bool> pushCategoryToCloud(int localId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final rows = await _db.db.query(
+        'categories',
+        where: 'id = ?',
+        whereArgs: [localId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final cat = rows.first;
+      final cloudId = cat['cloud_id'] as String?;
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'name': {'stringValue': cat['name'] as String? ?? ''},
+        'imageUrl':
+            (cat['image_url'] as String?)?.isNotEmpty == true
+                ? {'stringValue': cat['image_url'] as String}
+                : {'nullValue': null},
+        'displayOrder': {
+          'integerValue': '${cat['display_order'] as int? ?? 0}',
+        },
+        'isActive': {'booleanValue': (cat['is_active'] as int? ?? 1) == 1},
+        'updatedAt': {'timestampValue': now},
+      };
+
+      if (cloudId != null && cloudId.isNotEmpty) {
+        final res = await http.patch(
+          Uri.parse('$_firestoreBase/categories/$cloudId'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        return res.statusCode == 200;
+      } else {
+        fields['createdAt'] = {'timestampValue': now};
+        final res = await http.post(
+          Uri.parse('$_firestoreBase/categories'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) return false;
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final newDocId = (data['name'] as String).split('/').last;
+        await _db.db.update(
+          'categories',
+          {'cloud_id': newDocId},
+          where: 'id = ?',
+          whereArgs: [localId],
+        );
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] pushCategoryToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Pushes a locally created/edited brand to Firestore `/brands`. See
+  /// [pushCategoryToCloud]'s doc comment - same reasoning applies here.
+  Future<bool> pushBrandToCloud(int localId) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+      final shopId = await getLinkedShopId();
+      if (shopId == null) return false;
+
+      final rows = await _db.db.query(
+        'brands',
+        where: 'id = ?',
+        whereArgs: [localId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      final brand = rows.first;
+      final cloudId = brand['cloud_id'] as String?;
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      final fields = <String, dynamic>{
+        'shopId': {'stringValue': shopId},
+        'name': {'stringValue': brand['name'] as String? ?? ''},
+        'imageUrl':
+            (brand['image_url'] as String?)?.isNotEmpty == true
+                ? {'stringValue': brand['image_url'] as String}
+                : {'nullValue': null},
+        'displayOrder': {
+          'integerValue': '${brand['display_order'] as int? ?? 0}',
+        },
+        'isActive': {'booleanValue': (brand['is_active'] as int? ?? 1) == 1},
+        'updatedAt': {'timestampValue': now},
+      };
+
+      if (cloudId != null && cloudId.isNotEmpty) {
+        final res = await http.patch(
+          Uri.parse('$_firestoreBase/brands/$cloudId'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        return res.statusCode == 200;
+      } else {
+        fields['createdAt'] = {'timestampValue': now};
+        final res = await http.post(
+          Uri.parse('$_firestoreBase/brands'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'fields': fields}),
+        );
+        if (res.statusCode != 200) return false;
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final newDocId = (data['name'] as String).split('/').last;
+        await _db.db.update(
+          'brands',
+          {'cloud_id': newDocId},
+          where: 'id = ?',
+          whereArgs: [localId],
+        );
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] pushBrandToCloud: error $e');
+      return false;
+    }
+  }
+
   /// Deletes a currency from Firestore `/currencies` by shopId + code.
   Future<bool> deleteCurrencyFromCloud(String code) async {
     try {
@@ -2900,6 +3046,161 @@ class CloudSyncService {
       return true;
     } catch (e) {
       debugPrint('[CloudSync] _pushRawOrderToCloud: error $e');
+      return false;
+    }
+  }
+
+  /// Pushes a locally-recorded due payment to the cloud order it belongs
+  /// to: appends it to the order's `payments[]` array (the same field
+  /// [_pushRawOrderToCloud] always sends empty - web's `OrderRecord`/
+  /// `Payment` already defines this shape, desktop just never populated
+  /// it), updates the order's `paidAmount`/`dueAmount`/`status`, and - if
+  /// the order has a linked, cloud-synced customer - decrements that
+  /// customer's `balance`, mirroring mobile's `recordPayment` exactly
+  /// (sale_remote_data_source.dart) so a POS-originated due payment shows
+  /// up the same way a mobile-originated one does.
+  ///
+  /// Best-effort: if the order itself was never pushed to the cloud (no
+  /// deterministic doc exists yet), this silently does nothing - the next
+  /// full order push will already carry the up-to-date local
+  /// paid/due/status, so nothing is lost, just not reflected in the
+  /// payment-history array until then.
+  Future<bool> pushDuePaymentToCloud({
+    required int orderId,
+    required int localPaymentId,
+    required double amount,
+    required String method,
+    required int userId,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return false;
+
+      final orderRows = await _db.db.query(
+        'orders',
+        columns: [
+          'created_at',
+          'customer_id',
+          'paid_amount',
+          'due_amount',
+          'total_amount',
+          'status',
+        ],
+        where: 'id = ?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (orderRows.isEmpty) return false;
+      final order = orderRows.first;
+
+      final createdAt = order['created_at'] as String? ?? '';
+      final digits = createdAt.codeUnits
+          .where((c) => c >= 48 && c <= 57)
+          .map(String.fromCharCode)
+          .join();
+      final docId = 'pos_${orderId}_$digits';
+
+      final existing = await _getDoc('orders/$docId', token);
+      if (existing == null) return false; // order was never pushed yet
+
+      final paidAmount = (order['paid_amount'] as num?)?.toDouble() ?? 0;
+      final dueAmount = (order['due_amount'] as num?)?.toDouble() ?? 0;
+      final totalAmount = (order['total_amount'] as num?)?.toDouble() ?? 0;
+      final webStatus = _mapOrderStatus('', paidAmount, totalAmount);
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      final existingPayments =
+          (existing['payments']?['arrayValue']?['values'] as List?) ?? [];
+      final newPayment = {
+        'mapValue': {
+          'fields': {
+            'id': {'stringValue': 'pos_$localPaymentId'},
+            'amount': {'doubleValue': amount},
+            'method': {'stringValue': method},
+            'paidAt': {'timestampValue': now},
+            'recordedBy': {'stringValue': 'pos_user_$userId'},
+            'notes': {'nullValue': null},
+          },
+        },
+      };
+
+      final res = await http.patch(
+        Uri.parse(
+          '$_firestoreBase/orders/$docId'
+          '?updateMask.fieldPaths=payments'
+          '&updateMask.fieldPaths=paidAmount'
+          '&updateMask.fieldPaths=dueAmount'
+          '&updateMask.fieldPaths=status'
+          '&updateMask.fieldPaths=updatedAt',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'payments': {
+              'arrayValue': {
+                'values': [...existingPayments, newPayment],
+              },
+            },
+            'paidAmount': {'doubleValue': paidAmount},
+            'dueAmount': {'doubleValue': dueAmount},
+            'status': {'stringValue': webStatus},
+            'updatedAt': {'timestampValue': now},
+          },
+        }),
+      );
+      if (res.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] pushDuePaymentToCloud: order update failed '
+          '${res.statusCode} ${res.body}',
+        );
+        return false;
+      }
+
+      // Decrement the linked customer's cloud balance, same as mobile.
+      final customerId = order['customer_id'] as int?;
+      final customerCloudId = await _resolveCustomerCloudId(customerId);
+      if (customerCloudId != null && amount > 0) {
+        try {
+          final customerFields = await _getDoc(
+            'customers/$customerCloudId',
+            token,
+          );
+          final currentBalance = _getDouble(customerFields?['balance']) ?? 0;
+          final newBalance = (currentBalance - amount).clamp(
+            0,
+            double.infinity,
+          );
+          await http.patch(
+            Uri.parse(
+              '$_firestoreBase/customers/$customerCloudId'
+              '?updateMask.fieldPaths=balance'
+              '&updateMask.fieldPaths=lastVisit',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'fields': {
+                'balance': {'doubleValue': newBalance},
+                'lastVisit': {'timestampValue': now},
+              },
+            }),
+          );
+        } catch (e) {
+          debugPrint(
+            '[CloudSync] pushDuePaymentToCloud: customer balance update '
+            'error $e',
+          );
+        }
+      }
+
+      return true;
+    } catch (e) {
+      debugPrint('[CloudSync] pushDuePaymentToCloud: error $e');
       return false;
     }
   }
@@ -3535,6 +3836,8 @@ class CloudSyncService {
 
       final cloudId = c['cloud_id'] as String?;
       final now = DateTime.now().toUtc().toIso8601String();
+      final creditLimit = (c['credit_limit'] as num?)?.toDouble();
+      final imageUrl = c['image_url'] as String?;
 
       final fields = <String, dynamic>{
         'shopId': {'stringValue': shopId},
@@ -3544,14 +3847,43 @@ class CloudSyncService {
         'address': {'stringValue': c['address'] as String? ?? ''},
         'city': {'stringValue': c['city'] as String? ?? ''},
         'notes': {'stringValue': c['notes'] as String? ?? ''},
+        'balance':
+            creditLimit != null
+                ? {'doubleValue': creditLimit}
+                : {'nullValue': null},
+        'imageUrl':
+            imageUrl != null && imageUrl.isNotEmpty
+                ? {'stringValue': imageUrl}
+                : {'nullValue': null},
         'active': {'booleanValue': true},
         'updatedAt': {'timestampValue': now},
       };
 
+      // updateMask deliberately omits totalSpent/totalOrders: those are
+      // cumulative analytics fields incremented atomically wherever an
+      // order/sale is actually created (see mobile's SaleRemoteDataSource,
+      // the reference implementation - shared-data-contract.md's
+      // `customers` section) - desktop's locally-cached copy of them can
+      // be stale, and a full-document PATCH with no mask here would
+      // otherwise silently overwrite the cloud's real cumulative totals
+      // with that stale snapshot on every unrelated field edit.
+      const updateMask =
+          'updateMask.fieldPaths=shopId'
+          '&updateMask.fieldPaths=name'
+          '&updateMask.fieldPaths=phoneNumber'
+          '&updateMask.fieldPaths=email'
+          '&updateMask.fieldPaths=address'
+          '&updateMask.fieldPaths=city'
+          '&updateMask.fieldPaths=notes'
+          '&updateMask.fieldPaths=balance'
+          '&updateMask.fieldPaths=imageUrl'
+          '&updateMask.fieldPaths=active'
+          '&updateMask.fieldPaths=updatedAt';
+
       String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
         final res = await http.patch(
-          Uri.parse('$_firestoreBase/customers/$cloudId'),
+          Uri.parse('$_firestoreBase/customers/$cloudId?$updateMask'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',

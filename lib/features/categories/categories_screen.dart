@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
@@ -16,55 +18,127 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   String _search = '';
 
-  void _showAddEditDialog({CategoryEntity? category}) {
+  void _showAddEditDialog({
+    CategoryEntity? category,
+    List<CategoryEntity> allCategories = const [],
+  }) {
     final nameCtrl = TextEditingController(text: category?.name ?? '');
     final imageUrlCtrl = TextEditingController(text: category?.imageUrl ?? '');
+    final displayOrderCtrl = TextEditingController(
+      text: '${category?.displayOrder ?? 0}',
+    );
+    var isActive = category?.isActive ?? true;
+    int? parentId = category?.parentId;
     final t = AppLocalizations.of(context);
     final isEdit = category != null;
+
+    // A category can't be its own parent, and (to keep this a shallow
+    // two-level hierarchy without needing cycle detection) can't be
+    // assigned under one of its own children either.
+    final parentChoices =
+        allCategories
+            .where((c) => c.id != category?.id && c.parentId != category?.id)
+            .toList();
 
     showDialog(
       context: context,
       builder:
-          (ctx) => AlertDialog(
-            title: Text(isEdit ? t.tr('editCategory') : t.tr('addCategory')),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: t.tr('categoryName'),
-                      hintText: t.tr('categoryNameHint'),
-                    ),
-                    onSubmitted: (_) =>
-                        _submitCategory(ctx, nameCtrl, imageUrlCtrl, category),
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(
+                    isEdit ? t.tr('editCategory') : t.tr('addCategory'),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: imageUrlCtrl,
-                    decoration: InputDecoration(
-                      labelText: t.tr('imageUrl'),
-                      hintText: 'https://...',
-                      prefixIcon: const Icon(Icons.image_outlined, size: 18),
+                  content: SizedBox(
+                    width: 360,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: nameCtrl,
+                          autofocus: true,
+                          decoration: InputDecoration(
+                            labelText: t.tr('categoryName'),
+                            hintText: t.tr('categoryNameHint'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: imageUrlCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('imageUrl'),
+                            hintText: 'https://...',
+                            prefixIcon: const Icon(
+                              Icons.image_outlined,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: displayOrderCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: t.tr('displayOrder'),
+                            prefixIcon: const Icon(
+                              Icons.sort,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        if (parentChoices.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<int?>(
+                            initialValue: parentId,
+                            decoration: InputDecoration(
+                              labelText: t.tr('parentCategory'),
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: null,
+                                child: Text(t.tr('none')),
+                              ),
+                              ...parentChoices.map(
+                                (c) => DropdownMenuItem(
+                                  value: c.id,
+                                  child: Text(c.name),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) =>
+                                setDialogState(() => parentId = v),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(t.tr('active')),
+                          value: isActive,
+                          onChanged: (v) =>
+                              setDialogState(() => isActive = v),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () =>
-                    _submitCategory(ctx, nameCtrl, imageUrlCtrl, category),
-                child: Text(t.tr('save')),
-              ),
-            ],
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () => _submitCategory(
+                        ctx,
+                        nameCtrl,
+                        imageUrlCtrl,
+                        displayOrderCtrl,
+                        isActive,
+                        parentId,
+                        category,
+                      ),
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
+                ),
           ),
     );
   }
@@ -73,25 +147,42 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     BuildContext ctx,
     TextEditingController ctrl,
     TextEditingController imageUrlCtrl,
+    TextEditingController displayOrderCtrl,
+    bool isActive,
+    int? parentId,
     CategoryEntity? existing,
   ) async {
     final name = ctrl.text.trim();
     if (name.isEmpty) return;
     final imageUrl = imageUrlCtrl.text.trim();
+    final displayOrder = int.tryParse(displayOrderCtrl.text.trim()) ?? 0;
     final nav = Navigator.of(ctx);
     final svc = ref.read(productServiceProvider);
+    final int categoryId;
     if (existing != null) {
       await svc.updateCategory(
         existing.id,
         name,
         imageUrl: imageUrl.isEmpty ? null : imageUrl,
+        displayOrder: displayOrder,
+        isActive: isActive,
+        parentId: parentId,
       );
+      categoryId = existing.id;
     } else {
-      await svc.createCategory(
+      categoryId = await svc.createCategory(
         name,
         imageUrl: imageUrl.isEmpty ? null : imageUrl,
+        displayOrder: displayOrder,
+        isActive: isActive,
+        parentId: parentId,
       );
     }
+    // Best-effort - doesn't block the UI on network, matching how other
+    // local-first edits in this app push to the cloud.
+    unawaited(
+      ref.read(cloudSyncServiceProvider).pushCategoryToCloud(categoryId),
+    );
     ref.invalidate(categoryListProvider);
     if (mounted) nav.pop();
   }
@@ -152,7 +243,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 final isCompact = constraints.maxWidth < 780;
 
                 final addButton = FilledButton.icon(
-                  onPressed: () => _showAddEditDialog(),
+                  onPressed: () => _showAddEditDialog(
+                    allCategories: categoriesAsync.valueOrNull ?? const [],
+                  ),
                   icon: const Icon(Icons.add),
                   label: Text(t.tr('addCategory')),
                 );
@@ -292,7 +385,10 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                               icon: const Icon(Icons.edit, size: 20),
                               tooltip: t.tr('edit'),
                               onPressed:
-                                  () => _showAddEditDialog(category: cat),
+                                  () => _showAddEditDialog(
+                                    category: cat,
+                                    allCategories: categories,
+                                  ),
                             ),
                             IconButton(
                               icon: const Icon(Icons.delete, size: 20),

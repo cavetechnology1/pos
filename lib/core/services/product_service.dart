@@ -92,14 +92,37 @@ class ProductService {
     return rows.map(CategoryEntity.fromMap).toList();
   }
 
-  Future<int> createCategory(String name, {String? imageUrl}) async {
-    final data = <String, dynamic>{'name': name};
+  Future<int> createCategory(
+    String name, {
+    String? imageUrl,
+    int displayOrder = 0,
+    bool isActive = true,
+    int? parentId,
+  }) async {
+    final data = <String, dynamic>{
+      'name': name,
+      'display_order': displayOrder,
+      'is_active': isActive ? 1 : 0,
+      'parent_id': parentId,
+    };
     if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
     return await _db.db.insert('categories', data);
   }
 
-  Future<void> updateCategory(int id, String name, {String? imageUrl}) async {
-    final data = <String, dynamic>{'name': name};
+  Future<void> updateCategory(
+    int id,
+    String name, {
+    String? imageUrl,
+    int displayOrder = 0,
+    bool isActive = true,
+    int? parentId,
+  }) async {
+    final data = <String, dynamic>{
+      'name': name,
+      'display_order': displayOrder,
+      'is_active': isActive ? 1 : 0,
+      'parent_id': parentId,
+    };
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
     await _db.db.update('categories', data, where: 'id = ?', whereArgs: [id]);
   }
@@ -131,14 +154,33 @@ class ProductService {
     return rows.map(BrandEntity.fromMap).toList();
   }
 
-  Future<int> createBrand(String name, {String? imageUrl}) async {
-    final data = <String, dynamic>{'name': name};
+  Future<int> createBrand(
+    String name, {
+    String? imageUrl,
+    int displayOrder = 0,
+    bool isActive = true,
+  }) async {
+    final data = <String, dynamic>{
+      'name': name,
+      'display_order': displayOrder,
+      'is_active': isActive ? 1 : 0,
+    };
     if (imageUrl != null && imageUrl.isNotEmpty) data['image_url'] = imageUrl;
     return await _db.db.insert('brands', data);
   }
 
-  Future<void> updateBrand(int id, String name, {String? imageUrl}) async {
-    final data = <String, dynamic>{'name': name};
+  Future<void> updateBrand(
+    int id,
+    String name, {
+    String? imageUrl,
+    int displayOrder = 0,
+    bool isActive = true,
+  }) async {
+    final data = <String, dynamic>{
+      'name': name,
+      'display_order': displayOrder,
+      'is_active': isActive ? 1 : 0,
+    };
     data['image_url'] = (imageUrl?.isNotEmpty == true) ? imageUrl : null;
     await _db.db.update('brands', data, where: 'id = ?', whereArgs: [id]);
   }

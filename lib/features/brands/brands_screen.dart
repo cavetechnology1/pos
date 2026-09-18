@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
@@ -19,51 +21,82 @@ class _BrandsScreenState extends ConsumerState<BrandsScreen> {
   void _showAddEditDialog({BrandEntity? brand}) {
     final nameCtrl = TextEditingController(text: brand?.name ?? '');
     final imageUrlCtrl = TextEditingController(text: brand?.imageUrl ?? '');
+    final displayOrderCtrl = TextEditingController(
+      text: '${brand?.displayOrder ?? 0}',
+    );
+    var isActive = brand?.isActive ?? true;
     final t = AppLocalizations.of(context);
     final isEdit = brand != null;
 
     showDialog(
       context: context,
       builder:
-          (ctx) => AlertDialog(
-            title: Text(isEdit ? t.tr('editBrand') : t.tr('addBrand')),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: t.tr('brandName'),
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, setDialogState) => AlertDialog(
+                  title: Text(isEdit ? t.tr('editBrand') : t.tr('addBrand')),
+                  content: SizedBox(
+                    width: 360,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: nameCtrl,
+                          autofocus: true,
+                          decoration: InputDecoration(
+                            labelText: t.tr('brandName'),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: imageUrlCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('imageUrl'),
+                            hintText: 'https://...',
+                            prefixIcon: const Icon(
+                              Icons.image_outlined,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: displayOrderCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: t.tr('displayOrder'),
+                            prefixIcon: const Icon(Icons.sort, size: 18),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(t.tr('active')),
+                          value: isActive,
+                          onChanged: (v) =>
+                              setDialogState(() => isActive = v),
+                        ),
+                      ],
                     ),
-                    onSubmitted: (_) =>
-                        _submitBrand(ctx, nameCtrl, imageUrlCtrl, brand),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: imageUrlCtrl,
-                    decoration: InputDecoration(
-                      labelText: t.tr('imageUrl'),
-                      hintText: 'https://...',
-                      prefixIcon: const Icon(Icons.image_outlined, size: 18),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t.tr('cancel')),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () =>
-                    _submitBrand(ctx, nameCtrl, imageUrlCtrl, brand),
-                child: Text(t.tr('save')),
-              ),
-            ],
+                    FilledButton(
+                      onPressed: () => _submitBrand(
+                        ctx,
+                        nameCtrl,
+                        imageUrlCtrl,
+                        displayOrderCtrl,
+                        isActive,
+                        brand,
+                      ),
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
+                ),
           ),
     );
   }
@@ -72,25 +105,35 @@ class _BrandsScreenState extends ConsumerState<BrandsScreen> {
     BuildContext ctx,
     TextEditingController ctrl,
     TextEditingController imageUrlCtrl,
+    TextEditingController displayOrderCtrl,
+    bool isActive,
     BrandEntity? existing,
   ) async {
     final name = ctrl.text.trim();
     if (name.isEmpty) return;
     final imageUrl = imageUrlCtrl.text.trim();
+    final displayOrder = int.tryParse(displayOrderCtrl.text.trim()) ?? 0;
     final nav = Navigator.of(ctx);
     final svc = ref.read(productServiceProvider);
+    final int brandId;
     if (existing != null) {
       await svc.updateBrand(
         existing.id,
         name,
         imageUrl: imageUrl.isEmpty ? null : imageUrl,
+        displayOrder: displayOrder,
+        isActive: isActive,
       );
+      brandId = existing.id;
     } else {
-      await svc.createBrand(
+      brandId = await svc.createBrand(
         name,
         imageUrl: imageUrl.isEmpty ? null : imageUrl,
+        displayOrder: displayOrder,
+        isActive: isActive,
       );
     }
+    unawaited(ref.read(cloudSyncServiceProvider).pushBrandToCloud(brandId));
     ref.invalidate(brandListProvider);
     if (mounted) nav.pop();
   }
