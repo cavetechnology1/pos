@@ -122,9 +122,11 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
         width: double.infinity,
         child: OutlinedButton.icon(
           onPressed: widget.enabled ? () => _start(t) : null,
-          icon: const Text(
-            'G',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          icon: Image.asset(
+            'assets/images/google_g.png',
+            width: 18,
+            height: 18,
+            filterQuality: FilterQuality.medium,
           ),
           label: Text(t.tr('continueWithGoogle')),
         ),
