@@ -7,6 +7,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
 /// Desktop POS license / subscription settings tab: the shop owner's own
@@ -95,6 +96,12 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
         ),
       );
     }
+  }
+
+  Future<void> _onGoogleSignedIn(AppLocalizations t) async {
+    await _load();
+    if (!mounted) return;
+    await _refreshLicense(t, silent: true);
   }
 
   Future<void> _forgotPassword(AppLocalizations t) async {
@@ -291,6 +298,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
                               ),
                           onSignIn: () => _signIn(t),
                           onForgotPassword: () => _forgotPassword(t),
+                          onGoogleSignedIn: () => _onGoogleSignedIn(t),
                           t: t,
                         ),
               ),
@@ -370,6 +378,7 @@ class _SignInForm extends StatelessWidget {
     required this.onToggleObscure,
     required this.onSignIn,
     required this.onForgotPassword,
+    required this.onGoogleSignedIn,
     required this.t,
   });
 
@@ -380,6 +389,7 @@ class _SignInForm extends StatelessWidget {
   final VoidCallback onToggleObscure;
   final VoidCallback onSignIn;
   final VoidCallback onForgotPassword;
+  final Future<void> Function() onGoogleSignedIn;
   final AppLocalizations t;
 
   @override
@@ -392,6 +402,18 @@ class _SignInForm extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
+        GoogleDeviceSignIn(
+          onSignedIn: onGoogleSignedIn,
+          enabled: !isSigningIn,
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            t.tr('orSignInWithEmail'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: emailCtrl,
           decoration: InputDecoration(

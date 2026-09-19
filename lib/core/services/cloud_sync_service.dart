@@ -880,12 +880,50 @@ class CloudSyncService {
   /// shops the user owns or admins, and either auto-links (if exactly one
   /// shop) or returns the list so the UI can show a picker.
   Future<CloudSyncLinkResult> linkAccount(String email, String password) async {
+    final auth = await _authenticateAndStoreTokens(email, password);
+    if (!auth.success) {
+      return CloudSyncLinkResult(success: false, error: auth.error);
+    }
+    return _discoverShopsForUid(auth.uid!);
+  }
+
+  /// Same shop discovery as [linkAccount], for a session that was already
+  /// established another way (Google sign-in via device pairing) - the
+  /// tokens are stored, so only the uid needs to be read back from them.
+  Future<CloudSyncLinkResult> discoverShopsForSignedInAccount() async {
+    final idToken = await _getValidToken();
+    if (idToken == null) {
+      return const CloudSyncLinkResult(
+        success: false,
+        error: 'Session expired. Please sign in again.',
+      );
+    }
+    final uid = uidFromIdToken(idToken);
+    if (uid == null) {
+      return const CloudSyncLinkResult(
+        success: false,
+        error: 'Could not read the signed-in account.',
+      );
+    }
+    return _discoverShopsForUid(uid);
+  }
+
+  @visibleForTesting
+  static String? uidFromIdToken(String idToken) {
     try {
-      final auth = await _authenticateAndStoreTokens(email, password);
-      if (!auth.success) {
-        return CloudSyncLinkResult(success: false, error: auth.error);
-      }
-      final uid = auth.uid!;
+      final parts = idToken.split('.');
+      if (parts.length != 3) return null;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      ) as Map<String, dynamic>;
+      return (payload['user_id'] ?? payload['sub']) as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<CloudSyncLinkResult> _discoverShopsForUid(String uid) async {
+    try {
       final idToken = (await _getValidToken())!;
 
       // Query shops owned by this user AND shops where user is admin

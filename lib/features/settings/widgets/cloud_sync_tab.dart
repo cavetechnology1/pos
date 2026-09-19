@@ -5,6 +5,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
+import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
 class CloudSyncTab extends ConsumerStatefulWidget {
@@ -90,7 +91,19 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         .linkAccount(email, password);
     if (!mounted) return;
     setState(() => _isLinking = false);
+    _handleShopDiscovery(t, result);
+  }
 
+  Future<void> _onGoogleSignedIn(AppLocalizations t) async {
+    setState(() => _isLinking = true);
+    final result =
+        await ref.read(cloudSyncServiceProvider).discoverShopsForSignedInAccount();
+    if (!mounted) return;
+    setState(() => _isLinking = false);
+    _handleShopDiscovery(t, result);
+  }
+
+  void _handleShopDiscovery(AppLocalizations t, CloudSyncLinkResult result) {
     if (result.success && result.needsShopSelection) {
       setState(() {
         _authShops = result.shops;
@@ -835,6 +848,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
             () => setState(() => _obscurePassword = !_obscurePassword),
         onFetchShops: () => _fetchShops(t),
         onForgotPassword: () => _forgotPassword(t),
+        onGoogleSignedIn: () => _onGoogleSignedIn(t),
         onCancel: _isChangingShop ? _cancelShopSelection : null,
         t: t,
       );
@@ -1269,6 +1283,7 @@ class _LinkFormWidget extends StatelessWidget {
     required this.onToggleObscure,
     required this.onFetchShops,
     required this.onForgotPassword,
+    required this.onGoogleSignedIn,
     required this.onCancel,
     required this.t,
   });
@@ -1281,6 +1296,7 @@ class _LinkFormWidget extends StatelessWidget {
   final VoidCallback onToggleObscure;
   final VoidCallback onFetchShops;
   final VoidCallback onForgotPassword;
+  final Future<void> Function() onGoogleSignedIn;
   final VoidCallback? onCancel;
   final AppLocalizations t;
 
@@ -1307,6 +1323,15 @@ class _LinkFormWidget extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        GoogleDeviceSignIn(onSignedIn: onGoogleSignedIn, enabled: !isLinking),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            t.tr('orSignInWithEmail'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: emailCtrl,
           decoration: InputDecoration(

@@ -15,6 +15,12 @@ const translationsEn = <String, String>{
   'no': 'No',
   'ok': 'OK',
   'import': 'Import',
+  'continueWithGoogle': 'Continue with Google',
+  'googleSignInInstructions':
+      'Your browser opened. Sign in there (Google or password) and press Link Device. If it did not open, go to shops.cave.technology/link-device and enter this code:',
+  'googleSignInWaiting': 'Waiting for you to finish in the browser...',
+  'googleSignInOpenBrowser': 'Open browser again',
+  'orSignInWithEmail': 'or sign in with email',
   'csvMenu': 'CSV',
   'importProductsCsv': 'Import products (CSV)',
   'exportProductsCsv': 'Export products (CSV)',

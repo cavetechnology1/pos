@@ -15,6 +15,12 @@ const translationsAr = <String, String>{
   'no': 'لا',
   'ok': 'موافق',
   'import': 'استيراد',
+  'continueWithGoogle': 'المتابعة باستخدام Google',
+  'googleSignInInstructions':
+      'تم فتح المتصفح. سجّل الدخول هناك (Google أو كلمة المرور) ثم اضغط ربط الجهاز. إذا لم يُفتح، انتقل إلى shops.cave.technology/link-device وأدخل هذا الرمز:',
+  'googleSignInWaiting': 'بانتظار إتمامك الخطوات في المتصفح...',
+  'googleSignInOpenBrowser': 'فتح المتصفح مجدداً',
+  'orSignInWithEmail': 'أو سجّل الدخول بالبريد الإلكتروني',
   'csvMenu': 'CSV',
   'importProductsCsv': 'استيراد المنتجات (CSV)',
   'exportProductsCsv': 'تصدير المنتجات (CSV)',
