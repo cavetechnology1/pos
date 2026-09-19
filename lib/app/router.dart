@@ -59,7 +59,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case Routes.analytics:
       return _page(const AnalyticsScreen());
     case Routes.settings:
-      return _page(const SettingsScreen());
+      return _page(SettingsScreen(initialPage: settings.arguments as String?));
     case Routes.categories:
       return _page(const CategoriesScreen());
     case Routes.brands:

@@ -14,6 +14,53 @@ const translationsEn = <String, String>{
   'yes': 'Yes',
   'no': 'No',
   'ok': 'OK',
+  'settingsGroupShop': 'Shop',
+  'settingsGroupReceiptsDevices': 'Receipts & devices',
+  'settingsGroupLook': 'Look & language',
+  'settingsGroupData': 'Data',
+  'accountAndCloud': 'Account & Cloud',
+  'accountCloudIntro':
+      'Cave POS works fully offline. Sign in only to buy or renew your subscription, or to sync with your phone and the web.',
+  'syncCardOfflineTitle': 'Working offline',
+  'syncCardOfflineBody':
+      'Everything is saved on this device. Sign in below to get your subscription or connect to the cloud.',
+  'syncCardSignedInTitle': 'Signed in as {email}',
+  'syncCardSignedInBody':
+      'This device is not connected to a shop, so nothing is uploaded. Connect one in step 3 to sync with your phone and the web.',
+  'syncCardPlanTitle': 'Your plan does not include POS sync',
+  'syncCardPlanBody':
+      'Upgrade at shops.cave.technology to sync this device. Sales keep being saved here in the meantime.',
+  'syncCardNoInternetTitle': 'No internet connection',
+  'syncCardNoInternetBody': 'Changes waiting: {n}. They are saved on this device and will upload automatically when you are back online.',
+  'syncCardNoInternetNothing':
+      'Nothing is waiting. Syncing resumes automatically when you are back online.',
+  'syncCardUploadingTitle': 'Waiting to upload: {n}',
+  'syncCardUploadingBody':
+      'They upload automatically every few seconds. Press Sync now to do it immediately.',
+  'syncCardSyncedTitle': 'Everything is synced',
+  'syncCardSyncedBody': 'Connected to {shop}. Last synced: {when}.',
+  'syncNow': 'Sync now',
+  'syncingProgress': 'Syncing... {step} / {total}',
+  'syncAgoNever': 'not yet',
+  'syncAgoJustNow': 'just now',
+  'syncAgoMinutes': '{n} min ago',
+  'syncAgoHours': '{n} h ago',
+  'syncAgoDays': '{n} d ago',
+  'stepSignIn': 'Sign in',
+  'stepSubscription': 'POS subscription',
+  'stepCloud': 'Cloud sync (optional)',
+  'stepNotSignedIn': 'Not signed in',
+  'stepNeedsSignIn': 'Sign in first',
+  'stepSubscriptionActive': '{plan} - valid until {date}',
+  'stepSubscriptionNone': 'No active subscription',
+  'stepCloudConnected': 'Connected to {shop}',
+  'stepCloudNone': 'Not connected - everything stays on this device',
+  'firstRunChoiceTitle': 'How will you use Cave POS?',
+  'firstRunOffline': 'Offline only',
+  'firstRunOfflineDesc':
+      'Everything stays on this device. You only need internet to buy a subscription.',
+  'firstRunCloud': 'Connect to the cloud',
+  'firstRunCloudDesc': 'Sign in to sync with your phone and the web.',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':
@@ -27,9 +74,11 @@ const translationsEn = <String, String>{
   'downloadCsvTemplate': 'Download CSV template',
   'csvSavedTo': 'Saved to {path}',
   'csvExported': 'Exported {count} products to {path}',
-  'csvMissingColumns': 'This file is missing required column(s): {columns}. Download the template to see the expected format.',
+  'csvMissingColumns':
+      'This file is missing required column(s): {columns}. Download the template to see the expected format.',
   'csvNoRows': 'No products found in this file.',
-  'csvConfirmImport': '{count} product(s) ready to import. Products matching an existing SKU or barcode are updated; the rest are added.',
+  'csvConfirmImport':
+      '{count} product(s) ready to import. Products matching an existing SKU or barcode are updated; the rest are added.',
   'csvRowsWithProblems': '{count} row(s) have problems and will be skipped:',
   'csvImporting': 'Importing products...',
   'csvImportDone': 'Import finished',
@@ -744,7 +793,8 @@ const translationsEn = <String, String>{
       'Payment page opened in your browser. Complete your payment there - this screen will update on its own once it goes through.',
   'posLicenseWaitingForPayment':
       'Waiting for payment confirmation... this updates automatically, no need to refresh.',
-  'posLicenseActivatedAfterPayment': 'Payment confirmed - your license is now active!',
+  'posLicenseActivatedAfterPayment':
+      'Payment confirmed - your license is now active!',
   'posLicensePerMonth': '/mo',
   'posLicensePerYear': '/yr',
 

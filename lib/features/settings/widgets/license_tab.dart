@@ -17,7 +17,10 @@ import 'settings_shared.dart';
 /// createPosLicensePayment/fetchPosLicenseToken and LicenseService for the
 /// underlying sign-in-once, verify-offline design.
 class LicenseTab extends ConsumerStatefulWidget {
-  const LicenseTab({super.key});
+  const LicenseTab({super.key, this.embedded = false});
+
+  /// Shown inside the Account & Cloud page instead of as its own tab.
+  final bool embedded;
 
   @override
   ConsumerState<LicenseTab> createState() => _LicenseTabState();
@@ -87,6 +90,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
         _isSignedIn = true;
         _signedInEmail = email;
       });
+      ref.invalidate(cloudSyncLinkedEmailProvider);
       await _refreshLicense(t, silent: true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -100,6 +104,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
 
   Future<void> _onGoogleSignedIn(AppLocalizations t) async {
     await _load();
+    ref.invalidate(cloudSyncLinkedEmailProvider);
     if (!mounted) return;
     await _refreshLicense(t, silent: true);
   }
@@ -202,12 +207,14 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
         timer.cancel();
         final cached = await _licenseService.cacheToken(result.token!);
         if (!mounted) return;
-        final license = cached ? await _licenseService.getCachedLicense() : null;
+        final license =
+            cached ? await _licenseService.getCachedLicense() : null;
         if (!mounted) return;
         setState(() {
           _isWaitingForActivation = false;
           if (license != null) _cachedLicense = license;
         });
+        ref.invalidate(posLicenseProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(t.tr('posLicenseActivatedAfterPayment')),
@@ -231,7 +238,9 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     bool silent = false,
   }) async {
     _activationPollTimer?.cancel();
-    if (_isWaitingForActivation) setState(() => _isWaitingForActivation = false);
+    if (_isWaitingForActivation) {
+      setState(() => _isWaitingForActivation = false);
+    }
     setState(() => _isRefreshing = true);
     final result =
         await ref.read(cloudSyncServiceProvider).fetchPosLicenseToken();
@@ -257,6 +266,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
       final license = await _licenseService.getCachedLicense();
       if (!mounted) return;
       setState(() => _cachedLicense = license);
+      ref.invalidate(posLicenseProvider);
       if (!silent) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -273,95 +283,89 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
 
-    return SingleChildScrollView(
-      padding: kSettingsPagePadding,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SettingsSectionCard(
-                title: t.tr('posLicenseTitle'),
-                subtitle: t.tr('posLicenseDesc'),
-                child:
-                    _isSignedIn
-                        ? _SignedInStatus(email: _signedInEmail!, cs: cs)
-                        : _SignInForm(
-                          emailCtrl: _emailCtrl,
-                          passwordCtrl: _passwordCtrl,
-                          obscurePassword: _obscurePassword,
-                          isSigningIn: _isSigningIn,
-                          onToggleObscure:
-                              () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                          onSignIn: () => _signIn(t),
-                          onForgotPassword: () => _forgotPassword(t),
-                          onGoogleSignedIn: () => _onGoogleSignedIn(t),
-                          t: t,
-                        ),
-              ),
-
-              if (_isSignedIn) ...[
-                kSettingsSectionGap,
-                SettingsSectionCard(
-                  title: t.tr('posLicenseCurrentPlan'),
-                  child: _LicenseStatus(
-                    license: _cachedLicense,
-                    licenseService: _licenseService,
-                    isRefreshing: _isRefreshing,
-                    onRefresh: () => _refreshLicense(t),
-                    t: t,
-                    cs: cs,
-                  ),
-                ),
-                kSettingsSectionGap,
-                SettingsSectionCard(
-                  title: t.tr('posLicenseChoosePlan'),
-                  child: _PlanPicker(
-                    plans: _plans,
-                    selectedPlan: _selectedPlan,
-                    isPaying: _isPaying,
-                    onPlanChanged:
-                        (plan) => setState(() => _selectedPlan = plan),
-                    onPay: () => _pay(t),
-                    t: t,
-                    cs: cs,
-                  ),
-                ),
-                if (_isWaitingForActivation) ...[
-                  kSettingsSectionGap,
-                  Card(
-                    color: cs.secondaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: cs.onSecondaryContainer,
-                            ),
+    return settingsTabBody(
+      embedded: widget.embedded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsSectionCard(
+            title: t.tr('posLicenseTitle'),
+            subtitle: t.tr('posLicenseDesc'),
+            child:
+                _isSignedIn
+                    ? _SignedInStatus(email: _signedInEmail!, cs: cs)
+                    : _SignInForm(
+                      emailCtrl: _emailCtrl,
+                      passwordCtrl: _passwordCtrl,
+                      obscurePassword: _obscurePassword,
+                      isSigningIn: _isSigningIn,
+                      onToggleObscure:
+                          () => setState(
+                            () => _obscurePassword = !_obscurePassword,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              t.tr('posLicenseWaitingForPayment'),
-                              style: TextStyle(color: cs.onSecondaryContainer),
-                            ),
-                          ),
-                        ],
-                      ),
+                      onSignIn: () => _signIn(t),
+                      onForgotPassword: () => _forgotPassword(t),
+                      onGoogleSignedIn: () => _onGoogleSignedIn(t),
+                      t: t,
                     ),
-                  ),
-                ],
-              ],
-            ],
           ),
-        ),
+
+          if (_isSignedIn) ...[
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              title: t.tr('posLicenseCurrentPlan'),
+              child: _LicenseStatus(
+                license: _cachedLicense,
+                licenseService: _licenseService,
+                isRefreshing: _isRefreshing,
+                onRefresh: () => _refreshLicense(t),
+                t: t,
+                cs: cs,
+              ),
+            ),
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              title: t.tr('posLicenseChoosePlan'),
+              child: _PlanPicker(
+                plans: _plans,
+                selectedPlan: _selectedPlan,
+                isPaying: _isPaying,
+                onPlanChanged: (plan) => setState(() => _selectedPlan = plan),
+                onPay: () => _pay(t),
+                t: t,
+                cs: cs,
+              ),
+            ),
+            if (_isWaitingForActivation) ...[
+              kSettingsSectionGap,
+              Card(
+                color: cs.secondaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: cs.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          t.tr('posLicenseWaitingForPayment'),
+                          style: TextStyle(color: cs.onSecondaryContainer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }
@@ -402,10 +406,7 @@ class _SignInForm extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
-        GoogleDeviceSignIn(
-          onSignedIn: onGoogleSignedIn,
-          enabled: !isSigningIn,
-        ),
+        GoogleDeviceSignIn(onSignedIn: onGoogleSignedIn, enabled: !isSigningIn),
         const SizedBox(height: 12),
         Center(
           child: Text(

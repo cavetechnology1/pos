@@ -755,7 +755,12 @@ class AppShell extends ConsumerWidget {
 
     return Material(
       color: isOnline ? cs.secondaryContainer : cs.errorContainer,
-      child: Padding(
+      child: InkWell(
+        onTap: () => Navigator.of(context).pushReplacementNamed(
+          Routes.settings,
+          arguments: 'accountCloud',
+        ),
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -775,6 +780,7 @@ class AppShell extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

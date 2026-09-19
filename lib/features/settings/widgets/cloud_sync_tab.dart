@@ -9,7 +9,10 @@ import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
 class CloudSyncTab extends ConsumerStatefulWidget {
-  const CloudSyncTab({super.key});
+  const CloudSyncTab({super.key, this.embedded = false});
+
+  /// Shown inside the Account & Cloud page instead of as its own tab.
+  final bool embedded;
 
   @override
   ConsumerState<CloudSyncTab> createState() => _CloudSyncTabState();
@@ -60,6 +63,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     if (!mounted) return;
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(cloudSyncPendingCountProvider);
+    ref.invalidate(cloudSyncEnabledProvider);
   }
 
   @override
@@ -97,7 +101,9 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
   Future<void> _onGoogleSignedIn(AppLocalizations t) async {
     setState(() => _isLinking = true);
     final result =
-        await ref.read(cloudSyncServiceProvider).discoverShopsForSignedInAccount();
+        await ref
+            .read(cloudSyncServiceProvider)
+            .discoverShopsForSignedInAccount();
     if (!mounted) return;
     setState(() => _isLinking = false);
     _handleShopDiscovery(t, result);
@@ -854,192 +860,186 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: kSettingsPagePadding,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Account Link Section ────────────────────────
-              SettingsSectionCard(
-                title: t.tr('cloudSyncAccount'),
-                subtitle: t.tr('cloudSyncDesc'),
-                child: emailAsync.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('${t.tr("error")}: $e'),
-                  data: (_) => accountChild,
-                ),
-              ),
-
-              if (isLinked && _authShops == null && !_isChangingShop) ...[
-                kSettingsSectionGap,
-
-                // ── Upgrade Required Banner ───────────────────
-                if (!posSyncEnabled) _UpgradeRequiredCard(t: t, cs: cs),
-
-                if (!posSyncEnabled) kSettingsSectionGap,
-
-                // ── Full Sync Button ─────────────────────────
-                SettingsSectionCard(
-                  title: t.tr('cloudSyncFullSync'),
-                  child: Column(
-                    children: [
-                      if (_isFullSyncing) ...[
-                        Text(
-                          _fullSyncStepName,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value:
-                              _fullSyncTotal > 0
-                                  ? _fullSyncStep / _fullSyncTotal
-                                  : null,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '$_fullSyncStep / $_fullSyncTotal',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(color: cs.primary),
-                        ),
-                      ] else
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed:
-                                posSyncEnabled ? () => _fullSync(t) : null,
-                            icon: const Icon(Icons.sync, size: 18),
-                            label: Text(t.tr('cloudSyncFullSync')),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                kSettingsSectionGap,
-
-                // ── Sync Status Section ──────────────────────
-                SettingsSectionCard(
-                  title: t.tr('cloudSyncStatus'),
-                  subtitle: t.tr('cloudSyncStatusDesc'),
-                  child: statusAsync.when(
-                    loading: () => const LinearProgressIndicator(),
-                    error: (e, _) => Text('${t.tr("error")}: $e'),
-                    data:
-                        (status) => Column(
-                          children: [
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncProducts'),
-                              lastSync: status.lastProductSync,
-                              isSyncing: _isSyncingProducts,
-                              currentProgress: _productsCurrent,
-                              totalProgress: _productsTotal,
-                              onSync: () => _syncProducts(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            const Divider(height: 16),
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncCustomers'),
-                              lastSync: status.lastCustomerSync,
-                              isSyncing: _isSyncingCustomers,
-                              currentProgress: _customersCurrent,
-                              totalProgress: _customersTotal,
-                              onSync: () => _syncCustomers(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            const Divider(height: 16),
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncCurrencies'),
-                              lastSync: status.lastCurrencySync,
-                              isSyncing: _isSyncingCurrencies,
-                              currentProgress: _currenciesCurrent,
-                              totalProgress: _currenciesTotal,
-                              onSync: () => _syncCurrencies(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            const Divider(height: 16),
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncCategories'),
-                              lastSync: status.lastCategorySync,
-                              isSyncing: _isSyncingCategories,
-                              currentProgress: _categoriesCurrent,
-                              totalProgress: _categoriesTotal,
-                              onSync: () => _syncCategories(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            const Divider(height: 16),
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncBrands'),
-                              lastSync: status.lastBrandSync,
-                              isSyncing: _isSyncingBrands,
-                              currentProgress: _brandsCurrent,
-                              totalProgress: _brandsTotal,
-                              onSync: () => _syncBrands(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            const Divider(height: 16),
-                            _SyncStatusRow(
-                              label: t.tr('cloudSyncSyncOrders'),
-                              lastSync: status.lastOrderSync,
-                              isSyncing: _isSyncingOrders,
-                              currentProgress: _ordersCurrent,
-                              totalProgress: _ordersTotal,
-                              onSync: () => _syncOrders(t),
-                              enabled: posSyncEnabled,
-                              t: t,
-                            ),
-                            if (status.lastOrderPush != null) ...[
-                              const Divider(height: 16),
-                              _LastSyncInfo(
-                                label: t.tr('cloudSyncLastOrderPush'),
-                                lastSync: status.lastOrderPush,
-                                t: t,
-                              ),
-                            ],
-                            if (status.pendingCount > 0) ...[
-                              const Divider(height: 16),
-                              _PendingUploadsRow(
-                                count: status.pendingCount,
-                                isRetrying: _isRetrying,
-                                onRetry: () => _retryPending(t),
-                                t: t,
-                                cs: cs,
-                                currentProgress: _retryingCurrent,
-                                totalProgress: _retryingTotal,
-                              ),
-                            ] else if (status.lastOrderPush != null) ...[
-                              const Divider(height: 16),
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.check_circle_outline,
-                                    size: 16,
-                                    color: Colors.green,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    t.tr('cloudSyncEverythingSynced'),
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: Colors.green),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                  ),
-                ),
-              ],
-            ],
+    return settingsTabBody(
+      embedded: widget.embedded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Account Link Section ────────────────────────
+          SettingsSectionCard(
+            title: t.tr('cloudSyncAccount'),
+            subtitle: t.tr('cloudSyncDesc'),
+            child: emailAsync.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (e, _) => Text('${t.tr("error")}: $e'),
+              data: (_) => accountChild,
+            ),
           ),
-        ),
+
+          if (isLinked && _authShops == null && !_isChangingShop) ...[
+            kSettingsSectionGap,
+
+            // ── Upgrade Required Banner ───────────────────
+            if (!posSyncEnabled) _UpgradeRequiredCard(t: t, cs: cs),
+
+            if (!posSyncEnabled) kSettingsSectionGap,
+
+            // ── Full Sync Button ─────────────────────────
+            SettingsSectionCard(
+              title: t.tr('cloudSyncFullSync'),
+              child: Column(
+                children: [
+                  if (_isFullSyncing) ...[
+                    Text(
+                      _fullSyncStepName,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value:
+                          _fullSyncTotal > 0
+                              ? _fullSyncStep / _fullSyncTotal
+                              : null,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$_fullSyncStep / $_fullSyncTotal',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: cs.primary),
+                    ),
+                  ] else
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: posSyncEnabled ? () => _fullSync(t) : null,
+                        icon: const Icon(Icons.sync, size: 18),
+                        label: Text(t.tr('cloudSyncFullSync')),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            kSettingsSectionGap,
+
+            // ── Sync Status Section ──────────────────────
+            SettingsSectionCard(
+              title: t.tr('cloudSyncStatus'),
+              subtitle: t.tr('cloudSyncStatusDesc'),
+              child: statusAsync.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (e, _) => Text('${t.tr("error")}: $e'),
+                data:
+                    (status) => Column(
+                      children: [
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncProducts'),
+                          lastSync: status.lastProductSync,
+                          isSyncing: _isSyncingProducts,
+                          currentProgress: _productsCurrent,
+                          totalProgress: _productsTotal,
+                          onSync: () => _syncProducts(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        const Divider(height: 16),
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncCustomers'),
+                          lastSync: status.lastCustomerSync,
+                          isSyncing: _isSyncingCustomers,
+                          currentProgress: _customersCurrent,
+                          totalProgress: _customersTotal,
+                          onSync: () => _syncCustomers(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        const Divider(height: 16),
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncCurrencies'),
+                          lastSync: status.lastCurrencySync,
+                          isSyncing: _isSyncingCurrencies,
+                          currentProgress: _currenciesCurrent,
+                          totalProgress: _currenciesTotal,
+                          onSync: () => _syncCurrencies(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        const Divider(height: 16),
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncCategories'),
+                          lastSync: status.lastCategorySync,
+                          isSyncing: _isSyncingCategories,
+                          currentProgress: _categoriesCurrent,
+                          totalProgress: _categoriesTotal,
+                          onSync: () => _syncCategories(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        const Divider(height: 16),
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncBrands'),
+                          lastSync: status.lastBrandSync,
+                          isSyncing: _isSyncingBrands,
+                          currentProgress: _brandsCurrent,
+                          totalProgress: _brandsTotal,
+                          onSync: () => _syncBrands(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        const Divider(height: 16),
+                        _SyncStatusRow(
+                          label: t.tr('cloudSyncSyncOrders'),
+                          lastSync: status.lastOrderSync,
+                          isSyncing: _isSyncingOrders,
+                          currentProgress: _ordersCurrent,
+                          totalProgress: _ordersTotal,
+                          onSync: () => _syncOrders(t),
+                          enabled: posSyncEnabled,
+                          t: t,
+                        ),
+                        if (status.lastOrderPush != null) ...[
+                          const Divider(height: 16),
+                          _LastSyncInfo(
+                            label: t.tr('cloudSyncLastOrderPush'),
+                            lastSync: status.lastOrderPush,
+                            t: t,
+                          ),
+                        ],
+                        if (status.pendingCount > 0) ...[
+                          const Divider(height: 16),
+                          _PendingUploadsRow(
+                            count: status.pendingCount,
+                            isRetrying: _isRetrying,
+                            onRetry: () => _retryPending(t),
+                            t: t,
+                            cs: cs,
+                            currentProgress: _retryingCurrent,
+                            totalProgress: _retryingTotal,
+                          ),
+                        ] else if (status.lastOrderPush != null) ...[
+                          const Divider(height: 16),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline,
+                                size: 16,
+                                color: Colors.green,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                t.tr('cloudSyncEverythingSynced'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: Colors.green),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

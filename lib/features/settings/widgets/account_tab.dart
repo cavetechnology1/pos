@@ -14,7 +14,10 @@ import 'settings_shared.dart';
 /// instead of it only ever surfacing as a side effect of linking a shop or
 /// buying a license.
 class AccountTab extends ConsumerStatefulWidget {
-  const AccountTab({super.key});
+  const AccountTab({super.key, this.embedded = false});
+
+  /// Shown inside the Account & Cloud page instead of as its own tab.
+  final bool embedded;
 
   @override
   ConsumerState<AccountTab> createState() => _AccountTabState();
@@ -79,6 +82,12 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     }
   }
 
+  Future<void> _afterSignIn() async {
+    await _load();
+    ref.invalidate(cloudSyncLinkedEmailProvider);
+    ref.invalidate(posLicenseProvider);
+  }
+
   Future<void> _signIn(AppLocalizations t) async {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
@@ -93,7 +102,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 
     if (result.success) {
       _passwordCtrl.clear();
-      await _load();
+      await _afterSignIn();
     } else {
       _showSnack(result.error ?? t.tr('error'), isError: true);
     }
@@ -182,6 +191,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(cloudSyncPosSyncEnabledProvider);
     ref.invalidate(cloudSyncPendingCountProvider);
+    ref.invalidate(cloudSyncEnabledProvider);
+    ref.invalidate(posLicenseProvider);
     _showSnack(t.tr('accountSignedOut'));
   }
 
@@ -213,7 +224,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
           () => setState(() => _obscurePassword = !_obscurePassword),
       onSignIn: () => _signIn(t),
       onForgotPassword: () => _forgotPassword(t),
-      onGoogleSignedIn: _load,
+      onGoogleSignedIn: _afterSignIn,
       t: t,
     );
   }
@@ -223,118 +234,107 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
 
-    return SingleChildScrollView(
-      padding: kSettingsPagePadding,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SettingsSectionCard(
-                title: t.tr('accountTitle'),
-                subtitle: t.tr('accountDesc'),
-                child: _buildIdentityCardChild(t, cs),
-              ),
-
-              if (_isSignedIn) ...[
-                kSettingsSectionGap,
-                SettingsSectionCard(
-                  title: t.tr('accountProfile'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextField(
-                        controller: _nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('accountDisplayName'),
-                          prefixIcon: const Icon(Icons.badge_outlined),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_isSavingName)
-                        const LinearProgressIndicator()
-                      else
-                        OutlinedButton.icon(
-                          onPressed: () => _saveName(t),
-                          icon: const Icon(Icons.save_outlined, size: 16),
-                          label: Text(t.tr('accountSaveName')),
-                        ),
-                    ],
-                  ),
-                ),
-                kSettingsSectionGap,
-                SettingsSectionCard(
-                  title: t.tr('accountChangePassword'),
-                  child: _ChangePasswordForm(
-                    currentPasswordCtrl: _currentPasswordCtrl,
-                    newPasswordCtrl: _newPasswordCtrl,
-                    confirmPasswordCtrl: _confirmPasswordCtrl,
-                    obscureCurrent: _obscureCurrentPassword,
-                    obscureNew: _obscureNewPassword,
-                    isChanging: _isChangingPassword,
-                    onToggleObscureCurrent:
-                        () => setState(
-                          () =>
-                              _obscureCurrentPassword =
-                                  !_obscureCurrentPassword,
-                        ),
-                    onToggleObscureNew:
-                        () => setState(
-                          () => _obscureNewPassword = !_obscureNewPassword,
-                        ),
-                    onSubmit: () => _changePassword(t),
-                    onForgotPassword: () => _forgotPassword(t),
-                    t: t,
-                  ),
-                ),
-                kSettingsSectionGap,
-                SettingsSectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_isShopLinked)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.info_outline,
-                                size: 16,
-                                color: cs.outline,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  t.tr('accountSignOutBlockedByShopLink'),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: cs.onSurfaceVariant),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (_isSigningOut)
-                        const LinearProgressIndicator()
-                      else
-                        OutlinedButton.icon(
-                          onPressed: _isShopLinked ? null : () => _signOut(t),
-                          icon: const Icon(Icons.logout, size: 16),
-                          label: Text(t.tr('accountSignOut')),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: cs.error,
-                            side: BorderSide(color: cs.error),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+    return settingsTabBody(
+      embedded: widget.embedded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsSectionCard(
+            title: t.tr('accountTitle'),
+            subtitle: t.tr('accountDesc'),
+            child: _buildIdentityCardChild(t, cs),
           ),
-        ),
+
+          if (_isSignedIn) ...[
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              title: t.tr('accountProfile'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: t.tr('accountDisplayName'),
+                      prefixIcon: const Icon(Icons.badge_outlined),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_isSavingName)
+                    const LinearProgressIndicator()
+                  else
+                    OutlinedButton.icon(
+                      onPressed: () => _saveName(t),
+                      icon: const Icon(Icons.save_outlined, size: 16),
+                      label: Text(t.tr('accountSaveName')),
+                    ),
+                ],
+              ),
+            ),
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              title: t.tr('accountChangePassword'),
+              child: _ChangePasswordForm(
+                currentPasswordCtrl: _currentPasswordCtrl,
+                newPasswordCtrl: _newPasswordCtrl,
+                confirmPasswordCtrl: _confirmPasswordCtrl,
+                obscureCurrent: _obscureCurrentPassword,
+                obscureNew: _obscureNewPassword,
+                isChanging: _isChangingPassword,
+                onToggleObscureCurrent:
+                    () => setState(
+                      () => _obscureCurrentPassword = !_obscureCurrentPassword,
+                    ),
+                onToggleObscureNew:
+                    () => setState(
+                      () => _obscureNewPassword = !_obscureNewPassword,
+                    ),
+                onSubmit: () => _changePassword(t),
+                onForgotPassword: () => _forgotPassword(t),
+                t: t,
+              ),
+            ),
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_isShopLinked)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.info_outline, size: 16, color: cs.outline),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              t.tr('accountSignOutBlockedByShopLink'),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_isSigningOut)
+                    const LinearProgressIndicator()
+                  else
+                    OutlinedButton.icon(
+                      onPressed: _isShopLinked ? null : () => _signOut(t),
+                      icon: const Icon(Icons.logout, size: 16),
+                      label: Text(t.tr('accountSignOut')),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.error,
+                        side: BorderSide(color: cs.error),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -343,11 +343,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 // ── Sub-widgets ──────────────────────────────────────────────────────────────
 
 class _SignedInHeader extends StatelessWidget {
-  const _SignedInHeader({
-    required this.email,
-    required this.cs,
-    this.photoUrl,
-  });
+  const _SignedInHeader({required this.email, required this.cs, this.photoUrl});
 
   final String email;
   final ColorScheme cs;
@@ -359,11 +355,11 @@ class _SignedInHeader extends StatelessWidget {
       children: [
         (photoUrl != null && photoUrl!.isNotEmpty)
             ? CircleAvatar(
-                radius: 11,
-                backgroundColor: cs.primaryContainer,
-                backgroundImage: NetworkImage(photoUrl!),
-                onBackgroundImageError: (_, __) {},
-              )
+              radius: 11,
+              backgroundColor: cs.primaryContainer,
+              backgroundImage: NetworkImage(photoUrl!),
+              onBackgroundImageError: (_, __) {},
+            )
             : Icon(Icons.account_circle, color: cs.primary, size: 22),
         const SizedBox(width: 8),
         Expanded(
@@ -407,10 +403,7 @@ class _AccountSignInForm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GoogleDeviceSignIn(
-          onSignedIn: onGoogleSignedIn,
-          enabled: !isSigningIn,
-        ),
+        GoogleDeviceSignIn(onSignedIn: onGoogleSignedIn, enabled: !isSigningIn),
         const SizedBox(height: 12),
         Center(
           child: Text(

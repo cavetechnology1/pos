@@ -38,9 +38,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _appVersion = value);
   }
 
-  void _onSetupDone(UserSession session) {
+  Future<void> _onSetupDone(UserSession session) async {
     ref.read(currentUserProvider.notifier).state = session;
-    Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+    final t = AppLocalizations.of(context);
+
+    // Sync is a decision the owner makes up front, not something to hunt for
+    // in Settings later. Either way nothing is lost: it can be changed from
+    // Settings > Account & Cloud at any time.
+    final connectCloud = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder:
+          (ctx) => SimpleDialog(
+            title: Text(t.tr('firstRunChoiceTitle')),
+            contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+            children: [
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: ListTile(
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: Text(t.tr('firstRunOffline')),
+                  subtitle: Text(t.tr('firstRunOfflineDesc')),
+                ),
+              ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: Text(t.tr('firstRunCloud')),
+                  subtitle: Text(t.tr('firstRunCloudDesc')),
+                ),
+              ),
+            ],
+          ),
+    );
+    if (!mounted) return;
+
+    if (connectCloud == true) {
+      Navigator.of(
+        context,
+      ).pushReplacementNamed(Routes.settings, arguments: 'accountCloud');
+    } else {
+      Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+    }
   }
 
   Future<void> _checkAuthBypass() async {
@@ -300,116 +340,119 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: Stack(
         children: [
           Center(
-            child: _setupRequired
-                ? FirstRunSetupCard(onDone: _onSetupDone)
-                : Card(
-          elevation: 4,
-          child: Container(
-            width: 400,
-            padding: const EdgeInsets.all(32),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.asset(
-                      'assets/images/cave_logo.png',
-                      width: 80,
-                      height: 80,
-                      errorBuilder:
-                          (_, __, ___) => Icon(
-                            Icons.storefront,
-                            size: 64,
-                            color: cs.primary,
-                          ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    t.tr('appTitle'),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    t.tr('brandShort'),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(color: cs.primary),
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _usernameCtrl,
-                    decoration: InputDecoration(
-                      labelText: t.tr('username'),
-                      prefixIcon: const Icon(Icons.person),
-                    ),
-                    textInputAction: TextInputAction.next,
-                    validator:
-                        (v) =>
-                            v == null || v.isEmpty
-                                ? t.tr('requiredField')
-                                : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordCtrl,
-                    decoration: InputDecoration(
-                      labelText: t.tr('password'),
-                      prefixIcon: const Icon(Icons.lock),
-                    ),
-                    obscureText: true,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _login(),
-                    validator:
-                        (v) =>
-                            v == null || v.isEmpty
-                                ? t.tr('requiredField')
-                                : null,
-                  ),
-                  const SizedBox(height: 8),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(_error!, style: TextStyle(color: cs.error)),
-                    ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _loading ? null : _login,
-                      child:
-                          _loading
-                              ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+            child:
+                _setupRequired
+                    ? FirstRunSetupCard(onDone: _onSetupDone)
+                    : Card(
+                      elevation: 4,
+                      child: Container(
+                        width: 400,
+                        padding: const EdgeInsets.all(32),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Image.asset(
+                                  'assets/images/cave_logo.png',
+                                  width: 80,
+                                  height: 80,
+                                  errorBuilder:
+                                      (_, __, ___) => Icon(
+                                        Icons.storefront,
+                                        size: 64,
+                                        color: cs.primary,
+                                      ),
                                 ),
-                              )
-                              : Text(t.tr('loginButton')),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                t.tr('appTitle'),
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                t.tr('brandShort'),
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(color: cs.primary),
+                              ),
+                              const SizedBox(height: 24),
+                              TextFormField(
+                                controller: _usernameCtrl,
+                                decoration: InputDecoration(
+                                  labelText: t.tr('username'),
+                                  prefixIcon: const Icon(Icons.person),
+                                ),
+                                textInputAction: TextInputAction.next,
+                                validator:
+                                    (v) =>
+                                        v == null || v.isEmpty
+                                            ? t.tr('requiredField')
+                                            : null,
+                              ),
+                              const SizedBox(height: 16),
+                              TextFormField(
+                                controller: _passwordCtrl,
+                                decoration: InputDecoration(
+                                  labelText: t.tr('password'),
+                                  prefixIcon: const Icon(Icons.lock),
+                                ),
+                                obscureText: true,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _login(),
+                                validator:
+                                    (v) =>
+                                        v == null || v.isEmpty
+                                            ? t.tr('requiredField')
+                                            : null,
+                              ),
+                              const SizedBox(height: 8),
+                              if (_error != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(color: cs.error),
+                                  ),
+                                ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 48,
+                                child: FilledButton(
+                                  onPressed: _loading ? null : _login,
+                                  child:
+                                      _loading
+                                          ? const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                          : Text(t.tr('loginButton')),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                onPressed: _recoverWithKey,
+                                child: Text(
+                                  t.tr('forgotCredentialsUseRecoveryKey'),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${t.tr('appVersion')}: $_appVersion',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: cs.outline),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _recoverWithKey,
-                    child: Text(t.tr('forgotCredentialsUseRecoveryKey')),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${t.tr('appVersion')}: $_appVersion',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: cs.outline),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
           ),
           // Language toggle — top-right corner
           Positioned(
@@ -420,7 +463,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               icon: const Icon(Icons.language, size: 16),
               label: Text(isAr ? 'English' : 'العربية'),
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 textStyle: const TextStyle(fontSize: 13),
               ),
             ),

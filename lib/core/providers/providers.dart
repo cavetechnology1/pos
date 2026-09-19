@@ -18,6 +18,7 @@ import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/services/barcode_generator_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -286,6 +287,12 @@ final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
     lastBrandSync: await service.getLastBrandSync(),
     pendingCount: await service.getTotalPendingCount(),
   );
+});
+
+/// The verified, locally cached POS license (null = none). Invalidate after
+/// anything that changes it (buying, refreshing, signing out).
+final posLicenseProvider = FutureProvider<LicensePayload?>((ref) async {
+  return LicenseService().getCachedLicense();
 });
 
 /// Whether cloud sync is enabled (linked to a shop).

@@ -4,7 +4,12 @@ const kSettingsPagePadding = EdgeInsets.all(24);
 const kSettingsSectionGap = SizedBox(height: 16);
 
 class SettingsSectionCard extends StatelessWidget {
-  const SettingsSectionCard({super.key, required this.child, this.title, this.subtitle});
+  const SettingsSectionCard({
+    super.key,
+    required this.child,
+    this.title,
+    this.subtitle,
+  });
 
   final Widget child;
   final String? title;
@@ -37,4 +42,24 @@ class SettingsSectionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A settings page is normally its own scrolling, centered, padded page.
+/// When [embedded] (shown inside another page, like the Account & Cloud
+/// steps) it returns just the content so the host controls scrolling/width.
+Widget settingsTabBody({
+  required bool embedded,
+  required Widget child,
+  double maxWidth = 500,
+}) {
+  if (embedded) return child;
+  return SingleChildScrollView(
+    padding: kSettingsPagePadding,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
+    ),
+  );
 }
