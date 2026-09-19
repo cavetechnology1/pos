@@ -5,6 +5,8 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/features/auth/first_run_setup_card.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -19,6 +21,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordCtrl = TextEditingController();
   bool _loading = false;
   bool _checkingBypass = true;
+  bool _setupRequired = false;
   String? _error;
   String _appVersion = 'v-';
 
@@ -35,7 +38,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _appVersion = value);
   }
 
+  void _onSetupDone(UserSession session) {
+    ref.read(currentUserProvider.notifier).state = session;
+    Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+  }
+
   Future<void> _checkAuthBypass() async {
+    // A fresh install must create its own owner account before anything
+    // else - even ahead of the auth-bypass shortcut, which would otherwise
+    // drop straight into the factory account.
+    if (await ref.read(authServiceProvider).isFirstRunSetupRequired()) {
+      if (!mounted) return;
+      setState(() {
+        _setupRequired = true;
+        _checkingBypass = false;
+      });
+      return;
+    }
+
     final prefs = ref.read(preferencesServiceProvider);
     final bypass = await prefs.getBool('auth_bypass_enabled') ?? false;
     if (!mounted) return;
@@ -280,7 +300,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: Stack(
         children: [
           Center(
-            child: Card(
+            child: _setupRequired
+                ? FirstRunSetupCard(onDone: _onSetupDone)
+                : Card(
           elevation: 4,
           child: Container(
             width: 400,
@@ -372,11 +394,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    t.tr('loginHint'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: _recoverWithKey,
                     child: Text(t.tr('forgotCredentialsUseRecoveryKey')),

@@ -61,7 +61,16 @@ const translationsAr = <String, String>{
   'loginTitle': 'نقطة مبيع كهف',
   'loginSubtitle': 'سجّل الدخول إلى حسابك',
   'loginButton': 'دخول',
-  'loginHint': r'الافتراضي: admin / P@$$w0rd2026#',
+  'setupWelcomeTitle': 'مرحباً بك في نقطة مبيع كهف',
+  'setupWelcomeSubtitle':
+      'أنشئ حساب المالك للبدء. ستستخدم هذه البيانات لتسجيل الدخول على هذا الجهاز.',
+  'setupYourName': 'اسمك',
+  'setupUsernameMin': 'يجب أن يتكون اسم المستخدم من 3 أحرف على الأقل.',
+  'setupCreateAccount': 'إنشاء الحساب والمتابعة',
+  'setupRecoveryKeyTitle': 'احفظ مفتاح الاسترداد',
+  'setupRecoveryKeyBody':
+      'إذا نسيت كلمة المرور يوماً، فهذا المفتاح هو الطريقة الوحيدة للعودة. دوّنه أو انسخه في مكان آمن - ويمكنك أيضاً إيجاده لاحقاً في الإعدادات.',
+  'setupRecoveryKeySaved': 'لقد حفظته',
   'loginError': 'اسم المستخدم أو كلمة المرور غير صحيحة',
   'brandShort': 'كهف',
   'brandDisplay': 'Cave | كهف',

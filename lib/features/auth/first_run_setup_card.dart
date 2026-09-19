@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+
+/// Shown instead of the login form on a fresh install: the owner creates
+/// their own credentials rather than signing in with a factory password.
+class FirstRunSetupCard extends ConsumerStatefulWidget {
+  const FirstRunSetupCard({super.key, required this.onDone});
+
+  final void Function(UserSession session) onDone;
+
+  @override
+  ConsumerState<FirstRunSetupCard> createState() => _FirstRunSetupCardState();
+}
+
+class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _saving = false;
+  bool _obscure = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _usernameCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(AppLocalizations t) async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final session = await ref
+          .read(authServiceProvider)
+          .completeFirstRunSetup(
+            displayName: _nameCtrl.text,
+            username: _usernameCtrl.text,
+            password: _passwordCtrl.text,
+          );
+      if (!mounted) return;
+      await _showRecoveryKey(t);
+      if (!mounted) return;
+      widget.onDone(session);
+    } on ArgumentError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '${e.message}';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '$e';
+      });
+    }
+  }
+
+  Future<void> _showRecoveryKey(AppLocalizations t) async {
+    final key = await ref.read(ownerRecoveryKeyProvider.future);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('setupRecoveryKeyTitle')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.tr('setupRecoveryKeyBody')),
+                const SizedBox(height: 12),
+                SelectableText(
+                  key,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () => Clipboard.setData(ClipboardData(text: key)),
+                icon: const Icon(Icons.copy, size: 16),
+                label: Text(t.tr('copy')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('setupRecoveryKeySaved')),
+              ),
+            ],
+          ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 4,
+      child: Container(
+        width: 420,
+        padding: const EdgeInsets.all(32),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Icons.storefront, size: 56, color: cs.primary),
+              const SizedBox(height: 12),
+              Text(
+                t.tr('setupWelcomeTitle'),
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                t.tr('setupWelcomeSubtitle'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 24),
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: InputDecoration(
+                  labelText: t.tr('setupYourName'),
+                  prefixIcon: const Icon(Icons.badge_outlined),
+                ),
+                textInputAction: TextInputAction.next,
+                validator:
+                    (v) =>
+                        v == null || v.trim().isEmpty
+                            ? t.tr('requiredField')
+                            : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _usernameCtrl,
+                decoration: InputDecoration(
+                  labelText: t.tr('username'),
+                  prefixIcon: const Icon(Icons.person),
+                ),
+                textInputAction: TextInputAction.next,
+                validator:
+                    (v) =>
+                        v == null || v.trim().length < 3
+                            ? t.tr('setupUsernameMin')
+                            : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _passwordCtrl,
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                  labelText: t.tr('password'),
+                  prefixIcon: const Icon(Icons.lock),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscure ? Icons.visibility_off : Icons.visibility,
+                    ),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+                textInputAction: TextInputAction.next,
+                validator:
+                    (v) =>
+                        v == null || v.length < 8
+                            ? t.tr('passwordMinLength')
+                            : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _confirmCtrl,
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                  labelText: t.tr('confirmPassword'),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(t),
+                validator:
+                    (v) =>
+                        v != _passwordCtrl.text
+                            ? t.tr('passwordsDoNotMatch')
+                            : null,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!, style: TextStyle(color: cs.error)),
+              ],
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: _saving ? null : () => _submit(t),
+                  child:
+                      _saving
+                          ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                          : Text(t.tr('setupCreateAccount')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

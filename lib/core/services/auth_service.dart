@@ -34,6 +34,85 @@ class AuthService {
     }
   }
 
+  /// The password every fresh install used to ship with. Only kept so an
+  /// install that still has it can be detected and forced through setup -
+  /// it is never shown to the user.
+  static const _factoryAdminPassword = r'P@$$w0rd2026#';
+
+  /// True while the seeded `admin` account still has the factory password,
+  /// i.e. a brand-new install (or one that never changed it). The login
+  /// screen then makes the owner create their own credentials instead of
+  /// letting anyone in with a publicly known password.
+  Future<bool> isFirstRunSetupRequired() async {
+    final rows = await _db.db.query(
+      'users',
+      where: 'username = ? AND is_active = 1',
+      whereArgs: ['admin'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    return _verifyPassword(
+      _factoryAdminPassword,
+      rows.first['password_hash'] as String,
+    );
+  }
+
+  /// Turns the factory `admin` account into the owner's own account (same
+  /// row, so nothing that references it breaks) and signs them in.
+  Future<UserSession> completeFirstRunSetup({
+    required String displayName,
+    required String username,
+    required String password,
+  }) async {
+    final name = displayName.trim();
+    final user = username.trim();
+    if (name.isEmpty || user.length < 3) {
+      throw ArgumentError('Name and a username of at least 3 characters are required.');
+    }
+    if (password.length < 8) {
+      throw ArgumentError('Password must be at least 8 characters.');
+    }
+    if (password == _factoryAdminPassword) {
+      throw ArgumentError('Choose a different password.');
+    }
+    if (!await isFirstRunSetupRequired()) {
+      throw StateError('First-run setup is already complete.');
+    }
+
+    final adminRows = await _db.db.query(
+      'users',
+      where: 'username = ?',
+      whereArgs: ['admin'],
+      limit: 1,
+    );
+    final id = adminRows.first['id'] as int;
+
+    final clash = await _db.db.query(
+      'users',
+      where: 'username = ? AND id <> ?',
+      whereArgs: [user, id],
+      limit: 1,
+    );
+    if (clash.isNotEmpty) {
+      throw ArgumentError('That username is already taken.');
+    }
+
+    await _db.db.update(
+      'users',
+      {
+        'username': user,
+        'display_name': name,
+        'role': 'owner',
+        'password_hash': _hashPassword(password),
+        'is_active': 1,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    await _log(id, 'first_run_setup', 'Owner account created');
+    return UserSession(id: id, username: user, displayName: name, role: 'owner');
+  }
+
   Future<UserSession?> login(String username, String password) async {
     final rows = await _db.db.query(
       'users',

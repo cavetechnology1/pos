@@ -61,7 +61,16 @@ const translationsEn = <String, String>{
   'loginTitle': 'Cave POS',
   'loginSubtitle': 'Sign in to your account',
   'loginButton': 'Sign In',
-  'loginHint': r'Default: admin / P@$$w0rd2026#',
+  'setupWelcomeTitle': 'Welcome to Cave POS',
+  'setupWelcomeSubtitle':
+      'Create your owner account to get started. You will use these details to sign in on this device.',
+  'setupYourName': 'Your name',
+  'setupUsernameMin': 'Username must be at least 3 characters.',
+  'setupCreateAccount': 'Create account & continue',
+  'setupRecoveryKeyTitle': 'Save your recovery key',
+  'setupRecoveryKeyBody':
+      'If you ever forget your password, this key is the only way back in. Write it down or copy it somewhere safe - you can also find it later in Settings.',
+  'setupRecoveryKeySaved': 'I saved it',
   'loginError': 'Invalid username or password',
   'brandShort': 'Cave',
   'brandDisplay': 'Cave | كهف',

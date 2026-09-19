@@ -614,13 +614,15 @@ class AppDatabase {
       });
     }
 
-    // Default owner account (username: admin)
-    final adminRows = await _db!.query(
-      'users',
-      where: 'username = ?',
-      whereArgs: ['admin'],
-    );
-    if (adminRows.isEmpty) {
+    // Default owner account (username: admin) - only for a database with no
+    // users at all. Keyed on "no users" rather than "no user named admin"
+    // because the owner renames admin during first-run setup; re-seeding on
+    // the missing name would resurrect a second owner with the factory
+    // password on the next launch.
+    final userCount =
+        (await _db!.rawQuery('SELECT COUNT(*) AS c FROM users')).first['c']
+            as int;
+    if (userCount == 0) {
       const defaultHash =
           'a179aeaf886e49b93a1dce43372b40c3ae27411ba07e4aa6a076dff2bd65eae2';
       await _db!.insert('users', {
@@ -631,17 +633,24 @@ class AppDatabase {
         'is_active': 1,
       });
     } else {
-      final displayName = adminRows.first['display_name'] as String?;
-      final updates = <String, Object?>{'role': 'owner', 'is_active': 1};
-      if (displayName == null || displayName.trim().isEmpty) {
-        updates['display_name'] = 'Admin';
-      }
-      await _db!.update(
+      final adminRows = await _db!.query(
         'users',
-        updates,
         where: 'username = ?',
         whereArgs: ['admin'],
       );
+      if (adminRows.isNotEmpty) {
+        final displayName = adminRows.first['display_name'] as String?;
+        final updates = <String, Object?>{'role': 'owner', 'is_active': 1};
+        if (displayName == null || displayName.trim().isEmpty) {
+          updates['display_name'] = 'Admin';
+        }
+        await _db!.update(
+          'users',
+          updates,
+          where: 'username = ?',
+          whereArgs: ['admin'],
+        );
+      }
     }
   }
 
