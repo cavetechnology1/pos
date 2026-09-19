@@ -1688,11 +1688,18 @@ class CloudSyncService {
           }
         }
 
+        // Canonical `costPrice`, falling back to the legacy `cost` key
+        // earlier desktop pushes wrote. null (not 0) when the cloud has
+        // neither - this used to hardcode 0.0 unconditionally, which wiped
+        // any cost price entered locally on every single product pull.
+        final cloudCost =
+            _getDouble(fields['costPrice']) ?? _getDouble(fields['cost']);
+
         final productMap = <String, Object?>{
           'name': name,
           'sku': sku,
           'barcode': barcode,
-          'cost_price': 0.0,
+          if (cloudCost != null) 'cost_price': cloudCost,
           'sell_price': sellPrice,
           'discount_price': discountPrice,
           'description': description,
@@ -3708,7 +3715,13 @@ class CloudSyncService {
         'sku': {'stringValue': p['sku'] as String? ?? ''},
         'barcode': {'stringValue': p['barcode'] as String? ?? ''},
         'price': {'doubleValue': (p['sell_price'] as num?)?.toDouble() ?? 0},
-        'cost': {'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0},
+        // Canonical field name across all three apps (docs/shared-data-
+        // contract.md). Earlier desktop pushes wrote this as `cost`; every
+        // reader now falls back to that legacy key so nothing already in
+        // Firestore is orphaned.
+        'costPrice': {
+          'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0,
+        },
         if (discountPrice != null)
           'discountPrice': {'doubleValue': discountPrice},
         // doubleValue (not integerValue) - a weight-based product's stock
