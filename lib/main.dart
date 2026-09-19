@@ -12,6 +12,8 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/recovery_key_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/sync_scheduler.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
+import 'package:cave_pos/core/services/license_maintenance.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -39,6 +41,8 @@ Future<void> main() async {
     unawaited(BackupService().ensureScheduledAutoBackup(prefs));
     unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
     SyncScheduler(CloudSyncService()).start();
+    TrustedClock.instance.start();
+    LicenseMaintenance().start();
 
     runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
   } catch (e, st) {

@@ -295,6 +295,16 @@ final posLicenseProvider = FutureProvider<LicensePayload?>((ref) async {
   return LicenseService().getCachedLicense();
 });
 
+/// The license judged against the trusted clock, refreshed every minute so
+/// the expiry banner appears without anyone opening Settings.
+final licenseStatusProvider = StreamProvider<LicenseStatus>((ref) async* {
+  final service = LicenseService();
+  while (true) {
+    yield await service.status();
+    await Future<void>.delayed(const Duration(minutes: 1));
+  }
+});
+
 /// Whether cloud sync is enabled (linked to a shop).
 final cloudSyncEnabledProvider = FutureProvider<bool>((ref) async {
   return ref.read(cloudSyncServiceProvider).isSyncEnabled();

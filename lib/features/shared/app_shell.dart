@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
@@ -785,6 +786,76 @@ class AppShell extends ConsumerWidget {
     );
   }
 
+  /// Subscription / clock warnings. Shown for every shop that owns a license,
+  /// offline or not, so nobody first finds out by being unable to add a
+  /// product. Never blocks anything itself - selling always keeps working.
+  Widget? _buildLicenseBanner(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(licenseStatusProvider).valueOrNull;
+    if (status == null || !status.needsAttention) return null;
+
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    final String message;
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+
+    if (status.state == LicenseState.clockVerifyRequired) {
+      message = t.tr('licenseBannerClockVerify');
+      bg = cs.errorContainer;
+      fg = cs.onErrorContainer;
+      icon = Icons.schedule;
+    } else if (status.state == LicenseState.expired) {
+      message = t.tr('licenseBannerExpired');
+      bg = cs.errorContainer;
+      fg = cs.onErrorContainer;
+      icon = Icons.lock_outline;
+    } else if (status.clockWarning) {
+      final hours = status.clock.runtimeLeft.inHours;
+      message = t.tr('licenseBannerClockWarning').replaceAll('{hours}', '$hours');
+      bg = cs.tertiaryContainer;
+      fg = cs.onTertiaryContainer;
+      icon = Icons.schedule;
+    } else if (status.state == LicenseState.inGrace) {
+      message = t
+          .tr('licenseBannerGrace')
+          .replaceAll('{days}', '${status.graceDaysLeft ?? 0}');
+      bg = cs.tertiaryContainer;
+      fg = cs.onTertiaryContainer;
+      icon = Icons.warning_amber;
+    } else {
+      message = t
+          .tr('licenseBannerEndsSoon')
+          .replaceAll('{days}', '${status.daysLeft ?? 0}');
+      bg = cs.secondaryContainer;
+      fg = cs.onSecondaryContainer;
+      icon = Icons.info_outline;
+    }
+
+    return Material(
+      color: bg,
+      child: InkWell(
+        onTap: () => Navigator.of(context).pushReplacementNamed(
+          Routes.settings,
+          arguments: 'accountCloud',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(message, style: TextStyle(fontSize: 12.5, color: fg)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
@@ -793,11 +864,13 @@ class AppShell extends ConsumerWidget {
     final updateResult = updateAsync.valueOrNull;
     final showBanner = updateResult != null && !bannerDismissed;
     final syncStatusBar = _buildSyncStatusBar(context, ref);
+    final licenseBanner = _buildLicenseBanner(context, ref);
 
     return Scaffold(
       body: Column(
         children: [
           if (showBanner) _buildUpdateBanner(context, ref, updateResult, t),
+          if (licenseBanner != null) licenseBanner,
           if (syncStatusBar != null) syncStatusBar,
           Expanded(
             child: CallbackShortcuts(

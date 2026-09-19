@@ -61,6 +61,11 @@ const translationsEn = <String, String>{
       'Everything stays on this device. You only need internet to buy a subscription.',
   'firstRunCloud': 'Connect to the cloud',
   'firstRunCloudDesc': 'Sign in to sync with your phone and the web.',
+  'licenseBannerEndsSoon': 'Your subscription ends soon. Days left: {days}. Connect to the internet to renew.',
+  'licenseBannerGrace': 'Your subscription has ended. Grace days left: {days}. After that, adding new products and customers is blocked. Selling is never blocked.',
+  'licenseBannerExpired': 'Your subscription has ended. Selling, reports and backups still work, but adding new products and customers is blocked until you renew.',
+  'licenseBannerClockWarning': 'This computer\'s date looks wrong. Connect to the internet once to confirm it. Hours of use left before adding new products is blocked: {hours}.',
+  'licenseBannerClockVerify': 'This computer\'s date could not be verified. Connect to the internet once to keep adding products and customers. Selling is never blocked.',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':

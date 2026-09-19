@@ -7,6 +7,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
@@ -546,10 +547,14 @@ class _LicenseStatus extends StatelessWidget {
         ],
       );
     } else {
-      final isPastGrace = licenseService.isPastGrace(l);
-      final now = DateTime.now();
-      final daysRemaining = l.expiresAt.difference(now).inDays;
-      final expired = now.isAfter(l.expiresAt);
+      // Judged against the trusted clock, not the raw OS date.
+      final status = evaluateLicense(l, TrustedClock.instance.lastHealth);
+      final isPastGrace = status.softLocked;
+      final expired =
+          status.state == LicenseState.inGrace ||
+          status.state == LicenseState.expired ||
+          status.state == LicenseState.clockVerifyRequired;
+      final daysRemaining = status.daysLeft ?? 0;
 
       statusLine = Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:basic_utils/basic_utils.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 
 /// A verified desktop POS license, decoded from a signed token issued by
 /// getPosLicenseToken (see functions/posLicense/posLicenseFunctions.js).
@@ -27,6 +28,112 @@ class LicensePayload {
   final Map<String, int?> limits;
   final DateTime expiresAt;
   final DateTime issuedAt;
+}
+
+enum LicenseState {
+  /// No license cached - the free tier applies.
+  none,
+  active,
+
+  /// Active, but ends within [LicenseService.soonDays] days.
+  expiringSoon,
+
+  /// Ended, still inside the grace period (everything keeps working).
+  inGrace,
+
+  /// Ended and past grace: new products/customers are blocked. Selling,
+  /// reports and backups are never blocked.
+  expired,
+
+  /// The computer's date could not be trusted for too long without one
+  /// online check. Same soft lock as [expired].
+  clockVerifyRequired,
+}
+
+class LicenseStatus {
+  const LicenseStatus({
+    required this.state,
+    required this.license,
+    required this.clock,
+    this.daysLeft,
+    this.graceDaysLeft,
+  });
+
+  final LicenseState state;
+  final LicensePayload? license;
+  final ClockHealth clock;
+
+  /// Whole days until the subscription ends (active/expiringSoon only).
+  final int? daysLeft;
+
+  /// Whole days of grace left (inGrace only).
+  final int? graceDaysLeft;
+
+  bool get softLocked =>
+      state == LicenseState.expired || state == LicenseState.clockVerifyRequired;
+
+  /// Clock looks wrong but the owner still has time to fix it with one
+  /// online check.
+  bool get clockWarning =>
+      license != null &&
+      clock.rollbackDetected &&
+      state != LicenseState.clockVerifyRequired;
+
+  bool get needsAttention =>
+      clockWarning ||
+      const {
+        LicenseState.expiringSoon,
+        LicenseState.inGrace,
+        LicenseState.expired,
+        LicenseState.clockVerifyRequired,
+      }.contains(state);
+}
+
+/// Pure decision: what state is this license in, given a clock reading?
+LicenseStatus evaluateLicense(
+  LicensePayload? license,
+  ClockHealth clock, {
+  int graceDays = LicenseService.graceDays,
+  int soonDays = LicenseService.soonDays,
+}) {
+  if (license == null) {
+    return LicenseStatus(state: LicenseState.none, license: null, clock: clock);
+  }
+  if (clock.verifyRequired) {
+    return LicenseStatus(
+      state: LicenseState.clockVerifyRequired,
+      license: license,
+      clock: clock,
+    );
+  }
+
+  final now = clock.effectiveNow;
+  int wholeDays(Duration d) => (d.inMinutes / (60 * 24)).ceil();
+
+  if (now.isBefore(license.expiresAt)) {
+    final left = wholeDays(license.expiresAt.difference(now));
+    return LicenseStatus(
+      state: left <= soonDays ? LicenseState.expiringSoon : LicenseState.active,
+      license: license,
+      clock: clock,
+      daysLeft: left,
+    );
+  }
+
+  final graceEnd = license.expiresAt.add(Duration(days: graceDays));
+  if (!now.isAfter(graceEnd)) {
+    return LicenseStatus(
+      state: LicenseState.inGrace,
+      license: license,
+      clock: clock,
+      graceDaysLeft: wholeDays(graceEnd.difference(now)),
+    );
+  }
+  return LicenseStatus(
+    state: LicenseState.expired,
+    license: license,
+    clock: clock,
+  );
 }
 
 /// Verifies, caches, and locally enforces a signed desktop POS license -
@@ -67,8 +174,12 @@ bQIDAQAB
   };
 
   static const _kCachedToken = 'pos_license_cached_token';
-  static const _graceDays = 7;
+  static const graceDays = 7;
+  static const soonDays = 14;
 
+  LicenseService({TrustedClock? clock}) : _clock = clock ?? TrustedClock.instance;
+
+  final TrustedClock _clock;
   final _prefs = PreferencesService();
 
   /// Verifies a raw token's signature and parses it. Never throws -
@@ -131,24 +242,25 @@ bQIDAQAB
     return verifyAndParse(token);
   }
 
-  bool isPastGrace(LicensePayload license) {
-    final graceEnd = license.expiresAt.add(const Duration(days: _graceDays));
-    return DateTime.now().isAfter(graceEnd);
+  /// The license's state judged against the trusted clock, not the raw OS
+  /// date (see [TrustedClock]).
+  Future<LicenseStatus> status() async {
+    final license = await getCachedLicense();
+    final clock = await _clock.observe();
+    return evaluateLicense(license, clock);
   }
 
   /// Whether one more [resourceType] can be created locally right now.
   /// Only meaningful for offline-mode shops - see the class doc comment.
-  /// A lapsed license past its grace period blocks *all* new creates
-  /// (soft lock: existing sales/POS/reports are untouched by this check,
-  /// only product/category/brand/customer creation goes through it) until
-  /// renewed or reconnected; otherwise falls back to the free tier when
-  /// there's no license at all.
+  /// A lapsed license past its grace period, or a clock that stayed
+  /// unverifiable too long, blocks *all* new creates (soft lock: existing
+  /// sales/POS/reports are untouched by this check, only product/customer
+  /// creation goes through it) until renewed or reconnected; otherwise
+  /// falls back to the free tier when there's no license at all.
   Future<bool> canCreateLocally(String resourceType, int currentLocalCount) async {
-    final license = await getCachedLicense();
-    if (license != null && isPastGrace(license)) {
-      return false;
-    }
-    final limits = license?.limits ?? freeTierLimits;
+    final s = await status();
+    if (s.softLocked) return false;
+    final limits = s.license?.limits ?? freeTierLimits;
     final limit = limits[resourceType];
     if (limit == null || limit == 0 || limit == -1) return true;
     return currentLocalCount < limit;
