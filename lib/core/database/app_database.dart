@@ -26,7 +26,10 @@ class AppDatabase {
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           await db.execute('PRAGMA journal_mode = WAL');
-          await db.execute('PRAGMA synchronous = NORMAL');
+          // FULL: with WAL, NORMAL can drop the last committed sales on a
+          // power cut. A till's write volume makes FULL's cost negligible,
+          // and losing a paid sale is not acceptable.
+          await db.execute('PRAGMA synchronous = FULL');
           await db.execute('PRAGMA temp_store = MEMORY');
           await db.execute('PRAGMA busy_timeout = 5000');
         },
