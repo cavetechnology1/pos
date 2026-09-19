@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cave_pos/core/database/app_database.dart';
@@ -5,6 +6,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/scale_barcode_parser.dart';
+import 'package:cave_pos/core/utils/product_csv.dart';
 
 /// Result of creating a product: [id] is always the local row id (even when
 /// [limitReached] is true a local id would briefly have existed, but it's
@@ -31,6 +33,26 @@ class ScannedProductMatch {
   /// Null for an ordinary exact-barcode match, since no scale decoding was
   /// involved.
   final double? decodedWeightKg;
+}
+
+/// Outcome of [ProductService.importCsvRows].
+class ProductCsvImportSummary {
+  const ProductCsvImportSummary({
+    required this.created,
+    required this.updated,
+    required this.skipped,
+    required this.errors,
+    required this.limitReached,
+  });
+
+  final int created;
+  final int updated;
+  final int skipped;
+  final List<String> errors;
+
+  /// The shop's plan/license product limit stopped the import partway -
+  /// rows after the one that hit it were not attempted.
+  final bool limitReached;
 }
 
 class ProductService {
@@ -372,6 +394,152 @@ class ProductService {
     if (await _cloudSync.isSyncEnabled()) {
       await _cloudSync.pushProductToCloud(p.id);
     }
+  }
+
+  /// Bulk create-or-update from validated CSV rows (see parseProductCsv).
+  /// A row matches an existing product by SKU, else by barcode; anything
+  /// unmatched is created. Category/brand names are matched
+  /// case-insensitively and created on the fly if new. Goes through the
+  /// normal [create]/[update] paths - so pending sync status, license and
+  /// plan limits, and cloud push all behave exactly as if each product
+  /// were added by hand. A bad row is recorded and skipped, never allowed
+  /// to abort the rest of the import.
+  Future<ProductCsvImportSummary> importCsvRows(
+    List<ProductCsvRow> rows, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final profile = await _db.db.query('shop_profile', limit: 1);
+    final baseCurrency =
+        profile.isEmpty
+            ? 'USD'
+            : (profile.first['base_currency'] as String? ?? 'USD');
+
+    final categoryIds = {
+      for (final c in await listCategories()) c.name.toLowerCase(): c.id,
+    };
+    final brandIds = {
+      for (final b in await listBrands()) b.name.toLowerCase(): b.id,
+    };
+
+    Future<int?> resolveCategory(String? name) async {
+      if (name == null) return null;
+      final key = name.toLowerCase();
+      final existing = categoryIds[key];
+      if (existing != null) return existing;
+      final id = await createCategory(name);
+      categoryIds[key] = id;
+      unawaited(_cloudSync.pushCategoryToCloud(id));
+      return id;
+    }
+
+    Future<int?> resolveBrand(String? name) async {
+      if (name == null) return null;
+      final key = name.toLowerCase();
+      final existing = brandIds[key];
+      if (existing != null) return existing;
+      final id = await createBrand(name);
+      brandIds[key] = id;
+      unawaited(_cloudSync.pushBrandToCloud(id));
+      return id;
+    }
+
+    var created = 0, updated = 0, skipped = 0;
+    var limitReached = false;
+    final errors = <String>[];
+
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      try {
+        final categoryId = await resolveCategory(row.categoryName);
+        final brandId = await resolveBrand(row.brandName);
+
+        List<Map<String, Object?>> match = const [];
+        if (row.sku != null) {
+          match = await _db.db.query(
+            'products',
+            where: 'sku = ?',
+            whereArgs: [row.sku],
+            limit: 1,
+          );
+        }
+        if (match.isEmpty && row.barcode != null) {
+          match = await _db.db.query(
+            'products',
+            where: 'barcode = ?',
+            whereArgs: [row.barcode],
+            limit: 1,
+          );
+        }
+
+        if (match.isNotEmpty) {
+          final existing = ProductEntity.fromMap(match.first);
+          await update(
+            existing.copyWith(
+              name: row.name,
+              sellPrice: row.sellPrice,
+              costPrice: row.costPrice,
+              discountPrice: row.discountPrice,
+              stockQty: row.stockQty,
+              barcode: row.barcode,
+              description: row.description,
+              categoryId: categoryId,
+              brandId: brandId,
+              pricingMethod: row.pricingMethod,
+              unit: row.unit,
+              isActive: row.isActive,
+            ),
+          );
+          updated++;
+        } else {
+          final result = await create(
+            ProductEntity(
+              id: 0,
+              name: row.name,
+              // SKU is NOT NULL + UNIQUE: fall back to the barcode, then to
+              // a generated one, so a file with no SKU column still imports.
+              sku:
+                  row.sku ??
+                  row.barcode ??
+                  'IMP-${DateTime.now().millisecondsSinceEpoch}-${row.rowNumber}',
+              barcode: row.barcode ?? '',
+              costPrice: row.costPrice ?? 0,
+              sellPrice: row.sellPrice ?? 0,
+              discountPrice: row.discountPrice,
+              stockQty: row.stockQty ?? 0,
+              lowStockThreshold: 5,
+              currencyCode: baseCurrency,
+              categoryId: categoryId,
+              brandId: brandId,
+              description: row.description,
+              isActive: row.isActive ?? true,
+              pricingMethod: row.pricingMethod ?? 'fixed',
+              unit: row.unit,
+            ),
+          );
+          if (result.limitReached) {
+            limitReached = true;
+            break;
+          }
+          created++;
+        }
+      } catch (e) {
+        skipped++;
+        final message = '$e';
+        errors.add(
+          'Row ${row.rowNumber}: '
+          '${message.contains('UNIQUE') ? "SKU is already used by another product" : message}',
+        );
+      }
+      onProgress?.call(i + 1, rows.length);
+    }
+
+    return ProductCsvImportSummary(
+      created: created,
+      updated: updated,
+      skipped: skipped,
+      errors: errors,
+      limitReached: limitReached,
+    );
   }
 
   Future<void> adjustStock(int productId, double delta) async {

@@ -7,6 +7,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/features/products/product_csv_actions.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/products/label_print_dialog.dart';
 import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
@@ -142,6 +143,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   label: Text(t.tr('bulkGenerateBarcodes')),
                 );
 
+                final csvMenu = buildProductCsvMenu(context, ref);
+
                 if (isCompact) {
                   final compactSortControl = DropdownButtonFormField<String>(
                     initialValue: _sortBy,
@@ -190,6 +193,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ),
+                          csvMenu,
+                          const SizedBox(width: 8),
                           bulkBarcodeButton,
                           const SizedBox(width: 8),
                           addButton,
@@ -238,6 +243,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     sortControl,
                     const SizedBox(width: 6),
                     viewToggle,
+                    const SizedBox(width: 8),
+                    csvMenu,
                     const SizedBox(width: 8),
                     bulkBarcodeButton,
                     const SizedBox(width: 8),
