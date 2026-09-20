@@ -749,6 +749,93 @@ class CloudSyncService {
     }
   }
 
+  // ── Discount codes (POS license / subscription payment) ────────────────
+
+  /// Looks up a global, admin-issued discount code (shopId absent/null) for
+  /// the owner's OWN desktop POS license/subscription payment - the same
+  /// kind of code createPosLicensePayment's discountData accepts, never a
+  /// shop's own checkout coupon (see fetchDiscountCode's doc comment for
+  /// that distinct, shop-scoped kind). This is only ever a preview: the
+  /// charged amount is always computed server-side in
+  /// computeSubscriptionAmount, which re-validates the code from scratch,
+  /// so a stale/expired preview here can never under-charge.
+  Future<({bool found, DiscountCode? code, String? error})>
+  fetchGlobalDiscountCode(String rawCode) async {
+    final token = await _getValidToken();
+    if (token == null) {
+      return (found: false, code: null, error: 'Not signed in.');
+    }
+    try {
+      final res = await _post(
+        Uri.parse('$_firestoreBase:runQuery'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'structuredQuery': {
+            'from': [
+              {'collectionId': 'discount_codes'},
+            ],
+            'where': {
+              'fieldFilter': {
+                'field': {'fieldPath': 'code'},
+                'op': 'EQUAL',
+                'value': {'stringValue': rawCode.trim().toUpperCase()},
+              },
+            },
+          },
+        }),
+      );
+      if (res.statusCode != 200) {
+        return (found: false, code: null, error: 'Could not reach the server.');
+      }
+      final results = jsonDecode(res.body) as List<dynamic>;
+      for (final entry in results) {
+        final doc =
+            (entry as Map<String, dynamic>)['document']
+                as Map<String, dynamic>?;
+        if (doc == null) continue;
+        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+        final docShopId = _getString(fields['shopId']);
+        if (docShopId != null) continue; // a shop's own coupon, not ours
+        final id = (doc['name'] as String).split('/').last;
+        return (
+          found: true,
+          code: DiscountCode(
+            id: id,
+            code: _getString(fields['code']) ?? rawCode,
+            type: _getString(fields['type']) ?? 'percentage',
+            value: _getDouble(fields['value']) ?? 0,
+            minAmount: _getDouble(fields['minAmount']) ?? 0,
+            maxDiscountAmount: _getDouble(fields['maxDiscountAmount']),
+            startDate: DateTime.tryParse(
+              fields['startDate']?['timestampValue'] as String? ?? '',
+            ),
+            endDate: DateTime.tryParse(
+              fields['endDate']?['timestampValue'] as String? ?? '',
+            ),
+            usageLimit: _getInt(fields['usageLimit']),
+            usageCount: _getInt(fields['usageCount']) ?? 0,
+            isActive: _getBool(fields['isActive']) ?? true,
+            shopId: null,
+          ),
+          error: null,
+        );
+      }
+      return (found: true, code: null, error: null);
+    } on TimeoutException {
+      return (
+        found: false,
+        code: null,
+        error: 'Request timed out. Check your connection.',
+      );
+    } catch (e) {
+      debugPrint('[CloudSync] fetchGlobalDiscountCode: error $e');
+      return (found: false, code: null, error: 'Check your connection.');
+    }
+  }
+
   // ── Discount codes (POS checkout, online-only) ─────────────────────────
 
   /// Looks up one of this shop's OWN discount codes by its text - never a

@@ -8,6 +8,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
+import 'package:cave_pos/core/models/discount_code.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
@@ -35,6 +36,10 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
   bool _obscurePassword = true;
   bool _isSigningIn = false;
   bool _isPaying = false;
+  final _discountCodeCtrl = TextEditingController();
+  DiscountCode? _appliedDiscountCode;
+  bool _isApplyingDiscountCode = false;
+  String? _discountCodeError;
   bool _isRefreshing = false;
   bool _isSignedIn = false;
   bool _isWaitingForActivation = false;
@@ -55,6 +60,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     _activationPollTimer?.cancel();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
+    _discountCodeCtrl.dispose();
     super.dispose();
   }
 
@@ -110,6 +116,39 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     await _refreshLicense(t, silent: true);
   }
 
+  Future<void> _applyDiscountCode(AppLocalizations t) async {
+    final code = _discountCodeCtrl.text.trim();
+    if (code.isEmpty) return;
+    setState(() {
+      _isApplyingDiscountCode = true;
+      _discountCodeError = null;
+    });
+    final result = await ref.read(cloudSyncServiceProvider).fetchGlobalDiscountCode(code);
+    if (!mounted) return;
+
+    if (result.code == null) {
+      setState(() {
+        _isApplyingDiscountCode = false;
+        _discountCodeError = result.error ?? t.tr('discountCodeInvalid');
+      });
+      return;
+    }
+    if (!result.code!.isValid()) {
+      setState(() {
+        _isApplyingDiscountCode = false;
+        _discountCodeError = t.tr('discountCodeInvalid');
+      });
+      return;
+    }
+    setState(() {
+      _appliedDiscountCode = result.code;
+      _isApplyingDiscountCode = false;
+      _discountCodeCtrl.clear();
+    });
+  }
+
+  void _clearDiscountCode() => setState(() => _appliedDiscountCode = null);
+
   Future<void> _forgotPassword(AppLocalizations t) async {
     final email = _emailCtrl.text.trim();
     if (email.isEmpty) {
@@ -145,7 +184,7 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     setState(() => _isPaying = true);
     final result = await ref
         .read(cloudSyncServiceProvider)
-        .createPosLicensePayment(plan.id);
+        .createPosLicensePayment(plan.id, discountCodeId: _appliedDiscountCode?.id);
     if (!mounted) return;
     setState(() => _isPaying = false);
 
@@ -333,6 +372,12 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
                 isPaying: _isPaying,
                 onPlanChanged: (plan) => setState(() => _selectedPlan = plan),
                 onPay: () => _pay(t),
+                discountCodeCtrl: _discountCodeCtrl,
+                appliedDiscountCode: _appliedDiscountCode,
+                isApplyingDiscountCode: _isApplyingDiscountCode,
+                discountCodeError: _discountCodeError,
+                onApplyDiscountCode: () => _applyDiscountCode(t),
+                onClearDiscountCode: _clearDiscountCode,
                 t: t,
                 cs: cs,
               ),
@@ -640,6 +685,12 @@ class _PlanPicker extends StatelessWidget {
     required this.isPaying,
     required this.onPlanChanged,
     required this.onPay,
+    required this.discountCodeCtrl,
+    required this.appliedDiscountCode,
+    required this.isApplyingDiscountCode,
+    required this.discountCodeError,
+    required this.onApplyDiscountCode,
+    required this.onClearDiscountCode,
     required this.t,
     required this.cs,
   });
@@ -649,6 +700,12 @@ class _PlanPicker extends StatelessWidget {
   final bool isPaying;
   final ValueChanged<PosPlanOption?> onPlanChanged;
   final VoidCallback onPay;
+  final TextEditingController discountCodeCtrl;
+  final DiscountCode? appliedDiscountCode;
+  final bool isApplyingDiscountCode;
+  final String? discountCodeError;
+  final VoidCallback onApplyDiscountCode;
+  final VoidCallback onClearDiscountCode;
   final AppLocalizations t;
   final ColorScheme cs;
 
@@ -683,6 +740,67 @@ class _PlanPicker extends StatelessWidget {
                   .toList(),
           onChanged: isPaying ? null : onPlanChanged,
         ),
+        const SizedBox(height: 14),
+        if (appliedDiscountCode != null)
+          Row(
+            children: [
+              Icon(Icons.local_offer, size: 16, color: cs.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  t
+                      .tr('discountCodeApplied')
+                      .replaceAll('{code}', appliedDiscountCode!.code),
+                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (selectedPlan != null)
+                Text(
+                  '-${appliedDiscountCode!.calculateDiscount(selectedPlan!.price).toStringAsFixed(2)} ${selectedPlan!.currency}',
+                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: isPaying ? null : onClearDiscountCode,
+              ),
+            ],
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: discountCodeCtrl,
+                  enabled: !isPaying,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: t.tr('discountCode'),
+                    isDense: true,
+                    errorText: discountCodeError,
+                  ),
+                  onSubmitted: (_) => onApplyDiscountCode(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              isApplyingDiscountCode
+                  ? const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                  : Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: TextButton(
+                      onPressed: isPaying ? null : onApplyDiscountCode,
+                      child: Text(t.tr('apply')),
+                    ),
+                  ),
+            ],
+          ),
         const SizedBox(height: 16),
         if (isPaying)
           const LinearProgressIndicator()
