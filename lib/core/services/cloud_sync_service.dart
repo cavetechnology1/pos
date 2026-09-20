@@ -726,6 +726,12 @@ class CloudSyncService {
         if (doc == null) continue;
         final fields = doc['fields'] as Map<String, dynamic>? ?? {};
         if (_getBool(fields['isCustom']) == true) continue;
+        // Filtered client-side (not in the query) so this only ever shows
+        // plans an admin has explicitly marked for the desktop app - the
+        // same `plans` collection also holds shop-hosting plans, which
+        // must never appear here just because they're active. See
+        // PlanForm.jsx's "Available for POS Offline" switch.
+        if (_getBool(fields['availableForPosLicense']) != true) continue;
         final id = (doc['name'] as String).split('/').last;
         final limitsFields = _getMapFields(fields['limits']) ?? {};
         plans.add(
