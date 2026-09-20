@@ -75,6 +75,13 @@ const translationsAr = <String, String>{
   'receiptTendered': 'المدفوع',
   'receiptChange': 'الباقي',
   'paymentMethodMixed': 'مختلط',
+  'recoveryKeyOrSupportCode': 'مفتاح الاسترداد أو رمز الدعم',
+  'lostRecoveryKeyContactSupport': 'فقدت مفتاح الاسترداد أيضاً؟ تواصل مع دعم كهف',
+  'installIdTitle': 'معرّف جهازك',
+  'installIdBody': 'اقرأ أو أرسل هذا المعرّف لدعم كهف (هاتف أو بريد إلكتروني أو واتساب) ليتمكنوا من إصدار رمز فتح لك. هذا ليس كلمة مرور ويمكن مشاركته بأمان.',
+  'supportUnlockWrongDevice': 'تم إصدار هذا الرمز لجهاز مختلف.',
+  'supportUnlockExpired': 'انتهت صلاحية هذا الرمز. اطلب رمزاً جديداً من الدعم.',
+  'supportUnlockAlreadyUsed': 'تم استخدام هذا الرمز من قبل.',
   'import': 'استيراد',
   'continueWithGoogle': 'المتابعة باستخدام Google',
   'googleSignInInstructions':

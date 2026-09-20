@@ -108,15 +108,23 @@ class TrustedClock {
   /// The most recent observation, synchronously - for UI that can't await.
   ClockHealth get lastHealth => _last ?? ClockHealth.ok(_clock().toUtc());
 
-  Future<String> _key() async {
+  /// A random per-install identifier - not a secret (safe to show on
+  /// screen and read out over the phone), but stable for this install's
+  /// lifetime. Used both as an ingredient of the tamper-evidence HMAC key
+  /// below and, separately, as the audience of a support-issued unlock
+  /// token (see RecoveryKeyService.resetOwnerPasswordWithSupportToken) so
+  /// a token minted for one shop's device can't be replayed on another.
+  Future<String> installId() async {
     var id = await _p.getString(_kInstallId);
     if (id == null || id.isEmpty) {
       final r = Random.secure();
       id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       await _p.setString(_kInstallId, id);
     }
-    return '$_secret/$id';
+    return id;
   }
+
+  Future<String> _key() async => '$_secret/${await installId()}';
 
   Future<String> _sign(String name, String value) async {
     final mac = Hmac(sha256, utf8.encode(await _key()));

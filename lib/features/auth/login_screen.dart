@@ -6,6 +6,8 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/recovery_key_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -120,6 +122,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _checkingBypass = false);
   }
 
+  /// Shown from inside the recovery dialog for the case the recovery key
+  /// is *also* gone: the owner reads this Install ID off to Cave support
+  /// (phone/email/WhatsApp - it's not sensitive, just a random per-install
+  /// id), support issues a short-lived unlock token via
+  /// generateSupportUnlockToken, and the owner pastes it into the same
+  /// field the recovery key goes in - see RecoveryKeyService.
+  /// resetOwnerPasswordWithSupportToken's doc comment for the full flow.
+  Future<void> _showInstallId(BuildContext dialogContext, AppLocalizations t) async {
+    final id = await TrustedClock.instance.installId();
+    if (!dialogContext.mounted) return;
+    await showDialog<void>(
+      context: dialogContext,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('installIdTitle')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.tr('installIdBody')),
+                const SizedBox(height: 12),
+                SelectableText(
+                  id,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: id));
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(
+                      ctx,
+                    ).showSnackBar(SnackBar(content: Text(t.tr('copied'))));
+                  }
+                },
+                icon: const Icon(Icons.copy, size: 16),
+                label: Text(t.tr('copy')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('close')),
+              ),
+            ],
+          ),
+    );
+  }
+
   Future<void> _recoverWithKey() async {
     final t = AppLocalizations.of(context);
     final keyCtrl = TextEditingController();
@@ -142,11 +196,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       TextField(
                         controller: keyCtrl,
                         decoration: InputDecoration(
-                          labelText: t.tr('recoveryKey'),
+                          labelText: t.tr('recoveryKeyOrSupportCode'),
                           hintText: 'CAVE-XXXX-XXXX-XXXX',
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => _showInstallId(ctx, t),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            t.tr('lostRecoveryKeyContactSupport'),
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       TextField(
                         controller: newPasswordCtrl,
                         obscureText: true,
@@ -209,14 +279,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return;
                       }
 
-                      final newKey = await ref
-                          .read(recoveryKeyServiceProvider)
+                      final recoveryService = ref.read(
+                        recoveryKeyServiceProvider,
+                      );
+                      var newKey = await recoveryService
                           .resetOwnerPasswordWithRecoveryKey(
                             prefs: ref.read(preferencesServiceProvider),
                             auth: ref.read(authServiceProvider),
                             providedKey: providedKey,
                             newPassword: newPassword,
                           );
+
+                      // Not a matching recovery key - a support-issued
+                      // unlock token looks structurally different (it
+                      // contains a '.'), so try that path next rather than
+                      // immediately failing. See RecoveryKeyService.
+                      // resetOwnerPasswordWithSupportToken's doc comment.
+                      if (newKey == null && providedKey.contains('.')) {
+                        final outcome = await recoveryService
+                            .resetOwnerPasswordWithSupportToken(
+                              prefs: ref.read(preferencesServiceProvider),
+                              auth: ref.read(authServiceProvider),
+                              clock: TrustedClock.instance,
+                              token: providedKey,
+                              newPassword: newPassword,
+                            );
+                        if (outcome == SupportUnlockOutcome.success) {
+                          newKey = await recoveryService.ensureRecoveryKey(
+                            ref.read(preferencesServiceProvider),
+                          );
+                        } else {
+                          setDialogState(() {
+                            inlineError = switch (outcome) {
+                              SupportUnlockOutcome.wrongDevice =>
+                                t.tr('supportUnlockWrongDevice'),
+                              SupportUnlockOutcome.expired =>
+                                t.tr('supportUnlockExpired'),
+                              SupportUnlockOutcome.alreadyUsed =>
+                                t.tr('supportUnlockAlreadyUsed'),
+                              SupportUnlockOutcome.noOwnerAccount =>
+                                t.tr('recoveryKeyInvalid'),
+                              _ => t.tr('recoveryKeyInvalid'),
+                            };
+                          });
+                          return;
+                        }
+                      }
 
                       if (newKey == null) {
                         setDialogState(() {
@@ -225,6 +333,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return;
                       }
 
+                      final confirmedKey = newKey;
                       ref.invalidate(ownerRecoveryKeyProvider);
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
@@ -242,7 +351,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   Text(t.tr('recoveryNewKeyGenerated')),
                                   const SizedBox(height: 8),
                                   SelectableText(
-                                    newKey,
+                                    confirmedKey,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 0.4,
@@ -254,7 +363,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 TextButton.icon(
                                   onPressed: () async {
                                     await Clipboard.setData(
-                                      ClipboardData(text: newKey),
+                                      ClipboardData(text: confirmedKey),
                                     );
                                     if (resultCtx.mounted) {
                                       ScaffoldMessenger.of(

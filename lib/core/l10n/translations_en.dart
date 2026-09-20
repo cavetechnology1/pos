@@ -75,6 +75,13 @@ const translationsEn = <String, String>{
   'receiptTendered': 'Tendered',
   'receiptChange': 'Change',
   'paymentMethodMixed': 'Mixed',
+  'recoveryKeyOrSupportCode': 'Recovery Key or Support Code',
+  'lostRecoveryKeyContactSupport': 'Lost your recovery key too? Contact Cave support',
+  'installIdTitle': 'Your Device ID',
+  'installIdBody': 'Read or send this ID to Cave support (phone, email or WhatsApp) so they can issue you an unlock code. It is not a password and is safe to share.',
+  'supportUnlockWrongDevice': 'This code was issued for a different device.',
+  'supportUnlockExpired': 'This code has expired. Ask support for a new one.',
+  'supportUnlockAlreadyUsed': 'This code was already used.',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':
