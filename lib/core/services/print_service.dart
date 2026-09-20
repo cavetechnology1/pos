@@ -25,6 +25,8 @@ class ReceiptTexts {
   final String totalCaps;
   final String paid;
   final String due;
+  final String tendered;
+  final String change;
   final String thankYou;
   final bool isRtl;
 
@@ -44,6 +46,8 @@ class ReceiptTexts {
     this.totalCaps = 'TOTAL',
     this.paid = 'Paid',
     this.due = 'Due',
+    this.tendered = 'Tendered',
+    this.change = 'Change',
     this.thankYou = 'Thank you!',
     this.isRtl = false,
   });
@@ -256,16 +260,14 @@ class PrintService {
   Future<Printer?> _resolvePrinter(String? preferredPrinterName) async {
     final printers = await Printing.listPrinters();
     if (preferredPrinterName != null && preferredPrinterName.isNotEmpty) {
-      final preferred = printers
-          .where((p) => p.name == preferredPrinterName)
-          .cast<Printer?>()
-          .firstOrNull;
+      final preferred =
+          printers
+              .where((p) => p.name == preferredPrinterName)
+              .cast<Printer?>()
+              .firstOrNull;
       if (preferred != null) return preferred;
     }
-    return printers
-        .where(_isThermalPrinter)
-        .cast<Printer?>()
-        .firstOrNull;
+    return printers.where(_isThermalPrinter).cast<Printer?>().firstOrNull;
   }
 
   /// Print a short test page to verify the selected printer.
@@ -280,31 +282,32 @@ class PrintService {
     doc.addPage(
       pw.Page(
         pageFormat: _receipt80Format,
-        build: (_) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            pw.Text(
-              'Cave POS',
-              style: pw.TextStyle(font: latinBold, fontSize: 16),
+        build:
+            (_) => pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                pw.Text(
+                  'Cave POS',
+                  style: pw.TextStyle(font: latinBold, fontSize: 16),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Test Print',
+                  style: pw.TextStyle(font: latinRegular, fontSize: 12),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  now,
+                  style: pw.TextStyle(font: latinRegular, fontSize: 9),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Divider(),
+                pw.Text(
+                  'Printer is working correctly.',
+                  style: pw.TextStyle(font: latinRegular, fontSize: 9),
+                ),
+              ],
             ),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              'Test Print',
-              style: pw.TextStyle(font: latinRegular, fontSize: 12),
-            ),
-            pw.SizedBox(height: 4),
-            pw.Text(
-              now,
-              style: pw.TextStyle(font: latinRegular, fontSize: 9),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Divider(),
-            pw.Text(
-              'Printer is working correctly.',
-              style: pw.TextStyle(font: latinRegular, fontSize: 9),
-            ),
-          ],
-        ),
       ),
     );
     final pdfBytes = await doc.save();
@@ -340,6 +343,7 @@ class PrintService {
     required OrderEntity sale,
     required List<OrderItemEntity> items,
     required ShopProfile shop,
+    List<OrderTenderEntity> tenders = const [],
     String? customerName,
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
@@ -356,6 +360,7 @@ class PrintService {
       sale: sale,
       items: items,
       shop: shop,
+      tenders: tenders,
       customerName: customerName,
       rs: rSettings,
       fonts: fonts,
@@ -411,6 +416,7 @@ class PrintService {
     required OrderEntity sale,
     required List<OrderItemEntity> items,
     required ShopProfile shop,
+    List<OrderTenderEntity> tenders = const [],
     String? customerName,
     ReceiptSettings? receiptSettings,
     ReceiptTexts? receiptTexts,
@@ -422,6 +428,7 @@ class PrintService {
       sale: sale,
       items: items,
       shop: shop,
+      tenders: tenders,
       customerName: customerName,
       rs: rSettings,
       fonts: fonts,
@@ -530,6 +537,7 @@ class PrintService {
     required OrderEntity sale,
     required List<OrderItemEntity> items,
     required ShopProfile shop,
+    List<OrderTenderEntity> tenders = const [],
     String? customerName,
     required ReceiptSettings rs,
     required (pw.Font, pw.Font, pw.Font, pw.Font) fonts,
@@ -728,6 +736,21 @@ class PrintService {
                     _summaryRow(
                       texts.due,
                       sale.dueAmount,
+                      fontSize: fs,
+                      regularFont: regularFont,
+                      boldFont: boldFont,
+                      fallbackRegular: fallbackRegular,
+                      fallbackBold: fallbackBold,
+                      isRtl: texts.isRtl,
+                    ),
+                  // Mixed-currency detail (see order_tenders' table comment
+                  // in app_database.dart) - additive, below the base-
+                  // currency paid/due lines above which stay exactly as
+                  // they always have.
+                  for (final tender in tenders)
+                    _summaryRow(
+                      '${tender.kind == 'change' ? texts.change : texts.tendered} (${tender.currencyCode})',
+                      tender.amount,
                       fontSize: fs,
                       regularFont: regularFont,
                       boldFont: boldFont,

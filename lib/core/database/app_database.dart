@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 12,
+        version: 13,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -121,9 +121,7 @@ class AppDatabase {
         sync_status   TEXT NOT NULL DEFAULT 'pending'
       )
     ''');
-    batch.execute(
-      'CREATE INDEX idx_brands_cloud_id ON brands(cloud_id)',
-    );
+    batch.execute('CREATE INDEX idx_brands_cloud_id ON brands(cloud_id)');
 
     // ── Products ──
     batch.execute('''
@@ -176,9 +174,7 @@ class AppDatabase {
         updated_at   TEXT
       )
     ''');
-    batch.execute(
-      'CREATE INDEX idx_customers_cloud_id ON customers(cloud_id)',
-    );
+    batch.execute('CREATE INDEX idx_customers_cloud_id ON customers(cloud_id)');
 
     // ── Orders ──
     batch.execute('''
@@ -227,6 +223,30 @@ class AppDatabase {
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
     ''');
+
+    // ── Order Tenders (cash handed over / change given, per currency) ──
+    // Optional, additive detail on top of orders.paid_amount/currency_code -
+    // an order with no rows here is a plain single-currency sale exactly as
+    // before. Lets a cashier take e.g. USD and give change in LBP: each
+    // physical hand-over is one row, 'tender' (money received) or 'change'
+    // (money given back), always a positive amount in its own currency plus
+    // a base-currency snapshot (so a later exchange-rate edit never
+    // rewrites sale history). orders.paid_amount stays defined exactly as
+    // today: sum(tender.amount_in_base) - sum(change.amount_in_base).
+    batch.execute('''
+      CREATE TABLE order_tenders (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id       INTEGER NOT NULL,
+        kind           TEXT    NOT NULL,
+        currency_code  TEXT    NOT NULL,
+        amount         REAL    NOT NULL,
+        amount_in_base REAL    NOT NULL,
+        FOREIGN KEY (order_id) REFERENCES orders(id)
+      )
+    ''');
+    batch.execute(
+      'CREATE INDEX idx_order_tenders_order ON order_tenders(order_id)',
+    );
 
     // ── Due Payments ──
     batch.execute('''
@@ -347,9 +367,7 @@ class AppDatabase {
 
       // Add cloud_id to categories if missing
       try {
-        await db.execute(
-          'ALTER TABLE categories ADD COLUMN cloud_id TEXT',
-        );
+        await db.execute('ALTER TABLE categories ADD COLUMN cloud_id TEXT');
       } catch (_) {
         // Column may already exist
       }
@@ -434,9 +452,7 @@ class AppDatabase {
 
       // Add brand_id to products
       try {
-        await db.execute(
-          'ALTER TABLE products ADD COLUMN brand_id INTEGER',
-        );
+        await db.execute('ALTER TABLE products ADD COLUMN brand_id INTEGER');
       } catch (_) {}
     }
 
@@ -449,7 +465,9 @@ class AppDatabase {
         'ALTER TABLE brands ADD COLUMN created_at TEXT',
         'ALTER TABLE brands ADD COLUMN updated_at TEXT',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
 
       // ── Categories table new columns ──
@@ -461,7 +479,9 @@ class AppDatabase {
         'ALTER TABLE categories ADD COLUMN created_at TEXT',
         'ALTER TABLE categories ADD COLUMN updated_at TEXT',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
 
       // ── Products table new columns ──
@@ -469,7 +489,9 @@ class AppDatabase {
         'ALTER TABLE products ADD COLUMN discount_price REAL',
         'ALTER TABLE products ADD COLUMN description TEXT',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
 
       // ── Customers table new columns ──
@@ -479,7 +501,9 @@ class AppDatabase {
         'ALTER TABLE customers ADD COLUMN total_spent REAL NOT NULL DEFAULT 0',
         'ALTER TABLE customers ADD COLUMN total_orders INTEGER NOT NULL DEFAULT 0',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
 
       // ── Currencies table new columns ──
@@ -489,7 +513,9 @@ class AppDatabase {
         "ALTER TABLE currencies ADD COLUMN symbol_position TEXT NOT NULL DEFAULT 'before'",
         'ALTER TABLE currencies ADD COLUMN name_ar TEXT',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
 
       // ── Orders table new columns ──
@@ -497,7 +523,9 @@ class AppDatabase {
         'ALTER TABLE orders ADD COLUMN notes TEXT',
         'ALTER TABLE orders ADD COLUMN customer_name TEXT',
       ]) {
-        try { await db.execute(stmt); } catch (_) {}
+        try {
+          await db.execute(stmt);
+        } catch (_) {}
       }
     }
 
@@ -589,6 +617,29 @@ class AppDatabase {
           );
         } catch (_) {}
       }
+    }
+
+    if (oldVersion < 13) {
+      // Mixed-currency tender (see the table's own doc comment above in
+      // _onCreate). Wrapped in try/catch like every other migration here -
+      // a second run against an already-migrated database must not crash
+      // the app on launch.
+      try {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS order_tenders (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id       INTEGER NOT NULL,
+            kind           TEXT    NOT NULL,
+            currency_code  TEXT    NOT NULL,
+            amount         REAL    NOT NULL,
+            amount_in_base REAL    NOT NULL,
+            FOREIGN KEY (order_id) REFERENCES orders(id)
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_order_tenders_order ON order_tenders(order_id)',
+        );
+      } catch (_) {}
     }
   }
 

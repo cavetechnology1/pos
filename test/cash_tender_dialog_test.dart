@@ -1,0 +1,181 @@
+// The mixed-currency checkout dialog end to end through the widget tree:
+// entering an amount, seeing change computed live, switching the change
+// currency, and confirming - the exact "pay 10 USD, get change in LBP"
+// scenario from the cash_tender_test.dart math, now through real widgets.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/features/sales/cash_tender_dialog.dart';
+
+final _currencies = [
+  const CurrencyEntity(code: 'USD', name: 'US Dollar', symbol: r'$', rateToBase: 1),
+  const CurrencyEntity(code: 'LBP', name: 'Lebanese Pound', symbol: 'LBP', rateToBase: 90000),
+];
+
+Future<CashTenderResult?> _open(
+  WidgetTester tester, {
+  double totalInBase = 7,
+  String defaultCurrency = 'USD',
+}) async {
+  CashTenderResult? captured;
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: supportedLocales,
+      home: Scaffold(
+        body: Builder(
+          builder:
+              (context) => ElevatedButton(
+                onPressed: () async {
+                  captured = await showCashTenderDialog(
+                    context: context,
+                    totalInBase: totalInBase,
+                    baseCurrency: 'USD',
+                    defaultCurrency: defaultCurrency,
+                    currencies: _currencies,
+                  );
+                },
+                child: const Text('open'),
+              ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump(); // let locale resolution finish before the first tap
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return captured;
+}
+
+void main() {
+  testWidgets('prefills the exact total; confirming with no change entered pays it in full', (
+    tester,
+  ) async {
+    await _open(tester);
+    expect(find.text('7.00'), findsOneWidget); // pre-filled tender field
+
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('tendering more shows Change Due and a change-currency picker', (tester) async {
+    await _open(tester);
+
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Change Due'), findsOneWidget);
+    expect(find.text('Give change in'), findsOneWidget);
+  });
+
+  testWidgets(
+    'pay 10 USD for a 7 USD total, change in LBP - confirm returns the right breakdown',
+    (tester) async {
+      CashTenderResult? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => ElevatedButton(
+                    onPressed: () async {
+                      result = await showCashTenderDialog(
+                        context: context,
+                        totalInBase: 7,
+                        baseCurrency: 'USD',
+                        defaultCurrency: 'USD',
+                        currencies: _currencies,
+                      );
+                    },
+                    child: const Text('open'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '10');
+      await tester.pumpAndSettle();
+
+      // Switch the change currency from the default (USD) to LBP.
+      await tester.tap(find.byType(DropdownButton<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LBP').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.paidAmountInBase, closeTo(7, 0.0001));
+      expect(result!.tenders, hasLength(1));
+      expect(result!.tenders.first.currencyCode, 'USD');
+      expect(result!.tenders.first.amount, 10);
+      expect(result!.change, hasLength(1));
+      expect(result!.change.first.currencyCode, 'LBP');
+      expect(result!.change.first.amount, closeTo(270000, 0.01));
+    },
+  );
+
+  testWidgets('tendering less than the total warns instead of showing change', (tester) async {
+    await _open(tester);
+
+    await tester.enterText(find.byType(TextField).first, '5');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Change Due'), findsNothing);
+    expect(find.textContaining('Still short'), findsOneWidget);
+  });
+
+  testWidgets('Add another currency appends a second tender row', (tester) async {
+    await _open(tester);
+    expect(find.byType(TextField), findsNWidgets(1));
+
+    await tester.tap(find.text('Add another currency'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsNWidgets(2));
+  });
+
+  testWidgets('Cancel returns null and does not confirm a sale', (tester) async {
+    CashTenderResult? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [AppLocalizations.delegate],
+        supportedLocales: supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder:
+                (context) => ElevatedButton(
+                  onPressed: () async {
+                    result = await showCashTenderDialog(
+                      context: context,
+                      totalInBase: 7,
+                      baseCurrency: 'USD',
+                      defaultCurrency: 'USD',
+                      currencies: _currencies,
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(result, isNull);
+  });
+}

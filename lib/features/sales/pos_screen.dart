@@ -12,9 +12,11 @@ import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/barcode_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
+import 'package:cave_pos/core/utils/cash_tender.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
+import 'cash_tender_dialog.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -358,9 +360,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (query.isEmpty) return;
 
     final productService = ref.read(productServiceProvider);
-    ScannedProductMatch? match = await productService.findByScannedCode(
-      query,
-    );
+    ScannedProductMatch? match = await productService.findByScannedCode(query);
 
     if (match == null) {
       final products = ref.read(productListProvider).valueOrNull;
@@ -453,10 +453,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ),
               FilledButton(
                 onPressed:
-                    () => Navigator.pop(
-                      ctx,
-                      double.tryParse(ctrl.text.trim()),
-                    ),
+                    () => Navigator.pop(ctx, double.tryParse(ctrl.text.trim())),
                 child: Text(t.tr('confirm')),
               ),
             ],
@@ -527,66 +524,86 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     double paidAmount = total;
     if (_paymentMethod == 'due') paidAmount = 0;
 
-    // Show payment dialog
-    final result = await showDialog<double?>(
-      context: context,
-      builder: (ctx) {
-        final t = AppLocalizations.of(ctx);
-        final paidCtrl = TextEditingController(
-          text:
-              _paymentMethod == 'due'
-                  ? '0'
-                  : totalInPaymentCurrency.toStringAsFixed(2),
-        );
-        return AlertDialog(
-          title: Text(t.tr('completeOrder')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
-                style: Theme.of(ctx).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${t.tr('displayCurrency')}: $paymentCurrency',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: paidCtrl,
-                decoration: InputDecoration(
-                  labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
+    List<MoneyLine> tenderLines = const [];
+    List<MoneyLine> changeLines = const [];
+    String effectivePaymentMethod = _paymentMethod;
+
+    if (_paymentMethod == 'cash') {
+      // Mixed-currency tender only makes sense for cash - a card charges
+      // one currency and there's no "change" to hand back.
+      final tenderResult = await showCashTenderDialog(
+        context: context,
+        totalInBase: total,
+        baseCurrency: baseCurrency,
+        defaultCurrency: paymentCurrency,
+        currencies: currencies,
+      );
+      if (tenderResult == null) return;
+      if (!mounted) return;
+      paidAmount = tenderResult.paidAmountInBase;
+      tenderLines = tenderResult.tenders;
+      changeLines = tenderResult.change;
+      if (isMixedCurrencyTender(tenderLines, changeLines)) {
+        effectivePaymentMethod = 'mixed';
+      }
+    } else {
+      // card - the existing single-amount confirmation (no change concept).
+      final result = await showDialog<double?>(
+        context: context,
+        builder: (ctx) {
+          final t = AppLocalizations.of(ctx);
+          final paidCtrl = TextEditingController(
+            text: totalInPaymentCurrency.toStringAsFixed(2),
+          );
+          return AlertDialog(
+            title: Text(t.tr('completeOrder')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
+                  style: Theme.of(ctx).textTheme.headlineSmall,
                 ),
-                keyboardType: TextInputType.number,
+                const SizedBox(height: 6),
+                Text(
+                  '${t.tr('displayCurrency')}: $paymentCurrency',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: paidCtrl,
+                  decoration: InputDecoration(
+                    labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
+                  ),
+                  keyboardType: TextInputType.number,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed:
+                    () => Navigator.pop(
+                      ctx,
+                      convertAmount(
+                        amount: double.tryParse(paidCtrl.text) ?? 0,
+                        fromCode: paymentCurrency,
+                        toCode: baseCurrency,
+                        currencies: currencies,
+                      ),
+                    ),
+                child: Text(t.tr('confirm')),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(t.tr('cancel')),
-            ),
-            FilledButton(
-              onPressed:
-                  () => Navigator.pop(
-                    ctx,
-                    convertAmount(
-                      amount: double.tryParse(paidCtrl.text) ?? 0,
-                      fromCode: paymentCurrency,
-                      toCode: baseCurrency,
-                      currencies: currencies,
-                    ),
-                  ),
-              child: Text(t.tr('confirm')),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (result == null) return;
-    paidAmount = result;
+          );
+        },
+      );
+      if (result == null) return;
+      paidAmount = result;
+    }
 
     late final OrderEntity sale;
     try {
@@ -599,7 +616,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             discountAmount: _discountAmount,
             taxAmount: _taxAmount,
             paidAmount: paidAmount,
-            paymentMethod: _paymentMethod,
+            paymentMethod: effectivePaymentMethod,
             currencyCode: paymentCurrency,
             exchangeRate:
                 currencies
@@ -610,6 +627,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                     )
                     ?.rateToBase ??
                 1.0,
+            tenderRows: buildTenderRows(
+              orderId: 0,
+              tenders: tenderLines,
+              change: changeLines,
+              currencies: currencies,
+              baseCurrencyCode: baseCurrency,
+            ),
           );
     } on ArgumentError {
       if (mounted) {
@@ -643,6 +667,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     // Print receipt — use the entity returned by createOrder directly,
     // no second DB round-trip needed.
     final items = await ref.read(orderServiceProvider).getItems(sale.id);
+    final saleTenders = await ref
+        .read(orderServiceProvider)
+        .getTenders(sale.id);
     final shop = shopProfile;
     if (!mounted) return;
     {
@@ -655,6 +682,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           sale: sale,
           items: items,
           shop: shop,
+          tenders: saleTenders,
           receiptTexts: localizedReceiptTexts(context),
           preferredPrinterName: preferredPrinter,
         );
@@ -678,12 +706,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     // Fire-and-forget cloud sync push (no await — never blocks checkout UX)
     unawaited(
-      ref.read(cloudSyncServiceProvider).pushOrderToCloud(sale, items).then((
-        _,
-      ) {
-        ref.invalidate(cloudSyncSyncStatusProvider);
-        ref.invalidate(cloudSyncPendingCountProvider);
-      }),
+      ref
+          .read(cloudSyncServiceProvider)
+          .pushOrderToCloud(sale, items, saleTenders)
+          .then((_) {
+            ref.invalidate(cloudSyncSyncStatusProvider);
+            ref.invalidate(cloudSyncPendingCountProvider);
+          }),
     );
     // Also push this sale's stock decrement to Firestore right away, rather
     // than waiting for the next full sync - otherwise a manual/full sync
@@ -1172,7 +1201,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                 width: 4,
                                                               ),
                                                               Text(
-                                                                productQtyLabel(p),
+                                                                productQtyLabel(
+                                                                  p,
+                                                                ),
                                                                 style: TextStyle(
                                                                   color:
                                                                       p.isLowStock
@@ -1249,7 +1280,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                       width: 4,
                                                                     ),
                                                                     Text(
-                                                                      productQtyLabel(p),
+                                                                      productQtyLabel(
+                                                                        p,
+                                                                      ),
                                                                       style: TextStyle(
                                                                         color:
                                                                             p.isLowStock
@@ -1384,10 +1417,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                   size: 18,
                                                 ),
                                                 onPressed:
-                                                    () => cartNotifier.updateQty(
-                                                      item.product.id,
-                                                      item.qty - 1,
-                                                    ),
+                                                    () =>
+                                                        cartNotifier.updateQty(
+                                                          item.product.id,
+                                                          item.qty - 1,
+                                                        ),
                                               ),
                                               IconButton(
                                                 icon: const Icon(
@@ -1395,16 +1429,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                   size: 18,
                                                 ),
                                                 onPressed:
-                                                    () => cartNotifier.updateQty(
-                                                      item.product.id,
-                                                      item.qty + 1,
-                                                      maxQty:
-                                                          validateStock
-                                                              ? item
-                                                                  .product
-                                                                  .stockQty
-                                                              : null,
-                                                    ),
+                                                    () =>
+                                                        cartNotifier.updateQty(
+                                                          item.product.id,
+                                                          item.qty + 1,
+                                                          maxQty:
+                                                              validateStock
+                                                                  ? item
+                                                                      .product
+                                                                      .stockQty
+                                                                  : null,
+                                                        ),
                                               ),
                                             ],
                                             IconButton(

@@ -21,6 +21,14 @@ class OrderService {
     required String paymentMethod,
     required String currencyCode,
     required double exchangeRate,
+
+    /// What was physically handed over and given back, per currency - see
+    /// order_tenders' table comment in app_database.dart. Optional: a plain
+    /// single-currency sale (the common case, and every due/card sale)
+    /// passes none, and no rows are written. Must already net out to
+    /// [paidAmount] in base currency - this only persists the breakdown,
+    /// it does not recompute paidAmount from it.
+    List<OrderTenderEntity> tenderRows = const [],
   }) async {
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
@@ -77,6 +85,16 @@ class OrderService {
             [item.qty, item.product.id],
           );
         }
+      }
+
+      for (final tender in tenderRows) {
+        await txn.insert('order_tenders', {
+          'order_id': id,
+          'kind': tender.kind,
+          'currency_code': tender.currencyCode,
+          'amount': tender.amount,
+          'amount_in_base': tender.amountInBase,
+        });
       }
 
       return id;
@@ -140,6 +158,18 @@ class OrderService {
       whereArgs: [orderId],
     );
     return rows.map(OrderItemEntity.fromMap).toList();
+  }
+
+  /// The tender/change breakdown for one order, if it was a mixed-currency
+  /// sale (see order_tenders' table comment in app_database.dart) - empty
+  /// for a plain single-currency sale.
+  Future<List<OrderTenderEntity>> getTenders(int orderId) async {
+    final rows = await _db.db.query(
+      'order_tenders',
+      where: 'order_id = ?',
+      whereArgs: [orderId],
+    );
+    return rows.map(OrderTenderEntity.fromMap).toList();
   }
 
   /// Record a due payment and update the order. Returns the new

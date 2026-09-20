@@ -97,11 +97,14 @@ class ShopProfile {
   final String? logoPath;
   final String? receiptFooter;
   final String baseCurrency;
+
   /// Remote URL from the linked cloud shop (e.g. Firebase Storage URL).
   final String? cloudLogoUrl;
+
   /// Synced down from the linked shop's stockTrackingEnabled (Firestore) -
   /// not editable locally, only via web/mobile Shop Settings.
   final bool trackStock;
+
   /// Synced down from the linked shop's scaleBarcodeConfig (Firestore) -
   /// not editable locally, only via web/mobile Shop Settings. Same
   /// pull-only pattern as [trackStock]. Null until a linked shop has ever
@@ -135,9 +138,10 @@ class ShopProfile {
     'base_currency': baseCurrency,
     'cloud_logo_url': cloudLogoUrl,
     'track_stock': trackStock ? 1 : 0,
-    'scale_barcode_config': scaleBarcodeConfig == null
-        ? null
-        : jsonEncode(scaleBarcodeConfig!.toJson()),
+    'scale_barcode_config':
+        scaleBarcodeConfig == null
+            ? null
+            : jsonEncode(scaleBarcodeConfig!.toJson()),
   };
 
   ShopProfile copyWith({
@@ -364,12 +368,14 @@ class ProductEntity {
   final String? cloudId;
   final String syncStatus; // 'synced' | 'pending'
   final String? updatedAt;
+
   /// 'fixed' (default) | 'weight'. When 'weight', [sellPrice] is reused as
   /// "price per unit" (see [unit]), and [barcode]/[sku] holds the short
   /// PLU/item lookup code the shop's scale is configured with - not the
   /// full scale-printed barcode, which is generated fresh every time the
   /// item is weighed (see ScaleBarcodeParser).
   final String pricingMethod;
+
   /// 'kg' | 'g' | 'lb' - present only when [pricingMethod] is 'weight'.
   final String? unit;
 
@@ -706,6 +712,48 @@ class OrderItemEntity {
     'unit_price': unitPrice,
     'discount': discount,
     'line_total': lineTotal,
+  };
+}
+
+/// One physical hand-over of money for an order, in its own currency - see
+/// order_tenders' table comment in app_database.dart. `kind` is
+/// 'tender' (money received) or 'change' (money given back); `amount` is
+/// always positive, and `amountInBase` is a snapshot of what that was
+/// worth in the shop's base currency at sale time.
+class OrderTenderEntity {
+  const OrderTenderEntity({
+    required this.id,
+    required this.orderId,
+    required this.kind,
+    required this.currencyCode,
+    required this.amount,
+    required this.amountInBase,
+  });
+
+  final int id;
+  final int orderId;
+  final String kind; // 'tender' | 'change'
+  final String currencyCode;
+  final double amount;
+  final double amountInBase;
+
+  factory OrderTenderEntity.fromMap(Map<String, Object?> map) =>
+      OrderTenderEntity(
+        id: map['id'] as int,
+        orderId: map['order_id'] as int,
+        kind: map['kind'] as String,
+        currencyCode: map['currency_code'] as String,
+        amount: (map['amount'] as num).toDouble(),
+        amountInBase: (map['amount_in_base'] as num).toDouble(),
+      );
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'order_id': orderId,
+    'kind': kind,
+    'currency_code': currencyCode,
+    'amount': amount,
+    'amount_in_base': amountInBase,
   };
 }
 

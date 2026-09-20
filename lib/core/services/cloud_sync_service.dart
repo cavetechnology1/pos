@@ -168,9 +168,8 @@ class CloudSyncService {
   // its own explicit timeout.
   static const _networkTimeout = Duration(seconds: 15);
 
-  Future<http.Response> _get(Uri url, {Map<String, String>? headers}) => http
-      .get(url, headers: headers)
-      .timeout(_networkTimeout);
+  Future<http.Response> _get(Uri url, {Map<String, String>? headers}) =>
+      http.get(url, headers: headers).timeout(_networkTimeout);
 
   Future<http.Response> _post(
     Uri url, {
@@ -1006,9 +1005,11 @@ class CloudSyncService {
     try {
       final parts = idToken.split('.');
       if (parts.length != 3) return null;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      ) as Map<String, dynamic>;
+      final payload =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+              )
+              as Map<String, dynamic>;
       return (payload['user_id'] ?? payload['sub']) as String?;
     } catch (_) {
       return null;
@@ -2838,8 +2839,9 @@ class CloudSyncService {
   /// using the web app's `OrderRecord` schema, then marks local sync_status.
   Future<CloudSyncResult> pushOrderToCloud(
     OrderEntity order,
-    List<OrderItemEntity> items,
-  ) async {
+    List<OrderItemEntity> items, [
+    List<OrderTenderEntity> tenders = const [],
+  ]) async {
     try {
       final token = await _getValidToken();
       if (token == null) return const CloudSyncResult(success: false);
@@ -2877,6 +2879,7 @@ class CloudSyncService {
                   },
                 )
                 .toList(),
+        tenderRows: tenders.map((r) => r.toMap()).toList(),
       );
 
       if (ok) {
@@ -2938,6 +2941,10 @@ class CloudSyncService {
           'SELECT * FROM order_items WHERE order_id = ?',
           [orderId],
         );
+        final tenderRows = await _db.db.rawQuery(
+          'SELECT * FROM order_tenders WHERE order_id = ?',
+          [orderId],
+        );
 
         final ok = await _pushRawOrderToCloud(
           token: token,
@@ -2957,6 +2964,8 @@ class CloudSyncService {
           paymentMethod: row['payment_method'] as String? ?? 'cash',
           status: row['status'] as String? ?? 'completed',
           itemRows: itemRows.map((r) => Map<String, dynamic>.from(r)).toList(),
+          tenderRows:
+              tenderRows.map((r) => Map<String, dynamic>.from(r)).toList(),
         );
 
         if (ok) {
@@ -3136,6 +3145,7 @@ class CloudSyncService {
     required String paymentMethod,
     required String status,
     required List<Map<String, dynamic>> itemRows,
+    List<Map<String, dynamic>> tenderRows = const [],
   }) async {
     try {
       final digits =
@@ -3177,6 +3187,27 @@ class CloudSyncService {
       // Map status
       final webStatus = _mapOrderStatus(status, paidAmount, totalAmount);
 
+      // Mixed-currency detail (see order_tenders' table comment in
+      // app_database.dart) - absent/empty for a plain single-currency
+      // sale, exactly like today.
+      final tenderValues = <Map<String, dynamic>>[
+        for (final r in tenderRows)
+          {
+            'mapValue': {
+              'fields': {
+                'kind': {'stringValue': '${r['kind']}'},
+                'currency': {'stringValue': '${r['currency_code']}'},
+                'amount': {
+                  'doubleValue': (r['amount'] as num?)?.toDouble() ?? 0,
+                },
+                'amountInBase': {
+                  'doubleValue': (r['amount_in_base'] as num?)?.toDouble() ?? 0,
+                },
+              },
+            },
+          },
+      ];
+
       // Build items array matching OrderLineItem.toJSON()
       final itemValues = <Map<String, dynamic>>[];
       for (final r in itemRows) {
@@ -3192,9 +3223,7 @@ class CloudSyncService {
               'sku': {'stringValue': ''},
               // doubleValue (not integerValue) - orders.items[].quantity is
               // decimal-capable now (weight-based line items).
-              'quantity': {
-                'doubleValue': (r['qty'] as num?)?.toDouble() ?? 0,
-              },
+              'quantity': {'doubleValue': (r['qty'] as num?)?.toDouble() ?? 0},
               'unitPrice': {
                 'doubleValue': (r['unit_price'] as num?)?.toDouble() ?? 0,
               },
@@ -3246,6 +3275,9 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now.toIso8601String()},
         'items': {
           'arrayValue': {'values': itemValues},
+        },
+        'tenderBreakdown': {
+          'arrayValue': {'values': tenderValues},
         },
       };
 
@@ -3317,10 +3349,11 @@ class CloudSyncService {
       final order = orderRows.first;
 
       final createdAt = order['created_at'] as String? ?? '';
-      final digits = createdAt.codeUnits
-          .where((c) => c >= 48 && c <= 57)
-          .map(String.fromCharCode)
-          .join();
+      final digits =
+          createdAt.codeUnits
+              .where((c) => c >= 48 && c <= 57)
+              .map(String.fromCharCode)
+              .join();
       final docId = 'pos_${orderId}_$digits';
 
       final existing = await _getDoc('orders/$docId', token);

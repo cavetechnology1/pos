@@ -25,6 +25,8 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     totalCaps: t.tr('receiptTotalCaps'),
     paid: t.tr('paid'),
     due: t.tr('due'),
+    tendered: t.tr('receiptTendered'),
+    change: t.tr('receiptChange'),
     thankYou: t.tr('receiptThankYou'),
     isRtl: t.isRtl,
   );
@@ -94,7 +96,9 @@ String buildWhatsAppReceiptText(
   if (sale.taxAmount > 0) {
     lines.add('Tax:      ${sale.taxAmount.toStringAsFixed(2)}');
   }
-  lines.add('Total:    ${sale.totalAmount.toStringAsFixed(2)} ${sale.currencyCode}');
+  lines.add(
+    'Total:    ${sale.totalAmount.toStringAsFixed(2)} ${sale.currencyCode}',
+  );
   lines.add('Paid:     ${sale.paidAmount.toStringAsFixed(2)}');
   if (sale.dueAmount > 0) {
     lines.add('Due:      ${sale.dueAmount.toStringAsFixed(2)}');
