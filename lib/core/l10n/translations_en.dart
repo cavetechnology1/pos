@@ -82,6 +82,7 @@ const translationsEn = <String, String>{
   'supportUnlockWrongDevice': 'This code was issued for a different device.',
   'supportUnlockExpired': 'This code has expired. Ask support for a new one.',
   'supportUnlockAlreadyUsed': 'This code was already used.',
+  'onlineHelpCenter': 'Online Help Center',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':

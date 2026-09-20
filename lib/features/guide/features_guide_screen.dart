@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
@@ -16,7 +17,24 @@ class FeaturesGuideScreen extends StatelessWidget {
       currentRoute: Routes.featuresGuide,
       body: Column(
         children: [
-          ResponsivePageHeader(title: t.tr('featuresGuide')),
+          ResponsivePageHeader(
+            title: t.tr('featuresGuide'),
+            actions: [
+              // A specific problem's fix, shared as one link a customer can
+              // be sent - see docs/shared-data-contract.md's Help Articles
+              // section. This guide screen stays fully offline; the link
+              // out is the only part that needs the internet.
+              OutlinedButton.icon(
+                onPressed:
+                    () => launchUrl(
+                      Uri.parse('https://shops.cave.technology/help'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: Text(t.tr('onlineHelpCenter')),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           Expanded(
             child: ListView.separated(

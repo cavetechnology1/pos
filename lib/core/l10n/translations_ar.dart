@@ -82,6 +82,7 @@ const translationsAr = <String, String>{
   'supportUnlockWrongDevice': 'تم إصدار هذا الرمز لجهاز مختلف.',
   'supportUnlockExpired': 'انتهت صلاحية هذا الرمز. اطلب رمزاً جديداً من الدعم.',
   'supportUnlockAlreadyUsed': 'تم استخدام هذا الرمز من قبل.',
+  'onlineHelpCenter': 'مركز المساعدة عبر الإنترنت',
   'import': 'استيراد',
   'continueWithGoogle': 'المتابعة باستخدام Google',
   'googleSignInInstructions':
