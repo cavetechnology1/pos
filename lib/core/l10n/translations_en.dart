@@ -66,6 +66,7 @@ const translationsEn = <String, String>{
   'licenseBannerExpired': 'Your subscription has ended. Selling, reports and backups still work, but adding new products and customers is blocked until you renew.',
   'licenseBannerClockWarning': 'This computer\'s date looks wrong. Connect to the internet once to confirm it. Hours of use left before adding new products is blocked: {hours}.',
   'licenseBannerClockVerify': 'This computer\'s date could not be verified. Connect to the internet once to keep adding products and customers. Selling is never blocked.',
+  'discountAmountNeedsManager': 'Ask a manager to apply a manual discount.',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':

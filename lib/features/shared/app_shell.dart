@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -262,20 +263,31 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final topFontSize = isExtended ? 20.0 : 14.0;
     final bottomFontSize = isExtended ? 11.0 : 10.0;
 
-    final selectedIndex = _indexForRoute(widget.currentRoute);
-    final navItems = [
-      (Icons.dashboard, t.tr('navDashboard')),
-      (Icons.point_of_sale, t.tr('navPos')),
-      (Icons.inventory_2, t.tr('navProducts')),
-      (Icons.category, t.tr('navCategories')),
-      (Icons.branding_watermark, t.tr('navBrands')),
-      (Icons.people, t.tr('navCustomers')),
-      (Icons.receipt_long, t.tr('navOrders')),
-      (Icons.money_off, t.tr('navDues')),
-      (Icons.analytics, t.tr('navAnalytics')),
-      (Icons.menu_book, t.tr('navGuide')),
-      (Icons.settings, t.tr('navSettings')),
+    // (icon, label, route, permission) - permission null means every role
+    // sees it. Filtered once here so the rendered list, the selected index,
+    // and taps all agree on the same positions - there is no separate
+    // index table to drift out of sync with this one.
+    final allNavEntries = [
+      (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
+      (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
+      (Icons.inventory_2, t.tr('navProducts'), Routes.products),
+      (Icons.category, t.tr('navCategories'), Routes.categories),
+      (Icons.branding_watermark, t.tr('navBrands'), Routes.brands),
+      (Icons.people, t.tr('navCustomers'), Routes.customers),
+      (Icons.receipt_long, t.tr('navOrders'), Routes.orderHistory),
+      (Icons.money_off, t.tr('navDues'), Routes.dues),
+      (Icons.analytics, t.tr('navAnalytics'), Routes.analytics),
+      (Icons.menu_book, t.tr('navGuide'), Routes.featuresGuide),
+      (Icons.settings, t.tr('navSettings'), Routes.settings),
     ];
+    final navEntries = [
+      for (final e in allNavEntries)
+        if (roleCanReachRoute(user?.role, e.$3)) e,
+    ];
+    final selectedIndex = navEntries.indexWhere(
+      (e) => e.$3 == widget.currentRoute,
+    );
+    final navItems = [for (final e in navEntries) (e.$1, e.$2)];
 
     return SizedBox(
       width: isExtended ? 256.0 : 72.0,
@@ -483,7 +495,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                         selected: i == selectedIndex,
                         isExtended: isExtended,
                         cs: cs,
-                        onTap: () => _navigate(context, i),
+                        onTap: () => _navigateToRoute(context, navEntries[i].$3),
                       ),
                   ],
                 ),
@@ -561,51 +573,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     );
   }
 
-  int _indexForRoute(String route) {
-    switch (route) {
-      case Routes.dashboard:
-        return 0;
-      case Routes.pos:
-        return 1;
-      case Routes.products:
-        return 2;
-      case Routes.categories:
-        return 3;
-      case Routes.brands:
-        return 4;
-      case Routes.customers:
-        return 5;
-      case Routes.orderHistory:
-        return 6;
-      case Routes.dues:
-        return 7;
-      case Routes.analytics:
-        return 8;
-      case Routes.featuresGuide:
-        return 9;
-      case Routes.settings:
-        return 10;
-      default:
-        return 0;
-    }
-  }
-
-  void _navigate(BuildContext context, int index) {
-    final routes = [
-      Routes.dashboard,
-      Routes.pos,
-      Routes.products,
-      Routes.categories,
-      Routes.brands,
-      Routes.customers,
-      Routes.orderHistory,
-      Routes.dues,
-      Routes.analytics,
-      Routes.featuresGuide,
-      Routes.settings,
-    ];
-    if (index < routes.length && routes[index] != widget.currentRoute) {
-      Navigator.of(context).pushReplacementNamed(routes[index]);
+  void _navigateToRoute(BuildContext context, String route) {
+    if (route != widget.currentRoute) {
+      Navigator.of(context).pushReplacementNamed(route);
     }
   }
 }
@@ -617,10 +587,11 @@ class AppShell extends ConsumerWidget {
   final String currentRoute;
   final Widget body;
 
-  void _handleShortcut(BuildContext context, String route) {
-    if (route != currentRoute) {
-      Navigator.of(context).pushReplacementNamed(route);
-    }
+  void _handleShortcut(BuildContext context, WidgetRef ref, String route) {
+    if (route == currentRoute) return;
+    final role = ref.read(currentUserProvider)?.role;
+    if (!roleCanReachRoute(role, route)) return;
+    Navigator.of(context).pushReplacementNamed(route);
   }
 
   Future<void> _toggleFullscreen() async {
@@ -876,23 +847,23 @@ class AppShell extends ConsumerWidget {
             child: CallbackShortcuts(
               bindings: {
                 PosShortcutKeys.dashboard:
-                    () => _handleShortcut(context, Routes.dashboard),
+                    () => _handleShortcut(context, ref, Routes.dashboard),
                 PosShortcutKeys.newOrder:
-                    () => _handleShortcut(context, Routes.pos),
+                    () => _handleShortcut(context, ref, Routes.pos),
                 PosShortcutKeys.products:
-                    () => _handleShortcut(context, Routes.products),
+                    () => _handleShortcut(context, ref, Routes.products),
                 PosShortcutKeys.customers:
-                    () => _handleShortcut(context, Routes.customers),
+                    () => _handleShortcut(context, ref, Routes.customers),
                 PosShortcutKeys.orderHistory:
-                    () => _handleShortcut(context, Routes.orderHistory),
+                    () => _handleShortcut(context, ref, Routes.orderHistory),
                 PosShortcutKeys.categories:
-                    () => _handleShortcut(context, Routes.categories),
+                    () => _handleShortcut(context, ref, Routes.categories),
                 PosShortcutKeys.analytics:
-                    () => _handleShortcut(context, Routes.analytics),
+                    () => _handleShortcut(context, ref, Routes.analytics),
                 PosShortcutKeys.dues:
-                    () => _handleShortcut(context, Routes.dues),
+                    () => _handleShortcut(context, ref, Routes.dues),
                 PosShortcutKeys.settings:
-                    () => _handleShortcut(context, Routes.settings),
+                    () => _handleShortcut(context, ref, Routes.settings),
                 PosShortcutKeys.fullscreen: _toggleFullscreen,
                 PosShortcutKeys.shortcutsHelp:
                     () => showShortcutsDialog(context, t.tr),

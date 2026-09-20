@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/features/auth/login_screen.dart';
 import 'package:cave_pos/features/dashboard/dashboard_screen.dart';
 import 'package:cave_pos/features/products/products_screen.dart';
@@ -32,6 +33,13 @@ class Routes {
   static const categories = '/categories';
   static const brands = '/brands';
   static const featuresGuide = '/features-guide';
+
+  /// Where a fresh sign-in should land. A cashier's nav has no Dashboard
+  /// item (it leads with revenue, which is not their business), so they
+  /// start on the till instead of a screen they'd immediately have to
+  /// leave.
+  static String landingFor(String? role) =>
+      roleCan(role, Permission.viewAnalytics) ? dashboard : pos;
 }
 
 Route<dynamic> generateRoute(RouteSettings settings) {

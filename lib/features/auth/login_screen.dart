@@ -111,7 +111,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (session != null) {
       ref.read(currentUserProvider.notifier).state = session;
-      Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+      Navigator.of(
+        context,
+      ).pushReplacementNamed(Routes.landingFor(session.role));
       return;
     }
 
@@ -311,7 +313,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       });
     } else {
       ref.read(currentUserProvider.notifier).state = session;
-      Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+      Navigator.of(
+        context,
+      ).pushReplacementNamed(Routes.landingFor(session.role));
     }
   }
 

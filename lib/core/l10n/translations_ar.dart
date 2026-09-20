@@ -66,6 +66,7 @@ const translationsAr = <String, String>{
   'licenseBannerExpired': 'انتهى اشتراكك. ما زال البيع والتقارير والنسخ الاحتياطي يعملان، لكن إضافة منتجات وعملاء جدد ممنوعة حتى تجدد الاشتراك.',
   'licenseBannerClockWarning': 'يبدو أن تاريخ هذا الجهاز خاطئ. اتصل بالإنترنت مرة واحدة لتأكيده. ساعات الاستخدام المتبقية قبل منع إضافة منتجات جديدة: {hours}.',
   'licenseBannerClockVerify': 'تعذر التحقق من تاريخ هذا الجهاز. اتصل بالإنترنت مرة واحدة لمتابعة إضافة المنتجات والعملاء. البيع لا يتوقف أبداً.',
+  'discountAmountNeedsManager': 'اطلب من المدير تطبيق خصم يدوي.',
   'import': 'استيراد',
   'continueWithGoogle': 'المتابعة باستخدام Google',
   'googleSignInInstructions':

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
@@ -34,11 +35,14 @@ abstract final class SettingsPages {
 }
 
 class _PageDef {
-  const _PageDef(this.id, this.labelKey, this.icon, this.build);
+  const _PageDef(this.id, this.labelKey, this.icon, this.build, [this.permission]);
   final String id;
   final String labelKey;
   final IconData icon;
   final Widget Function() build;
+
+  /// null = every role can open this page.
+  final Permission? permission;
 }
 
 class _GroupDef {
@@ -54,6 +58,7 @@ final _groups = <_GroupDef>[
       'accountAndCloud',
       Icons.cloud_outlined,
       () => const AccountCloudPage(),
+      Permission.manageAccountAndCloud,
     ),
   ]),
   _GroupDef('settingsGroupShop', [
@@ -62,18 +67,21 @@ final _groups = <_GroupDef>[
       'shopBranding',
       Icons.storefront_outlined,
       () => const BrandingTab(),
+      Permission.manageShopSettings,
     ),
     _PageDef(
       SettingsPages.currencies,
       'currencies',
       Icons.attach_money,
       () => const CurrencyTab(),
+      Permission.manageShopSettings,
     ),
     _PageDef(
       SettingsPages.users,
       'usersAndRoles',
       Icons.group_outlined,
       () => const UserManagementScreen(),
+      Permission.manageUsers,
     ),
   ]),
   _GroupDef('settingsGroupReceiptsDevices', [
@@ -82,12 +90,14 @@ final _groups = <_GroupDef>[
       'receiptCustomization',
       Icons.receipt_long_outlined,
       () => const ReceiptCustomizationTab(),
+      Permission.manageShopSettings,
     ),
     _PageDef(
       SettingsPages.hardware,
       'hardwareSetup',
       Icons.print_outlined,
       () => const HardwareTab(),
+      Permission.manageShopSettings,
     ),
   ]),
   _GroupDef('settingsGroupLook', [
@@ -116,17 +126,28 @@ final _groups = <_GroupDef>[
       'backupRestore',
       Icons.backup_outlined,
       () => const BackupTab(),
+      Permission.manageBackup,
     ),
     _PageDef(
       SettingsPages.others,
       'others',
       Icons.tune,
       () => const OthersTab(),
+      Permission.manageShopSettings,
     ),
   ]),
 ];
 
 final _allPages = [for (final g in _groups) ...g.pages];
+
+List<_GroupDef> _visibleGroups(String? role) => [
+  for (final g in _groups)
+    if (g.pages.any((p) => p.permission == null || roleCan(role, p.permission!)))
+      _GroupDef(g.labelKey, [
+        for (final p in g.pages)
+          if (p.permission == null || roleCan(role, p.permission!)) p,
+      ]),
+];
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.initialPage});
@@ -143,16 +164,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _selected =
-        _allPages.any((p) => p.id == widget.initialPage)
-            ? widget.initialPage!
-            : SettingsPages.accountCloud;
+    // Clamped to whatever this role can actually see in build() below - a
+    // deep link or a stale saved id just falls back to the first visible
+    // page instead of showing a page a cashier/manager isn't allowed to see.
+    _selected = widget.initialPage ?? SettingsPages.accountCloud;
   }
 
   static const double _sidebarWidth = 236;
   static const double _wideBreakpoint = 820;
 
-  Widget _sidebar(BuildContext context, AppLocalizations t, int pendingCount) {
+  Widget _sidebar(
+    BuildContext context,
+    AppLocalizations t,
+    int pendingCount,
+    List<_GroupDef> groups,
+  ) {
     final cs = Theme.of(context).colorScheme;
     return Container(
       width: _sidebarWidth,
@@ -164,7 +190,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
         children: [
-          for (final group in _groups) ...[
+          for (final group in groups) ...[
             if (group.labelKey != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
@@ -202,7 +228,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _compactPicker(AppLocalizations t) {
+  Widget _compactPicker(AppLocalizations t, List<_PageDef> pages) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: DropdownButtonFormField<String>(
@@ -213,7 +239,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           border: OutlineInputBorder(),
         ),
         items: [
-          for (final page in _allPages)
+          for (final page in pages)
             DropdownMenuItem(
               value: page.id,
               child: Row(
@@ -236,7 +262,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final pendingCount = ref.watch(cloudSyncPendingCountProvider).value ?? 0;
-    final page = _allPages.firstWhere((p) => p.id == _selected);
+    final role = ref.watch(currentUserProvider)?.role;
+    final groups = _visibleGroups(role);
+    final pages = [for (final g in groups) ...g.pages];
+    if (pages.isNotEmpty && !pages.any((p) => p.id == _selected)) {
+      _selected = pages.first.id;
+    }
+    final page = pages.firstWhere(
+      (p) => p.id == _selected,
+      orElse: () => _allPages.first,
+    );
     final content = KeyedSubtree(key: ValueKey(page.id), child: page.build());
 
     return AppShell(
@@ -251,13 +286,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _sidebar(context, t, pendingCount),
+                      _sidebar(context, t, pendingCount, groups),
                       Expanded(child: content),
                     ],
                   );
                 }
                 return Column(
-                  children: [_compactPicker(t), Expanded(child: content)],
+                  children: [
+                    _compactPicker(t, pages),
+                    Expanded(child: content),
+                  ],
                 );
               },
             ),

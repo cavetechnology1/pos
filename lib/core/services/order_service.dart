@@ -97,6 +97,7 @@ class OrderService {
     String? status,
     DateTime? from,
     DateTime? to,
+    int? userId,
   }) async {
     final where = <String>[];
     final args = <Object>[];
@@ -112,6 +113,10 @@ class OrderService {
     if (to != null) {
       where.add('created_at <= ?');
       args.add(to.toIso8601String());
+    }
+    if (userId != null) {
+      where.add('user_id = ?');
+      args.add(userId);
     }
 
     final rows = await _db.db.query(

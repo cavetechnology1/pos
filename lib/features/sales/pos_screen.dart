@@ -8,6 +8,7 @@ import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/barcode_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
@@ -132,6 +133,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final cloudSync = ref.read(cloudSyncServiceProvider);
     final isOnline = await cloudSync.isSyncEnabled();
     final shopId = isOnline ? await cloudSync.getLinkedShopId() : null;
+    final canTypeAmount = roleCan(
+      ref.read(currentUserProvider)?.role,
+      Permission.manualDiscount,
+    );
     if (!mounted) return;
 
     final subtotal = ref.read(cartProvider.notifier).subtotal;
@@ -260,7 +265,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       ),
                     const SizedBox(height: 12),
                   ],
-                  if (appliedCode == null)
+                  if (appliedCode == null && canTypeAmount)
                     TextField(
                       controller: discountCtrl,
                       keyboardType: TextInputType.number,
@@ -268,6 +273,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         labelText: t.tr('discountAmount'),
                       ),
                       onChanged: (_) => setDialogState(() {}),
+                    )
+                  else if (appliedCode == null)
+                    Text(
+                      t.tr('discountAmountNeedsManager'),
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),

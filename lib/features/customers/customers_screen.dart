@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 
@@ -19,6 +20,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   Widget build(BuildContext context) {
     final customersAsync = ref.watch(customerListProvider);
     final t = AppLocalizations.of(context);
+    final canManage = roleCan(
+      ref.watch(currentUserProvider)?.role,
+      Permission.manageCustomers,
+    );
 
     return AppShell(
       currentRoute: Routes.customers,
@@ -153,42 +158,46 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                                       ),
                                     ),
                                     DataCell(
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.edit,
-                                              size: 18,
-                                            ),
-                                            onPressed: () async {
-                                              await Navigator.of(
-                                                context,
-                                              ).pushNamed(
-                                                Routes.customerForm,
-                                                arguments: c.id,
-                                              );
-                                              ref.invalidate(
-                                                customerListProvider,
-                                              );
-                                            },
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(
-                                              Icons.delete,
-                                              size: 18,
-                                            ),
-                                            onPressed: () async {
-                                              await ref
-                                                  .read(customerServiceProvider)
-                                                  .delete(c.id);
-                                              ref.invalidate(
-                                                customerListProvider,
-                                              );
-                                            },
-                                          ),
-                                        ],
-                                      ),
+                                      canManage
+                                          ? Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.edit,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () async {
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).pushNamed(
+                                                    Routes.customerForm,
+                                                    arguments: c.id,
+                                                  );
+                                                  ref.invalidate(
+                                                    customerListProvider,
+                                                  );
+                                                },
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.delete,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () async {
+                                                  await ref
+                                                      .read(
+                                                        customerServiceProvider,
+                                                      )
+                                                      .delete(c.id);
+                                                  ref.invalidate(
+                                                    customerListProvider,
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          )
+                                          : const SizedBox.shrink(),
                                     ),
                                   ],
                                 );

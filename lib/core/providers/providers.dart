@@ -18,6 +18,7 @@ import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/services/barcode_generator_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 
 // ── Service singletons ──────────────────────
@@ -190,7 +191,11 @@ final currencyListProvider = FutureProvider<List<CurrencyEntity>>((ref) async {
 // ── Orders ───────────────────────────────────
 
 final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
-  return ref.read(orderServiceProvider).listOrders();
+  final user = ref.watch(currentUserProvider);
+  final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
+  return ref
+      .read(orderServiceProvider)
+      .listOrders(userId: ownOnly ? user?.id : null);
 });
 
 final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {
