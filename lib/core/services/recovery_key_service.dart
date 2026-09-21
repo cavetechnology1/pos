@@ -32,13 +32,13 @@ class RecoveryKeyService {
   // versa. Safe to embed: this can only ever verify signatures, never
   // create them.
   static const _supportUnlockPublicKeyPem = '''-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr24Sj5bdRS2cracCqGa+
-liOLEpCLuwJMiIvjW/AqXv8khpCsqGUauCMlYHppeb5lGK5sVzOLyMEGl9+3g/we
-nzkBR2aTjR2bcl199IlYXgiPVe3/tewPKv9Kzj99HCQIoRB33SEc3Rx+XRgrJ/qk
-4W7PslBrOmWpPvDTPvhAqAztxd/eYo5TGkUZAvRa8Mf/bm44VAzP65yivi7igy2X
-Wvk3G7kpqj0q1VlIlBe75alDURr7sdKjdZaTpNCwVoxqtaiAFVuqSmXlo2+23Y1j
-rZxJe7bTUoE3b/NXwAMeV4o81J/QV/3eKhsB9mxIkkFMpHGgA9QiI/I9zkFwBK8K
-KQIDAQAB
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxbQEECKgJ7C2JjCMkfhy
+eug8xxbwg63zBcoqhxe+mIwP6OC4goUi5OjnS0KZS7hsHJrOaDvzd8DsybFIrt2Y
+hoT0vdpfiigSWzyauiE+S78RIOybZ89Z9RYybCx8g9KvqUwD0N/2GYgyOncT//vd
+hoCXc/92arIXHeTGQOV4GbqIlWkm7eLex7moydGswun58yGNWWNc+QyDgtKgmSrG
+Jf9HsyrlSKnwrZdqpKcnQG6z0zkYusfcq5a4M4QQQns+kAJ3UV7EYCFxY/EuNRtt
+/vqfpmCEy1D/iiNeBgHzCbJFy33IfKMtpsFk+c1P5vtCJV9lkZOfzXcnVMCrfNQt
+gQIDAQAB
 -----END PUBLIC KEY-----''';
 
   static const _kUsedTokenPrefix = 'support_unlock_used_';
