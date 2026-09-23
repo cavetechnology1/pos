@@ -234,31 +234,68 @@ class BackupService {
       }
       if (!shouldRun) return;
 
-      final rootBackupDir = await _resolvedBackupDirectory(
-        settings.backupDestinationPath,
-      );
-      final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
-      if (!await autoDir.exists()) {
-        await autoDir.create(recursive: true);
-      }
-
-      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-
-      final dbPath = await AppDatabase.instance.databasePath;
       final stamp =
           '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-      final backupPath = p.join(autoDir.path, 'pos_${today}_$stamp.db');
-      await File(dbPath).copy(backupPath);
-
-      await _pruneAutoDbBackups(
-        autoDir,
-        keep: settings.autoBackupRetentionDays,
-      );
+      await _writeAutoSnapshot(settings, 'pos_${today}_$stamp.db');
       await preferences.setString(lastAutoBackupDateKey, today);
     } catch (e, st) {
       _log('Auto backup skipped due to error: $e');
       _log(st.toString());
     }
+  }
+
+  /// Database-only snapshot taken every time the app window is closed, so
+  /// a till that's opened and closed daily always has a same-day backup -
+  /// the launch-time scheduled check alone never fires again for a till
+  /// left running for days. One file per day (`pos_<date>_close.db`),
+  /// overwritten by each later close that day, so closing ten times can't
+  /// push older days out of retention. Honors the same auto-backup on/off
+  /// switch and destination as the scheduled backup. Returns the file
+  /// written, or null if auto backup is off or it failed - never throws,
+  /// since a failed backup must never stop the app from closing.
+  Future<String?> backupOnClose(PreferencesService preferences) async {
+    try {
+      final settings = await loadSettings(preferences);
+      if (!settings.autoBackupEnabled) return null;
+
+      final today = _dateKey(DateTime.now());
+      final path = await _writeAutoSnapshot(settings, 'pos_${today}_close.db');
+      await preferences.setString(lastAutoBackupDateKey, today);
+      return path;
+    } catch (e, st) {
+      _log('Close-time backup skipped due to error: $e');
+      _log(st.toString());
+      return null;
+    }
+  }
+
+  /// Checkpoints the WAL (so the main file holds every committed write),
+  /// copies it into the auto-backup folder under [fileName], then prunes.
+  /// Copies to a temp name first and renames, so a process killed mid-copy
+  /// leaves at worst a stray .tmp - never a truncated .db sitting where
+  /// the day's good backup used to be.
+  Future<String> _writeAutoSnapshot(
+    BackupSettings settings,
+    String fileName,
+  ) async {
+    final rootBackupDir = await _resolvedBackupDirectory(
+      settings.backupDestinationPath,
+    );
+    final autoDir = Directory(p.join(rootBackupDir.path, 'auto'));
+    if (!await autoDir.exists()) {
+      await autoDir.create(recursive: true);
+    }
+
+    await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+
+    final dbPath = await AppDatabase.instance.databasePath;
+    final backupPath = p.join(autoDir.path, fileName);
+    final tempPath = '$backupPath.tmp';
+    await File(dbPath).copy(tempPath);
+    await File(tempPath).rename(backupPath);
+
+    await _pruneAutoDbBackups(autoDir, keepDays: settings.autoBackupRetentionDays);
+    return backupPath;
   }
 
   Future<BackupDbPreview> previewDatabase(String dbPath) async {
@@ -390,39 +427,106 @@ class BackupService {
     return tempDbPath;
   }
 
-  /// Restore from a backup .zip file.
-  Future<void> restoreBackup(String zipPath) async {
+  static const _sqliteHeader = 'SQLite format 3\u0000';
+
+  static bool _looksLikeSqlite(List<int> bytes) =>
+      bytes.length >= 16 &&
+      String.fromCharCodes(bytes.sublist(0, 16)) == _sqliteHeader;
+
+  /// Restores from a manual `.zip` backup or an auto/close-time `.db`
+  /// snapshot. The file is validated before anything is touched, and the
+  /// current database is saved first as today's `pos_<date>_prerestore.db`
+  /// auto backup, so restoring the wrong file can itself be undone from
+  /// the same list.
+  Future<void> restoreBackup(String backupPath) async {
     final supportDir = await getApplicationSupportDirectory();
-    final bytes = await File(zipPath).readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final isZip = backupPath.toLowerCase().endsWith('.zip');
 
-    // Close current DB
-    await AppDatabase.instance.close();
-
-    for (final file in archive) {
-      final outPath = p.join(supportDir.path, file.name);
-      if (file.isFile) {
-        final outFile = File(outPath);
-        await outFile.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
+    Archive? archive;
+    List<int>? dbBytes;
+    if (isZip) {
+      archive = ZipDecoder().decodeBytes(await File(backupPath).readAsBytes());
+      final dbEntry = archive.files.where(
+        (f) => f.isFile && f.name == 'pos_desktop.db',
+      );
+      if (dbEntry.isEmpty ||
+          !_looksLikeSqlite(dbEntry.first.content as List<int>)) {
+        throw FileSystemException('No valid pos_desktop.db in backup', backupPath);
+      }
+    } else {
+      dbBytes = await File(backupPath).readAsBytes();
+      if (!_looksLikeSqlite(dbBytes)) {
+        throw FileSystemException('Not a valid database backup', backupPath);
       }
     }
 
-    // Re-open DB
-    await AppDatabase.instance.init();
+    final prefs = PreferencesService();
+    final settings = await loadSettings(prefs);
+    await _writeAutoSnapshot(
+      settings,
+      'pos_${_dateKey(DateTime.now())}_prerestore.db',
+    );
+
+    final dbPath = await AppDatabase.instance.databasePath;
+    await AppDatabase.instance.close();
+    // A leftover -wal from the database being replaced would be replayed
+    // onto the restored file on next open, corrupting it.
+    for (final suffix in ['-wal', '-shm']) {
+      final sidecar = File('$dbPath$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+
+    try {
+      if (archive != null) {
+        for (final file in archive) {
+          if (!file.isFile) continue;
+          final outPath = p.normalize(p.join(supportDir.path, file.name));
+          // An imported zip is untrusted input: an entry named with
+          // "../" must never write outside the app's own data folder.
+          if (!p.isWithin(supportDir.path, outPath)) {
+            _log('Skipping unsafe zip entry: ${file.name}');
+            continue;
+          }
+          final outFile = File(outPath);
+          await outFile.create(recursive: true);
+          await outFile.writeAsBytes(file.content as List<int>);
+        }
+      } else {
+        await File(dbPath).writeAsBytes(dbBytes!, flush: true);
+      }
+    } finally {
+      await AppDatabase.instance.init();
+    }
   }
 
-  /// List available backup files.
+  /// Manual `.zip` backups and auto/close-time `.db` snapshots, newest
+  /// first. Auto snapshots used to be left out entirely, so the daily
+  /// safety net was never restorable from the app.
   Future<List<FileSystemEntity>> listBackups({String? destinationPath}) async {
     try {
       final backupDir = await _resolvedBackupDirectory(destinationPath);
       if (!await backupDir.exists()) return [];
-      final files =
-          await backupDir
+      final files = <File>[
+        ...await backupDir
+            .list()
+            .where((e) => e is File && e.path.endsWith('.zip'))
+            .cast<File>()
+            .toList(),
+      ];
+      final autoDir = Directory(p.join(backupDir.path, 'auto'));
+      if (await autoDir.exists()) {
+        files.addAll(
+          await autoDir
               .list()
-              .where((e) => e is File && e.path.endsWith('.zip'))
-              .toList();
-      files.sort((a, b) => b.path.compareTo(a.path));
+              .where((e) => e is File && e.path.endsWith('.db'))
+              .cast<File>()
+              .toList(),
+        );
+      }
+      final modified = {
+        for (final f in files) f.path: await f.lastModified(),
+      };
+      files.sort((a, b) => modified[b.path]!.compareTo(modified[a.path]!));
       return files;
     } catch (e) {
       _log('Failed to list backups: $e');
@@ -448,16 +552,30 @@ class BackupService {
     }
   }
 
-  Future<void> _pruneAutoDbBackups(Directory dir, {required int keep}) async {
+  /// Keeps every auto-backup file from the newest [keepDays] distinct days.
+  /// Counted by day, not by file: a day can now hold both a scheduled
+  /// snapshot and a close-time one, and counting files would let a busy
+  /// day push older days out of retention.
+  Future<void> _pruneAutoDbBackups(
+    Directory dir, {
+    required int keepDays,
+  }) async {
     try {
+      final datePattern = RegExp(r'^pos_(\d{4}-\d{2}-\d{2})');
       final files =
           await dir
               .list()
               .where((e) => e is File && e.path.endsWith('.db'))
               .toList();
-      files.sort((a, b) => b.path.compareTo(a.path));
-      if (files.length > keep) {
-        for (final old in files.sublist(keep)) {
+      final byDay = <String, List<FileSystemEntity>>{};
+      for (final f in files) {
+        final match = datePattern.firstMatch(p.basename(f.path));
+        if (match == null) continue;
+        byDay.putIfAbsent(match.group(1)!, () => []).add(f);
+      }
+      final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+      for (final day in days.skip(keepDays)) {
+        for (final old in byDay[day]!) {
           await old.delete();
         }
       }

@@ -443,7 +443,12 @@ const translationsAr = <String, String>{
 
   // ── Backup ─────────────────────────────────
   'createBackup': 'إنشاء نسخة احتياطية',
-  'importBackup': 'استيراد نسخة احتياطية .zip',
+  'importBackup': 'استيراد نسخة احتياطية',
+  'restoreFailed': 'فشلت الاستعادة - لم يتم تغيير أي شيء. {error}',
+  'backupKindAuto': 'نسخة تلقائية يومية / عند الإغلاق (قاعدة البيانات)',
+  'backupKindManual': 'نسخة يدوية (قاعدة البيانات + الصور)',
+  'closingBackupTitle': 'جارٍ حفظ نسخة احتياطية...',
+  'closingBackupBody': 'سيتم إغلاق التطبيق خلال لحظات.',
   'availableBackups': 'النسخ الاحتياطية المتوفرة',
   'restore': 'استعادة',
   'restoreBackup': 'استعادة النسخة الاحتياطية',

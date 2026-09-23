@@ -186,6 +186,168 @@ void main() {
     expect(await autoDir.exists(), isFalse);
   });
 
+  group('backupOnClose', () {
+    Future<List<String>> autoFiles() async {
+      final dir = await backups.resolveAutoBackupDirectory(ensureExists: false);
+      if (!await dir.exists()) return [];
+      return (await dir.list().toList()).map((e) => p.basename(e.path)).toList()
+        ..sort();
+    }
+
+    test('writes a current, openable database snapshot and marks today as backed up', () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'AUD',
+        'name': 'Australian Dollar',
+        'symbol': r'A$',
+        'rate_to_base': 1.5,
+      });
+
+      final path = await backups.backupOnClose(prefs);
+
+      expect(path, isNotNull);
+      expect(p.basename(path!), endsWith('_close.db'));
+      expect(await _dbFileContainsCurrency(path, 'AUD'), isTrue);
+      expect(
+        await prefs.getString(BackupService.lastAutoBackupDateKey),
+        isNotNull,
+      );
+    });
+
+    test('closing several times in one day keeps a single, latest file for that day', () async {
+      await backups.backupOnClose(prefs);
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'NZD',
+        'name': 'NZ Dollar',
+        'symbol': r'NZ$',
+        'rate_to_base': 1.6,
+      });
+      final path = await backups.backupOnClose(prefs);
+
+      final files = await autoFiles();
+      expect(files.where((f) => f.endsWith('_close.db')), hasLength(1));
+      expect(files.where((f) => f.endsWith('.tmp')), isEmpty);
+      expect(await _dbFileContainsCurrency(path!, 'NZD'), isTrue);
+    });
+
+    test('does nothing when automatic backups are switched off', () async {
+      await prefs.setBool(BackupService.autoBackupEnabledKey, false);
+      expect(await backups.backupOnClose(prefs), isNull);
+      expect(await autoFiles(), isEmpty);
+    });
+
+    test('retention counts days, not files - a busy day never pushes out older days', () async {
+      await prefs.setInt(BackupService.autoBackupRetentionDaysKey, 3);
+      final dir = await backups.resolveAutoBackupDirectory();
+      for (final name in [
+        'pos_2020-01-01_0200.db',
+        'pos_2020-01-02_0200.db',
+        'pos_2020-01-02_close.db',
+        'pos_2020-01-03_0200.db',
+        'pos_2020-01-03_close.db',
+      ]) {
+        await File(p.join(dir.path, name)).writeAsString('x');
+      }
+
+      await backups.backupOnClose(prefs);
+
+      final files = await autoFiles();
+      final days = files.map((f) => f.substring(4, 14)).toSet();
+      expect(days, hasLength(3), reason: '$files');
+      expect(days, isNot(contains('2020-01-01')));
+      expect(days, contains('2020-01-02'));
+      expect(files, contains('pos_2020-01-02_0200.db'));
+      expect(files, contains('pos_2020-01-02_close.db'));
+    });
+
+    test('close-time backups show up in listBackups alongside manual zips', () async {
+      await backups.createBackup();
+      await backups.backupOnClose(prefs);
+
+      final names = (await backups.listBackups()).map((f) => p.basename(f.path));
+      expect(names.where((n) => n.endsWith('.zip')), hasLength(1));
+      expect(names.where((n) => n.endsWith('_close.db')), hasLength(1));
+    });
+  });
+
+  group('restoreBackup hardening', () {
+    test('restores directly from a close-time .db snapshot', () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'SEK',
+        'name': 'Swedish Krona',
+        'symbol': 'kr',
+        'rate_to_base': 10.5,
+      });
+      final snapshot = await backups.backupOnClose(prefs);
+      await AppDatabase.instance.db.delete(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: ['SEK'],
+      );
+
+      await backups.restoreBackup(snapshot!);
+
+      final rows = await AppDatabase.instance.db.query(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: ['SEK'],
+      );
+      expect(rows, isNotEmpty);
+    });
+
+    test('an invalid file is rejected before the live database is touched', () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'NOK',
+        'name': 'Norwegian Krone',
+        'symbol': 'kr',
+        'rate_to_base': 10.7,
+      });
+      final junk = File(p.join(tempDir.path, 'not_a_backup.db'));
+      await junk.writeAsString('definitely not sqlite');
+
+      await expectLater(backups.restoreBackup(junk.path), throwsA(isA<FileSystemException>()));
+
+      expect(AppDatabase.instance.db.isOpen, isTrue);
+      final rows = await AppDatabase.instance.db.query(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: ['NOK'],
+      );
+      expect(rows, isNotEmpty, reason: 'live data must be untouched');
+    });
+
+    test('the database being replaced is kept as a pre-restore snapshot (undo)', () async {
+      final zipPath = await backups.createBackup();
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'DKK',
+        'name': 'Danish Krone',
+        'symbol': 'kr',
+        'rate_to_base': 6.9,
+      });
+
+      await backups.restoreBackup(zipPath);
+
+      final autoDir = await backups.resolveAutoBackupDirectory(ensureExists: false);
+      final undo = (await autoDir.list().toList()).firstWhere(
+        (f) => f.path.endsWith('_prerestore.db'),
+      );
+      expect(await _dbFileContainsCurrency(undo.path, 'DKK'), isTrue);
+    });
+
+    test('a zip entry trying to escape the app folder ("../") is not written', () async {
+      final good = await backups.createBackup();
+      final archive = ZipDecoder().decodeBytes(await File(good).readAsBytes());
+      const evilName = '../escaped.txt';
+      archive.addFile(ArchiveFile(evilName, 4, 'evil'.codeUnits));
+      final evilZip = File(p.join(tempDir.path, 'evil.zip'));
+      await evilZip.writeAsBytes(ZipEncoder().encode(archive));
+
+      await backups.restoreBackup(evilZip.path);
+
+      final escaped = File(p.normalize(p.join(tempDir.path, evilName)));
+      expect(await escaped.exists(), isFalse);
+    });
+  });
+
   test('restoreBackup() brings back data that was captured in the backup', () async {
     await AppDatabase.instance.db.insert('currencies', {
       'code': 'CAD',

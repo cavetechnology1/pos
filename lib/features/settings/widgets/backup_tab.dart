@@ -285,21 +285,25 @@ class _BackupTabState extends ConsumerState<BackupTab> {
     if (confirm != true) return;
 
     setState(() => _working = true);
-    await ref.read(backupServiceProvider).restoreBackup(path);
-    setState(() => _working = false);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).tr('backupRestored')),
-        ),
-      );
+    String message;
+    try {
+      await ref.read(backupServiceProvider).restoreBackup(path);
+      message = t.tr('backupRestored');
+    } catch (e) {
+      message = t.tr('restoreFailed').replaceAll('{error}', '$e');
     }
+    if (!mounted) return;
+    setState(() => _working = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    await _loadBackups();
   }
 
   Future<void> _importBackup() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['zip'],
+      allowedExtensions: ['zip', 'db'],
     );
     if (result != null && result.files.first.path != null) {
       await _restoreBackup(result.files.first.path!);
@@ -507,12 +511,22 @@ class _BackupTabState extends ConsumerState<BackupTab> {
                     : Column(
                       children:
                           _backups.map((b) {
-                            final name = b.path.split('/').last;
+                            final name = p.basename(b.path);
+                            final isAuto = name.endsWith('.db');
                             return Card(
                               margin: const EdgeInsets.only(bottom: 8),
                               child: ListTile(
-                                leading: const Icon(Icons.archive),
+                                leading: Icon(
+                                  isAuto ? Icons.schedule : Icons.archive,
+                                ),
                                 title: Text(name),
+                                subtitle: Text(
+                                  t.tr(
+                                    isAuto
+                                        ? 'backupKindAuto'
+                                        : 'backupKindManual',
+                                  ),
+                                ),
                                 trailing: TextButton(
                                   onPressed: () => _restoreBackup(b.path),
                                   child: Text(t.tr('restore')),

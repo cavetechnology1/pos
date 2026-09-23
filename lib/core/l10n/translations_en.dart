@@ -446,7 +446,12 @@ const translationsEn = <String, String>{
 
   // ── Backup ─────────────────────────────────
   'createBackup': 'Create Backup Now',
-  'importBackup': 'Import Backup .zip',
+  'importBackup': 'Import Backup',
+  'restoreFailed': 'Restore failed - nothing was changed. {error}',
+  'backupKindAuto': 'Automatic daily / on-close backup (database)',
+  'backupKindManual': 'Manual backup (database + images)',
+  'closingBackupTitle': 'Saving a backup...',
+  'closingBackupBody': 'Cave POS will close in a moment.',
   'availableBackups': 'Available Backups',
   'restore': 'Restore',
   'restoreBackup': 'Restore Backup',
