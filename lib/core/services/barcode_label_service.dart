@@ -6,15 +6,16 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/models/entities.dart';
 
 // ── Enums & Config ────────────────────────────────────────────────────────────
 
 enum BarcodeLabelSize {
-  small,    // 38 × 25 mm — tiny thermal label
-  medium,   // 57 × 32 mm — standard thermal label
-  large,    // 80 × 40 mm — wide thermal label
-  a4Sheet,  // A4 — 3×10 grid, 30 labels per page
+  small, // 38 × 25 mm — tiny thermal label
+  medium, // 57 × 32 mm — standard thermal label
+  large, // 80 × 40 mm — wide thermal label
+  a4Sheet, // A4 — 3×10 grid, 30 labels per page
 }
 
 enum BarcodeSymbology { code128, qrCode }
@@ -46,16 +47,15 @@ class BarcodeLabelConfig {
     bool? showSku,
     bool? showShopName,
     int? copies,
-  }) =>
-      BarcodeLabelConfig(
-        size: size ?? this.size,
-        symbology: symbology ?? this.symbology,
-        showName: showName ?? this.showName,
-        showPrice: showPrice ?? this.showPrice,
-        showSku: showSku ?? this.showSku,
-        showShopName: showShopName ?? this.showShopName,
-        copies: copies ?? this.copies,
-      );
+  }) => BarcodeLabelConfig(
+    size: size ?? this.size,
+    symbology: symbology ?? this.symbology,
+    showName: showName ?? this.showName,
+    showPrice: showPrice ?? this.showPrice,
+    showSku: showSku ?? this.showSku,
+    showShopName: showShopName ?? this.showShopName,
+    copies: copies ?? this.copies,
+  );
 }
 
 // ── Service ───────────────────────────────────────────────────────────────────
@@ -82,18 +82,22 @@ class BarcodeLabelService {
   }
 
   Future<pw.Font> _loadArabicFont() async {
-    final data =
-        await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
+    final data = await rootBundle.load(
+      'assets/fonts/NotoNaskhArabic-Regular.ttf',
+    );
     return pw.Font.ttf(data);
   }
 
   /// Returns true if [text] contains any Arabic/Hebrew script characters.
   static bool _hasRtlChars(String text) {
     // Arabic block U+0600–U+06FF, Arabic Supplement U+0750–U+077F
-    return text.runes.any((c) => (c >= 0x0600 && c <= 0x06FF) ||
-        (c >= 0x0750 && c <= 0x077F) ||
-        (c >= 0xFB50 && c <= 0xFDFF) ||
-        (c >= 0xFE70 && c <= 0xFEFF));
+    return text.runes.any(
+      (c) =>
+          (c >= 0x0600 && c <= 0x06FF) ||
+          (c >= 0x0750 && c <= 0x077F) ||
+          (c >= 0xFB50 && c <= 0xFDFF) ||
+          (c >= 0xFE70 && c <= 0xFEFF),
+    );
   }
 
   PdfPageFormat _pageFormat(BarcodeLabelSize size) {
@@ -116,9 +120,10 @@ class BarcodeLabelService {
     double? height,
   }) {
     return pw.BarcodeWidget(
-      barcode: symbology == BarcodeSymbology.qrCode
-          ? pw.Barcode.qrCode()
-          : pw.Barcode.code128(),
+      barcode:
+          symbology == BarcodeSymbology.qrCode
+              ? pw.Barcode.qrCode()
+              : pw.Barcode.code128(),
       data: data,
       // Only show text under linear barcodes (not QR)
       drawText: symbology != BarcodeSymbology.qrCode,
@@ -149,8 +154,10 @@ class BarcodeLabelService {
     if (cfg.showPrice) textH += 9;
     if (cfg.showSku && product.sku.isNotEmpty) textH += 7;
 
-    final barcodeH =
-        ((cellH - textH - pad * 2) * PdfPageFormat.mm).clamp(8.0, 120.0);
+    final barcodeH = ((cellH - textH - pad * 2) * PdfPageFormat.mm).clamp(
+      8.0,
+      120.0,
+    );
 
     return pw.Container(
       width: cellW * PdfPageFormat.mm,
@@ -186,17 +193,13 @@ class BarcodeLabelService {
               overflow: pw.TextOverflow.clip,
             ),
           pw.SizedBox(height: 1 * PdfPageFormat.mm),
-          _barcodeWidget(
-            code,
-            cfg.symbology,
-            height: barcodeH,
-          ),
+          _barcodeWidget(code, cfg.symbology, height: barcodeH),
           if (cfg.showPrice) ...[
             pw.SizedBox(height: 1 * PdfPageFormat.mm),
             pw.Text(
               product.isWeightBased
-                  ? '${product.sellPrice.toStringAsFixed(2)} $currency / ${product.unit ?? 'kg'}'
-                  : '${product.sellPrice.toStringAsFixed(2)} $currency',
+                  ? '${formatMoney(product.sellPrice, null, code: currency, withSymbol: false)} $currency / ${product.unit ?? 'kg'}'
+                  : '${formatMoney(product.sellPrice, null, code: currency, withSymbol: false)} $currency',
               style: pw.TextStyle(
                 font: font,
                 fontSize: 7,
@@ -207,7 +210,11 @@ class BarcodeLabelService {
           if (cfg.showSku && product.sku.isNotEmpty)
             pw.Text(
               product.sku,
-              style: pw.TextStyle(font: font, fontSize: 6, color: PdfColors.grey700),
+              style: pw.TextStyle(
+                font: font,
+                fontSize: 6,
+                color: PdfColors.grey700,
+              ),
             ),
         ],
       ),
@@ -246,10 +253,7 @@ class BarcodeLabelService {
                   width: _a4LabelWidth * PdfPageFormat.mm,
                   height: _a4LabelHeight * PdfPageFormat.mm,
                   decoration: pw.BoxDecoration(
-                    border: pw.Border.all(
-                      color: PdfColors.grey400,
-                      width: 0.3,
-                    ),
+                    border: pw.Border.all(color: PdfColors.grey400, width: 0.3),
                   ),
                   child: _labelCell(
                     product,
@@ -289,16 +293,17 @@ class BarcodeLabelService {
           pw.Page(
             pageFormat: format,
             margin: pw.EdgeInsets.zero,
-            build: (pw.Context ctx) => _labelCell(
-              product,
-              config,
-              currency,
-              shopName,
-              font,
-              arabicFont,
-              labelW,
-              labelH,
-            ),
+            build:
+                (pw.Context ctx) => _labelCell(
+                  product,
+                  config,
+                  currency,
+                  shopName,
+                  font,
+                  arabicFont,
+                  labelW,
+                  labelH,
+                ),
           ),
         );
       }
@@ -327,10 +332,11 @@ class BarcodeLabelService {
 
       if (preferredPrinterName != null && preferredPrinterName.isNotEmpty) {
         final printers = await Printing.listPrinters();
-        final preferred = printers
-            .where((p) => p.name == preferredPrinterName)
-            .cast<Printer?>()
-            .firstOrNull;
+        final preferred =
+            printers
+                .where((p) => p.name == preferredPrinterName)
+                .cast<Printer?>()
+                .firstOrNull;
         if (preferred != null) {
           return Printing.directPrintPdf(
             printer: preferred,

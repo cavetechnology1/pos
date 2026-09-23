@@ -426,6 +426,68 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   /// Manual correction for a weight-based cart line - the scale's decoded
   /// weight is usually right, but this lets the cashier fix a bad scan
   /// (e.g. the scale barcode misread) without rescanning.
+  /// Which currency the cart, totals and checkout dialog are shown in. Only
+  /// changes how amounts are displayed; sales are still recorded in the
+  /// base currency. Choosing the base currency clears the preference.
+  Future<void> _setDisplayCurrency(String code, String baseCurrency) async {
+    await ref
+        .read(preferencesServiceProvider)
+        .setString('pos_display_currency', code == baseCurrency ? '' : code);
+    ref.invalidate(posDisplayCurrencyProvider);
+  }
+
+  /// Type-to-search customer picker; "Walk-in" is the empty choice.
+  Widget _customerPicker(List<CustomerEntity> customers, AppLocalizations t) {
+    return DropdownMenu<int?>(
+      key: ValueKey(_selectedCustomerId),
+      initialSelection: _selectedCustomerId,
+      label: Text(t.tr('selectCustomer')),
+      expandedInsets: EdgeInsets.zero,
+      enableFilter: true,
+      requestFocusOnTap: true,
+      menuHeight: 320,
+      dropdownMenuEntries: [
+        DropdownMenuEntry(value: null, label: t.tr('walkIn')),
+        for (final c in customers)
+          DropdownMenuEntry(
+            value: c.id,
+            label: c.name,
+            labelWidget: Text(
+              c.phone == null || c.phone!.isEmpty
+                  ? c.name
+                  : '${c.name}  \u2066${c.phone}\u2069',
+            ),
+          ),
+      ],
+      onSelected: _selectCustomer,
+    );
+  }
+
+  void _selectCustomer(int? id) {
+    setState(() {
+      _selectedCustomerId = id;
+      if (id == null && _paymentMethod == 'due') {
+        _paymentMethod = 'cash';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).tr('guestDueNotAllowed'),
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Opens the regular customer form without leaving the sale, then selects
+  /// the new customer so checkout can continue straight away.
+  Future<void> _addCustomerFromPos() async {
+    final id = await Navigator.of(context).pushNamed(Routes.customerForm);
+    ref.invalidate(customerListProvider);
+    if (!mounted || id is! int) return;
+    _selectCustomer(id);
+  }
+
   Future<void> _editWeightQty(CartItem item) async {
     final t = AppLocalizations.of(context);
     final unit = item.product.unit ?? 'kg';
@@ -553,7 +615,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         builder: (ctx) {
           final t = AppLocalizations.of(ctx);
           final paidCtrl = TextEditingController(
-            text: totalInPaymentCurrency.toStringAsFixed(2),
+            text: formatAmount(
+              totalInPaymentCurrency,
+              currency: currencyByCode(currencies, paymentCurrency),
+            ),
           );
           return AlertDialog(
             title: Text(t.tr('completeOrder')),
@@ -734,7 +799,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (user == null) return;
 
     final t = AppLocalizations.of(context);
-    final baseCurrency = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+    final baseCurrency =
+        (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
     if (!mounted) return;
     final openingCtrl = TextEditingController(text: '0');
     final opening = await showDialog<double?>(
@@ -793,12 +859,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final summary = await ref
           .read(shiftServiceProvider)
           .buildCloseSummary(userId: user.id, shift: shift);
-      final baseCurrency = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+      final baseCurrency =
+          (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+      final money = ref.read(moneyFormatterProvider);
 
       if (!mounted) return;
 
       final actualCtrl = TextEditingController(
-        text: summary.expectedCash.toStringAsFixed(2),
+        text: formatAmount(
+          summary.expectedCash,
+          currency: currencyByCode(
+            ref.read(currencyListProvider).valueOrNull ?? const [],
+            baseCurrency,
+          ),
+        ),
       );
       final notesCtrl = TextEditingController();
 
@@ -814,17 +888,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${t.tr('openingCash')}: ${summary.openingCash.toStringAsFixed(2)} $baseCurrency',
+                      '${t.tr('openingCash')}: ${money(summary.openingCash)}',
                     ),
+                    Text('${t.tr('cashSales')}: ${money(summary.cashOrders)}'),
                     Text(
-                      '${t.tr('cashSales')}: ${summary.cashOrders.toStringAsFixed(2)} $baseCurrency',
-                    ),
-                    Text(
-                      '${t.tr('cashDuePayments')}: ${summary.cashDuePayments.toStringAsFixed(2)} $baseCurrency',
+                      '${t.tr('cashDuePayments')}: ${money(summary.cashDuePayments)}',
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '${t.tr('expectedCash')}: ${summary.expectedCash.toStringAsFixed(2)} $baseCurrency',
+                      '${t.tr('expectedCash')}: ${money(summary.expectedCash)}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
@@ -1371,13 +1443,19 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         subtitle: Text(
-                                          '${item.unitPrice.toStringAsFixed(2)} x ${_formatCartQty(item)}',
+                                          '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
                                         ),
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
-                                              item.lineTotal.toStringAsFixed(2),
+                                              displayMoney(
+                                                amount: item.lineTotal,
+                                                baseCode: baseCurrency,
+                                                displayCode:
+                                                    effectiveDisplayCurrency,
+                                                currencies: currencies,
+                                              ),
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -1556,7 +1634,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                             ),
                                             const SizedBox(height: 6),
                                             Text(
-                                              '${t.tr('openingCash')}: ${shift.openingCash.toStringAsFixed(2)} $baseCurrency',
+                                              '${t.tr('openingCash')}: ${ref.watch(moneyFormatterProvider)(shift.openingCash)}',
                                             ),
                                             Text(
                                               '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
@@ -1588,62 +1666,51 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
                               customersAsync.when(
                                 data:
-                                    (
-                                      customers,
-                                    ) => DropdownButtonFormField<int?>(
-                                      initialValue: _selectedCustomerId,
-                                      decoration: InputDecoration(
-                                        labelText: t.tr('selectCustomer'),
-                                      ),
-                                      items: [
-                                        DropdownMenuItem(
-                                          value: null,
-                                          child: Text(t.tr('walkIn')),
+                                    (customers) => Row(
+                                      children: [
+                                        Expanded(
+                                          child: _customerPicker(customers, t),
                                         ),
-                                        ...customers.map(
-                                          (c) => DropdownMenuItem(
-                                            value: c.id,
-                                            child: Text(c.name),
-                                          ),
+                                        const SizedBox(width: 4),
+                                        IconButton.filledTonal(
+                                          tooltip: t.tr('addCustomer'),
+                                          icon: const Icon(Icons.person_add),
+                                          onPressed: _addCustomerFromPos,
                                         ),
                                       ],
-                                      onChanged:
-                                          (v) => setState(() {
-                                            _selectedCustomerId = v;
-                                            if (_selectedCustomerId == null &&
-                                                _paymentMethod == 'due') {
-                                              _paymentMethod = 'cash';
-                                              ScaffoldMessenger.of(
-                                                context,
-                                              ).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    t.tr('guestDueNotAllowed'),
-                                                  ),
-                                                ),
-                                              );
-                                            }
-                                          }),
                                     ),
                                 loading: () => const SizedBox.shrink(),
                                 error: (_, __) => const SizedBox.shrink(),
                               ),
                               const SizedBox(height: 8),
                               // Payment method
-                              Row(
-                                children: [
-                                  Text(
-                                    '${t.tr('displayCurrency')}: $effectiveDisplayCurrency',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                t.tr('displayCurrencyHint'),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 6),
+                              if (currencies.length > 1) ...[
+                                Text(
+                                  t.tr('displayCurrency'),
+                                  style:
+                                      Theme.of(context).textTheme.labelMedium,
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final c in currencies)
+                                      ChoiceChip(
+                                        label: Text(c.code),
+                                        visualDensity: VisualDensity.compact,
+                                        selected:
+                                            c.code == effectiveDisplayCurrency,
+                                        onSelected:
+                                            (_) => _setDisplayCurrency(
+                                              c.code,
+                                              baseCurrency,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               DropdownButtonFormField<String>(
                                 initialValue: _paymentMethod,
                                 decoration: InputDecoration(
@@ -1916,8 +1983,10 @@ class _ProductImage extends StatelessWidget {
       return Image.asset(
         path!,
         fit: BoxFit.cover,
+        // Width only: giving both width and height forces every photo to
+        // decode at exactly 440x440, squashing non-square images before
+        // BoxFit.cover can crop them.
         cacheWidth: 440,
-        cacheHeight: 440,
         errorBuilder: (_, __, ___) => _placeholder(cs),
       );
     }
@@ -1925,7 +1994,6 @@ class _ProductImage extends StatelessWidget {
       File(path!),
       fit: BoxFit.cover,
       cacheWidth: 440,
-      cacheHeight: 440,
       errorBuilder: (_, __, ___) => _placeholder(cs),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
@@ -212,6 +213,23 @@ final activeShiftProvider = FutureProvider<ShiftSessionEntity?>((ref) async {
 
 final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
   return ref.read(shopServiceProvider).getProfile();
+});
+
+/// Formats an amount the way the shop's currency settings say (symbol side,
+/// decimals, separators) - in the base currency unless [code] names
+/// another. Every screen showing money reads this instead of hand-building
+/// "12.50", so a change in Settings > Currencies shows up everywhere.
+typedef MoneyFormatter = String Function(double amount, {String? code});
+
+final moneyFormatterProvider = Provider<MoneyFormatter>((ref) {
+  final currencies =
+      ref.watch(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
+  final base =
+      ref.watch(shopProfileProvider).valueOrNull?.baseCurrency ?? 'USD';
+  return (amount, {code}) {
+    final c = code ?? base;
+    return formatMoney(amount, currencyByCode(currencies, c), code: c);
+  };
 });
 
 // ── Barcode Generator ────────────────────────

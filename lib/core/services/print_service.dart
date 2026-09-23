@@ -4,8 +4,10 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/currency_service.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/utils/script_runs.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -30,6 +32,9 @@ class ReceiptTexts {
   final String thankYou;
   final bool isRtl;
 
+  /// Label per stored payment method ('cash', 'card', 'due', 'mixed').
+  final Map<String, String> paymentMethods;
+
   const ReceiptTexts({
     this.tel = 'Tel',
     this.taxId = 'Tax ID',
@@ -50,6 +55,12 @@ class ReceiptTexts {
     this.change = 'Change',
     this.thankYou = 'Thank you!',
     this.isRtl = false,
+    this.paymentMethods = const {
+      'cash': 'CASH',
+      'card': 'CARD',
+      'due': 'DUE',
+      'mixed': 'CASH - MIXED CURRENCY',
+    },
   });
 }
 
@@ -97,6 +108,7 @@ class StatementTexts {
   final String total;
   final String paid;
   final String due;
+  final bool isRtl;
 
   const StatementTexts({
     this.title = 'Customer Statement',
@@ -108,6 +120,7 @@ class StatementTexts {
     this.total = 'Total',
     this.paid = 'Paid',
     this.due = 'Due',
+    this.isRtl = false,
   });
 }
 
@@ -366,6 +379,7 @@ class PrintService {
       fonts: fonts,
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
+      currencies: await _loadCurrencies(),
     );
     final pdfBytes = await doc.save();
 
@@ -434,25 +448,20 @@ class PrintService {
       fonts: fonts,
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
+      currencies: await _loadCurrencies(),
     );
     return doc.save();
   }
 
-  bool _isArabicRune(int rune) {
-    return (rune >= 0x0600 && rune <= 0x06FF) ||
-        (rune >= 0x0750 && rune <= 0x077F) ||
-        (rune >= 0x08A0 && rune <= 0x08FF) ||
-        (rune >= 0xFB50 && rune <= 0xFDFF) ||
-        (rune >= 0xFE70 && rune <= 0xFEFF);
-  }
-
-  bool _containsArabic(String value) {
-    for (final rune in value.runes) {
-      if (_isArabicRune(rune)) return true;
-    }
-    return false;
-  }
-
+  /// Draws text that may mix Arabic and Latin script. The pdf package
+  /// reverses any Latin letters it lays out right-to-left - that's what
+  /// turned "(LBP)" into ")PBL(" and "Orange Juice" into "eciuJ egnarO"
+  /// on Arabic receipts - and it only shapes Arabic correctly when laid out
+  /// right-to-left, which broke Arabic shop names on English receipts. So
+  /// the text is split into runs by script, each run drawn in its own
+  /// direction, and the runs placed in visual order: right-to-left when the
+  /// text's first strong character is Arabic, left-to-right otherwise (or
+  /// always, with [forceLtr] - used for amounts, phones, receipt numbers).
   pw.Widget _scriptText({
     required String text,
     required pw.Font arabicRegular,
@@ -465,30 +474,115 @@ class PrintService {
     bool forceLtr = false,
     pw.TextAlign? textAlign,
   }) {
-    final hasArabic = _containsArabic(text);
-    final primaryRegular = hasArabic ? arabicRegular : latinRegular;
-    final primaryBold = hasArabic ? arabicBold : latinBold;
-    final fallbackRegular = hasArabic ? latinRegular : arabicRegular;
-    final fallbackBold = hasArabic ? latinBold : arabicBold;
-
-    final style = pw.TextStyle(
-      font: bold ? primaryBold : primaryRegular,
+    pw.TextStyle styleFor(bool arabic) => pw.TextStyle(
+      font:
+          arabic
+              ? (bold ? arabicBold : arabicRegular)
+              : (bold ? latinBold : latinRegular),
       fontSize: fontSize,
       fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-      fontFallback: [bold ? fallbackBold : fallbackRegular, fallbackRegular],
+      fontFallback:
+          arabic
+              ? [bold ? latinBold : latinRegular, latinRegular]
+              : [bold ? arabicBold : arabicRegular, arabicRegular],
     );
 
-    final direction =
-        forceLtr
-            ? pw.TextDirection.ltr
-            : (hasArabic && isRtl
-                ? pw.TextDirection.rtl
-                : pw.TextDirection.ltr);
+    pw.Widget run(String value, bool arabic) => pw.Directionality(
+      textDirection: arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+      child: pw.Text(value, textAlign: textAlign, style: styleFor(arabic)),
+    );
 
+    final runs = splitScriptRuns(text);
+    if (runs.length <= 1) {
+      return run(text, runs.isNotEmpty && runs.first.arabic);
+    }
+    final rtlBase = !forceLtr && runs.first.arabic;
+    final visual = rtlBase ? runs.reversed.toList() : runs;
+    final alignment = switch (textAlign) {
+      pw.TextAlign.center => pw.WrapAlignment.center,
+      pw.TextAlign.right => pw.WrapAlignment.end,
+      _ => pw.WrapAlignment.start,
+    };
     return pw.Directionality(
-      textDirection: direction,
-      child: pw.Text(text, textAlign: textAlign, style: style),
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Wrap(
+        alignment: alignment,
+        spacing: fontSize * 0.3,
+        children: [for (final r in visual) run(r.text, r.arabic)],
+      ),
     );
+  }
+
+  /// A table whose column order follows the reading direction (first
+  /// column on the right for Arabic), with every cell drawn through
+  /// [_scriptText] so mixed-script product names render correctly.
+  /// [numeric] columns are end-aligned and always left-to-right.
+  pw.Widget _directionalTable({
+    required List<String> headers,
+    required List<List<String>> rows,
+    required List<double> flex,
+    required Set<int> numeric,
+    required bool isRtl,
+    required double fontSize,
+    required (pw.Font, pw.Font, pw.Font, pw.Font) fonts,
+  }) {
+    final (arabicRegular, arabicBold, latinRegular, latinBold) = fonts;
+    final order = List<int>.generate(headers.length, (i) => i);
+    final cols = isRtl ? order.reversed.toList() : order;
+    pw.TextAlign alignFor(int col) {
+      if (numeric.contains(col)) {
+        return isRtl ? pw.TextAlign.left : pw.TextAlign.right;
+      }
+      return isRtl ? pw.TextAlign.right : pw.TextAlign.left;
+    }
+
+    pw.Widget cell(String value, int col, {bool header = false}) =>
+        pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          alignment: switch (alignFor(col)) {
+            pw.TextAlign.left => pw.Alignment.centerLeft,
+            _ => pw.Alignment.centerRight,
+          },
+          child: _scriptText(
+            text: value,
+            arabicRegular: arabicRegular,
+            arabicBold: arabicBold,
+            latinRegular: latinRegular,
+            latinBold: latinBold,
+            fontSize: fontSize,
+            isRtl: isRtl,
+            bold: header,
+            forceLtr: numeric.contains(col) && !header,
+            textAlign: alignFor(col),
+          ),
+        );
+
+    return pw.Table(
+      columnWidths: {
+        for (var i = 0; i < cols.length; i++)
+          i: pw.FlexColumnWidth(flex[cols[i]]),
+      },
+      border: const pw.TableBorder(
+        horizontalInside: pw.BorderSide(width: 0.3, color: PdfColors.grey600),
+        bottom: pw.BorderSide(width: 0.5),
+        top: pw.BorderSide(width: 0.5),
+      ),
+      children: [
+        pw.TableRow(
+          children: [for (final c in cols) cell(headers[c], c, header: true)],
+        ),
+        for (final r in rows)
+          pw.TableRow(children: [for (final c in cols) cell(r[c], c)]),
+      ],
+    );
+  }
+
+  Future<List<CurrencyEntity>> _loadCurrencies() async {
+    try {
+      return await CurrencyService().listCurrencies();
+    } catch (_) {
+      return const [];
+    }
   }
 
   pw.Widget _keyValueLine({
@@ -501,6 +595,7 @@ class PrintService {
     required double fontSize,
     required bool isRtl,
     bool valueForceLtr = false,
+    bool bold = false,
   }) {
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -514,6 +609,7 @@ class PrintService {
             latinBold: latinBold,
             fontSize: fontSize,
             isRtl: isRtl,
+            bold: bold,
             textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
           ),
         ),
@@ -526,6 +622,7 @@ class PrintService {
           latinBold: latinBold,
           fontSize: fontSize,
           isRtl: isRtl,
+          bold: bold,
           forceLtr: valueForceLtr,
           textAlign: pw.TextAlign.right,
         ),
@@ -543,14 +640,37 @@ class PrintService {
     required (pw.Font, pw.Font, pw.Font, pw.Font) fonts,
     required ReceiptTexts texts,
     pw.MemoryImage? brandingLogo,
+    List<CurrencyEntity> currencies = const [],
   }) {
     final (arabicRegular, arabicBold, latinRegular, latinBold) = fonts;
     final doc = pw.Document();
     final fs = rs.fontSize;
-    final regularFont = texts.isRtl ? arabicRegular : latinRegular;
-    final boldFont = texts.isRtl ? arabicBold : latinBold;
-    final fallbackRegular = texts.isRtl ? latinRegular : arabicRegular;
-    final fallbackBold = texts.isRtl ? latinBold : arabicBold;
+    String money(double amount, String code, {bool symbol = true}) =>
+        formatMoney(
+          amount,
+          currencyByCode(currencies, code),
+          code: code,
+          withSymbol: symbol,
+        );
+    pw.Widget line(String label, String value, {bool bold = false}) =>
+        _keyValueLine(
+          label: label,
+          value: value,
+          arabicRegular: arabicRegular,
+          arabicBold: arabicBold,
+          latinRegular: latinRegular,
+          latinBold: latinBold,
+          fontSize: fs,
+          isRtl: texts.isRtl,
+          valueForceLtr: true,
+          bold: bold,
+        );
+    final thanks =
+        (rs.thankYouMessage == null ||
+                rs.thankYouMessage!.trim().isEmpty ||
+                rs.thankYouMessage == 'Thank you!')
+            ? texts.thankYou
+            : rs.thankYouMessage!;
 
     // Use the full 80mm paper width with no internal margins so the
     // printer driver centres content on the actual roll rather than
@@ -632,7 +752,7 @@ class PrintService {
                   ),
                   _keyValueLine(
                     label: texts.date,
-                    value: sale.createdAt,
+                    value: formatDateTime(sale.createdAt),
                     arabicRegular: arabicRegular,
                     arabicBold: arabicBold,
                     latinRegular: latinRegular,
@@ -653,114 +773,53 @@ class PrintService {
                       isRtl: texts.isRtl,
                     ),
                   pw.Divider(),
-                  pw.TableHelper.fromTextArray(
-                    headerStyle: pw.TextStyle(
-                      font: boldFont,
-                      fontSize: fs - 1,
-                      fontWeight: pw.FontWeight.bold,
-                      fontFallback: [fallbackBold, fallbackRegular],
-                    ),
-                    cellStyle: pw.TextStyle(
-                      font: regularFont,
-                      fontSize: fs - 1,
-                      fontFallback: [fallbackRegular],
-                    ),
+                  _directionalTable(
                     headers: [texts.item, texts.qty, texts.price, texts.total],
-                    data:
-                        items
-                            .map(
-                              (i) => [
-                                i.productName,
-                                formatQty(i.qty),
-                                i.unitPrice.toStringAsFixed(2),
-                                i.lineTotal.toStringAsFixed(2),
-                              ],
-                            )
-                            .toList(),
+                    rows: [
+                      for (final i in items)
+                        [
+                          i.productName,
+                          formatQty(i.qty),
+                          money(i.unitPrice, sale.currencyCode, symbol: false),
+                          money(i.lineTotal, sale.currencyCode, symbol: false),
+                        ],
+                    ],
+                    flex: const [3.2, 1, 1.8, 1.9],
+                    numeric: const {1, 2, 3},
+                    isRtl: texts.isRtl,
+                    fontSize: fs - 1,
+                    fonts: fonts,
                   ),
                   pw.Divider(),
-                  _summaryRow(
-                    texts.subtotal,
-                    sale.subtotal,
-                    fontSize: fs,
-                    regularFont: regularFont,
-                    boldFont: boldFont,
-                    fallbackRegular: fallbackRegular,
-                    fallbackBold: fallbackBold,
-                    isRtl: texts.isRtl,
-                  ),
+                  pw.SizedBox(height: 4),
+                  line(texts.subtotal, money(sale.subtotal, sale.currencyCode)),
                   if (sale.discountAmount > 0)
-                    _summaryRow(
+                    line(
                       texts.discount,
-                      -sale.discountAmount,
-                      fontSize: fs,
-                      regularFont: regularFont,
-                      boldFont: boldFont,
-                      fallbackRegular: fallbackRegular,
-                      fallbackBold: fallbackBold,
-                      isRtl: texts.isRtl,
+                      money(-sale.discountAmount, sale.currencyCode),
                     ),
                   if (sale.taxAmount > 0)
-                    _summaryRow(
-                      texts.tax,
-                      sale.taxAmount,
-                      fontSize: fs,
-                      regularFont: regularFont,
-                      boldFont: boldFont,
-                      fallbackRegular: fallbackRegular,
-                      fallbackBold: fallbackBold,
-                      isRtl: texts.isRtl,
-                    ),
-                  _summaryRow(
-                    '${texts.totalCaps} (${sale.currencyCode})',
-                    sale.totalAmount,
+                    line(texts.tax, money(sale.taxAmount, sale.currencyCode)),
+                  line(
+                    texts.totalCaps,
+                    money(sale.totalAmount, sale.currencyCode),
                     bold: true,
-                    fontSize: fs,
-                    regularFont: regularFont,
-                    boldFont: boldFont,
-                    fallbackRegular: fallbackRegular,
-                    fallbackBold: fallbackBold,
-                    isRtl: texts.isRtl,
                   ),
-                  _summaryRow(
-                    texts.paid,
-                    sale.paidAmount,
-                    fontSize: fs,
-                    regularFont: regularFont,
-                    boldFont: boldFont,
-                    fallbackRegular: fallbackRegular,
-                    fallbackBold: fallbackBold,
-                    isRtl: texts.isRtl,
-                  ),
+                  line(texts.paid, money(sale.paidAmount, sale.currencyCode)),
                   if (sale.dueAmount > 0)
-                    _summaryRow(
-                      texts.due,
-                      sale.dueAmount,
-                      fontSize: fs,
-                      regularFont: regularFont,
-                      boldFont: boldFont,
-                      fallbackRegular: fallbackRegular,
-                      fallbackBold: fallbackBold,
-                      isRtl: texts.isRtl,
-                    ),
+                    line(texts.due, money(sale.dueAmount, sale.currencyCode)),
                   // Mixed-currency detail (see order_tenders' table comment
-                  // in app_database.dart) - additive, below the base-
-                  // currency paid/due lines above which stay exactly as
-                  // they always have.
+                  // in app_database.dart), each amount in its own currency.
                   for (final tender in tenders)
-                    _summaryRow(
-                      '${tender.kind == 'change' ? texts.change : texts.tendered} (${tender.currencyCode})',
-                      tender.amount,
-                      fontSize: fs,
-                      regularFont: regularFont,
-                      boldFont: boldFont,
-                      fallbackRegular: fallbackRegular,
-                      fallbackBold: fallbackBold,
-                      isRtl: texts.isRtl,
+                    line(
+                      tender.kind == 'change' ? texts.change : texts.tendered,
+                      money(tender.amount, tender.currencyCode),
                     ),
                   pw.SizedBox(height: 8),
                   _scriptText(
-                    text: sale.paymentMethod.toUpperCase(),
+                    text:
+                        texts.paymentMethods[sale.paymentMethod] ??
+                        sale.paymentMethod.toUpperCase(),
                     arabicRegular: arabicRegular,
                     arabicBold: arabicBold,
                     latinRegular: latinRegular,
@@ -768,7 +827,6 @@ class PrintService {
                     fontSize: fs,
                     isRtl: texts.isRtl,
                     bold: true,
-                    forceLtr: true,
                     textAlign: pw.TextAlign.center,
                   ),
                   pw.Divider(),
@@ -821,7 +879,7 @@ class PrintService {
                     ),
                   pw.SizedBox(height: 4),
                   _scriptText(
-                    text: rs.thankYouMessage ?? texts.thankYou,
+                    text: thanks,
                     arabicRegular: arabicRegular,
                     arabicBold: arabicBold,
                     latinRegular: latinRegular,
@@ -880,52 +938,6 @@ class PrintService {
     return doc;
   }
 
-  pw.Widget _summaryRow(
-    String label,
-    double amount, {
-    bool bold = false,
-    double fontSize = 9,
-    required pw.Font regularFont,
-    required pw.Font boldFont,
-    required pw.Font fallbackRegular,
-    required pw.Font fallbackBold,
-    required bool isRtl,
-  }) {
-    return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: [
-        pw.Expanded(
-          child: pw.Directionality(
-            textDirection: isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-            child: pw.Text(
-              label,
-              textAlign: isRtl ? pw.TextAlign.right : pw.TextAlign.left,
-              style: pw.TextStyle(
-                font: bold ? boldFont : regularFont,
-                fontSize: fontSize,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-                fontFallback: [bold ? fallbackBold : fallbackRegular],
-              ),
-            ),
-          ),
-        ),
-        pw.SizedBox(width: 8),
-        pw.Directionality(
-          textDirection: pw.TextDirection.ltr,
-          child: pw.Text(
-            amount.toStringAsFixed(2),
-            style: pw.TextStyle(
-              font: bold ? boldFont : regularFont,
-              fontSize: fontSize,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-              fontFallback: [bold ? fallbackBold : fallbackRegular],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// Print a customer account statement.
   Future<bool> printStatement({
     required CustomerEntity customer,
@@ -935,85 +947,85 @@ class PrintService {
     StatementTexts? texts,
   }) async {
     final tr = texts ?? const StatementTexts();
-    final (_, _, regularFont, boldFont) = await _loadPdfFonts();
+    final fonts = await _loadPdfFonts();
+    final (arabicRegular, arabicBold, latinRegular, latinBold) = fonts;
+    final currencies = await _loadCurrencies();
+    String money(double v, {bool symbol = true}) => formatMoney(
+      v,
+      currencyByCode(currencies, shop.baseCurrency),
+      code: shop.baseCurrency,
+      withSymbol: symbol,
+    );
+    pw.Widget text(
+      String value, {
+      double size = 11,
+      bool bold = false,
+      bool ltr = false,
+      pw.TextAlign? align,
+    }) => _scriptText(
+      text: value,
+      arabicRegular: arabicRegular,
+      arabicBold: arabicBold,
+      latinRegular: latinRegular,
+      latinBold: latinBold,
+      fontSize: size,
+      isRtl: tr.isRtl,
+      bold: bold,
+      forceLtr: ltr,
+      textAlign: align ?? (tr.isRtl ? pw.TextAlign.right : pw.TextAlign.left),
+    );
+    pw.Widget kv(String label, String value, {bool bold = false}) =>
+        _keyValueLine(
+          label: label,
+          value: value,
+          arabicRegular: arabicRegular,
+          arabicBold: arabicBold,
+          latinRegular: latinRegular,
+          latinBold: latinBold,
+          fontSize: 11,
+          isRtl: tr.isRtl,
+          valueForceLtr: true,
+          bold: bold,
+        );
+
     final doc = pw.Document();
     doc.addPage(
       pw.Page(
         build: (pw.Context ctx) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                shop.name,
-                style: pw.TextStyle(
-                  font: boldFont,
-                  fontSize: 18,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.Text(
-                tr.title,
-                style: pw.TextStyle(font: regularFont, fontSize: 14),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Text(
-                '${tr.customerLabel}: ${customer.name}',
-                style: pw.TextStyle(font: regularFont),
-              ),
-              if (customer.phone != null)
-                pw.Text(
-                  '${tr.phoneLabel}: ${customer.phone}',
-                  style: pw.TextStyle(font: regularFont),
-                ),
-              pw.Divider(),
-              pw.TableHelper.fromTextArray(
-                headerStyle: pw.TextStyle(
-                  font: boldFont,
+          return pw.Directionality(
+            textDirection:
+                tr.isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                text(shop.name, size: 18, bold: true),
+                text(tr.title, size: 14),
+                pw.SizedBox(height: 10),
+                kv(tr.customerLabel, customer.name),
+                if (customer.phone != null) kv(tr.phoneLabel, customer.phone!),
+                pw.SizedBox(height: 6),
+                _directionalTable(
+                  headers: [tr.receipt, tr.date, tr.total, tr.paid, tr.due],
+                  rows: [
+                    for (final s in dueSales)
+                      [
+                        s.receiptNumber,
+                        formatDateTime(s.createdAt),
+                        money(s.totalAmount, symbol: false),
+                        money(s.paidAmount, symbol: false),
+                        money(s.dueAmount, symbol: false),
+                      ],
+                  ],
+                  flex: const [1.6, 2, 1.4, 1.4, 1.4],
+                  numeric: const {0, 1, 2, 3, 4},
+                  isRtl: tr.isRtl,
                   fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
+                  fonts: fonts,
                 ),
-                cellStyle: pw.TextStyle(font: regularFont, fontSize: 9),
-                headers: [
-                  tr.receipt,
-                  tr.date,
-                  '${tr.total} (${shop.baseCurrency})',
-                  tr.paid,
-                  tr.due,
-                ],
-                data:
-                    dueSales
-                        .map(
-                          (s) => [
-                            s.receiptNumber,
-                            s.createdAt,
-                            s.totalAmount.toStringAsFixed(2),
-                            s.paidAmount.toStringAsFixed(2),
-                            s.dueAmount.toStringAsFixed(2),
-                          ],
-                        )
-                        .toList(),
-              ),
-              pw.Divider(),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    '${tr.totalOutstanding} (${shop.baseCurrency})',
-                    style: pw.TextStyle(
-                      font: boldFont,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  pw.Text(
-                    totalDue.toStringAsFixed(2),
-                    style: pw.TextStyle(
-                      font: boldFont,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                pw.SizedBox(height: 8),
+                kv(tr.totalOutstanding, money(totalDue), bold: true),
+              ],
+            ),
           );
         },
       ),
@@ -1047,7 +1059,12 @@ class PrintService {
     final fs = 9.0;
 
     final difference = actualCash - summary.expectedCash;
-    final diffPrefix = difference >= 0 ? '+' : '';
+    final currencies = await _loadCurrencies();
+    String money(double v) => formatMoney(
+      v,
+      currencyByCode(currencies, shop.baseCurrency),
+      code: shop.baseCurrency,
+    );
 
     pw.Widget kv(
       String label,
@@ -1111,43 +1128,45 @@ class PrintService {
                     kv(tr.shift, '#${shift.id}', valueLtr: true),
                     if (cashierName != null && cashierName.trim().isNotEmpty)
                       kv(tr.cashier, cashierName),
-                    kv(tr.openedAt, shift.openedAt, valueLtr: true),
+                    kv(tr.openedAt, formatDateTime(shift.openedAt), valueLtr: true),
                     kv(
                       tr.closedAt,
-                      shift.closedAt ?? DateTime.now().toIso8601String(),
+                      formatDateTime(
+                        shift.closedAt ?? DateTime.now().toIso8601String(),
+                      ),
                       valueLtr: true,
                     ),
                     pw.Divider(),
                     kv(
-                      '${tr.openingCash} (${shop.baseCurrency})',
-                      summary.openingCash.toStringAsFixed(2),
+                      tr.openingCash,
+                      money(summary.openingCash),
                       valueLtr: true,
                     ),
                     kv(
                       tr.cashSales,
-                      summary.cashOrders.toStringAsFixed(2),
+                      money(summary.cashOrders),
                       valueLtr: true,
                     ),
                     kv(
                       tr.cashDuePayments,
-                      summary.cashDuePayments.toStringAsFixed(2),
+                      money(summary.cashDuePayments),
                       valueLtr: true,
                     ),
                     kv(
                       tr.expectedCash,
-                      summary.expectedCash.toStringAsFixed(2),
+                      money(summary.expectedCash),
                       valueLtr: true,
                       bold: true,
                     ),
                     kv(
                       tr.actualCash,
-                      actualCash.toStringAsFixed(2),
+                      money(actualCash),
                       valueLtr: true,
                       bold: true,
                     ),
                     kv(
                       tr.difference,
-                      '$diffPrefix${difference.toStringAsFixed(2)}',
+                      '${difference > 0 ? '+' : ''}${money(difference)}',
                       valueLtr: true,
                       bold: true,
                     ),

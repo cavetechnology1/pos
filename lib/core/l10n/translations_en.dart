@@ -91,6 +91,9 @@ const translationsEn = <String, String>{
   'deleteCurrencyWarningUsed': 'Delete {code}? Some past sales were recorded in {code}. Their stored total stays correct, but reprinting or viewing them afterward may show the wrong currency label since {code} will no longer exist.',
   'cannotDeleteBaseCurrency': 'This is the shop\'s base currency and cannot be deleted. Change the base currency first.',
   'currencyInUseCannotDelete': 'This currency is used by one or more products and cannot be deleted. Change those products\' currency first.',
+  'currencyQuickFill': 'Quick fill',
+  'currencyUseStandardFormat': 'Use standard format',
+  'currencyPreview': 'Preview',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':
@@ -276,6 +279,7 @@ const translationsEn = <String, String>{
   'cash': 'Cash',
   'card': 'Card',
   'due': 'Due',
+  'paymentMixedCurrency': 'Cash - mixed currency',
   'split': 'Split',
   'amountPaid': 'Amount Paid',
   'amountDue': 'Amount Due',

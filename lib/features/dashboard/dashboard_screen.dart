@@ -189,7 +189,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   value:
                       _chartsLoading
                           ? '...'
-                          : (_totals['total_revenue'] ?? 0).toStringAsFixed(2),
+                          : ref.watch(moneyFormatterProvider)(
+                            (_totals['total_revenue'] ?? 0).toDouble(),
+                          ),
                   color: cs.tertiary,
                 ),
               ],
@@ -209,7 +211,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ? const Center(child: CircularProgressIndicator())
                       : _dailyData.isEmpty
                       ? Center(child: Text(t.tr('noOrdersData')))
-                      : _DailyRevenueChart(data: _dailyData, cs: cs),
+                      : _DailyRevenueChart(
+                        money: ref.watch(moneyFormatterProvider),
+                        data: _dailyData,
+                        cs: cs,
+                      ),
             ),
             const SizedBox(height: 32),
 
@@ -325,7 +331,13 @@ class _ActionChip extends StatelessWidget {
 // ── Daily Revenue Chart ─────────────────────
 
 class _DailyRevenueChart extends StatelessWidget {
-  const _DailyRevenueChart({required this.data, required this.cs});
+  const _DailyRevenueChart({
+    required this.data,
+    required this.cs,
+    required this.money,
+  });
+
+  final String Function(double) money;
   final List<Map<String, dynamic>> data;
   final ColorScheme cs;
 
@@ -430,7 +442,7 @@ class _DailyRevenueChart extends StatelessWidget {
                 getTooltipItems: (touchedSpots) {
                   return touchedSpots.map((spot) {
                     return LineTooltipItem(
-                      '${labels[spot.spotIndex]}\n\$${spot.y.toStringAsFixed(2)}',
+                      '${labels[spot.spotIndex]}\n${money(spot.y)}',
                       TextStyle(
                         color: cs.onPrimary,
                         fontWeight: FontWeight.bold,

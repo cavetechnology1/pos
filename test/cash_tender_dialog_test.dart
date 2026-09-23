@@ -149,7 +149,7 @@ void main() {
       // The same \$5 shortfall quoted in LBP (rateToBase: 90000), so a
       // cashier can offer to collect the rest in the other currency
       // in circulation instead of only the base currency.
-      expect(find.textContaining('≈ LBP 450000.00'), findsOneWidget);
+      expect(find.textContaining('≈ LBP 450,000.00'), findsOneWidget);
     },
   );
 

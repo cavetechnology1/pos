@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/table_scroll_view.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
@@ -23,7 +26,13 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     final t = AppLocalizations.of(context);
 
     final amountCtrl = TextEditingController(
-      text: sale.dueAmount.toStringAsFixed(2),
+      text: formatAmount(
+        sale.dueAmount,
+        currency: currencyByCode(
+          ref.read(currencyListProvider).valueOrNull ?? const [],
+          sale.currencyCode,
+        ),
+      ),
     );
     String method = 'cash';
 
@@ -39,7 +48,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                     children: [
                       Text('${t.tr('receipt')}: ${sale.receiptNumber}'),
                       Text(
-                        '${t.tr('outstanding')}: ${sale.dueAmount.toStringAsFixed(2)}',
+                        '${t.tr('outstanding')}: ${ref.read(moneyFormatterProvider)(sale.dueAmount)}',
                       ),
                       const SizedBox(height: 16),
                       TextField(
@@ -125,6 +134,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final money = ref.watch(moneyFormatterProvider);
     final duesAsync = ref.watch(dueOrdersProvider);
     final t = AppLocalizations.of(context);
 
@@ -175,7 +185,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                           const Icon(Icons.money_off, color: Colors.red),
                           const SizedBox(width: 12),
                           Text(
-                            '${t.tr('totalOutstanding')}: ${totalDue.toStringAsFixed(2)}',
+                            '${t.tr('totalOutstanding')}: ${money(totalDue)}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
@@ -189,80 +199,52 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                     ),
                     const SizedBox(height: 12),
                     Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(24),
-                        child: LayoutBuilder(
-                          builder:
-                              (context, constraints) => SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minWidth: constraints.maxWidth,
-                                  ),
-                                  child: DataTable(
-                                    columns: [
-                                      DataColumn(label: Text(t.tr('receipt'))),
-                                      DataColumn(label: Text(t.tr('date'))),
-                                      DataColumn(
-                                        label: Text(t.tr('total')),
-                                        numeric: true,
-                                      ),
-                                      DataColumn(
-                                        label: Text(t.tr('paid')),
-                                        numeric: true,
-                                      ),
-                                      DataColumn(
-                                        label: Text(t.tr('due')),
-                                        numeric: true,
-                                      ),
-                                      DataColumn(label: Text(t.tr('actions'))),
-                                    ],
-                                    rows:
-                                        sales
-                                            .map(
-                                              (s) => DataRow(
-                                                cells: [
-                                                  DataCell(
-                                                    Text(s.receiptNumber),
-                                                  ),
-                                                  DataCell(Text(s.createdAt)),
-                                                  DataCell(
-                                                    Text(
-                                                      s.totalAmount
-                                                          .toStringAsFixed(2),
-                                                    ),
-                                                  ),
-                                                  DataCell(
-                                                    Text(
-                                                      s.paidAmount
-                                                          .toStringAsFixed(2),
-                                                    ),
-                                                  ),
-                                                  DataCell(
-                                                    Text(
-                                                      s.dueAmount
-                                                          .toStringAsFixed(2),
-                                                      style: const TextStyle(
-                                                        color: Colors.red,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  DataCell(
-                                                    FilledButton(
-                                                      onPressed:
-                                                          () => _payDue(s),
-                                                      child: Text(t.tr('pay')),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            )
-                                            .toList(),
-                                  ),
-                                ),
-                              ),
+                      child: TableScrollView(
+                        child: DataTable(
+                          columns: [
+                            DataColumn(label: Text(t.tr('receipt'))),
+                            DataColumn(label: Text(t.tr('date'))),
+                            DataColumn(
+                              label: Text(t.tr('total')),
+                              numeric: true,
+                            ),
+                            DataColumn(
+                              label: Text(t.tr('paid')),
+                              numeric: true,
+                            ),
+                            DataColumn(label: Text(t.tr('due')), numeric: true),
+                            DataColumn(label: Text(t.tr('actions'))),
+                          ],
+                          rows:
+                              sales
+                                  .map(
+                                    (s) => DataRow(
+                                      cells: [
+                                        DataCell(LtrText(s.receiptNumber)),
+                                        DataCell(
+                                          Text(formatDateTime(s.createdAt)),
+                                        ),
+                                        DataCell(Text(money(s.totalAmount))),
+                                        DataCell(Text(money(s.paidAmount))),
+                                        DataCell(
+                                          Text(
+                                            money(s.dueAmount),
+                                            style: const TextStyle(
+                                              color: Colors.red,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          FilledButton(
+                                            onPressed: () => _payDue(s),
+                                            child: Text(t.tr('pay')),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                  .toList(),
                         ),
                       ),
                     ),

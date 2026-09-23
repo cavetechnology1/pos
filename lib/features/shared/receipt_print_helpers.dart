@@ -29,6 +29,12 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     change: t.tr('receiptChange'),
     thankYou: t.tr('receiptThankYou'),
     isRtl: t.isRtl,
+    paymentMethods: {
+      'cash': t.tr('cash'),
+      'card': t.tr('card'),
+      'due': t.tr('due'),
+      'mixed': t.tr('paymentMixedCurrency'),
+    },
   );
 }
 
@@ -64,45 +70,44 @@ StatementTexts localizedStatementTexts(BuildContext context) {
     total: t.tr('total'),
     paid: t.tr('paid'),
     due: t.tr('due'),
+    isRtl: t.isRtl,
   );
 }
 
-/// Build a plain-text receipt suitable for sending via WhatsApp.
+/// Build a plain-text receipt suitable for sending via WhatsApp, in the
+/// cashier's language, with amounts in each currency's own format.
 String buildWhatsAppReceiptText(
   OrderEntity sale,
   List<OrderItemEntity> items,
-  ShopProfile shop,
-) {
-  final lines = <String>[];
-  lines.add(shop.name);
-  if (shop.phone != null && shop.phone!.isNotEmpty) {
-    lines.add(shop.phone!);
-  }
-  lines.add('─────────────────────');
-  lines.add('Receipt: ${sale.receiptNumber}');
-  lines.add('Date:    ${sale.createdAt}');
-  lines.add('─────────────────────');
-  for (final item in items) {
-    lines.add(item.productName);
-    lines.add(
-      '  ${formatQty(item.qty)} × ${item.unitPrice.toStringAsFixed(2)}'
-      ' = ${item.lineTotal.toStringAsFixed(2)} ${sale.currencyCode}',
-    );
-  }
-  lines.add('─────────────────────');
-  if (sale.discountAmount > 0) {
-    lines.add('Discount: -${sale.discountAmount.toStringAsFixed(2)}');
-  }
-  if (sale.taxAmount > 0) {
-    lines.add('Tax:      ${sale.taxAmount.toStringAsFixed(2)}');
-  }
-  lines.add(
-    'Total:    ${sale.totalAmount.toStringAsFixed(2)} ${sale.currencyCode}',
+  ShopProfile shop, {
+  ReceiptTexts texts = const ReceiptTexts(),
+  List<CurrencyEntity> currencies = const [],
+}) {
+  String money(double v) => formatMoney(
+    v,
+    currencyByCode(currencies, sale.currencyCode),
+    code: sale.currencyCode,
   );
-  lines.add('Paid:     ${sale.paidAmount.toStringAsFixed(2)}');
-  if (sale.dueAmount > 0) {
-    lines.add('Due:      ${sale.dueAmount.toStringAsFixed(2)}');
-  }
+  final date = formatDateTime(sale.createdAt);
+  final lines = <String>[
+    shop.name,
+    if (shop.phone != null && shop.phone!.isNotEmpty) shop.phone!,
+    '─────────────────────',
+    '${texts.receipt}: ${sale.receiptNumber}',
+    '${texts.date}: $date',
+    '─────────────────────',
+    for (final item in items) ...[
+      item.productName,
+      '  ${formatQty(item.qty)} × ${money(item.unitPrice)} = ${money(item.lineTotal)}',
+    ],
+    '─────────────────────',
+    if (sale.discountAmount > 0)
+      '${texts.discount}: ${money(-sale.discountAmount)}',
+    if (sale.taxAmount > 0) '${texts.tax}: ${money(sale.taxAmount)}',
+    '${texts.totalCaps}: ${money(sale.totalAmount)}',
+    '${texts.paid}: ${money(sale.paidAmount)}',
+    if (sale.dueAmount > 0) '${texts.due}: ${money(sale.dueAmount)}',
+  ];
   return lines.join('\n');
 }
 
@@ -112,8 +117,16 @@ Future<void> sendReceiptViaWhatsApp({
   required List<OrderItemEntity> items,
   required ShopProfile shop,
   required String phone,
+  ReceiptTexts texts = const ReceiptTexts(),
+  List<CurrencyEntity> currencies = const [],
 }) async {
-  final text = buildWhatsAppReceiptText(sale, items, shop);
+  final text = buildWhatsAppReceiptText(
+    sale,
+    items,
+    shop,
+    texts: texts,
+    currencies: currencies,
+  );
   final cleaned = phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
   final uri = Uri.parse(
     'https://wa.me/$cleaned?text=${Uri.encodeComponent(text)}',

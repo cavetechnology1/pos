@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -65,10 +66,12 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     );
 
     final svc = ref.read(customerServiceProvider);
+    int? createdId;
     if (_isEdit) {
       await svc.update(customer);
     } else {
       final result = await svc.create(customer);
+      createdId = result.id;
       if (result.limitReached) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -82,7 +85,9 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
         return;
       }
     }
-    if (mounted) Navigator.of(context).pop();
+    // Returns the new customer's id so a caller (the POS checkout) can
+    // select them straight away.
+    if (mounted) Navigator.of(context).pop(createdId);
   }
 
   @override
@@ -127,11 +132,15 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _phoneCtrl,
+                    textDirection: TextDirection.ltr,
+                    textAlign: ltrValueAlign(context),
                     decoration: InputDecoration(labelText: t.tr('phone')),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _emailCtrl,
+                    textDirection: TextDirection.ltr,
+                    textAlign: ltrValueAlign(context),
                     decoration: InputDecoration(labelText: t.tr('email')),
                   ),
                   const SizedBox(height: 12),

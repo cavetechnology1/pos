@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:cave_pos/features/shared/table_scroll_view.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
@@ -66,6 +69,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                 width: 360,
                 child: TextField(
                   controller: phoneCtrl,
+                  textDirection: TextDirection.ltr,
+                  textAlign: ltrValueAlign(context),
                   autofocus: true,
                   keyboardType: TextInputType.phone,
                   decoration: InputDecoration(
@@ -101,11 +106,16 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
           .getItems(sale.id as int);
       final shop = await ref.read(shopServiceProvider).getProfile();
       if (!mounted) return;
+      final texts = localizedReceiptTexts(context);
+      final currencies =
+          await ref.read(currencyServiceProvider).listCurrencies();
       await sendReceiptViaWhatsApp(
         sale: sale,
         items: items,
         shop: shop,
         phone: phone,
+        texts: texts,
+        currencies: currencies,
       );
     } finally {
       if (mounted) setState(() => _whatsappSaleId = null);
@@ -114,6 +124,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final money = ref.watch(moneyFormatterProvider);
     final salesAsync = ref.watch(orderListProvider);
     final t = AppLocalizations.of(context);
 
@@ -180,295 +191,232 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                         ),
                       );
                     }
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: LayoutBuilder(
-                        builder:
-                            (context, constraints) => SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth,
-                                ),
-                                child: DataTable(
-                                  columns: [
-                                    DataColumn(label: Text(t.tr('receipt'))),
-                                    DataColumn(label: Text(t.tr('customer'))),
-                                    DataColumn(label: Text(t.tr('date'))),
-                                    DataColumn(
-                                      label: Text(t.tr('total')),
-                                      numeric: true,
+                    return TableScrollView(
+                      child: DataTable(
+                        columns: [
+                          DataColumn(label: Text(t.tr('receipt'))),
+                          DataColumn(label: Text(t.tr('customer'))),
+                          DataColumn(label: Text(t.tr('date'))),
+                          DataColumn(label: Text(t.tr('total')), numeric: true),
+                          DataColumn(label: Text(t.tr('paid')), numeric: true),
+                          DataColumn(label: Text(t.tr('due')), numeric: true),
+                          DataColumn(label: Text(t.tr('method'))),
+                          DataColumn(label: Text(t.tr('status'))),
+                          if (syncEnabled)
+                            DataColumn(label: Text(t.tr('syncStatus'))),
+                          DataColumn(label: Text(t.tr('actions'))),
+                        ],
+                        rows:
+                            filtered.map((s) {
+                              final statusColor =
+                                  s.status == 'due'
+                                      ? Colors.orange
+                                      : s.status == 'refunded'
+                                      ? Colors.red
+                                      : Colors.green;
+                              final isPrinting = _printingSaleId == s.id;
+                              final isWhatsApp = _whatsappSaleId == s.id;
+                              return DataRow(
+                                cells: [
+                                  DataCell(
+                                    s.notes != null && s.notes!.isNotEmpty
+                                        ? Tooltip(
+                                          message: s.notes!,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              LtrText(s.receiptNumber),
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.notes,
+                                                size: 14,
+                                                color: Colors.grey,
+                                              ),
+                                            ],
+                                          ),
+                                        )
+                                        : LtrText(s.receiptNumber),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      s.customerName?.isNotEmpty == true
+                                          ? s.customerName!
+                                          : '—',
                                     ),
-                                    DataColumn(
-                                      label: Text(t.tr('paid')),
-                                      numeric: true,
-                                    ),
-                                    DataColumn(
-                                      label: Text(t.tr('due')),
-                                      numeric: true,
-                                    ),
-                                    DataColumn(label: Text(t.tr('method'))),
-                                    DataColumn(label: Text(t.tr('status'))),
-                                    if (syncEnabled)
-                                      DataColumn(
-                                        label: Text(t.tr('syncStatus')),
+                                  ),
+                                  DataCell(Text(formatDateTime(s.createdAt))),
+                                  DataCell(
+                                    Text(
+                                      money(
+                                        s.totalAmount,
+                                        code: s.currencyCode,
                                       ),
-                                    DataColumn(label: Text(t.tr('actions'))),
-                                  ],
-                                  rows:
-                                      filtered.map((s) {
-                                        final statusColor =
-                                            s.status == 'due'
-                                                ? Colors.orange
-                                                : s.status == 'refunded'
-                                                ? Colors.red
-                                                : Colors.green;
-                                        final isPrinting =
-                                            _printingSaleId == s.id;
-                                        final isWhatsApp =
-                                            _whatsappSaleId == s.id;
-                                        return DataRow(
-                                          cells: [
-                                            DataCell(
-                                              s.notes != null &&
-                                                      s.notes!.isNotEmpty
-                                                  ? Tooltip(
-                                                    message: s.notes!,
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Text(s.receiptNumber),
-                                                        const SizedBox(
-                                                          width: 4,
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      money(s.paidAmount, code: s.currencyCode),
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      money(s.dueAmount, code: s.currencyCode),
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(_localizedMethod(t, s.paymentMethod)),
+                                  ),
+                                  DataCell(
+                                    Chip(
+                                      label: Text(
+                                        localizedSaleStatus(t, s.status),
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                      backgroundColor: statusColor.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                      labelStyle: TextStyle(color: statusColor),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                  if (syncEnabled)
+                                    DataCell(
+                                      Icon(
+                                        s.syncStatus == 'synced'
+                                            ? Icons.cloud_done
+                                            : Icons.cloud_upload,
+                                        size: 18,
+                                        color:
+                                            s.syncStatus == 'synced'
+                                                ? Colors.green
+                                                : Colors.orange,
+                                      ),
+                                    ),
+                                  DataCell(
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        // Print button
+                                        IconButton(
+                                          icon:
+                                              isPrinting
+                                                  ? const SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
                                                         ),
-                                                        const Icon(
-                                                          Icons.notes,
-                                                          size: 14,
-                                                          color: Colors.grey,
-                                                        ),
-                                                      ],
-                                                    ),
                                                   )
-                                                  : Text(s.receiptNumber),
-                                            ),
-                                            DataCell(
-                                              Text(
-                                                s.customerName?.isNotEmpty ==
-                                                        true
-                                                    ? s.customerName!
-                                                    : '—',
-                                              ),
-                                            ),
-                                            DataCell(Text(s.createdAt)),
-                                            DataCell(
-                                              Text(
-                                                s.totalAmount.toStringAsFixed(
-                                                  2,
-                                                ),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              Text(
-                                                s.paidAmount.toStringAsFixed(2),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              Text(
-                                                s.dueAmount.toStringAsFixed(2),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              Text(
-                                                _localizedMethod(
-                                                  t,
-                                                  s.paymentMethod,
-                                                ),
-                                              ),
-                                            ),
-                                            DataCell(
-                                              Chip(
-                                                label: Text(
-                                                  localizedSaleStatus(
-                                                    t,
-                                                    s.status,
+                                                  : const Icon(
+                                                    Icons.print,
+                                                    size: 18,
                                                   ),
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                  ),
-                                                ),
-                                                backgroundColor: statusColor
-                                                    .withValues(alpha: 0.15),
-                                                labelStyle: TextStyle(
-                                                  color: statusColor,
-                                                ),
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                              ),
-                                            ),
-                                            if (syncEnabled)
-                                              DataCell(
-                                                Icon(
-                                                  s.syncStatus == 'synced'
-                                                      ? Icons.cloud_done
-                                                      : Icons.cloud_upload,
-                                                  size: 18,
-                                                  color:
-                                                      s.syncStatus == 'synced'
-                                                          ? Colors.green
-                                                          : Colors.orange,
-                                                ),
-                                              ),
-                                            DataCell(
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  // Print button
-                                                  IconButton(
-                                                    icon:
-                                                        isPrinting
-                                                            ? const SizedBox(
-                                                              width: 18,
-                                                              height: 18,
-                                                              child:
-                                                                  CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2,
-                                                                  ),
-                                                            )
-                                                            : const Icon(
-                                                              Icons.print,
-                                                              size: 18,
+                                          tooltip: t.tr('reprintReceipt'),
+                                          onPressed:
+                                              isPrinting
+                                                  ? null
+                                                  : () async {
+                                                    setState(
+                                                      () =>
+                                                          _printingSaleId =
+                                                              s.id,
+                                                    );
+                                                    try {
+                                                      final items = await ref
+                                                          .read(
+                                                            orderServiceProvider,
+                                                          )
+                                                          .getItems(s.id);
+                                                      final saleTenders = await ref
+                                                          .read(
+                                                            orderServiceProvider,
+                                                          )
+                                                          .getTenders(s.id);
+                                                      final shop =
+                                                          await ref
+                                                              .read(
+                                                                shopServiceProvider,
+                                                              )
+                                                              .getProfile();
+                                                      if (!context.mounted) {
+                                                        return;
+                                                      }
+                                                      final printService = ref
+                                                          .read(
+                                                            printServiceProvider,
+                                                          );
+                                                      final preferredPrinter =
+                                                          ref
+                                                              .read(
+                                                                preferredPrinterNameProvider,
+                                                              )
+                                                              .valueOrNull;
+                                                      await printService.printReceipt(
+                                                        sale: s,
+                                                        items: items,
+                                                        shop: shop,
+                                                        tenders: saleTenders,
+                                                        receiptTexts:
+                                                            localizedReceiptTexts(
+                                                              context,
                                                             ),
-                                                    tooltip: t.tr(
-                                                      'reprintReceipt',
-                                                    ),
-                                                    onPressed:
-                                                        isPrinting
-                                                            ? null
-                                                            : () async {
-                                                              setState(
-                                                                () =>
-                                                                    _printingSaleId =
-                                                                        s.id,
-                                                              );
-                                                              try {
-                                                                final items =
-                                                                    await ref
-                                                                        .read(
-                                                                          orderServiceProvider,
-                                                                        )
-                                                                        .getItems(
-                                                                          s.id,
-                                                                        );
-                                                                final saleTenders =
-                                                                    await ref
-                                                                        .read(
-                                                                          orderServiceProvider,
-                                                                        )
-                                                                        .getTenders(
-                                                                          s.id,
-                                                                        );
-                                                                final shop =
-                                                                    await ref
-                                                                        .read(
-                                                                          shopServiceProvider,
-                                                                        )
-                                                                        .getProfile();
-                                                                if (!context
-                                                                    .mounted) {
-                                                                  return;
-                                                                }
-                                                                final printService =
-                                                                    ref.read(
-                                                                      printServiceProvider,
-                                                                    );
-                                                                final preferredPrinter =
-                                                                    ref
-                                                                        .read(
-                                                                          preferredPrinterNameProvider,
-                                                                        )
-                                                                        .valueOrNull;
-                                                                await printService.printReceipt(
-                                                                  sale: s,
-                                                                  items: items,
-                                                                  shop: shop,
-                                                                  tenders:
-                                                                      saleTenders,
-                                                                  receiptTexts:
-                                                                      localizedReceiptTexts(
-                                                                        context,
-                                                                      ),
-                                                                  preferredPrinterName:
-                                                                      preferredPrinter,
-                                                                );
-                                                                if (context
-                                                                        .mounted &&
-                                                                    printService
-                                                                        .lastUsedFallback) {
-                                                                  await showGeneratedReceiptDialog(
-                                                                    context,
-                                                                    pdfPath:
-                                                                        printService
-                                                                            .lastFallbackPdfPath,
-                                                                    imagePath:
-                                                                        printService
-                                                                            .lastFallbackImagePath,
-                                                                  );
-                                                                }
-                                                              } finally {
-                                                                if (mounted) {
-                                                                  setState(
-                                                                    () =>
-                                                                        _printingSaleId =
-                                                                            null,
-                                                                  );
-                                                                }
-                                                              }
-                                                            },
+                                                        preferredPrinterName:
+                                                            preferredPrinter,
+                                                      );
+                                                      if (context.mounted &&
+                                                          printService
+                                                              .lastUsedFallback) {
+                                                        await showGeneratedReceiptDialog(
+                                                          context,
+                                                          pdfPath:
+                                                              printService
+                                                                  .lastFallbackPdfPath,
+                                                          imagePath:
+                                                              printService
+                                                                  .lastFallbackImagePath,
+                                                        );
+                                                      }
+                                                    } finally {
+                                                      if (mounted) {
+                                                        setState(
+                                                          () =>
+                                                              _printingSaleId =
+                                                                  null,
+                                                        );
+                                                      }
+                                                    }
+                                                  },
+                                        ),
+                                        // WhatsApp button
+                                        IconButton(
+                                          icon:
+                                              isWhatsApp
+                                                  ? const SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                  )
+                                                  : const FaIcon(
+                                                    FontAwesomeIcons.whatsapp,
+                                                    size: 18,
+                                                    color: Color(0xFF25D366),
                                                   ),
-                                                  // WhatsApp button
-                                                  IconButton(
-                                                    icon:
-                                                        isWhatsApp
-                                                            ? const SizedBox(
-                                                              width: 18,
-                                                              height: 18,
-                                                              child:
-                                                                  CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2,
-                                                                  ),
-                                                            )
-                                                            : const FaIcon(
-                                                              FontAwesomeIcons
-                                                                  .whatsapp,
-                                                              size: 18,
-                                                              color: Color(
-                                                                0xFF25D366,
-                                                              ),
-                                                            ),
-                                                    tooltip: t.tr(
-                                                      'sendWhatsApp',
-                                                    ),
-                                                    onPressed:
-                                                        isWhatsApp
-                                                            ? null
-                                                            : () =>
-                                                                _sendWhatsApp(
-                                                                  s,
-                                                                  t,
-                                                                ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        );
-                                      }).toList(),
-                                ),
-                              ),
-                            ),
+                                          tooltip: t.tr('sendWhatsApp'),
+                                          onPressed:
+                                              isWhatsApp
+                                                  ? null
+                                                  : () => _sendWhatsApp(s, t),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }).toList(),
                       ),
                     );
                   },

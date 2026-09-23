@@ -71,6 +71,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final money = ref.watch(moneyFormatterProvider);
     final t = AppLocalizations.of(context);
     return AppShell(
       currentRoute: Routes.analytics,
@@ -115,20 +116,23 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                           ),
                           _SummaryCard(
                             label: t.tr('revenue'),
-                            value:
-                                '\$${_totals!['total_revenue']?.toStringAsFixed(2) ?? '0'}',
+                            value: money(
+                              (_totals!['total_revenue'] ?? 0).toDouble(),
+                            ),
                             icon: Icons.attach_money,
                           ),
                           _SummaryCard(
                             label: t.tr('paid'),
-                            value:
-                                '\$${_totals!['total_paid']?.toStringAsFixed(2) ?? '0'}',
+                            value: money(
+                              (_totals!['total_paid'] ?? 0).toDouble(),
+                            ),
                             icon: Icons.payments,
                           ),
                           _SummaryCard(
                             label: t.tr('outstanding'),
-                            value:
-                                '\$${_totals!['total_due']?.toStringAsFixed(2) ?? '0'}',
+                            value: money(
+                              (_totals!['total_due'] ?? 0).toDouble(),
+                            ),
                             icon: Icons.money_off,
                             color: Colors.red,
                           ),
@@ -233,7 +237,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                       p['product_name']?.toString() ?? '',
                                     ),
                                     trailing: Text(
-                                      'Qty: ${p['total_qty']}  •  \$${(p['total_revenue'] as num?)?.toStringAsFixed(2) ?? '0'}',
+                                      '${t.tr('qty')}: ${p['total_qty']}  •  ${money(((p['total_revenue'] as num?) ?? 0).toDouble())}',
                                     ),
                                   ),
                                 )),
@@ -257,7 +261,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                     dense: true,
                                     title: Text(c['name']?.toString() ?? ''),
                                     trailing: Text(
-                                      'Spend: \$${(c['total_spend'] as num?)?.toStringAsFixed(2) ?? '0'}',
+                                      money(
+                                        ((c['total_spend'] as num?) ?? 0)
+                                            .toDouble(),
+                                      ),
                                     ),
                                   ),
                                 )),

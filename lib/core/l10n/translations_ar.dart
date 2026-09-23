@@ -91,6 +91,9 @@ const translationsAr = <String, String>{
   'deleteCurrencyWarningUsed': 'حذف {code}؟ بعض المبيعات السابقة سُجّلت بعملة {code}. يبقى المجموع المخزّن صحيحاً، لكن إعادة طباعتها أو عرضها لاحقاً قد يُظهر تسمية عملة خاطئة لأن {code} لن تعود موجودة.',
   'cannotDeleteBaseCurrency': 'هذه هي العملة الأساسية للمتجر ولا يمكن حذفها. غيّر العملة الأساسية أولاً.',
   'currencyInUseCannotDelete': 'هذه العملة مستخدمة في منتج واحد أو أكثر ولا يمكن حذفها. غيّر عملة تلك المنتجات أولاً.',
+  'currencyQuickFill': 'تعبئة سريعة',
+  'currencyUseStandardFormat': 'استخدام التنسيق القياسي',
+  'currencyPreview': 'معاينة',
   'import': 'استيراد',
   'continueWithGoogle': 'المتابعة باستخدام Google',
   'googleSignInInstructions':
@@ -276,6 +279,7 @@ const translationsAr = <String, String>{
   'cash': 'نقد',
   'card': 'بطاقة',
   'due': 'آجل',
+  'paymentMixedCurrency': 'نقد - عملات متعددة',
   'split': 'تقسيم',
   'amountPaid': 'المبلغ المدفوع',
   'amountDue': 'المبلغ المستحق',

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -43,7 +44,9 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
     _baseCurrency = profile.baseCurrency;
     _logoPath = _isValidLogoPath(profile.logoPath) ? profile.logoPath : null;
     _cloudLogoUrl =
-        (profile.cloudLogoUrl?.isNotEmpty == true) ? profile.cloudLogoUrl : null;
+        (profile.cloudLogoUrl?.isNotEmpty == true)
+            ? profile.cloudLogoUrl
+            : null;
     if (mounted) setState(() => _loading = false);
   }
 
@@ -177,8 +180,9 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                       Expanded(
                         child: Text(
                           t.tr('brandingCloudSyncNote'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: cs.primary),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: cs.primary),
                         ),
                       ),
                     ],
@@ -200,49 +204,49 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                             border: Border.all(color: Colors.grey.shade300),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: _logoPath != null
-                              ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: _logoPath!.startsWith('assets/')
-                                      ? Image.asset(
-                                          _logoPath!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Icon(
-                                            Icons.store,
-                                            size: 48,
-                                          ),
-                                        )
-                                      : _isReadableFile(_logoPath!)
-                                          ? Image.file(
+                          child:
+                              _logoPath != null
+                                  ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child:
+                                        _logoPath!.startsWith('assets/')
+                                            ? Image.asset(
+                                              _logoPath!,
+                                              fit: BoxFit.cover,
+                                              errorBuilder:
+                                                  (_, __, ___) => const Icon(
+                                                    Icons.store,
+                                                    size: 48,
+                                                  ),
+                                            )
+                                            : _isReadableFile(_logoPath!)
+                                            ? Image.file(
                                               File(_logoPath!),
                                               fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) =>
-                                                  const Icon(
-                                                Icons.store,
-                                                size: 48,
-                                              ),
+                                              errorBuilder:
+                                                  (_, __, ___) => const Icon(
+                                                    Icons.store,
+                                                    size: 48,
+                                                  ),
                                             )
-                                          : const Icon(
-                                              Icons.store,
-                                              size: 48,
-                                            ),
-                                )
-                              : _cloudLogoUrl != null
+                                            : const Icon(Icons.store, size: 48),
+                                  )
+                                  : _cloudLogoUrl != null
                                   ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Image.network(
-                                        _cloudLogoUrl!,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.store, size: 48),
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.store,
-                                      size: 48,
-                                      color: Colors.grey,
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.network(
+                                      _cloudLogoUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, __, ___) =>
+                                              const Icon(Icons.store, size: 48),
                                     ),
+                                  )
+                                  : const Icon(
+                                    Icons.store,
+                                    size: 48,
+                                    color: Colors.grey,
+                                  ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -264,9 +268,13 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                       controller: _nameCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('shopName'),
-                        suffixIcon: isCloudLinked
-                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
-                            : null,
+                        suffixIcon:
+                            isCloudLinked
+                                ? const Icon(
+                                  Icons.cloud_upload_outlined,
+                                  size: 16,
+                                )
+                                : null,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -274,24 +282,36 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
                       controller: _addressCtrl,
                       decoration: InputDecoration(
                         labelText: t.tr('address'),
-                        suffixIcon: isCloudLinked
-                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
-                            : null,
+                        suffixIcon:
+                            isCloudLinked
+                                ? const Icon(
+                                  Icons.cloud_upload_outlined,
+                                  size: 16,
+                                )
+                                : null,
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _phoneCtrl,
+                      textDirection: TextDirection.ltr,
+                      textAlign: ltrValueAlign(context),
                       decoration: InputDecoration(
                         labelText: t.tr('phone'),
-                        suffixIcon: isCloudLinked
-                            ? const Icon(Icons.cloud_upload_outlined, size: 16)
-                            : null,
+                        suffixIcon:
+                            isCloudLinked
+                                ? const Icon(
+                                  Icons.cloud_upload_outlined,
+                                  size: 16,
+                                )
+                                : null,
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _taxIdCtrl,
+                      textDirection: TextDirection.ltr,
+                      textAlign: ltrValueAlign(context),
                       decoration: InputDecoration(labelText: t.tr('taxId')),
                     ),
                   ],

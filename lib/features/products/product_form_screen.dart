@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -248,6 +249,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _skuCtrl,
+                        textDirection: TextDirection.ltr,
+                        textAlign: ltrValueAlign(context),
                         decoration: InputDecoration(
                           labelText: t.tr('sku'),
                           hintText: skuRequired ? null : t.tr('optional'),
@@ -264,6 +267,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _barcodeCtrl,
+                      textDirection: TextDirection.ltr,
+                      textAlign: ltrValueAlign(context),
                       decoration: InputDecoration(
                         labelText: t.tr('barcode'),
                         suffixIcon:
@@ -384,8 +389,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             child: Text(t.tr('unitLb')),
                           ),
                         ],
-                        onChanged:
-                            (v) => setState(() => _unit = v ?? 'kg'),
+                        onChanged: (v) => setState(() => _unit = v ?? 'kg'),
                       ),
                       const SizedBox(height: 12),
                     ],

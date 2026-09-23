@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:cave_pos/core/models/entities.dart';
 
 CurrencyEntity? currencyByCode(
@@ -59,7 +60,70 @@ double roundToCurrencyPlaces(double amount, CurrencyEntity? currency) {
   return (amount * factor).round() / factor;
 }
 
-/// Returns a formatted amount string (e.g. "$ 12.50") in the display currency.
+/// Built-into-the-app presets, so a currency can be added and priced with
+/// the right symbol, side and decimals fully offline. Values mirror the
+/// web's DEFAULT_GLOBAL_CURRENCIES, so all three apps display a given
+/// currency identically. Rates are only a starting suggestion; the owner
+/// sets the real rate.
+const List<CurrencyEntity> kCurrencyPresets = [
+  CurrencyEntity(code: 'USD', name: 'US Dollar', nameAr: 'دولار أمريكي', symbol: r'$', rateToBase: 1, decimalPlaces: 2, symbolPosition: 'before'),
+  CurrencyEntity(code: 'LBP', name: 'Lebanese Pound', nameAr: 'ليرة لبنانية', symbol: 'ل.ل', rateToBase: 89500, decimalPlaces: 0, symbolPosition: 'after'),
+  CurrencyEntity(code: 'EUR', name: 'Euro', nameAr: 'يورو', symbol: '€', rateToBase: 0.92, decimalPlaces: 2, symbolPosition: 'before'),
+  CurrencyEntity(code: 'GBP', name: 'British Pound', nameAr: 'جنيه إسترليني', symbol: '£', rateToBase: 0.79, decimalPlaces: 2, symbolPosition: 'before'),
+  CurrencyEntity(code: 'AED', name: 'UAE Dirham', nameAr: 'درهم إماراتي', symbol: 'د.إ', rateToBase: 3.67, decimalPlaces: 2, symbolPosition: 'after'),
+  CurrencyEntity(code: 'SAR', name: 'Saudi Riyal', nameAr: 'ريال سعودي', symbol: 'ر.س', rateToBase: 3.75, decimalPlaces: 2, symbolPosition: 'after'),
+  CurrencyEntity(code: 'TRY', name: 'Turkish Lira', nameAr: 'ليرة تركية', symbol: '₺', rateToBase: 35, decimalPlaces: 2, symbolPosition: 'after'),
+  CurrencyEntity(code: 'EGP', name: 'Egyptian Pound', nameAr: 'جنيه مصري', symbol: 'ج.م', rateToBase: 50.85, decimalPlaces: 2, symbolPosition: 'after'),
+  CurrencyEntity(code: 'JOD', name: 'Jordanian Dinar', nameAr: 'دينار أردني', symbol: 'د.أ', rateToBase: 0.71, decimalPlaces: 3, symbolPosition: 'after'),
+  CurrencyEntity(code: 'SYP', name: 'Syrian Pound', nameAr: 'ليرة سورية', symbol: 'ل.س', rateToBase: 14500, decimalPlaces: 0, symbolPosition: 'after'),
+];
+
+CurrencyEntity? currencyPreset(String code) =>
+    currencyByCode(kCurrencyPresets, code.toUpperCase());
+
+final _grouped = <int, NumberFormat>{};
+
+/// The one way money is written anywhere on desktop - screens and printouts
+/// alike: the currency's own symbol, on its own side (before/after), with
+/// its own decimals and thousands separators. A multi-letter symbol
+/// (ل.ل, د.إ) gets a space from the number; a single glyph ($, €) doesn't -
+/// the same rule the web's presets encode. An unknown currency falls back
+/// to its built-in preset, then to "CODE 1,234.00".
+String formatMoney(
+  double amount,
+  CurrencyEntity? currency, {
+  String? code,
+  bool withSymbol = true,
+}) {
+  final c = currency ?? (code == null ? null : currencyPreset(code));
+  final places = (c?.decimalPlaces ?? 2).clamp(0, 4);
+  final fmt = _grouped.putIfAbsent(
+    places,
+    () =>
+        NumberFormat.decimalPattern('en_US')
+          ..minimumFractionDigits = places
+          ..maximumFractionDigits = places,
+  );
+  final value = amount.isFinite ? amount : 0.0;
+  final number = fmt.format(value.abs());
+  final symbol =
+      !withSymbol
+          ? ''
+          : (c?.symbol.isNotEmpty ?? false)
+          ? c!.symbol
+          : (c?.code ?? code ?? '');
+  final space = symbol.runes.length > 1 ? ' ' : '';
+  final body =
+      symbol.isEmpty
+          ? number
+          : (c?.symbolPosition ?? 'before') == 'after'
+          ? '$number$space$symbol'
+          : '$symbol$space$number';
+  return value < 0 ? '-$body' : body;
+}
+
+/// Returns a formatted amount (e.g. "$12.50", "270,000 ل.ل") in the display
+/// currency.
 String displayMoney({
   required double amount,
   required String baseCode,
@@ -72,12 +136,11 @@ String displayMoney({
     toCode: displayCode,
     currencies: currencies,
   );
-  final currency = currencyByCode(currencies, displayCode);
-  final prefix =
-      currency?.symbol.isNotEmpty == true
-          ? '${currency!.symbol} '
-          : '$displayCode ';
-  return '$prefix${formatAmount(converted, currency: currency)}';
+  return formatMoney(
+    converted,
+    currencyByCode(currencies, displayCode),
+    code: displayCode,
+  );
 }
 
 /// Returns a formatted sell price string for a product in the display
@@ -95,12 +158,11 @@ String productPriceLabel({
     toCode: displayCode,
     currencies: currencies,
   );
-  final displayCurrency = currencyByCode(currencies, displayCode);
-  final symbol =
-      displayCurrency?.symbol.isNotEmpty == true
-          ? displayCurrency!.symbol
-          : displayCode;
-  final base = '$symbol ${formatAmount(converted, currency: displayCurrency)}';
+  final base = formatMoney(
+    converted,
+    currencyByCode(currencies, displayCode),
+    code: displayCode,
+  );
   if (!product.isWeightBased) return base;
   return '$base / ${product.unit ?? 'kg'}';
 }
@@ -123,4 +185,12 @@ String productQtyLabel(ProductEntity product) {
   }
   final qty = product.stockQty;
   return qty % 1 == 0 ? qty.toStringAsFixed(0) : qty.toStringAsFixed(2);
+}
+
+/// A stored timestamp (ISO-8601) as the shop reads it: "2026-09-23 18:40".
+/// Anything unparseable is shown as-is rather than hidden.
+String formatDateTime(String raw) {
+  final dt = DateTime.tryParse(raw);
+  if (dt == null) return raw;
+  return DateFormat('yyyy-MM-dd  HH:mm').format(dt);
 }

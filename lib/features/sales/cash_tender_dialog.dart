@@ -86,7 +86,13 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       currencies: widget.currencies,
     );
     _tenderRows = [
-      _TenderRow(widget.defaultCurrency, totalInDefault.toStringAsFixed(2)),
+      _TenderRow(
+        widget.defaultCurrency,
+        formatAmount(
+          totalInDefault,
+          currency: currencyByCode(widget.currencies, widget.defaultCurrency),
+        ),
+      ),
     ];
     _changeCurrency = widget.defaultCurrency;
     for (final row in _tenderRows) {
@@ -196,16 +202,8 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     });
   }
 
-  String _fmt(double amount, String code) {
-    final currency = currencyByCode(widget.currencies, code);
-    final symbol =
-        currency?.symbol.isNotEmpty == true ? currency!.symbol : code;
-    // Respects the currency's own decimal places (Settings > Currencies) -
-    // otherwise change handed back in a currency like LBP, which isn't
-    // physically subdivided, could show a fractional amount nobody can
-    // actually hand over (e.g. "270000.37 LBP").
-    return '$symbol ${formatAmount(amount, currency: currency)}';
-  }
+  String _fmt(double amount, String code) =>
+      formatMoney(amount, currencyByCode(widget.currencies, code), code: code);
 
   @override
   Widget build(BuildContext context) {

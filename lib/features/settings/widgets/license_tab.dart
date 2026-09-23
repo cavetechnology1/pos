@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
@@ -123,7 +125,9 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
       _isApplyingDiscountCode = true;
       _discountCodeError = null;
     });
-    final result = await ref.read(cloudSyncServiceProvider).fetchGlobalDiscountCode(code);
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .fetchGlobalDiscountCode(code);
     if (!mounted) return;
 
     if (result.code == null) {
@@ -184,7 +188,10 @@ class _LicenseTabState extends ConsumerState<LicenseTab> {
     setState(() => _isPaying = true);
     final result = await ref
         .read(cloudSyncServiceProvider)
-        .createPosLicensePayment(plan.id, discountCodeId: _appliedDiscountCode?.id);
+        .createPosLicensePayment(
+          plan.id,
+          discountCodeId: _appliedDiscountCode?.id,
+        );
     if (!mounted) return;
     setState(() => _isPaying = false);
 
@@ -463,6 +470,8 @@ class _SignInForm extends StatelessWidget {
         const SizedBox(height: 12),
         TextField(
           controller: emailCtrl,
+          textDirection: TextDirection.ltr,
+          textAlign: ltrValueAlign(context),
           decoration: InputDecoration(
             labelText: t.tr('email'),
             prefixIcon: const Icon(Icons.email_outlined),
@@ -731,7 +740,7 @@ class _PlanPicker extends StatelessWidget {
                     (plan) => DropdownMenuItem<PosPlanOption>(
                       value: plan,
                       child: Text(
-                        '${plan.name} — ${plan.price.toStringAsFixed(2)} ${plan.currency}'
+                        '${plan.name} — ${formatMoney(plan.price.toDouble(), null, code: plan.currency)}'
                         '${plan.billingCycle == 'yearly' ? t.tr('posLicensePerYear') : t.tr('posLicensePerMonth')}',
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -751,13 +760,25 @@ class _PlanPicker extends StatelessWidget {
                   t
                       .tr('discountCodeApplied')
                       .replaceAll('{code}', appliedDiscountCode!.code),
-                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (selectedPlan != null)
                 Text(
-                  '-${appliedDiscountCode!.calculateDiscount(selectedPlan!.price).toStringAsFixed(2)} ${selectedPlan!.currency}',
-                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                  formatMoney(
+                    -appliedDiscountCode!
+                        .calculateDiscount(selectedPlan!.price)
+                        .toDouble(),
+                    null,
+                    code: selectedPlan!.currency,
+                  ),
+                  style: TextStyle(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               IconButton(
                 icon: const Icon(Icons.close, size: 16),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'google_device_sign_in.dart';
@@ -414,6 +415,8 @@ class _AccountSignInForm extends StatelessWidget {
         const SizedBox(height: 12),
         TextField(
           controller: emailCtrl,
+          textDirection: TextDirection.ltr,
+          textAlign: ltrValueAlign(context),
           decoration: InputDecoration(
             labelText: t.tr('email'),
             prefixIcon: const Icon(Icons.email_outlined),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -91,6 +92,20 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
     }
   }
 
+  /// The preset's rate expressed against this shop's base currency (presets
+  /// are quoted per 1 USD), or null if either side has no preset.
+  double? _suggestedRate(String code) {
+    final base =
+        ref.read(shopProfileProvider).valueOrNull?.baseCurrency ?? 'USD';
+    final target = currencyPreset(code);
+    final basePreset = currencyPreset(base);
+    if (target == null || basePreset == null || basePreset.rateToBase == 0) {
+      return null;
+    }
+    final rate = target.rateToBase / basePreset.rateToBase;
+    return double.parse(rate.toStringAsPrecision(6));
+  }
+
   void _showAddDialog() {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -110,73 +125,114 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                   title: Text(t.tr('addCurrency')),
                   content: SizedBox(
                     width: 360,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(
-                          controller: codeCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('currencyCode'),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.tr('currencyQuickFill'),
+                            style: Theme.of(ctx).textTheme.labelMedium,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: nameCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('currencyName'),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final p in kCurrencyPresets)
+                                ActionChip(
+                                  label: Text(p.code),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed:
+                                      () => setDialogState(() {
+                                        codeCtrl.text = p.code;
+                                        nameCtrl.text = p.name;
+                                        nameArCtrl.text = p.nameAr ?? '';
+                                        symbolCtrl.text = p.symbol;
+                                        decimalPlacesCtrl.text =
+                                            '${p.decimalPlaces}';
+                                        symbolPosition = p.symbolPosition;
+                                        final rate = _suggestedRate(p.code);
+                                        if (rate != null) {
+                                          rateCtrl.text = '$rate';
+                                        }
+                                      }),
+                                ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: nameArCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('currencyNameAr'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: symbolCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('currencySymbol'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: rateCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('rateToBase'),
-                          ),
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: decimalPlacesCtrl,
-                          decoration: InputDecoration(
-                            labelText: t.tr('decimalPlaces'),
-                          ),
-                          keyboardType: TextInputType.number,
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String>(
-                          initialValue: symbolPosition,
-                          decoration: InputDecoration(
-                            labelText: t.tr('symbolPosition'),
-                          ),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'before',
-                              child: Text(t.tr('symbolBeforeAmount')),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: codeCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('currencyCode'),
                             ),
-                            DropdownMenuItem(
-                              value: 'after',
-                              child: Text(t.tr('symbolAfterAmount')),
-                            ),
-                          ],
-                          onChanged: (v) => setDialogState(
-                            () => symbolPosition = v ?? 'before',
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: nameCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('currencyName'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: nameArCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('currencyNameAr'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: symbolCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('currencySymbol'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: rateCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('rateToBase'),
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: decimalPlacesCtrl,
+                            decoration: InputDecoration(
+                              labelText: t.tr('decimalPlaces'),
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(symbolPosition),
+                            initialValue: symbolPosition,
+                            decoration: InputDecoration(
+                              labelText: t.tr('symbolPosition'),
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: 'before',
+                                child: Text(t.tr('symbolBeforeAmount')),
+                              ),
+                              DropdownMenuItem(
+                                value: 'after',
+                                child: Text(t.tr('symbolAfterAmount')),
+                              ),
+                            ],
+                            onChanged:
+                                (v) => setDialogState(
+                                  () => symbolPosition = v ?? 'before',
+                                ),
+                          ),
+                          _FormatPreview(
+                            symbol: symbolCtrl,
+                            decimals: decimalPlacesCtrl,
+                            position: symbolPosition,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   actions: [
@@ -189,9 +245,10 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                         final c = CurrencyEntity(
                           code: codeCtrl.text.trim().toUpperCase(),
                           name: nameCtrl.text.trim(),
-                          nameAr: nameArCtrl.text.trim().isEmpty
-                              ? null
-                              : nameArCtrl.text.trim(),
+                          nameAr:
+                              nameArCtrl.text.trim().isEmpty
+                                  ? null
+                                  : nameArCtrl.text.trim(),
                           symbol: symbolCtrl.text.trim(),
                           rateToBase: _positiveRate(rateCtrl.text),
                           decimalPlaces:
@@ -284,6 +341,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                         ),
                         const SizedBox(height: 8),
                         DropdownButtonFormField<String>(
+                          key: ValueKey(symbolPosition),
                           initialValue: symbolPosition,
                           decoration: InputDecoration(
                             labelText: t.tr('symbolPosition'),
@@ -298,10 +356,31 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                               child: Text(t.tr('symbolAfterAmount')),
                             ),
                           ],
-                          onChanged: (v) => setDialogState(
-                            () => symbolPosition = v ?? 'before',
-                          ),
+                          onChanged:
+                              (v) => setDialogState(
+                                () => symbolPosition = v ?? 'before',
+                              ),
                         ),
+                        _FormatPreview(
+                          symbol: symbolCtrl,
+                          decimals: decimalPlacesCtrl,
+                          position: symbolPosition,
+                        ),
+                        if (currencyPreset(currency.code) case final preset?)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.auto_fix_high, size: 18),
+                              label: Text(t.tr('currencyUseStandardFormat')),
+                              onPressed:
+                                  () => setDialogState(() {
+                                    symbolCtrl.text = preset.symbol;
+                                    decimalPlacesCtrl.text =
+                                        '${preset.decimalPlaces}';
+                                    symbolPosition = preset.symbolPosition;
+                                  }),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -315,9 +394,10 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                         final updated = CurrencyEntity(
                           code: currency.code,
                           name: nameCtrl.text.trim(),
-                          nameAr: nameArCtrl.text.trim().isEmpty
-                              ? null
-                              : nameArCtrl.text.trim(),
+                          nameAr:
+                              nameArCtrl.text.trim().isEmpty
+                                  ? null
+                                  : nameArCtrl.text.trim(),
                           symbol: symbolCtrl.text.trim(),
                           rateToBase: _positiveRate(rateCtrl.text),
                           decimalPlaces:
@@ -326,9 +406,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                           isBase: currency.isBase,
                           syncStatus: 'pending',
                         );
-                        await ref
-                            .read(currencyServiceProvider)
-                            .upsert(updated);
+                        await ref.read(currencyServiceProvider).upsert(updated);
                         ref.invalidate(currencyListProvider);
                         if (ctx.mounted) Navigator.pop(ctx);
                       },
@@ -437,7 +515,8 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                     leading: CircleAvatar(child: Text(c.symbol)),
                     title: Text('${c.code} – ${c.name}'),
                     subtitle: Text(
-                      '${t.tr('rateToBaseLabel')}: ${c.rateToBase}',
+                      '${t.tr('rateToBaseLabel')}: ${c.rateToBase}   •   '
+                      '${t.tr('currencyPreview')}: ${formatMoney(1234567.5, c)}',
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -460,6 +539,46 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Live sample of how amounts will look with the settings being edited.
+class _FormatPreview extends StatelessWidget {
+  const _FormatPreview({
+    required this.symbol,
+    required this.decimals,
+    required this.position,
+  });
+
+  final TextEditingController symbol;
+  final TextEditingController decimals;
+  final String position;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([symbol, decimals]),
+      builder: (context, _) {
+        final sample = CurrencyEntity(
+          code: '',
+          name: '',
+          symbol: symbol.text.trim(),
+          rateToBase: 1,
+          decimalPlaces: int.tryParse(decimals.text) ?? 2,
+          symbolPosition: position,
+        );
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            '${t.tr('currencyPreview')}: ${formatMoney(1234567.5, sample)}',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        );
+      },
     );
   }
 }

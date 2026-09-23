@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/table_scroll_view.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -362,162 +364,140 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     List<CurrencyEntity> currencies,
     String effectiveDisplayCurrency,
   ) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: LayoutBuilder(
-        builder:
-            (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: DataTable(
-                  columns: [
-                    const DataColumn(label: Text('#')),
-                    DataColumn(label: Text(t.tr('name'))),
-                    DataColumn(label: Text(t.tr('sku'))),
-                    DataColumn(label: Text(t.tr('barcode'))),
-                    DataColumn(label: Text(t.tr('price')), numeric: true),
-                    DataColumn(label: Text(t.tr('stock')), numeric: true),
-                    DataColumn(label: Text(t.tr('actions'))),
+    return TableScrollView(
+      child: DataTable(
+        columns: [
+          const DataColumn(label: Text('#')),
+          DataColumn(label: Text(t.tr('name'))),
+          DataColumn(label: Text(t.tr('sku'))),
+          DataColumn(label: Text(t.tr('barcode'))),
+          DataColumn(label: Text(t.tr('price')), numeric: true),
+          DataColumn(label: Text(t.tr('stock')), numeric: true),
+          DataColumn(label: Text(t.tr('actions'))),
+        ],
+        rows: List.generate(products.length, (index) {
+          final product = products[index];
+          return DataRow(
+            color:
+                product.isLowStock
+                    ? WidgetStatePropertyAll(
+                      Colors.orange.withValues(alpha: 0.08),
+                    )
+                    : null,
+            cells: [
+              DataCell(Text('${index + 1}')),
+              DataCell(
+                Row(
+                  children: [
+                    if (showImages && product.imagePath != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.file(
+                            File(product.imagePath!),
+                            width: 32,
+                            height: 32,
+                            fit: BoxFit.cover,
+                            errorBuilder:
+                                (_, __, ___) =>
+                                    const Icon(Icons.image, size: 32),
+                          ),
+                        ),
+                      ),
+                    Flexible(child: Text(product.name)),
                   ],
-                  rows: List.generate(products.length, (index) {
-                    final product = products[index];
-                    return DataRow(
-                      color:
-                          product.isLowStock
-                              ? WidgetStatePropertyAll(
-                                Colors.orange.withValues(alpha: 0.08),
-                              )
-                              : null,
-                      cells: [
-                        DataCell(Text('${index + 1}')),
-                        DataCell(
-                          Row(
-                            children: [
-                              if (showImages && product.imagePath != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Image.file(
-                                      File(product.imagePath!),
-                                      width: 32,
-                                      height: 32,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, __, ___) =>
-                                              const Icon(Icons.image, size: 32),
-                                    ),
-                                  ),
-                                ),
-                              Flexible(child: Text(product.name)),
-                            ],
-                          ),
-                        ),
-                        DataCell(Text(product.sku)),
-                        DataCell(Text(product.barcode)),
-                        DataCell(
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              productPriceLabel(
-                                product: product,
-                                displayCode: effectiveDisplayCurrency,
-                                currencies: currencies,
-                              ),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(productQtyLabel(product)),
-                                if (product.isLowStock)
-                                  const Padding(
-                                    padding: EdgeInsets.only(left: 4),
-                                    child: Icon(
-                                      Icons.warning,
-                                      size: 14,
-                                      color: Colors.orange,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.label_outline, size: 18),
-                                tooltip: t.tr('printLabels'),
-                                onPressed: () => showLabelPrintDialog(
-                                  context,
-                                  ref,
-                                  product,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.edit, size: 18),
-                                onPressed: () async {
-                                  await Navigator.of(context).pushNamed(
-                                    Routes.productForm,
-                                    arguments: product.id,
-                                  );
-                                  ref.invalidate(productListProvider);
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.delete, size: 18),
-                                onPressed: () async {
-                                  final t = AppLocalizations.of(context);
-                                  final confirmed = await showDialog<bool>(
-                                    context: context,
-                                    builder:
-                                        (ctx) => AlertDialog(
-                                          title: Text(
-                                            t.tr('confirmDeleteProduct'),
-                                          ),
-                                          content: Text(
-                                            t.tr('confirmDeleteProductDesc'),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed:
-                                                  () =>
-                                                      Navigator.pop(ctx, false),
-                                              child: Text(t.tr('cancel')),
-                                            ),
-                                            FilledButton(
-                                              onPressed:
-                                                  () =>
-                                                      Navigator.pop(ctx, true),
-                                              child: Text(t.tr('delete')),
-                                            ),
-                                          ],
-                                        ),
-                                  );
-                                  if (confirmed == true) {
-                                    await ref
-                                        .read(productServiceProvider)
-                                        .deactivate(product.id);
-                                    ref.invalidate(productListProvider);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
                 ),
               ),
-            ),
+              DataCell(LtrText(product.sku)),
+              DataCell(LtrText(product.barcode)),
+              DataCell(
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    productPriceLabel(
+                      product: product,
+                      displayCode: effectiveDisplayCurrency,
+                      currencies: currencies,
+                    ),
+                  ),
+                ),
+              ),
+              DataCell(
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(productQtyLabel(product)),
+                      if (product.isLowStock)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4),
+                          child: Icon(
+                            Icons.warning,
+                            size: 14,
+                            color: Colors.orange,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              DataCell(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.label_outline, size: 18),
+                      tooltip: t.tr('printLabels'),
+                      onPressed:
+                          () => showLabelPrintDialog(context, ref, product),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.edit, size: 18),
+                      onPressed: () async {
+                        await Navigator.of(
+                          context,
+                        ).pushNamed(Routes.productForm, arguments: product.id);
+                        ref.invalidate(productListProvider);
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete, size: 18),
+                      onPressed: () async {
+                        final t = AppLocalizations.of(context);
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder:
+                              (ctx) => AlertDialog(
+                                title: Text(t.tr('confirmDeleteProduct')),
+                                content: Text(t.tr('confirmDeleteProductDesc')),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: Text(t.tr('cancel')),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: Text(t.tr('delete')),
+                                  ),
+                                ],
+                              ),
+                        );
+                        if (confirmed == true) {
+                          await ref
+                              .read(productServiceProvider)
+                              .deactivate(product.id);
+                          ref.invalidate(productListProvider);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }),
       ),
     );
   }
