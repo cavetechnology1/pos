@@ -131,6 +131,28 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     ];
   }
 
+  /// What's still owed, converted into every other active currency - e.g.
+  /// a customer who paid $5 of a $10 total should see the remaining $5
+  /// quoted in LBP too, in case they want to (or only can) cover the rest
+  /// in a different currency. Display-only: nothing here is recorded, the
+  /// cashier still enters an actual tender line to collect it.
+  List<MoneyLine> _remainingInOtherCurrencies(double remainingDueInBase) {
+    if (remainingDueInBase <= 0) return const [];
+    return [
+      for (final c in widget.currencies)
+        if (c.code != widget.baseCurrency)
+          MoneyLine(
+            currencyCode: c.code,
+            amount: convertAmount(
+              amount: remainingDueInBase,
+              fromCode: widget.baseCurrency,
+              toCode: c.code,
+              currencies: widget.currencies,
+            ),
+          ),
+    ];
+  }
+
   TenderCalculation get _calc {
     final tendered = _tenderLines;
     final tenderedInBase = tendered.fold<double>(
@@ -321,6 +343,19 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
                       ),
                   style: TextStyle(color: cs.error, fontSize: 12.5),
                 ),
+                for (final line in _remainingInOtherCurrencies(
+                  calc.remainingDueInBase,
+                ))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '≈ ${_fmt(line.amount, line.currencyCode)}',
+                      style: TextStyle(
+                        color: cs.error.withValues(alpha: 0.75),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
               ],
             ],
           ),

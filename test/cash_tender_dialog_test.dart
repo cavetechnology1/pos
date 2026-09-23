@@ -134,6 +134,25 @@ void main() {
     expect(find.textContaining('Still short'), findsOneWidget);
   });
 
+  testWidgets(
+    'paying \$5 of a \$10 total shows the \$5 still owed converted into every other currency too',
+    (tester) async {
+      await _open(tester, totalInBase: 10);
+
+      await tester.enterText(find.byType(TextField).first, '5');
+      await tester.pumpAndSettle();
+
+      // The base-currency shortfall itself.
+      expect(find.textContaining('Still short'), findsOneWidget);
+      expect(find.textContaining('5.00'), findsWidgets);
+
+      // The same \$5 shortfall quoted in LBP (rateToBase: 90000), so a
+      // cashier can offer to collect the rest in the other currency
+      // in circulation instead of only the base currency.
+      expect(find.textContaining('≈ LBP 450000.00'), findsOneWidget);
+    },
+  );
+
   testWidgets('Add another currency appends a second tender row', (tester) async {
     await _open(tester);
     expect(find.byType(TextField), findsNWidgets(1));
