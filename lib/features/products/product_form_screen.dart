@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -81,11 +82,21 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     final imgDir = Directory(p.join(supportDir.path, 'product_images'));
     if (!await imgDir.exists()) await imgDir.create(recursive: true);
 
-    final ext = p.extension(picked.path!);
+    // Shrunk and re-encoded like the web does (see compressProductImage):
+    // a raw phone photo is several MB, and every one of them otherwise
+    // weighs down backups, the product grid and cloud upload.
+    final original = await File(picked.path!).readAsBytes();
+    final compressed = await compressProductImage(original);
+    final ext = compressed?.extension ?? p.extension(picked.path!);
     final destName = '${DateTime.now().millisecondsSinceEpoch}$ext';
     final dest = p.join(imgDir.path, destName);
-    await File(picked.path!).copy(dest);
+    if (compressed != null && compressed.bytes.length < original.length) {
+      await File(dest).writeAsBytes(compressed.bytes, flush: true);
+    } else {
+      await File(picked.path!).copy(dest);
+    }
 
+    if (!mounted) return;
     setState(() => _imagePath = dest);
   }
 
