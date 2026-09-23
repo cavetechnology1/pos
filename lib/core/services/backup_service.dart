@@ -157,6 +157,18 @@ class BackupService {
 
     final archive = Archive();
 
+    // The database runs in WAL mode: recent writes (sometimes including
+    // schema-creation DDL on a freshly-seeded db) can sit in the -wal
+    // sidecar file for a while before SQLite flushes them into the main
+    // file on its own schedule. Reading the main file's raw bytes without
+    // checkpointing first can silently produce a backup missing recent
+    // data - or, on a lightly-used database, missing whole tables that
+    // were never checkpointed at all. ensureScheduledAutoBackup already
+    // did this; the manual "Create Backup" button didn't.
+    if (AppDatabase.instance.db.isOpen) {
+      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    }
+
     // Add database file
     final dbFile = File(dbPath);
     if (await dbFile.exists()) {
@@ -259,11 +271,17 @@ class BackupService {
     _log('Previewing database from local copy: $localPreviewDbPath');
 
     sqfliteFfiInit();
+    // NOT opened readOnly: a standalone copy of a WAL-mode database file
+    // (no accompanying -wal/-shm sidecar files, which is exactly what
+    // _preparePreviewDatabase above always produces - a plain file copy
+    // or a zip extraction) cannot be opened read-only by SQLite at all -
+    // it needs write access to set up the shared-memory bookkeeping WAL
+    // mode requires, even just to read. Opened readOnly, this call always
+    // threw for a real backup, since every backup this app produces is a
+    // WAL-mode database. Safe to open writable here since this is always
+    // a disposable, already-copied preview file - never the live database.
     final db = await databaseFactoryFfi
-        .openDatabase(
-          localPreviewDbPath,
-          options: OpenDatabaseOptions(readOnly: true),
-        )
+        .openDatabase(localPreviewDbPath)
         .catchError((e) {
           _log('Failed to open preview DB "$localPreviewDbPath": $e');
           throw e;
@@ -276,15 +294,21 @@ class BackupService {
       final existingTables =
           tablesRaw.map((row) => row['name'] as String).toSet();
 
+      // 'sales'/'sale_items' were this schema's table names before it was
+      // renamed to 'orders'/'order_items' - this list was never updated,
+      // so every single backup preview reported them as "missing tables"
+      // regardless of how healthy the actual backup was.
       const expectedTables = [
         'users',
         'shop_profile',
         'currencies',
         'categories',
+        'brands',
         'products',
         'customers',
-        'sales',
-        'sale_items',
+        'orders',
+        'order_items',
+        'order_tenders',
         'due_payments',
         'audit_log',
         'shift_sessions',
