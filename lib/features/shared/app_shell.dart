@@ -730,7 +730,7 @@ class AppShell extends ConsumerWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).pushReplacementNamed(
           Routes.settings,
-          arguments: 'accountCloud',
+          arguments: 'cloudSync',
         ),
         child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -809,7 +809,7 @@ class AppShell extends ConsumerWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).pushReplacementNamed(
           Routes.settings,
-          arguments: 'accountCloud',
+          arguments: 'subscription',
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

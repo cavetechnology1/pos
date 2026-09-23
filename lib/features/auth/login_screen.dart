@@ -79,7 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (connectCloud == true) {
       Navigator.of(
         context,
-      ).pushReplacementNamed(Routes.settings, arguments: 'accountCloud');
+      ).pushReplacementNamed(Routes.settings, arguments: 'account');
     } else {
       Navigator.of(context).pushReplacementNamed(Routes.dashboard);
     }

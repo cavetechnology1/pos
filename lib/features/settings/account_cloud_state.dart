@@ -31,50 +31,6 @@ SyncCardKind computeSyncCardKind({
 bool canSyncNow(SyncCardKind kind) =>
     kind == SyncCardKind.uploading || kind == SyncCardKind.synced;
 
-enum AccountStepState { done, current, todo, locked }
-
-typedef AccountSteps =
-    ({
-      AccountStepState signIn,
-      AccountStepState subscription,
-      AccountStepState cloud,
-    });
-
-/// The three-step journey. Cloud sync is optional, so it is never "current"
-/// before the subscription is sorted out - it just waits as "todo".
-AccountSteps computeAccountSteps({
-  required bool signedIn,
-  required bool hasLicense,
-  required bool shopLinked,
-}) {
-  return (
-    signIn: signedIn ? AccountStepState.done : AccountStepState.current,
-    subscription:
-        !signedIn
-            ? AccountStepState.locked
-            : hasLicense
-            ? AccountStepState.done
-            : AccountStepState.current,
-    cloud:
-        !signedIn
-            ? AccountStepState.locked
-            : shopLinked
-            ? AccountStepState.done
-            : hasLicense
-            ? AccountStepState.current
-            : AccountStepState.todo,
-  );
-}
-
-/// The step to open by default: the first one that still needs doing.
-/// Null when everything is done (nothing to nag about).
-int? firstCurrentStep(AccountSteps steps) {
-  if (steps.signIn == AccountStepState.current) return 0;
-  if (steps.subscription == AccountStepState.current) return 1;
-  if (steps.cloud == AccountStepState.current) return 2;
-  return null;
-}
-
 /// The most recent successful sync of any kind, or null if never synced.
 DateTime? latestSync(CloudSyncStatus? s) {
   if (s == null) return null;

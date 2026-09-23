@@ -1,5 +1,5 @@
 // The Settings sidebar/dropdown against every role, against a real temp
-// SQLite database (the default landing page - Account & Cloud, or the
+// SQLite database (the default landing page - Account, or the
 // first page a role can see - genuinely initializes CloudSyncService /
 // PreferencesService, same as the app does).
 import 'dart:io';
@@ -101,8 +101,10 @@ void main() {
     await tester.pumpWidget(_host('owner'));
     await _settle(tester);
 
+    // Account, Subscription and Cloud Sync are now three separate pages.
+    expect(find.text('Subscription'), findsWidgets);
+    expect(find.text('Cloud Sync'), findsWidgets);
     for (final label in [
-      'Account & Cloud',
       'Shop Branding',
       'Currencies',
       'Users & Roles',
@@ -121,7 +123,8 @@ void main() {
 
     expect(find.text('Shop Branding'), findsOneWidget);
     expect(find.text('Hardware'), findsOneWidget);
-    expect(find.text('Account & Cloud'), findsNothing);
+    expect(find.text('Subscription'), findsNothing);
+    expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Users & Roles'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     // Lands on the first page it's allowed to see, not a blank screen.
@@ -133,7 +136,8 @@ void main() {
     await tester.pumpWidget(_host('cashier'));
     await _settle(tester);
 
-    expect(find.text('Account & Cloud'), findsNothing);
+    expect(find.text('Subscription'), findsNothing);
+    expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Shop Branding'), findsNothing);
     expect(find.text('Users & Roles'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);

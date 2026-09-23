@@ -1,5 +1,5 @@
-// The Account & Cloud hub with every provider overridden (no database): each
-// state the owner can be in shows the right plain-language card and steps.
+// Settings > Cloud Sync with every provider overridden (no database): each
+// state the owner can be in shows the right plain-language card.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +8,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
-import 'package:cave_pos/features/settings/widgets/account_cloud_page.dart';
+import 'package:cave_pos/features/settings/widgets/cloud_sync_page.dart';
 
 LicensePayload _license() => LicensePayload(
   licenseId: 'l1',
@@ -44,7 +44,7 @@ Widget _host({
     child: const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
       supportedLocales: supportedLocales,
-      home: Scaffold(body: AccountCloudPage(autoExpand: false)),
+      home: Scaffold(body: CloudSyncPage(showSettings: false)),
     ),
   );
 }
@@ -52,15 +52,14 @@ Widget _host({
 void main() {
   setUp(() => TestWidgetsFlutterBinding.ensureInitialized());
 
-  testWidgets('signed out: offline mode, steps 2 and 3 locked, no Sync now', (
+  testWidgets('signed out: offline mode, a sign-in prompt, no Sync now', (
     tester,
   ) async {
     await tester.pumpWidget(_host());
     await tester.pumpAndSettle();
 
     expect(find.text('Working offline'), findsOneWidget);
-    expect(find.text('Not signed in'), findsOneWidget);
-    expect(find.text('Sign in first'), findsNWidgets(2));
+    expect(find.text('Sign in first'), findsOneWidget);
     expect(find.text('Sync now'), findsNothing);
   });
 
@@ -69,8 +68,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Signed in as rita@example.com'), findsOneWidget);
-    expect(find.text('No active subscription'), findsOneWidget);
-    expect(find.textContaining('Not connected'), findsOneWidget);
+    expect(find.text('Sign in first'), findsNothing);
     expect(find.text('Sync now'), findsNothing);
   });
 
@@ -93,7 +91,6 @@ void main() {
     expect(find.text('Everything is synced'), findsOneWidget);
     expect(find.textContaining('Rita Market'), findsWidgets);
     expect(find.textContaining('5 min ago'), findsOneWidget);
-    expect(find.text('Pro - valid until 2027-01-31'), findsOneWidget);
     expect(find.text('Sync now'), findsOneWidget);
   });
 

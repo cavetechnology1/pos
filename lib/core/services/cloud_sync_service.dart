@@ -45,6 +45,52 @@ class CloudSyncShop {
   final String name;
 }
 
+/// The linked shop's online-store subscription (the `subscriptions`
+/// collection - what mobile's and web's subscription pages show). Separate
+/// from the desktop POS license, which is tied to the owner's account, not
+/// to a shop.
+class StoreSubscription {
+  const StoreSubscription({
+    required this.planId,
+    required this.planName,
+    required this.status,
+    this.endDate,
+  });
+  final String planId;
+  final String planName;
+  final String status; // active | grace | expired | cancelled ...
+  final DateTime? endDate;
+
+  bool get isActive => status == 'active' || status == 'grace';
+}
+
+/// One payment to Cave: either for the POS license (tied to the owner's
+/// account) or for the shop's online-store plan (tied to the shop).
+class AccountPayment {
+  const AccountPayment({
+    required this.id,
+    required this.forPosLicense,
+    required this.amount,
+    required this.currency,
+    required this.status,
+    required this.method,
+    this.description,
+    this.planId,
+    this.createdAt,
+    this.paidAt,
+  });
+  final String id;
+  final bool forPosLicense;
+  final double amount;
+  final String currency;
+  final String status; // pending | paid | failed | rejected | refunded
+  final String method; // whish | cash | manual ...
+  final String? description;
+  final String? planId;
+  final DateTime? createdAt;
+  final DateTime? paidAt;
+}
+
 /// A generic (non-custom) plan from the public `plans` catalog, as listed
 /// for the desktop POS license purchase screen - see
 /// [CloudSyncService.fetchAvailablePlans].
@@ -752,6 +798,249 @@ class CloudSyncService {
       debugPrint('[CloudSync] fetchAvailablePlans: error $e');
       return [];
     }
+  }
+
+  // ── Account overview: store subscription, plans and payment history ───
+
+  Future<List<Map<String, dynamic>>> _runQuery(
+    Map<String, dynamic> structuredQuery, {
+    String? token,
+  }) async {
+    final res = await _post(
+      Uri.parse('$_firestoreBase:runQuery'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'structuredQuery': structuredQuery}),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Query failed (${res.statusCode})');
+    }
+    return [
+      for (final entry in jsonDecode(res.body) as List<dynamic>)
+        if ((entry as Map<String, dynamic>)['document'] != null)
+          entry['document'] as Map<String, dynamic>,
+    ];
+  }
+
+  static Map<String, dynamic> _whereEquals(String field, Object value) => {
+    'fieldFilter': {
+      'field': {'fieldPath': field},
+      'op': 'EQUAL',
+      'value':
+          value is bool ? {'booleanValue': value} : {'stringValue': '$value'},
+    },
+  };
+
+  DateTime? _getTimestamp(dynamic field) {
+    if (field is Map && field['timestampValue'] is String) {
+      return DateTime.tryParse(field['timestampValue'] as String)?.toLocal();
+    }
+    return null;
+  }
+
+  Future<String?> _planName(String planId) async {
+    try {
+      final res = await _get(Uri.parse('$_firestoreBase/plans/$planId'));
+      if (res.statusCode != 200) return null;
+      final fields =
+          (jsonDecode(res.body) as Map<String, dynamic>)['fields']
+              as Map<String, dynamic>? ??
+          {};
+      return _getString(fields['name']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The linked shop's current online-store subscription - the active (or
+  /// grace-period) one if there is one, otherwise the most recent. null if
+  /// the shop has never subscribed. Throws if the server can't be reached,
+  /// so the caller can tell "no subscription" from "offline".
+  Future<StoreSubscription?> fetchStoreSubscription(String shopId) async {
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'subscriptions'},
+      ],
+      'where': _whereEquals('shopId', shopId),
+    });
+    if (docs.isEmpty) return null;
+    Map<String, dynamic> fieldsOf(Map<String, dynamic> d) =>
+        d['fields'] as Map<String, dynamic>? ?? {};
+    DateTime endOf(Map<String, dynamic> d) =>
+        _getTimestamp(fieldsOf(d)['endDate']) ?? DateTime(1970);
+    docs.sort((a, b) => endOf(b).compareTo(endOf(a)));
+    final current = docs.firstWhere((d) {
+      final status = _getString(fieldsOf(d)['status']);
+      return status == 'active' || status == 'grace';
+    }, orElse: () => docs.first);
+    final fields = fieldsOf(current);
+    final planId = _getString(fields['planId']) ?? '';
+    return StoreSubscription(
+      planId: planId,
+      planName:
+          _getString(fields['planName']) ??
+          (planId.isEmpty ? '' : await _planName(planId)) ??
+          planId,
+      status: _getString(fields['status']) ?? 'active',
+      endDate: _getTimestamp(fields['endDate']),
+    );
+  }
+
+  /// Plans the owner can buy for the online store - the same list mobile's
+  /// subscription page offers (active plans, plus custom plans assigned to
+  /// this shop), minus free ones, which can't be paid for.
+  Future<List<PosPlanOption>> fetchStorePlans(String shopId) async {
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'plans'},
+      ],
+      'where': _whereEquals('isActive', true),
+    });
+    final plans = <PosPlanOption>[];
+    for (final doc in docs) {
+      final fields = doc['fields'] as Map<String, dynamic>? ?? {};
+      if (_getBool(fields['isCustom']) == true) {
+        final shopIds =
+            (fields['shopIds']?['arrayValue']?['values'] as List?)
+                ?.map((v) => _getString(v))
+                .toList() ??
+            const [];
+        if (!shopIds.contains(shopId)) continue;
+      }
+      // Free plans (e.g. a trial) aren't something to pay for through
+      // Whish - an admin assigns those.
+      if ((_getDouble(fields['price']) ?? 0) <= 0) continue;
+      final limitsFields = _getMapFields(fields['limits']) ?? {};
+      final id = (doc['name'] as String).split('/').last;
+      plans.add(
+        PosPlanOption(
+          id: id,
+          name: _getString(fields['name']) ?? id,
+          price: _getDouble(fields['price']) ?? 0,
+          currency: _getString(fields['currency']) ?? 'USD',
+          billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
+          tier: _getString(fields['tier']) ?? 'common',
+          productLimit: _getInt(limitsFields['products']),
+          customerLimit: _getInt(limitsFields['customers']),
+        ),
+      );
+    }
+    plans.sort((a, b) => a.price.compareTo(b.price));
+    return plans;
+  }
+
+  Future<Map<String, dynamic>> _callFunction(
+    String name,
+    Map<String, dynamic> data,
+  ) async {
+    final token = await _getValidToken();
+    if (token == null) throw Exception('Please sign in first.');
+    final res = await _post(
+      Uri.parse('$_functionsBase/$name'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'data': data}),
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200) {
+      final message = (body['error'] as Map?)?['message'] as String?;
+      throw Exception(message ?? 'Request failed (${res.statusCode})');
+    }
+    return (body['result'] as Map?)?.cast<String, dynamic>() ?? {};
+  }
+
+  /// Starts a Whish payment for the shop's online-store plan - the same
+  /// createWhishPayment function mobile and web use, so the price is
+  /// computed server-side from the plan (and any discount code).
+  Future<({String collectUrl, String externalId})> createStorePlanPayment({
+    required String shopId,
+    required String planId,
+    String? description,
+  }) async {
+    final result = await _callFunction('createWhishPayment', {
+      'planId': planId,
+      'shopId': shopId,
+      'description': description ?? 'Online store subscription',
+    });
+    final url = result['collectUrl'] as String?;
+    final externalId = result['externalId'] as String?;
+    if (url == null || externalId == null) {
+      throw Exception('The payment page could not be created.');
+    }
+    return (collectUrl: url, externalId: externalId);
+  }
+
+  /// Asks the server to check a Whish payment and, if paid, activate the
+  /// subscription. Returns 'paid', 'pending' or a failure status.
+  Future<String> verifyStorePlanPayment(String externalId) async {
+    final result = await _callFunction('verifyWhishPayment', {
+      'externalId': externalId,
+    });
+    return result['status'] as String? ?? 'pending';
+  }
+
+  /// Every payment the signed-in owner has made to Cave, newest first: POS
+  /// license payments (tied to their account) plus, when a shop is linked,
+  /// that shop's online-store payments - one history instead of two apps.
+  Future<List<AccountPayment>> fetchAccountPayments({String? shopId}) async {
+    final token = await _getValidToken();
+    if (token == null) throw Exception('Please sign in first.');
+    final uid = uidFromIdToken(token);
+
+    Future<List<Map<String, dynamic>>> query(Map<String, dynamic> where) =>
+        _runQuery({
+          'from': [
+            {'collectionId': 'payments'},
+          ],
+          'where': where,
+        }, token: token);
+
+    final results = await Future.wait([
+      if (uid != null)
+        query({
+          'compositeFilter': {
+            'op': 'AND',
+            'filters': [
+              _whereEquals('paymentType', 'pos_license'),
+              _whereEquals('ownerUid', uid),
+            ],
+          },
+        }),
+      if (shopId != null && shopId.isNotEmpty)
+        query(_whereEquals('shopId', shopId)),
+    ]);
+
+    final seen = <String>{};
+    final payments = <AccountPayment>[];
+    for (final doc in results.expand((r) => r)) {
+      final id = (doc['name'] as String).split('/').last;
+      if (!seen.add(id)) continue;
+      final f = doc['fields'] as Map<String, dynamic>? ?? {};
+      payments.add(
+        AccountPayment(
+          id: id,
+          forPosLicense: _getString(f['paymentType']) == 'pos_license',
+          amount: _getDouble(f['amount']) ?? 0,
+          currency: _getString(f['currency']) ?? 'USD',
+          status: _getString(f['status']) ?? 'pending',
+          method: _getString(f['method']) ?? 'whish',
+          description: _getString(f['description']),
+          planId: _getString(f['planId']),
+          createdAt: _getTimestamp(f['createdAt']),
+          paidAt: _getTimestamp(f['paidAt']),
+        ),
+      );
+    }
+    payments.sort(
+      (a, b) => (b.createdAt ?? DateTime(1970)).compareTo(
+        a.createdAt ?? DateTime(1970),
+      ),
+    );
+    return payments;
   }
 
   // ── Discount codes (POS license / subscription payment) ────────────────

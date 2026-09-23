@@ -59,55 +59,6 @@ void main() {
     });
   });
 
-  group('computeAccountSteps', () {
-    test('signed out: sign in is current, the rest are locked', () {
-      final s = computeAccountSteps(
-        signedIn: false,
-        hasLicense: false,
-        shopLinked: false,
-      );
-      expect(s.signIn, AccountStepState.current);
-      expect(s.subscription, AccountStepState.locked);
-      expect(s.cloud, AccountStepState.locked);
-      expect(firstCurrentStep(s), 0);
-    });
-
-    test('signed in without a license: subscription is next, cloud waits', () {
-      final s = computeAccountSteps(
-        signedIn: true,
-        hasLicense: false,
-        shopLinked: false,
-      );
-      expect(s.signIn, AccountStepState.done);
-      expect(s.subscription, AccountStepState.current);
-      expect(s.cloud, AccountStepState.todo);
-      expect(firstCurrentStep(s), 1);
-    });
-
-    test(
-      'licensed but not connected: cloud becomes the optional next step',
-      () {
-        final s = computeAccountSteps(
-          signedIn: true,
-          hasLicense: true,
-          shopLinked: false,
-        );
-        expect(s.cloud, AccountStepState.current);
-        expect(firstCurrentStep(s), 2);
-      },
-    );
-
-    test('everything done opens nothing', () {
-      final s = computeAccountSteps(
-        signedIn: true,
-        hasLicense: true,
-        shopLinked: true,
-      );
-      expect(s.cloud, AccountStepState.done);
-      expect(firstCurrentStep(s), isNull);
-    });
-  });
-
   group('latestSync / formatSyncAgo', () {
     test('picks the newest timestamp across all entity types', () {
       final newest = DateTime(2026, 9, 19, 12);

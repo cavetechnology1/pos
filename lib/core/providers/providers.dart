@@ -215,6 +215,13 @@ final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
   return ref.read(shopServiceProvider).getProfile();
 });
 
+/// Every payment the signed-in owner made to Cave (POS license + the linked
+/// shop's online store), newest first. Online only; errors when offline.
+final accountPaymentsProvider = FutureProvider<List<AccountPayment>>((ref) async {
+  final shopId = await ref.watch(cloudSyncLinkedShopIdProvider.future);
+  return ref.read(cloudSyncServiceProvider).fetchAccountPayments(shopId: shopId);
+});
+
 /// Formats an amount the way the shop's currency settings say (symbol side,
 /// decimals, separators) - in the base currency unless [code] names
 /// another. Every screen showing money reads this instead of hand-building

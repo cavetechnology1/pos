@@ -7,7 +7,9 @@ import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
-import 'widgets/account_cloud_page.dart';
+import 'widgets/account_tab.dart';
+import 'widgets/cloud_sync_page.dart';
+import 'widgets/subscription_page.dart';
 import 'widgets/appearance_tab.dart';
 import 'widgets/backup_tab.dart';
 import 'widgets/branding_tab.dart';
@@ -19,9 +21,14 @@ import 'widgets/others_tab.dart';
 import 'widgets/receipt_customization_tab.dart';
 
 /// Ids other screens can pass as the route argument to open a specific page
-/// (e.g. the sync status bar opens [SettingsPages.accountCloud]).
+/// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
 abstract final class SettingsPages {
-  static const accountCloud = 'accountCloud';
+  static const account = 'account';
+  static const subscription = 'subscription';
+  static const cloudSync = 'cloudSync';
+
+  /// The former combined Account & Cloud page; old links land on Account.
+  static const legacyAccountCloud = 'accountCloud';
   static const branding = 'branding';
   static const currencies = 'currencies';
   static const users = 'users';
@@ -52,12 +59,26 @@ class _GroupDef {
 }
 
 final _groups = <_GroupDef>[
-  _GroupDef(null, [
+  _GroupDef('settingsGroupAccount', [
     _PageDef(
-      SettingsPages.accountCloud,
-      'accountAndCloud',
-      Icons.cloud_outlined,
-      () => const AccountCloudPage(),
+      SettingsPages.account,
+      'account',
+      Icons.person_outline,
+      () => const AccountTab(),
+      Permission.manageAccountAndCloud,
+    ),
+    _PageDef(
+      SettingsPages.subscription,
+      'subscription',
+      Icons.workspace_premium_outlined,
+      () => const SubscriptionPage(),
+      Permission.manageAccountAndCloud,
+    ),
+    _PageDef(
+      SettingsPages.cloudSync,
+      'cloudSync',
+      Icons.cloud_sync_outlined,
+      () => const CloudSyncPage(),
       Permission.manageAccountAndCloud,
     ),
   ]),
@@ -167,7 +188,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Clamped to whatever this role can actually see in build() below - a
     // deep link or a stale saved id just falls back to the first visible
     // page instead of showing a page a cashier/manager isn't allowed to see.
-    _selected = widget.initialPage ?? SettingsPages.accountCloud;
+    final requested = widget.initialPage;
+    _selected =
+        requested == null || requested == SettingsPages.legacyAccountCloud
+            ? SettingsPages.account
+            : requested;
   }
 
   static const double _sidebarWidth = 236;
@@ -214,7 +239,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 leading: Icon(page.icon, size: 20),
                 title: Text(t.tr(page.labelKey)),
                 trailing:
-                    page.id == SettingsPages.accountCloud && pendingCount > 0
+                    page.id == SettingsPages.cloudSync && pendingCount > 0
                         ? Badge(
                           label: Text('$pendingCount'),
                           backgroundColor: cs.error,
