@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,49 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await closing;
     expect(closed, isTrue);
+  });
+
+  testWidgets('quitting the app (Cmd+Q) backs up before allowing the exit', (tester) async {
+    final events = <String>[];
+    final gate = Completer<void>();
+    final state = await _pump(
+      tester,
+      runBackup: () async {
+        events.add('backup-start');
+        await gate.future;
+        events.add('backup-done');
+      },
+      closeWindow: () async => events.add('window-destroyed'),
+    );
+
+    final exit = state.didRequestAppExit();
+    await tester.pump();
+    expect(find.text('Saving a backup...'), findsOneWidget);
+    expect(events, ['backup-start']);
+
+    gate.complete();
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(await exit, AppExitResponse.exit);
+    expect(events, ['backup-start', 'backup-done'],
+        reason: 'the OS finishes the quit itself - no extra destroy call');
+  });
+
+  testWidgets('the exit request that follows a window close does not back up twice', (
+    tester,
+  ) async {
+    var backups = 0;
+    final state = await _pump(
+      tester,
+      runBackup: () async => backups++,
+      closeWindow: () async {},
+    );
+
+    final closing = state.onWindowClose();
+    await tester.pump(const Duration(milliseconds: 10));
+    await closing;
+    // On macOS, destroy() terminates the app, which then asks to exit.
+    expect(await state.didRequestAppExit(), AppExitResponse.exit);
+    expect(backups, 1);
   });
 
   testWidgets('clicking close again while backing up does not start a second backup', (

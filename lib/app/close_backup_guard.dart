@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +42,7 @@ class CloseBackupGuard extends StatefulWidget {
 }
 
 class CloseBackupGuardState extends State<CloseBackupGuard>
-    with WindowListener {
+    with WindowListener, WidgetsBindingObserver {
   bool _closing = false;
 
   bool get _isDesktop =>
@@ -50,6 +51,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.registerWithWindowManager && _isDesktop) {
       windowManager.addListener(this);
       unawaited(windowManager.setPreventClose(true));
@@ -58,17 +60,34 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (widget.registerWithWindowManager && _isDesktop) {
       windowManager.removeListener(this);
     }
     super.dispose();
   }
 
+  /// The window's close button (and Alt+F4 / taskbar close on Windows).
   @override
   Future<void> onWindowClose() async {
     if (_closing) return;
-    setState(() => _closing = true);
+    await _backUpWithOverlay();
+    await (widget.closeWindow ?? windowManager.destroy)();
+  }
 
+  /// Quitting the whole app (Cmd+Q / the app menu's Quit on macOS) never
+  /// fires a window-close event - it arrives here instead, and went
+  /// straight past the backup until this was handled (verified live).
+  /// Also reached when onWindowClose's own destroy() terminates the app;
+  /// by then the backup already ran, so it just lets the exit through.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    if (!_closing) await _backUpWithOverlay();
+    return AppExitResponse.exit;
+  }
+
+  Future<void> _backUpWithOverlay() async {
+    setState(() => _closing = true);
     final backup =
         widget.runBackup ??
         () => BackupService().backupOnClose(PreferencesService());
@@ -76,8 +95,6 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
       backup().timeout(widget.timeout, onTimeout: () {}).catchError((_) {}),
       Future<void>.delayed(widget.minimumOverlay),
     ]);
-
-    await (widget.closeWindow ?? windowManager.destroy)();
   }
 
   @override
