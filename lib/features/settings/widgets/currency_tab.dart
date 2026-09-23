@@ -13,6 +13,84 @@ class CurrencyTab extends ConsumerStatefulWidget {
 }
 
 class _CurrencyTabState extends ConsumerState<CurrencyTab> {
+  // A zero or negative rate would make every converted amount in that
+  // currency silently show as 0.00 (or flip sign) everywhere - never a
+  // legitimate exchange rate, so it falls back to 1.0 exactly like an
+  // unparseable value already does.
+  double _positiveRate(String text) {
+    final parsed = double.tryParse(text);
+    return (parsed == null || parsed <= 0) ? 1.0 : parsed;
+  }
+
+  Future<void> _deleteCurrency(
+    CurrencyEntity currency,
+    String baseCurrency,
+    AppLocalizations t,
+  ) async {
+    if (currency.code == baseCurrency) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t.tr('cannotDeleteBaseCurrency')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
+    final usedByPastOrders = await ref
+        .read(currencyServiceProvider)
+        .isUsedByPastOrders(currency.code);
+    if (!mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('deleteCurrencyTitle')),
+            content: Text(
+              (usedByPastOrders
+                      ? t.tr('deleteCurrencyWarningUsed')
+                      : t.tr('deleteCurrencyWarning'))
+                  .replaceAll('{code}', currency.code),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('delete')),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await ref.read(currencyServiceProvider).delete(currency.code);
+      ref.invalidate(currencyListProvider);
+    } catch (e) {
+      // products.currency_code has a foreign key on this table - SQLite
+      // refuses the delete rather than leaving a product pointing at a
+      // currency that no longer exists. Surface that as a plain message
+      // instead of a raw database exception.
+      if (!mounted) return;
+      final inUse = '$e'.toLowerCase().contains('foreign key');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            inUse ? t.tr('currencyInUseCannotDelete') : '${t.tr('error')}: $e',
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
   void _showAddDialog() {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -115,7 +193,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                               ? null
                               : nameArCtrl.text.trim(),
                           symbol: symbolCtrl.text.trim(),
-                          rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                          rateToBase: _positiveRate(rateCtrl.text),
                           decimalPlaces:
                               int.tryParse(decimalPlacesCtrl.text) ?? 2,
                           symbolPosition: symbolPosition,
@@ -241,7 +319,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                               ? null
                               : nameArCtrl.text.trim(),
                           symbol: symbolCtrl.text.trim(),
-                          rateToBase: double.tryParse(rateCtrl.text) ?? 1.0,
+                          rateToBase: _positiveRate(rateCtrl.text),
                           decimalPlaces:
                               int.tryParse(decimalPlacesCtrl.text) ?? 2,
                           symbolPosition: symbolPosition,
@@ -303,6 +381,43 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                           .toList(),
                   onChanged: (v) async {
                     if (v == null || v == baseCurrency) return;
+                    // Every stored price/total in this app is a bare
+                    // number understood to be "in the base currency" -
+                    // products, order totals, due amounts, none of them
+                    // get retroactively converted when this changes. A
+                    // shop with existing data switching base currency
+                    // would silently misprice every product and
+                    // misreport every past sale from that moment on, so
+                    // this needs an explicit, informed confirmation
+                    // rather than a plain dropdown pick.
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder:
+                          (ctx) => AlertDialog(
+                            title: Text(t.tr('changeBaseCurrencyTitle')),
+                            content: Text(
+                              t
+                                  .tr('changeBaseCurrencyWarning')
+                                  .replaceAll('{from}', baseCurrency)
+                                  .replaceAll('{to}', v),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: Text(t.tr('cancel')),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.error,
+                                ),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: Text(t.tr('changeBaseCurrencyConfirm')),
+                              ),
+                            ],
+                          ),
+                    );
+                    if (confirmed != true) return;
                     final currentProfile =
                         await ref.read(shopServiceProvider).getProfile();
                     await ref
@@ -334,12 +449,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete),
-                          onPressed: () async {
-                            await ref
-                                .read(currencyServiceProvider)
-                                .delete(c.code);
-                            ref.invalidate(currencyListProvider);
-                          },
+                          onPressed: () => _deleteCurrency(c, baseCurrency, t),
                         ),
                       ],
                     ),

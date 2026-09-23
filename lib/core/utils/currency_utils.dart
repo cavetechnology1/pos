@@ -19,8 +19,44 @@ double convertAmount({
   if (fromCode == toCode) return amount;
   final from = currencyByCode(currencies, fromCode);
   final to = currencyByCode(currencies, toCode);
-  if (from == null || to == null || from.rateToBase == 0) return amount;
+  // A currency with a 0 rate (bad manual entry, or synced from a shop
+  // that never set one) must never silently zero out or explode an
+  // amount - fall back to returning it unconverted, same as an unknown
+  // currency code.
+  if (from == null ||
+      to == null ||
+      from.rateToBase == 0 ||
+      to.rateToBase == 0) {
+    return amount;
+  }
   return (amount / from.rateToBase) * to.rateToBase;
+}
+
+/// Formats [amount] to the number of decimal places that currency's own
+/// settings specify (Settings > Currencies - e.g. 0 for a currency like LBP
+/// that isn't subdivided in practice) instead of always assuming 2. A
+/// currency that can't be found (deleted, or not yet loaded) falls back to
+/// 2 rather than crashing - the caller decides separately whether to also
+/// warn that the currency itself is unknown (see convertAmount).
+String formatAmount(double amount, {CurrencyEntity? currency}) {
+  final places = (currency?.decimalPlaces ?? 2).clamp(0, 4);
+  return amount.toStringAsFixed(places);
+}
+
+/// Rounds [amount] to the number of decimal places that currency actually
+/// supports (e.g. 0 for a currency like LBP, which isn't physically
+/// subdivided in practice) - for a computed cash amount, change in
+/// particular, this is the difference between a number that merely
+/// *displays* rounded and one that is actually something a cashier could
+/// hand over. Used at the point the amount is decided, not just formatted,
+/// so what gets recorded on the sale matches what's shown and handed over.
+double roundToCurrencyPlaces(double amount, CurrencyEntity? currency) {
+  final places = (currency?.decimalPlaces ?? 2).clamp(0, 4);
+  var factor = 1.0;
+  for (var i = 0; i < places; i++) {
+    factor *= 10;
+  }
+  return (amount * factor).round() / factor;
 }
 
 /// Returns a formatted amount string (e.g. "$ 12.50") in the display currency.
@@ -41,7 +77,7 @@ String displayMoney({
       currency?.symbol.isNotEmpty == true
           ? '${currency!.symbol} '
           : '$displayCode ';
-  return '$prefix${converted.toStringAsFixed(2)}';
+  return '$prefix${formatAmount(converted, currency: currency)}';
 }
 
 /// Returns a formatted sell price string for a product in the display
@@ -64,7 +100,7 @@ String productPriceLabel({
       displayCurrency?.symbol.isNotEmpty == true
           ? displayCurrency!.symbol
           : displayCode;
-  final base = '$symbol ${converted.toStringAsFixed(2)}';
+  final base = '$symbol ${formatAmount(converted, currency: displayCurrency)}';
   if (!product.isWeightBased) return base;
   return '$base / ${product.unit ?? 'kg'}';
 }

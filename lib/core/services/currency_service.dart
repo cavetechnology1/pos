@@ -31,6 +31,21 @@ class CurrencyService {
     await _db.db.delete('currencies', where: 'code = ?', whereArgs: [code]);
   }
 
+  /// Whether any past order was denominated in [code]. Unlike products
+  /// (a real foreign key), orders/order_tenders have no FK on currency_code
+  /// - a sale must never be blocked or rewritten by an unrelated currency
+  /// list edit, so deleting an already-used currency is allowed, but the
+  /// caller should warn: reprinting/viewing that old receipt afterward
+  /// falls back to an unconverted, mislabeled amount (see currency_utils.
+  /// dart's convertAmount) since the currency it was priced in is gone.
+  Future<bool> isUsedByPastOrders(String code) async {
+    final rows = await _db.db.rawQuery(
+      'SELECT 1 FROM orders WHERE currency_code = ? LIMIT 1',
+      [code],
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<String> baseCurrency() async {
     final rows = await _db.db.query('shop_profile', columns: ['base_currency']);
     return rows.first['base_currency'] as String;

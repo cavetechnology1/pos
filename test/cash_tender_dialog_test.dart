@@ -144,6 +144,80 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(2));
   });
 
+  testWidgets(
+    'change in a currency with 0 decimal places (LBP) is always a whole number, never fractional',
+    (tester) async {
+      // A rate that does NOT divide evenly, so naive conversion produces a
+      // fractional LBP amount unless it's actually rounded (89500.37 is a
+      // deliberately awkward rate a real shop could plausibly set).
+      final oddCurrencies = [
+        const CurrencyEntity(code: 'USD', name: 'US Dollar', symbol: r'$', rateToBase: 1),
+        const CurrencyEntity(
+          code: 'LBP',
+          name: 'Lebanese Pound',
+          symbol: 'LBP',
+          rateToBase: 89500.37,
+          decimalPlaces: 0,
+        ),
+      ];
+      CashTenderResult? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => ElevatedButton(
+                    onPressed: () async {
+                      result = await showCashTenderDialog(
+                        context: context,
+                        totalInBase: 7,
+                        baseCurrency: 'USD',
+                        defaultCurrency: 'USD',
+                        currencies: oddCurrencies,
+                      );
+                    },
+                    child: const Text('open'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '10');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButton<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LBP').last);
+      await tester.pumpAndSettle();
+
+      // The on-screen change amount has no decimal point, matching what
+      // LBP's own decimalPlaces=0 setting demands.
+      final onScreenChange = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((w) => w.data ?? '')
+          .firstWhere((s) => s.contains('LBP') && s.contains('268'));
+      expect(onScreenChange.contains('.'), isFalse, reason: onScreenChange);
+
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.change, hasLength(1));
+      expect(result!.change.first.currencyCode, 'LBP');
+      expect(
+        result!.change.first.amount % 1,
+        0,
+        reason: 'a currency with 0 decimal places can never return fractional change',
+      );
+    },
+  );
+
   testWidgets('Cancel returns null and does not confirm a sale', (tester) async {
     CashTenderResult? result;
     await tester.pumpWidget(

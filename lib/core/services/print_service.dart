@@ -712,7 +712,7 @@ class PrintService {
                       isRtl: texts.isRtl,
                     ),
                   _summaryRow(
-                    texts.totalCaps,
+                    '${texts.totalCaps} (${sale.currencyCode})',
                     sale.totalAmount,
                     bold: true,
                     fontSize: fs,
@@ -973,7 +973,13 @@ class PrintService {
                   fontWeight: pw.FontWeight.bold,
                 ),
                 cellStyle: pw.TextStyle(font: regularFont, fontSize: 9),
-                headers: [tr.receipt, tr.date, tr.total, tr.paid, tr.due],
+                headers: [
+                  tr.receipt,
+                  tr.date,
+                  '${tr.total} (${shop.baseCurrency})',
+                  tr.paid,
+                  tr.due,
+                ],
                 data:
                     dueSales
                         .map(
@@ -992,7 +998,7 @@ class PrintService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    tr.totalOutstanding,
+                    '${tr.totalOutstanding} (${shop.baseCurrency})',
                     style: pw.TextStyle(
                       font: boldFont,
                       fontWeight: pw.FontWeight.bold,
@@ -1113,7 +1119,7 @@ class PrintService {
                     ),
                     pw.Divider(),
                     kv(
-                      tr.openingCash,
+                      '${tr.openingCash} (${shop.baseCurrency})',
                       summary.openingCash.toStringAsFixed(2),
                       valueLtr: true,
                     ),

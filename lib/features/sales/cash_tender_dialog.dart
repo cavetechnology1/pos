@@ -109,6 +109,28 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
       MoneyLine(currencyCode: row.currencyCode.value, amount: row.amount),
   ];
 
+  /// The change to hand back in the selected currency, rounded to what
+  /// that currency can actually be handed over as (see
+  /// roundToCurrencyPlaces) - computed once here and reused for the live
+  /// total, the on-screen change line, and the confirmed result, so all
+  /// three always agree with each other and with what ends up recorded.
+  List<MoneyLine> _changeLines(double changeDueInBase) {
+    if (changeDueInBase <= 0.005) return const [];
+    final currency = currencyByCode(widget.currencies, _changeCurrency);
+    final raw = convertAmount(
+      amount: changeDueInBase,
+      fromCode: widget.baseCurrency,
+      toCode: _changeCurrency,
+      currencies: widget.currencies,
+    );
+    return [
+      MoneyLine(
+        currencyCode: _changeCurrency,
+        amount: roundToCurrencyPlaces(raw, currency),
+      ),
+    ];
+  }
+
   TenderCalculation get _calc {
     final tendered = _tenderLines;
     final tenderedInBase = tendered.fold<double>(
@@ -123,24 +145,10 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
           ),
     );
     final changeDueInBase = tenderedInBase - widget.totalInBase;
-    final changeLines =
-        changeDueInBase > 0.005
-            ? [
-              MoneyLine(
-                currencyCode: _changeCurrency,
-                amount: convertAmount(
-                  amount: changeDueInBase,
-                  fromCode: widget.baseCurrency,
-                  toCode: _changeCurrency,
-                  currencies: widget.currencies,
-                ),
-              ),
-            ]
-            : const <MoneyLine>[];
     return calculateTender(
       totalDueInBase: widget.totalInBase,
       tenders: tendered,
-      change: changeLines,
+      change: _changeLines(changeDueInBase),
       currencies: widget.currencies,
       baseCurrencyCode: widget.baseCurrency,
     );
@@ -170,7 +178,11 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     final currency = currencyByCode(widget.currencies, code);
     final symbol =
         currency?.symbol.isNotEmpty == true ? currency!.symbol : code;
-    return '$symbol ${amount.toStringAsFixed(2)}';
+    // Respects the currency's own decimal places (Settings > Currencies) -
+    // otherwise change handed back in a currency like LBP, which isn't
+    // physically subdivided, could show a fractional amount nobody can
+    // actually hand over (e.g. "270000.37 LBP").
+    return '$symbol ${formatAmount(amount, currency: currency)}';
   }
 
   @override
@@ -178,7 +190,11 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final calc = _calc;
-    final showChange = calc.totalChangeInBase > 0;
+    // Matches _changeLines' own threshold exactly - showChange must never
+    // be true when _changeLines(calc.totalChangeInBase) would come back
+    // empty, or the change Text below would call .first on nothing.
+    final changeLines = _changeLines(calc.totalChangeInBase);
+    final showChange = changeLines.isNotEmpty;
 
     return AlertDialog(
       title: Text(t.tr('completeOrder')),
@@ -289,15 +305,7 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
                       },
                     ),
                     Text(
-                      _fmt(
-                        convertAmount(
-                          amount: calc.totalChangeInBase,
-                          fromCode: widget.baseCurrency,
-                          toCode: _changeCurrency,
-                          currencies: widget.currencies,
-                        ),
-                        _changeCurrency,
-                      ),
+                      _fmt(changeLines.first.amount, _changeCurrency),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -325,20 +333,6 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
         ),
         FilledButton(
           onPressed: () {
-            final changeLines =
-                calc.totalChangeInBase > 0
-                    ? [
-                      MoneyLine(
-                        currencyCode: _changeCurrency,
-                        amount: convertAmount(
-                          amount: calc.totalChangeInBase,
-                          fromCode: widget.baseCurrency,
-                          toCode: _changeCurrency,
-                          currencies: widget.currencies,
-                        ),
-                      ),
-                    ]
-                    : const <MoneyLine>[];
             Navigator.pop(context, (
               paidAmountInBase: calc.netPaidInBase,
               tenders: _tenderLines,

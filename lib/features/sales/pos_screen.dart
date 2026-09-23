@@ -734,6 +734,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (user == null) return;
 
     final t = AppLocalizations.of(context);
+    final baseCurrency = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+    if (!mounted) return;
     final openingCtrl = TextEditingController(text: '0');
     final opening = await showDialog<double?>(
       context: context,
@@ -743,7 +745,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             content: TextField(
               controller: openingCtrl,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: t.tr('openingCash')),
+              decoration: InputDecoration(
+                labelText: '${t.tr('openingCash')} ($baseCurrency)',
+              ),
             ),
             actions: [
               TextButton(
@@ -789,6 +793,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       final summary = await ref
           .read(shiftServiceProvider)
           .buildCloseSummary(userId: user.id, shift: shift);
+      final baseCurrency = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
 
       if (!mounted) return;
 
@@ -809,17 +814,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${t.tr('openingCash')}: ${summary.openingCash.toStringAsFixed(2)}',
+                      '${t.tr('openingCash')}: ${summary.openingCash.toStringAsFixed(2)} $baseCurrency',
                     ),
                     Text(
-                      '${t.tr('cashSales')}: ${summary.cashOrders.toStringAsFixed(2)}',
+                      '${t.tr('cashSales')}: ${summary.cashOrders.toStringAsFixed(2)} $baseCurrency',
                     ),
                     Text(
-                      '${t.tr('cashDuePayments')}: ${summary.cashDuePayments.toStringAsFixed(2)}',
+                      '${t.tr('cashDuePayments')}: ${summary.cashDuePayments.toStringAsFixed(2)} $baseCurrency',
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '${t.tr('expectedCash')}: ${summary.expectedCash.toStringAsFixed(2)}',
+                      '${t.tr('expectedCash')}: ${summary.expectedCash.toStringAsFixed(2)} $baseCurrency',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
@@ -827,7 +832,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                       controller: actualCtrl,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: t.tr('actualCash'),
+                        labelText: '${t.tr('actualCash')} ($baseCurrency)',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1551,7 +1556,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                             ),
                                             const SizedBox(height: 6),
                                             Text(
-                                              '${t.tr('openingCash')}: ${shift.openingCash.toStringAsFixed(2)}',
+                                              '${t.tr('openingCash')}: ${shift.openingCash.toStringAsFixed(2)} $baseCurrency',
                                             ),
                                             Text(
                                               '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
