@@ -164,6 +164,75 @@ void main() {
   });
 
   testWidgets(
+    'paying in two currencies at once (\$5 USD + 450,000 LBP) for a \$10 total is fully paid with no change',
+    (tester) async {
+      CashTenderResult? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => ElevatedButton(
+                    onPressed: () async {
+                      result = await showCashTenderDialog(
+                        context: context,
+                        totalInBase: 10,
+                        baseCurrency: 'USD',
+                        defaultCurrency: 'USD',
+                        currencies: _currencies,
+                      );
+                    },
+                    child: const Text('open'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      // First row: $5 in USD (the default, prefilled currency).
+      await tester.enterText(find.byType(TextField).first, '5');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Still short'), findsOneWidget);
+
+      // Add a second row and pay the rest, 450,000 LBP ($5 at this
+      // rate), in a different currency in the same tender.
+      await tester.tap(find.text('Add another currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LBP').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, '450000');
+      await tester.pumpAndSettle();
+
+      // Covered exactly - no shortfall warning, no change owed.
+      expect(find.textContaining('Still short'), findsNothing);
+      expect(find.textContaining('Change Due'), findsNothing);
+
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.paidAmountInBase, closeTo(10, 0.0001));
+      expect(result!.tenders, hasLength(2));
+      expect(
+        result!.tenders.firstWhere((l) => l.currencyCode == 'USD').amount,
+        5,
+      );
+      expect(
+        result!.tenders.firstWhere((l) => l.currencyCode == 'LBP').amount,
+        450000,
+      );
+      expect(result!.change, isEmpty);
+    },
+  );
+
+  testWidgets(
     'change in a currency with 0 decimal places (LBP) is always a whole number, never fractional',
     (tester) async {
       // A rate that does NOT divide evenly, so naive conversion produces a
