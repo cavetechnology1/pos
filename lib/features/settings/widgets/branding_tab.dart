@@ -112,19 +112,37 @@ class _BrandingTabState extends ConsumerState<BrandingTab> {
       receiptFooter: _receiptFooter,
       baseCurrency: _baseCurrency,
     );
+    // A shop linked to the owner's account is edited online, so this
+    // computer and the shop on mobile/web never disagree. Not linked:
+    // it's purely local and works offline.
+    final shopId = await ref.read(cloudSyncServiceProvider).getLinkedShopId();
+    final linked = shopId != null && shopId.isNotEmpty;
+    if (linked && !(ref.read(isOnlineProvider).valueOrNull ?? true)) {
+      if (mounted) {
+        final t = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(t.tr('shopOfflineLinked').replaceAll('{shop}', profile.name)),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      return;
+    }
+
     await ref.read(shopServiceProvider).updateProfile(profile);
     ref.invalidate(shopProfileProvider);
 
-    // If cloud-linked, push changes to Firestore so the web app reflects them
-    final shopId = await ref.read(cloudSyncServiceProvider).getLinkedShopId();
-    if (shopId != null && shopId.isNotEmpty) {
-      await ref.read(cloudSyncServiceProvider).pushShopProfileToCloud();
-    }
+    final pushed =
+        !linked ||
+        await ref.read(cloudSyncServiceProvider).pushShopProfileToCloud();
 
     if (mounted) {
+      final t = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context).tr('shopProfileSaved')),
+          content: Text(t.tr(pushed ? 'shopProfileSaved' : 'shopSaveOnlineFailed')),
+          backgroundColor: pushed ? null : Theme.of(context).colorScheme.error,
         ),
       );
     }

@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:cave_pos/features/shared/ltr_text.dart';
+import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
-import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 
 class CloudSyncTab extends ConsumerStatefulWidget {
@@ -20,10 +18,7 @@ class CloudSyncTab extends ConsumerStatefulWidget {
 }
 
 class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
-  final _emailCtrl = TextEditingController();
-  final _passwordCtrl = TextEditingController();
 
-  bool _obscurePassword = true;
   bool _isLinking = false;
   bool _isSyncingProducts = false;
   bool _isSyncingCustomers = false;
@@ -46,10 +41,6 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
   int _fullSyncStep = 0, _fullSyncTotal = 10;
   String _fullSyncStepName = '';
 
-  // Two-step link flow state
-  List<CloudSyncShop>? _authShops;
-  CloudSyncShop? _selectedShop;
-  bool _isChangingShop = false;
 
   @override
   void initState() {
@@ -69,8 +60,6 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
 
   @override
   void dispose() {
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
     super.dispose();
   }
 
@@ -83,115 +72,14 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncPendingCountProvider);
   }
 
-  // ── Step 1: Authenticate and fetch shops ──────────────────────────────────
-
-  Future<void> _fetchShops(AppLocalizations t) async {
-    final email = _emailCtrl.text.trim();
-    final password = _passwordCtrl.text;
-    if (email.isEmpty || password.isEmpty) return;
-
-    setState(() => _isLinking = true);
-    final result = await ref
-        .read(cloudSyncServiceProvider)
-        .linkAccount(email, password);
-    if (!mounted) return;
-    setState(() => _isLinking = false);
-    _handleShopDiscovery(t, result);
-  }
-
-  Future<void> _onGoogleSignedIn(AppLocalizations t) async {
-    setState(() => _isLinking = true);
-    final result =
-        await ref
-            .read(cloudSyncServiceProvider)
-            .discoverShopsForSignedInAccount();
-    if (!mounted) return;
-    setState(() => _isLinking = false);
-    _handleShopDiscovery(t, result);
-  }
-
-  void _handleShopDiscovery(AppLocalizations t, CloudSyncLinkResult result) {
-    if (result.success && result.needsShopSelection) {
-      setState(() {
-        _authShops = result.shops;
-        _selectedShop = result.shops!.isNotEmpty ? result.shops!.first : null;
-      });
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.error ?? t.tr('error')),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
-  }
-
-  Future<void> _forgotPassword(AppLocalizations t) async {
-    final email = _emailCtrl.text.trim();
-    if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t.tr('accountEnterEmailFirst')),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-      return;
-    }
-    final result = await ref
-        .read(cloudSyncServiceProvider)
-        .sendAccountPasswordReset(email);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
-              ? t.tr('accountResetEmailSent')
-              : (result.error ?? t.tr('error')),
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
-  }
-
   // ── Step 2: Confirm the selected shop ─────────────────────────────────────
 
-  Future<void> _confirmLink(AppLocalizations t) async {
-    final shop = _selectedShop;
-    if (shop == null) return;
-
-    // When changing to a different shop, warn about data mixing
-    if (_isChangingShop) {
-      final currentShopId =
-          await ref.read(cloudSyncServiceProvider).getLinkedShopId();
-      if (currentShopId != null &&
-          currentShopId.isNotEmpty &&
-          currentShopId != shop.shopId) {
-        if (!mounted) return;
-        final confirm = await showDialog<bool>(
-          context: context,
-          builder:
-              (ctx) => AlertDialog(
-                title: Text(t.tr('cloudSyncSwitchShop')),
-                content: Text(t.tr('cloudSyncSwitchWarning')),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(t.tr('cancel')),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Theme.of(ctx).colorScheme.primary,
-                    ),
-                    child: Text(t.tr('cloudSyncSwitchShop')),
-                  ),
-                ],
-              ),
-        );
-        if (confirm != true) return;
-      }
-    }
+  Future<void> _turnOnSync(AppLocalizations t) async {
+    final service = ref.read(cloudSyncServiceProvider);
+    final shopId = await service.getLinkedShopId();
+    final shopName = await service.getLinkedShopName();
+    if (shopId == null || !mounted) return;
+    final shop = CloudSyncShop(shopId: shopId, name: shopName ?? '');
 
     // Warn up front if this device's local catalog is already bigger than
     // the target shop's plan allows online - otherwise the owner would
@@ -243,19 +131,10 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     }
 
     setState(() => _isLinking = true);
-    final result = await ref
-        .read(cloudSyncServiceProvider)
-        .completeLink(shop.shopId, shop.name);
+    final result = await service.enableSync();
     if (!mounted) return;
-
-    setState(() {
-      _isLinking = false;
-      _authShops = null;
-      _selectedShop = null;
-      _isChangingShop = false;
-    });
-    _emailCtrl.clear();
-    _passwordCtrl.clear();
+    setState(() => _isLinking = false);
+    ref.invalidate(cloudSyncEnabledProvider);
 
     if (result.success) {
       _invalidateProviders();
@@ -317,24 +196,20 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.error ?? t.tr('error')),
+          content: Text(
+            result.error == 'PLAN_LACKS_SYNC'
+                ? t.tr('cloudSyncUpgradeRequired')
+                : (result.error ?? t.tr('error')),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     }
   }
 
-  void _cancelShopSelection() {
-    setState(() {
-      _authShops = null;
-      _selectedShop = null;
-      _isChangingShop = false;
-    });
-  }
-
   // ── Unlink ────────────────────────────────────────────────────────────────
 
-  Future<void> _unlinkAccount(AppLocalizations t) async {
+  Future<void> _turnOffSync(AppLocalizations t) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder:
@@ -397,8 +272,9 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       return;
     }
 
-    await ref.read(cloudSyncServiceProvider).unlinkAccount();
+    await ref.read(cloudSyncServiceProvider).disableSync();
     if (!mounted) return;
+    ref.invalidate(cloudSyncEnabledProvider);
     ProductService.invalidateGlobalCache();
     _invalidateProviders();
     ref.invalidate(productListProvider);
@@ -814,50 +690,50 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     final isLinked = linkedEmail != null && linkedEmail.isNotEmpty;
     final posSyncEnabled = posSyncAsync.value ?? true;
 
-    // Which card to show in the account section
+    final syncOn = ref.watch(cloudSyncEnabledProvider).valueOrNull ?? false;
+    final shopName = shopNameAsync.valueOrNull ?? '';
+
+    // Signing in and choosing the shop happen in Account; this page only
+    // turns syncing of data on or off for the linked shop.
     Widget accountChild;
     if (emailAsync.isLoading) {
       accountChild = const LinearProgressIndicator();
-    } else if (_authShops != null) {
-      // Step 2: shop selection dropdown
-      accountChild = _ShopSelectionWidget(
-        shops: _authShops!,
-        selectedShop: _selectedShop,
-        isLinking: _isLinking,
-        onShopChanged: (shop) => setState(() => _selectedShop = shop),
-        onConfirm: () => _confirmLink(t),
-        onCancel: _cancelShopSelection,
-        t: t,
-        cs: cs,
+    } else if (!posSyncEnabled) {
+      accountChild = _UpgradeRequiredCard(t: t, cs: cs);
+    } else if (!syncOn) {
+      accountChild = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.tr('cloudSyncOffBody').replaceAll('{shop}', shopName)),
+          const SizedBox(height: 12),
+          if (_isFullSyncing) ...[
+            Text(_fullSyncStepName, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: _fullSyncTotal > 0 ? _fullSyncStep / _fullSyncTotal : null,
+            ),
+          ] else
+            FilledButton.icon(
+              onPressed: _isLinking ? null : () => _turnOnSync(t),
+              icon: const Icon(Icons.cloud_sync, size: 18),
+              label: Text(t.tr('cloudSyncTurnOn')),
+            ),
+        ],
       );
-    } else if (isLinked && !_isChangingShop) {
-      // Linked state
+    } else {
       accountChild = _LinkedAccountWidget(
-        email: linkedEmail,
+        email: linkedEmail ?? '',
         shopIdAsync: shopIdAsync,
         shopNameAsync: shopNameAsync,
         isSyncingProfile: _isSyncingProfile,
-        onUnlink: () => _unlinkAccount(t),
+        onUnlink: () => _turnOffSync(t),
         onSyncProfile: () => _syncShopProfile(t),
-        onChangeShop: () => setState(() => _isChangingShop = true),
+        onChangeShop:
+            () => Navigator.of(
+              context,
+            ).pushReplacementNamed(Routes.settings, arguments: 'account'),
         t: t,
         cs: cs,
-      );
-    } else {
-      // Step 1: credentials form
-      accountChild = _LinkFormWidget(
-        emailCtrl: _emailCtrl,
-        passwordCtrl: _passwordCtrl,
-        obscurePassword: _obscurePassword,
-        isLinking: _isLinking,
-        isChangingShop: _isChangingShop,
-        onToggleObscure:
-            () => setState(() => _obscurePassword = !_obscurePassword),
-        onFetchShops: () => _fetchShops(t),
-        onForgotPassword: () => _forgotPassword(t),
-        onGoogleSignedIn: () => _onGoogleSignedIn(t),
-        onCancel: _isChangingShop ? _cancelShopSelection : null,
-        t: t,
       );
     }
 
@@ -877,13 +753,8 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
             ),
           ),
 
-          if (isLinked && _authShops == null && !_isChangingShop) ...[
+          if (isLinked && syncOn && posSyncEnabled) ...[
             kSettingsSectionGap,
-
-            // ── Upgrade Required Banner ───────────────────
-            if (!posSyncEnabled) _UpgradeRequiredCard(t: t, cs: cs),
-
-            if (!posSyncEnabled) kSettingsSectionGap,
 
             // ── Full Sync Button ─────────────────────────
             SettingsSectionCard(
@@ -1047,88 +918,6 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
 }
 
 // ── Sub-widgets ──────────────────────────────────────────────────────────────
-
-class _ShopSelectionWidget extends StatelessWidget {
-  const _ShopSelectionWidget({
-    required this.shops,
-    required this.selectedShop,
-    required this.isLinking,
-    required this.onShopChanged,
-    required this.onConfirm,
-    required this.onCancel,
-    required this.t,
-    required this.cs,
-  });
-
-  final List<CloudSyncShop> shops;
-  final CloudSyncShop? selectedShop;
-  final bool isLinking;
-  final ValueChanged<CloudSyncShop?> onShopChanged;
-  final VoidCallback onConfirm;
-  final VoidCallback onCancel;
-  final AppLocalizations t;
-  final ColorScheme cs;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          t.tr('cloudSyncSelectShop'),
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<CloudSyncShop>(
-          initialValue: selectedShop,
-          isExpanded: true,
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
-          ),
-          items:
-              shops
-                  .map(
-                    (shop) => DropdownMenuItem<CloudSyncShop>(
-                      value: shop,
-                      child: Text(
-                        shop.name,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-          onChanged: isLinking ? null : onShopChanged,
-        ),
-        const SizedBox(height: 16),
-        if (isLinking)
-          const LinearProgressIndicator()
-        else
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: selectedShop != null ? onConfirm : null,
-                  icon: const Icon(Icons.link, size: 18),
-                  label: Text(t.tr('cloudSyncConfirmConnect')),
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(onPressed: onCancel, child: Text(t.tr('cancel'))),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
 class _LinkedAccountWidget extends StatelessWidget {
   const _LinkedAccountWidget({
     required this.email,
@@ -1254,11 +1043,11 @@ class _UpgradeRequiredCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed:
-                      () => launchUrl(
-                        Uri.parse('https://shops.cave.technology'),
-                        mode: LaunchMode.externalApplication,
+                      () => Navigator.of(context).pushReplacementNamed(
+                        Routes.settings,
+                        arguments: 'subscription',
                       ),
-                  icon: const Icon(Icons.open_in_new, size: 14),
+                  icon: const Icon(Icons.workspace_premium_outlined, size: 14),
                   label: Text(t.tr('cloudSyncUpgradeButton')),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: cs.primary,
@@ -1273,137 +1062,6 @@ class _UpgradeRequiredCard extends StatelessWidget {
     );
   }
 }
-
-class _LinkFormWidget extends StatelessWidget {
-  const _LinkFormWidget({
-    required this.emailCtrl,
-    required this.passwordCtrl,
-    required this.obscurePassword,
-    required this.isLinking,
-    required this.isChangingShop,
-    required this.onToggleObscure,
-    required this.onFetchShops,
-    required this.onForgotPassword,
-    required this.onGoogleSignedIn,
-    required this.onCancel,
-    required this.t,
-  });
-
-  final TextEditingController emailCtrl;
-  final TextEditingController passwordCtrl;
-  final bool obscurePassword;
-  final bool isLinking;
-  final bool isChangingShop;
-  final VoidCallback onToggleObscure;
-  final VoidCallback onFetchShops;
-  final VoidCallback onForgotPassword;
-  final Future<void> Function() onGoogleSignedIn;
-  final VoidCallback? onCancel;
-  final AppLocalizations t;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              isChangingShop ? Icons.swap_horiz : Icons.cloud_off,
-              color: cs.outline,
-              size: 18,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isChangingShop
-                  ? t.tr('cloudSyncChangeShop')
-                  : t.tr('cloudSyncNotLinked'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        GoogleDeviceSignIn(onSignedIn: onGoogleSignedIn, enabled: !isLinking),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            t.tr('orSignInWithEmail'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: emailCtrl,
-          textDirection: TextDirection.ltr,
-          textAlign: ltrValueAlign(context),
-          decoration: InputDecoration(
-            labelText: t.tr('email'),
-            prefixIcon: const Icon(Icons.email_outlined),
-            isDense: true,
-          ),
-          keyboardType: TextInputType.emailAddress,
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: passwordCtrl,
-          decoration: InputDecoration(
-            labelText: t.tr('password'),
-            prefixIcon: const Icon(Icons.lock_outline),
-            isDense: true,
-            suffixIcon: IconButton(
-              icon: Icon(
-                obscurePassword ? Icons.visibility_off : Icons.visibility,
-              ),
-              onPressed: onToggleObscure,
-            ),
-          ),
-          obscureText: obscurePassword,
-          onSubmitted: (_) => onFetchShops(),
-        ),
-        const SizedBox(height: 4),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: onForgotPassword,
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 28),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              t.tr('forgotPassword'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (isLinking)
-          const LinearProgressIndicator()
-        else
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onFetchShops,
-                  icon: const Icon(Icons.arrow_forward, size: 18),
-                  label: Text(t.tr('cloudSyncNextStep')),
-                ),
-              ),
-              if (onCancel != null) ...[
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: onCancel,
-                  child: Text(t.tr('cancel')),
-                ),
-              ],
-            ],
-          ),
-      ],
-    );
-  }
-}
-
 class _SyncStatusRow extends StatelessWidget {
   const _SyncStatusRow({
     required this.label,

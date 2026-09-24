@@ -15,9 +15,20 @@ class LicensePayload {
     required this.limits,
     required this.expiresAt,
     required this.issuedAt,
+    this.shopId,
+    this.features = const [],
   });
 
   final String licenseId;
+
+  /// The shop whose subscription this license came from. null only for
+  /// tokens issued before licenses moved from accounts to shops.
+  final String? shopId;
+
+  /// The plan's features, e.g. DESKTOP_POS, DESKTOP_SYNC.
+  final List<String> features;
+
+  bool hasFeature(String key) => features.contains(key);
   final String planId;
   final String planName;
   final String tier;
@@ -218,6 +229,10 @@ bQIDAQAB
         limits: rawLimits.map((k, v) => MapEntry(k, v as int?)),
         expiresAt: DateTime.parse(payload['expiresAt'] as String),
         issuedAt: DateTime.parse(payload['issuedAt'] as String),
+        shopId: payload['shopId'] as String?,
+        features: [
+          for (final f in payload['features'] as List? ?? const []) '$f',
+        ],
       );
     } catch (e) {
       return null;

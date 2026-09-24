@@ -5,6 +5,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
+import 'shop_section.dart';
 
 /// The single shared Cave account identity: sign in, forgot password, view/
 /// edit profile, change password, sign out. Cloud Sync (shop linking) and
@@ -97,7 +98,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     setState(() => _isSigningIn = true);
     final result = await ref
         .read(cloudSyncServiceProvider)
-        .signInForLicense(email, password);
+        .signIn(email, password);
     if (!mounted) return;
     setState(() => _isSigningIn = false);
 
@@ -247,6 +248,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
           ),
 
           if (_isSignedIn) ...[
+            kSettingsSectionGap,
+            const ShopSection(),
             kSettingsSectionGap,
             SettingsSectionCard(
               title: t.tr('accountProfile'),

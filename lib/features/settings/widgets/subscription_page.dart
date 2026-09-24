@@ -6,32 +6,28 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
-import 'license_tab.dart';
 import 'settings_shared.dart';
 
-/// Everything the owner pays Cave for, in one place:
-/// - the POS license, tied to the owner's Cave account (works on any
-///   computer they sign in on, with or without a linked shop);
-/// - the online store plan, tied to the linked shop (the same subscription
-///   mobile and web show, renewable here through Whish);
-/// - one payment history covering both.
-/// The two are kept as separate records because they're separate products;
-/// this page only brings them together so nothing needs another app.
+/// Settings > Subscription: the shop's one subscription. Everything paid
+/// is a feature of it - this app (DESKTOP_POS), sync (DESKTOP_SYNC), the
+/// online store - the same subscription and payments mobile and web show.
+/// Needs the internet; offline it shows what the saved license allows.
 class SubscriptionPage extends ConsumerWidget {
-  const SubscriptionPage({super.key, this.showLicense = true});
-
-  /// The license section reads the real database; widget tests turn it off.
-  final bool showLicense;
+  const SubscriptionPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
+    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
+    final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
     final signedIn = email != null && email.isNotEmpty;
+    final linked = shopId != null && shopId.isNotEmpty;
 
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
@@ -41,20 +37,25 @@ class SubscriptionPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const _LicenseSummary(),
+              const SizedBox(height: 16),
               if (!signedIn)
                 const SignInFirstCard()
+              else if (!linked)
+                _Pointer(
+                  text: t.tr('subChooseShopFirst'),
+                  button: t.tr('goToAccount'),
+                  page: 'account',
+                )
+              else if (!online)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(t.tr('subNeedsInternet')),
+                  ),
+                )
               else ...[
-                _Section(
-                  icon: Icons.point_of_sale,
-                  title: t.tr('subPosLicenseTitle'),
-                  subtitle: t.tr('subPosLicenseBody'),
-                  child:
-                      showLicense
-                          ? const LicenseTab(embedded: true)
-                          : const SizedBox.shrink(),
-                ),
-                const SizedBox(height: 16),
-                const _StoreSubscriptionSection(),
+                _ShopPlanSection(shopId: shopId),
                 const SizedBox(height: 16),
                 const _PaymentHistorySection(),
               ],
@@ -66,18 +67,100 @@ class SubscriptionPage extends ConsumerWidget {
   }
 }
 
+class _Pointer extends StatelessWidget {
+  const _Pointer({required this.text, required this.button, required this.page});
+  final String text;
+  final String button;
+  final String page;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(text),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed:
+                () => Navigator.of(
+                  context,
+                ).pushReplacementNamed(Routes.settings, arguments: page),
+            child: Text(button),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// What this computer is allowed right now, from the saved, signed license
+/// - works fully offline.
+class _LicenseSummary extends ConsumerWidget {
+  const _LicenseSummary();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final status = ref.watch(licenseStatusProvider).valueOrNull;
+    final license = status?.license;
+    final cs = Theme.of(context).colorScheme;
+    String limit(String key) {
+      final v = (license?.limits ?? const {})[key];
+      return v == null ? t.tr('subUnlimited') : '$v';
+    }
+
+    final syncIncluded =
+        license != null &&
+        (license.hasFeature('DESKTOP_SYNC') || license.hasFeature('POS'));
+
+    return Card(
+      color: cs.primaryContainer.withValues(alpha: 0.35),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              license == null
+                  ? t.tr('subFreeTier')
+                  : t
+                      .tr('subLicenseLine')
+                      .replaceAll('{plan}', license.planName)
+                      .replaceAll(
+                        '{date}',
+                        formatDateTime(license.expiresAt.toIso8601String()),
+                      ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              license == null
+                  ? t.tr('subFreeTierBody')
+                  : '${t.tr('products')}: ${limit('products')}   •   '
+                      '${t.tr('customers')}: ${limit('customers')}   •   '
+                      '${t.tr('cloudSync')}: ${t.tr(syncIncluded ? 'subIncluded' : 'subNotIncluded')}',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.child,
     this.trailing,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
   final Widget child;
   final Widget? trailing;
 
@@ -95,17 +178,11 @@ class _Section extends StatelessWidget {
                 Icon(icon, color: theme.colorScheme.primary),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(subtitle, style: theme.textTheme.bodySmall),
-                    ],
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 if (trailing != null) trailing!,
@@ -120,157 +197,147 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// Online-store plan for the linked shop: status, expiry, and renewing or
-/// changing plan with Whish from inside the app.
-class _StoreSubscriptionSection extends ConsumerStatefulWidget {
-  const _StoreSubscriptionSection();
-
-  @override
-  ConsumerState<_StoreSubscriptionSection> createState() =>
-      _StoreSubscriptionSectionState();
+String featureLabel(AppLocalizations t, String key) {
+  final label = t.tr('feature_$key');
+  return label == 'feature_$key' ? key : label;
 }
 
-class _StoreSubscriptionSectionState
-    extends ConsumerState<_StoreSubscriptionSection> {
-  Future<StoreSubscription?>? _future;
-  String? _loadedFor;
-
-  void _load(String shopId) {
-    _loadedFor = shopId;
-    _future = ref.read(cloudSyncServiceProvider).fetchStoreSubscription(shopId);
-  }
+/// The shop's plan: status, what it includes, and renew or change with
+/// Whish from inside the app.
+class _ShopPlanSection extends ConsumerStatefulWidget {
+  const _ShopPlanSection({required this.shopId});
+  final String shopId;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
-    final shopName = ref.watch(cloudSyncLinkedShopNameProvider).valueOrNull;
-    final linked = shopId != null && shopId.isNotEmpty;
-    if (linked && _loadedFor != shopId) _load(shopId);
-
-    return _Section(
-      icon: Icons.storefront_outlined,
-      title: t.tr('subStoreTitle'),
-      subtitle:
-          linked
-              ? t.tr('subStoreBodyLinked').replaceAll('{shop}', shopName ?? '')
-              : t.tr('subStoreBodyNotLinked'),
-      trailing:
-          linked
-              ? IconButton(
-                tooltip: t.tr('refresh'),
-                icon: const Icon(Icons.refresh),
-                onPressed: () => setState(() => _load(shopId)),
-              )
-              : null,
-      child:
-          !linked
-              ? Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.cloud_outlined),
-                  label: Text(t.tr('subConnectShop')),
-                  onPressed:
-                      () => Navigator.of(context).pushReplacementNamed(
-                        Routes.settings,
-                        arguments: 'cloudSync',
-                      ),
-                ),
-              )
-              : FutureBuilder<StoreSubscription?>(
-                future: _future,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const LinearProgressIndicator();
-                  }
-                  if (snap.hasError) {
-                    return Text(t.tr('subNeedsInternet'));
-                  }
-                  final sub = snap.data;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _StatusLine(sub: sub),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        icon: const Icon(Icons.payment),
-                        label: Text(
-                          t.tr(
-                            sub == null ? 'subChoosePlan' : 'subRenewOrChange',
-                          ),
-                        ),
-                        onPressed: () async {
-                          final paid = await showDialog<bool>(
-                            context: context,
-                            builder: (_) => _StorePlanDialog(shopId: shopId),
-                          );
-                          if (paid == true && mounted) {
-                            setState(() => _load(shopId));
-                          }
-                        },
-                      ),
-                    ],
-                  );
-                },
-              ),
-    );
-  }
+  ConsumerState<_ShopPlanSection> createState() => _ShopPlanSectionState();
 }
 
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.sub});
-  final StoreSubscription? sub;
+class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
+  late Future<ShopSubscription?> _future = _load();
+
+  Future<ShopSubscription?> _load() =>
+      ref.read(cloudSyncServiceProvider).fetchShopSubscription(widget.shopId);
+
+  Future<void> _refresh() async {
+    setState(() => _future = _load());
+    await ref.read(cloudSyncServiceProvider).refreshShopLicense();
+    ref.invalidate(posLicenseProvider);
+    ref.invalidate(licenseStatusProvider);
+    ref.invalidate(cloudSyncPosSyncEnabledProvider);
+    ref.invalidate(cloudSyncEnabledProvider);
+    ref.invalidate(shopPaymentsProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
-    if (sub == null) return Text(t.tr('subStoreNone'));
-    final active = sub!.isActive;
-    final end = sub!.endDate;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          sub!.planName,
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        Chip(
-          visualDensity: VisualDensity.compact,
-          label: Text(t.tr(active ? 'subActive' : 'subInactive')),
-          backgroundColor:
-              active ? Colors.green.withValues(alpha: 0.15) : cs.errorContainer,
-        ),
-        if (end != null)
-          Text(
-            t
-                .tr(active ? 'subValidUntil' : 'subEndedOn')
-                .replaceAll('{date}', formatDateTime(end.toIso8601String())),
-          ),
-      ],
+    return _Section(
+      icon: Icons.workspace_premium_outlined,
+      title: t.tr('subShopPlanTitle'),
+      trailing: IconButton(
+        tooltip: t.tr('refresh'),
+        icon: const Icon(Icons.refresh),
+        onPressed: _refresh,
+      ),
+      child: FutureBuilder<ShopSubscription?>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator();
+          }
+          if (snap.hasError) return Text(t.tr('subNeedsInternet'));
+          final sub = snap.data;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (sub == null)
+                Text(t.tr('subNoPlan'))
+              else ...[
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      sub.planName,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        t.tr(sub.isActive ? 'subActive' : 'subInactive'),
+                      ),
+                      backgroundColor:
+                          sub.isActive
+                              ? Colors.green.withValues(alpha: 0.15)
+                              : cs.errorContainer,
+                    ),
+                    if (sub.endDate != null)
+                      Text(
+                        t
+                            .tr(sub.isActive ? 'subValidUntil' : 'subEndedOn')
+                            .replaceAll(
+                              '{date}',
+                              formatDateTime(sub.endDate!.toIso8601String()),
+                            ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final f in sub.features)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(featureLabel(t, f)),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.payment),
+                label: Text(
+                  t.tr(sub == null ? 'subChoosePlan' : 'subRenewOrChange'),
+                ),
+                onPressed: () async {
+                  final paid = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => _PlanDialog(shopId: widget.shopId),
+                  );
+                  if (paid == true && mounted) await _refresh();
+                },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-/// Pick a store plan, pay with Whish in the browser, and wait here until
-/// the payment is confirmed - the same backend mobile and web use.
-class _StorePlanDialog extends ConsumerStatefulWidget {
-  const _StorePlanDialog({required this.shopId});
+/// Pick a plan, optionally apply a discount code, pay with Whish in the
+/// browser, and wait here until the payment is confirmed.
+class _PlanDialog extends ConsumerStatefulWidget {
+  const _PlanDialog({required this.shopId});
   final String shopId;
 
   @override
-  ConsumerState<_StorePlanDialog> createState() => _StorePlanDialogState();
+  ConsumerState<_PlanDialog> createState() => _PlanDialogState();
 }
 
-class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
-  late final Future<List<PosPlanOption>> _plans = ref
+class _PlanDialogState extends ConsumerState<_PlanDialog> {
+  late final Future<List<ShopPlanOption>> _plans = ref
       .read(cloudSyncServiceProvider)
-      .fetchStorePlans(widget.shopId);
-  PosPlanOption? _selected;
+      .fetchShopPlans(widget.shopId);
+  final _codeCtrl = TextEditingController();
+  ShopPlanOption? _selected;
+  DiscountCode? _discount;
   bool _busy = false;
   String? _externalId;
   String? _error;
@@ -279,7 +346,38 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
   @override
   void dispose() {
     _poll?.cancel();
+    _codeCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _applyCode() async {
+    final t = AppLocalizations.of(context);
+    final code = _codeCtrl.text.trim();
+    if (code.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await ref
+        .read(cloudSyncServiceProvider)
+        .fetchGlobalDiscountCode(code);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r.code != null && r.code!.isValid()) {
+        _discount = r.code;
+      } else {
+        _discount = null;
+        _error = r.error ?? t.tr('discountCodeInvalid');
+      }
+    });
+  }
+
+  String _message(Object e) {
+    final t = AppLocalizations.of(context);
+    final msg = '$e'.replaceFirst('Exception: ', '');
+    if (msg.contains('PENDING_PAYMENT')) return t.tr('subPendingBlocks');
+    return msg;
   }
 
   Future<void> _pay() async {
@@ -292,10 +390,11 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
     try {
       final payment = await ref
           .read(cloudSyncServiceProvider)
-          .createStorePlanPayment(
+          .createShopPlanPayment(
             shopId: widget.shopId,
             planId: plan.id,
             description: plan.name,
+            discountCodeId: _discount?.id,
           );
       await launchUrl(
         Uri.parse(payment.collectUrl),
@@ -313,7 +412,7 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
         if (done || attempts >= 60) timer.cancel();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = _message(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -323,38 +422,30 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
   Future<bool> _check({bool silent = false}) async {
     final id = _externalId;
     if (id == null) return false;
+    final t = AppLocalizations.of(context);
     try {
       final status = await ref
           .read(cloudSyncServiceProvider)
-          .verifyStorePlanPayment(id);
+          .verifyShopPlanPayment(id);
       if (!mounted) return true;
       if (status == 'paid') {
         _poll?.cancel();
-        ref.invalidate(accountPaymentsProvider);
         Navigator.of(context).pop(true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context).tr('subPaidActivated')),
+            content: Text(t.tr('subPaidActivated')),
             backgroundColor: Colors.green,
           ),
         );
         return true;
       }
       if (status != 'pending') {
-        setState(
-          () => _error = AppLocalizations.of(context).tr('subPaymentFailed'),
-        );
+        setState(() => _error = t.tr('subPaymentFailed'));
         return true;
       }
-      if (!silent) {
-        setState(
-          () => _error = AppLocalizations.of(context).tr('subStillPending'),
-        );
-      }
+      if (!silent) setState(() => _error = t.tr('subStillPending'));
     } catch (e) {
-      if (!silent && mounted) {
-        setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
-      }
+      if (!silent && mounted) setState(() => _error = _message(e));
     }
     return false;
   }
@@ -363,10 +454,17 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final waiting = _externalId != null;
+    final errorText =
+        _error == null
+            ? null
+            : Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            );
     return AlertDialog(
-      title: Text(t.tr('subStoreTitle')),
+      title: Text(t.tr('subShopPlanTitle')),
       content: SizedBox(
-        width: 420,
+        width: 480,
         child:
             waiting
                 ? Column(
@@ -375,18 +473,13 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
                     const LinearProgressIndicator(),
                     const SizedBox(height: 12),
                     Text(t.tr('subWaitingForPayment')),
-                    if (_error != null) ...[
+                    if (errorText != null) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                      errorText,
                     ],
                   ],
                 )
-                : FutureBuilder<List<PosPlanOption>>(
+                : FutureBuilder<List<ShopPlanOption>>(
                   future: _plans,
                   builder: (context, snap) {
                     if (snap.connectionState != ConnectionState.done) {
@@ -398,40 +491,96 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
                     if (snap.hasError) return Text(t.tr('subNeedsInternet'));
                     final plans = snap.data ?? const [];
                     if (plans.isEmpty) return Text(t.tr('subNoPlans'));
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        RadioGroup<String>(
-                          groupValue: _selected?.id,
-                          onChanged:
-                              (id) => setState(
-                                () =>
-                                    _selected = plans.firstWhere(
-                                      (p) => p.id == id,
-                                    ),
-                              ),
-                          child: Column(
-                            children: [
-                              for (final p in plans)
-                                RadioListTile<String>(
-                                  value: p.id,
-                                  title: Text(p.name),
-                                  subtitle: Text(
-                                    '${formatMoney(p.price, null, code: p.currency)} / '
-                                    '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}',
-                                  ),
+                    final isAr =
+                        Localizations.localeOf(context).languageCode == 'ar';
+                    return SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          RadioGroup<String>(
+                            groupValue: _selected?.id,
+                            onChanged:
+                                (id) => setState(
+                                  () =>
+                                      _selected = plans.firstWhere(
+                                        (p) => p.id == id,
+                                      ),
                                 ),
-                            ],
-                          ),
-                        ),
-                        if (_error != null)
-                          Text(
-                            _error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+                            child: Column(
+                              children: [
+                                for (final p in plans)
+                                  RadioListTile<String>(
+                                    value: p.id,
+                                    title: Text(
+                                      isAr && (p.nameAr?.isNotEmpty ?? false)
+                                          ? p.nameAr!
+                                          : p.name,
+                                    ),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${formatMoney(p.price, null, code: p.currency)} / '
+                                          '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}',
+                                        ),
+                                        if (p.features.isNotEmpty)
+                                          Text(
+                                            p.features
+                                                .map((f) => featureLabel(t, f))
+                                                .join(' • '),
+                                            style:
+                                                Theme.of(
+                                                  context,
+                                                ).textTheme.bodySmall,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                      ],
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _codeCtrl,
+                                  textDirection: TextDirection.ltr,
+                                  decoration: InputDecoration(
+                                    labelText: t.tr('discountCode'),
+                                    isDense: true,
+                                    suffixIcon:
+                                        _discount == null
+                                            ? null
+                                            : const Icon(
+                                              Icons.check_circle,
+                                              color: Colors.green,
+                                            ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                onPressed: _busy ? null : _applyCode,
+                                child: Text(t.tr('apply')),
+                              ),
+                            ],
+                          ),
+                          if (_discount != null && _selected != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                '${t.tr('discount')}: ${formatMoney(-_discount!.calculateDiscount(_selected!.price).toDouble(), null, code: _selected!.currency)}',
+                              ),
+                            ),
+                          if (errorText != null) ...[
+                            const SizedBox(height: 8),
+                            errorText,
+                          ],
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -464,22 +613,26 @@ class _StorePlanDialogState extends ConsumerState<_StorePlanDialog> {
   }
 }
 
-/// One history of every payment to Cave - POS license and online store.
+/// The shop's payment history - the same records mobile and web show.
 class _PaymentHistorySection extends ConsumerWidget {
   const _PaymentHistorySection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
-    final payments = ref.watch(accountPaymentsProvider);
+    final payments = ref.watch(shopPaymentsProvider);
+    String methodLabel(String method) {
+      final label = t.tr('paymentMethod_$method');
+      return label == 'paymentMethod_$method' ? method : label;
+    }
+
     return _Section(
       icon: Icons.receipt_long_outlined,
       title: t.tr('subPaymentsTitle'),
-      subtitle: t.tr('subPaymentsBody'),
       trailing: IconButton(
         tooltip: t.tr('refresh'),
         icon: const Icon(Icons.refresh),
-        onPressed: () => ref.invalidate(accountPaymentsProvider),
+        onPressed: () => ref.invalidate(shopPaymentsProvider),
       ),
       child: payments.when(
         loading: () => const LinearProgressIndicator(),
@@ -491,23 +644,15 @@ class _PaymentHistorySection extends ConsumerWidget {
               for (final p in list)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    p.forPosLicense
-                        ? Icons.point_of_sale
-                        : Icons.storefront_outlined,
-                  ),
+                  leading: const Icon(Icons.receipt_outlined),
                   title: Text(
                     p.description?.isNotEmpty == true
                         ? p.description!
-                        : t.tr(
-                          p.forPosLicense ? 'subPosLicenseTitle' : 'subStoreTitle',
-                        ),
+                        : t.tr('subShopPlanTitle'),
                   ),
                   subtitle: Text(
                     [
-                      t.tr(
-                        p.forPosLicense ? 'subPosLicenseTitle' : 'subStoreTitle',
-                      ),
+                      methodLabel(p.method),
                       if (p.createdAt != null)
                         formatDateTime(p.createdAt!.toIso8601String()),
                     ].join('  •  '),

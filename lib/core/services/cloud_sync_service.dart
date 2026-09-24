@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
@@ -45,31 +46,30 @@ class CloudSyncShop {
   final String name;
 }
 
-/// The linked shop's online-store subscription (the `subscriptions`
-/// collection - what mobile's and web's subscription pages show). Separate
-/// from the desktop POS license, which is tied to the owner's account, not
-/// to a shop.
-class StoreSubscription {
-  const StoreSubscription({
+/// The linked shop's subscription (the `subscriptions` collection - the
+/// same one mobile and web show). Everything is a feature of it: the
+/// desktop app (DESKTOP_POS), desktop sync (DESKTOP_SYNC), the online store.
+class ShopSubscription {
+  const ShopSubscription({
     required this.planId,
     required this.planName,
     required this.status,
     this.endDate,
+    this.features = const [],
   });
   final String planId;
   final String planName;
   final String status; // active | grace | expired | cancelled ...
   final DateTime? endDate;
+  final List<String> features;
 
   bool get isActive => status == 'active' || status == 'grace';
 }
 
-/// One payment to Cave: either for the POS license (tied to the owner's
-/// account) or for the shop's online-store plan (tied to the shop).
-class AccountPayment {
-  const AccountPayment({
+/// One payment for the linked shop's subscription.
+class ShopPayment {
+  const ShopPayment({
     required this.id,
-    required this.forPosLicense,
     required this.amount,
     required this.currency,
     required this.status,
@@ -80,46 +80,46 @@ class AccountPayment {
     this.paidAt,
   });
   final String id;
-  final bool forPosLicense;
   final double amount;
   final String currency;
-  final String status; // pending | paid | failed | rejected | refunded
-  final String method; // whish | cash | manual ...
+  final String status; // pending | paid | failed | rejected | refunded | cancelled
+  final String method; // whish | cash | free | admin ...
   final String? description;
   final String? planId;
   final DateTime? createdAt;
   final DateTime? paidAt;
 }
 
-/// A generic (non-custom) plan from the public `plans` catalog, as listed
-/// for the desktop POS license purchase screen - see
-/// [CloudSyncService.fetchAvailablePlans].
-class PosPlanOption {
-  const PosPlanOption({
+/// A plan the owner can buy for their shop, from the `plans` catalog.
+class ShopPlanOption {
+  const ShopPlanOption({
     required this.id,
     required this.name,
     required this.price,
     required this.currency,
     required this.billingCycle,
     required this.tier,
+    this.nameAr,
+    this.features = const [],
     this.productLimit,
     this.customerLimit,
   });
 
   final String id;
   final String name;
+  final String? nameAr;
   final double price;
   final String currency;
   final String billingCycle;
   final String tier;
+  final List<String> features;
 
-  /// null means unlimited (matches the 0/null/-1 = unlimited convention
-  /// used everywhere else this session).
+  /// null means unlimited (matches the 0/null/-1 = unlimited convention).
   final int? productLimit;
   final int? customerLimit;
 }
 
-/// Result returned by [CloudSyncService.linkAccount].
+/// Result of looking up (or linking/creating) the signed-in owner's shops.
 class CloudSyncLinkResult {
   const CloudSyncLinkResult({required this.success, this.error, this.shops});
 
@@ -249,7 +249,6 @@ class CloudSyncService {
   static const _kShopId = 'cloud_sync_shop_id';
   static const _kShopName = 'cloud_sync_shop_name';
   static const _kLogoUrl = 'cloud_sync_logo_url';
-  static const _kPosSync = 'cloud_sync_pos_sync';
   static const _kEnabled = 'cloud_sync_enabled';
   static const _kIdToken = 'cloud_sync_id_token';
   static const _kRefreshToken = 'cloud_sync_refresh_token';
@@ -268,16 +267,10 @@ class CloudSyncService {
 
   // ── Account linking ────────────────────────────────────────────────────────
 
-  /// Signs in via Firebase Auth REST API and stores the resulting tokens,
-  /// without requiring the account to already own/admin a `shops` document
-  /// the way linkAccount's shop lookup does - needed for a desktop POS
-  /// license purchase, since a shop that's only ever used the offline
-  /// desktop app (never gone through web's shop-creation flow) may not
-  /// have a `shops` doc to find. Deliberately does NOT touch
-  /// cloud_sync_enabled: signing in for a license must never silently
-  /// switch a shop into online mode (see ProductService/CustomerService's
-  /// isSyncEnabled() checks) - that's still only ever set by a full
-  /// linkAccount + completeLink.
+  /// Signs in via Firebase Auth REST API and stores the resulting tokens.
+  /// Never touches cloud_sync_enabled: signing in, and choosing a shop
+  /// (linkShop), must never switch data syncing on - only enableSync does,
+  /// and only when the shop's plan includes DESKTOP_SYNC.
   Future<({bool success, String? error, String? uid})>
   _authenticateAndStoreTokens(String email, String password) async {
     try {
@@ -324,11 +317,9 @@ class CloudSyncService {
     }
   }
 
-  /// Public entry point for the desktop POS license / Subscription screen:
-  /// sign in without requiring an existing shop. See
-  /// _authenticateAndStoreTokens's doc comment for why this is separate
-  /// from linkAccount.
-  Future<({bool success, String? error})> signInForLicense(
+  /// Signs in to the owner's Cave account without choosing a shop or
+  /// turning anything on - see Account > "Your shop" for the next step.
+  Future<({bool success, String? error})> signIn(
     String email,
     String password,
   ) async {
@@ -648,156 +639,50 @@ class CloudSyncService {
     }
   }
 
-  /// Calls the createPosLicensePayment callable Cloud Function (a Whish
-  /// payment for the signed-in owner's own desktop POS license - not a
-  /// shop subscription). Requires signInForLicense/linkAccount to have
-  /// run first. discountCodeId must already be a real discount_codes doc
-  /// id (e.g. resolved via a lookup screen) - the amount itself is always
-  /// computed server-side either way (see computeSubscriptionAmount).
-  Future<({bool success, String? error, String? collectUrl})>
-  createPosLicensePayment(String planId, {String? discountCodeId}) async {
-    final token = await _getValidToken();
-    if (token == null) {
-      return (success: false, error: 'Please sign in first.', collectUrl: null);
-    }
-    try {
-      final res = await _post(
-        Uri.parse('$_functionsBase/createPosLicensePayment'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'data': {
-            'planId': planId,
-            if (discountCodeId != null)
-              'discountData': {'discountCodeId': discountCodeId},
-          },
-        }),
-      );
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode != 200) {
-        final message = (body['error'] as Map?)?['message'] as String?;
-        return (
-          success: false,
-          error: message ?? 'Payment failed.',
-          collectUrl: null,
-        );
-      }
-      final result = body['result'] as Map<String, dynamic>?;
-      return (
-        success: true,
-        error: null,
-        collectUrl: result?['collectUrl'] as String?,
-      );
-    } catch (e) {
-      debugPrint('[CloudSync] createPosLicensePayment: error $e');
-      return (success: false, error: e.toString(), collectUrl: null);
-    }
-  }
-
-  /// Calls the getPosLicenseToken callable Cloud Function and returns the
-  /// signed token (if the signed-in owner has an active license) without
-  /// caching it - see LicenseService for local caching/verification.
+  /// The linked shop's desktop license (getShopLicenseToken): a signed
+  /// token describing the shop's current plan, verified offline by
+  /// LicenseService. hasLicense is false when the shop's plan doesn't
+  /// include the desktop app (the built-in free tier then applies).
   Future<({bool hasLicense, String? token, String? error})>
-  fetchPosLicenseToken() async {
-    final token = await _getValidToken();
-    if (token == null) {
-      return (hasLicense: false, token: null, error: 'Please sign in first.');
+  fetchShopLicenseToken() async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) {
+      return (hasLicense: false, token: null, error: 'No shop linked.');
     }
     try {
-      final res = await _post(
-        Uri.parse('$_functionsBase/getPosLicenseToken'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'data': {}}),
-      );
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode != 200) {
-        final message = (body['error'] as Map?)?['message'] as String?;
-        return (
-          hasLicense: false,
-          token: null,
-          error: message ?? 'Failed to fetch license.',
-        );
-      }
-      final result = body['result'] as Map<String, dynamic>?;
-      final hasLicense = result?['hasLicense'] as bool? ?? false;
-      final licenseToken = result?['token'] as String?;
+      final result = await _callFunction('getShopLicenseToken', {
+        'shopId': shopId,
+      });
+      final hasLicense = result['hasLicense'] as bool? ?? false;
       return (
         hasLicense: hasLicense,
-        token: hasLicense ? licenseToken : null,
+        token: hasLicense ? result['token'] as String? : null,
         error: null,
       );
     } catch (e) {
-      debugPrint('[CloudSync] fetchPosLicenseToken: error $e');
-      return (hasLicense: false, token: null, error: e.toString());
+      debugPrint('[CloudSync] fetchShopLicenseToken: error $e');
+      return (
+        hasLicense: false,
+        token: null,
+        error: '$e'.replaceFirst('Exception: ', ''),
+      );
     }
   }
 
-  /// Lists the generic (non-custom, active) plans from the public `plans`
-  /// collection for the license purchase screen's plan picker. `plans` is
-  /// world-readable (see firestore.rules) so this works even before
-  /// signInForLicense - no token required.
-  Future<List<PosPlanOption>> fetchAvailablePlans() async {
-    try {
-      final res = await _post(
-        Uri.parse('$_firestoreBase:runQuery'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'structuredQuery': {
-            'from': [
-              {'collectionId': 'plans'},
-            ],
-            'where': {
-              'fieldFilter': {
-                'field': {'fieldPath': 'isActive'},
-                'op': 'EQUAL',
-                'value': {'booleanValue': true},
-              },
-            },
-          },
-        }),
-      );
-      if (res.statusCode != 200) return [];
-      final results = jsonDecode(res.body) as List<dynamic>;
-      final plans = <PosPlanOption>[];
-      for (final entry in results) {
-        final doc =
-            (entry as Map<String, dynamic>)['document']
-                as Map<String, dynamic>?;
-        if (doc == null) continue;
-        final fields = doc['fields'] as Map<String, dynamic>? ?? {};
-        if (_getBool(fields['isCustom']) == true) continue;
-        // Filtered client-side (not in the query) so this only ever shows
-        // plans an admin has explicitly marked for the desktop app - the
-        // same `plans` collection also holds shop-hosting plans, which
-        // must never appear here just because they're active. See
-        // PlanForm.jsx's "Available for POS Offline" switch.
-        if (_getBool(fields['availableForPosLicense']) != true) continue;
-        final id = (doc['name'] as String).split('/').last;
-        final limitsFields = _getMapFields(fields['limits']) ?? {};
-        plans.add(
-          PosPlanOption(
-            id: id,
-            name: _getString(fields['name']) ?? id,
-            price: _getDouble(fields['price']) ?? 0,
-            currency: _getString(fields['currency']) ?? 'USD',
-            billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
-            tier: _getString(fields['tier']) ?? 'common',
-            productLimit: _getInt(limitsFields['products']),
-            customerLimit: _getInt(limitsFields['customers']),
-          ),
-        );
-      }
-      plans.sort((a, b) => a.price.compareTo(b.price));
-      return plans;
-    } catch (e) {
-      debugPrint('[CloudSync] fetchAvailablePlans: error $e');
-      return [];
+  /// Fetches the linked shop's license and caches it if valid, or clears
+  /// the cached one if the shop no longer has a plan with the desktop app.
+  /// Returns false only when the server couldn't be reached (the cached
+  /// license is then left as it was - offline never downgrades anyone).
+  Future<bool> refreshShopLicense() async {
+    final result = await fetchShopLicenseToken();
+    if (result.error != null) return false;
+    final license = LicenseService();
+    if (result.hasLicense && result.token != null) {
+      await license.cacheToken(result.token!);
+    } else {
+      await license.clearCachedLicense();
     }
+    return true;
   }
 
   // ── Account overview: store subscription, plans and payment history ───
@@ -840,25 +725,26 @@ class CloudSyncService {
     return null;
   }
 
-  Future<String?> _planName(String planId) async {
+  Future<Map<String, dynamic>?> _planFields(String planId) async {
     try {
       final res = await _get(Uri.parse('$_firestoreBase/plans/$planId'));
       if (res.statusCode != 200) return null;
-      final fields =
-          (jsonDecode(res.body) as Map<String, dynamic>)['fields']
-              as Map<String, dynamic>? ??
-          {};
-      return _getString(fields['name']);
+      return (jsonDecode(res.body) as Map<String, dynamic>)['fields']
+          as Map<String, dynamic>?;
     } catch (_) {
       return null;
     }
   }
 
+  List<String> _getStringList(dynamic field) => [
+    for (final v in (field?['arrayValue']?['values'] as List? ?? const []))
+      if (_getString(v) != null) _getString(v)!,
+  ];
   /// The linked shop's current online-store subscription - the active (or
   /// grace-period) one if there is one, otherwise the most recent. null if
   /// the shop has never subscribed. Throws if the server can't be reached,
   /// so the caller can tell "no subscription" from "offline".
-  Future<StoreSubscription?> fetchStoreSubscription(String shopId) async {
+  Future<ShopSubscription?> fetchShopSubscription(String shopId) async {
     final docs = await _runQuery({
       'from': [
         {'collectionId': 'subscriptions'},
@@ -877,11 +763,13 @@ class CloudSyncService {
     }, orElse: () => docs.first);
     final fields = fieldsOf(current);
     final planId = _getString(fields['planId']) ?? '';
-    return StoreSubscription(
+    final plan = planId.isEmpty ? null : await _planFields(planId);
+    return ShopSubscription(
+      features: _getStringList(plan?['features']),
       planId: planId,
       planName:
           _getString(fields['planName']) ??
-          (planId.isEmpty ? '' : await _planName(planId)) ??
+          _getString(plan?['name']) ??
           planId,
       status: _getString(fields['status']) ?? 'active',
       endDate: _getTimestamp(fields['endDate']),
@@ -891,14 +779,14 @@ class CloudSyncService {
   /// Plans the owner can buy for the online store - the same list mobile's
   /// subscription page offers (active plans, plus custom plans assigned to
   /// this shop), minus free ones, which can't be paid for.
-  Future<List<PosPlanOption>> fetchStorePlans(String shopId) async {
+  Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({
       'from': [
         {'collectionId': 'plans'},
       ],
       'where': _whereEquals('isActive', true),
     });
-    final plans = <PosPlanOption>[];
+    final plans = <ShopPlanOption>[];
     for (final doc in docs) {
       final fields = doc['fields'] as Map<String, dynamic>? ?? {};
       if (_getBool(fields['isCustom']) == true) {
@@ -915,9 +803,11 @@ class CloudSyncService {
       final limitsFields = _getMapFields(fields['limits']) ?? {};
       final id = (doc['name'] as String).split('/').last;
       plans.add(
-        PosPlanOption(
+        ShopPlanOption(
           id: id,
           name: _getString(fields['name']) ?? id,
+          nameAr: _getString(fields['nameAr']),
+          features: _getStringList(fields['features']),
           price: _getDouble(fields['price']) ?? 0,
           currency: _getString(fields['currency']) ?? 'USD',
           billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
@@ -956,15 +846,18 @@ class CloudSyncService {
   /// Starts a Whish payment for the shop's online-store plan - the same
   /// createWhishPayment function mobile and web use, so the price is
   /// computed server-side from the plan (and any discount code).
-  Future<({String collectUrl, String externalId})> createStorePlanPayment({
+  Future<({String collectUrl, String externalId})> createShopPlanPayment({
     required String shopId,
     required String planId,
     String? description,
+    String? discountCodeId,
   }) async {
     final result = await _callFunction('createWhishPayment', {
       'planId': planId,
       'shopId': shopId,
-      'description': description ?? 'Online store subscription',
+      'description': description ?? 'Shop subscription',
+      if (discountCodeId != null)
+        'discountData': {'discountCodeId': discountCodeId},
     });
     final url = result['collectUrl'] as String?;
     final externalId = result['externalId'] as String?;
@@ -976,65 +869,41 @@ class CloudSyncService {
 
   /// Asks the server to check a Whish payment and, if paid, activate the
   /// subscription. Returns 'paid', 'pending' or a failure status.
-  Future<String> verifyStorePlanPayment(String externalId) async {
+  Future<String> verifyShopPlanPayment(String externalId) async {
     final result = await _callFunction('verifyWhishPayment', {
       'externalId': externalId,
     });
     return result['status'] as String? ?? 'pending';
   }
 
-  /// Every payment the signed-in owner has made to Cave, newest first: POS
-  /// license payments (tied to their account) plus, when a shop is linked,
-  /// that shop's online-store payments - one history instead of two apps.
-  Future<List<AccountPayment>> fetchAccountPayments({String? shopId}) async {
+  /// The linked shop's payments, newest first - the same history mobile
+  /// and web show.
+  Future<List<ShopPayment>> fetchShopPayments(String shopId) async {
     final token = await _getValidToken();
     if (token == null) throw Exception('Please sign in first.');
-    final uid = uidFromIdToken(token);
-
-    Future<List<Map<String, dynamic>>> query(Map<String, dynamic> where) =>
-        _runQuery({
-          'from': [
-            {'collectionId': 'payments'},
-          ],
-          'where': where,
-        }, token: token);
-
-    final results = await Future.wait([
-      if (uid != null)
-        query({
-          'compositeFilter': {
-            'op': 'AND',
-            'filters': [
-              _whereEquals('paymentType', 'pos_license'),
-              _whereEquals('ownerUid', uid),
-            ],
-          },
-        }),
-      if (shopId != null && shopId.isNotEmpty)
-        query(_whereEquals('shopId', shopId)),
-    ]);
-
-    final seen = <String>{};
-    final payments = <AccountPayment>[];
-    for (final doc in results.expand((r) => r)) {
-      final id = (doc['name'] as String).split('/').last;
-      if (!seen.add(id)) continue;
-      final f = doc['fields'] as Map<String, dynamic>? ?? {};
-      payments.add(
-        AccountPayment(
-          id: id,
-          forPosLicense: _getString(f['paymentType']) == 'pos_license',
-          amount: _getDouble(f['amount']) ?? 0,
-          currency: _getString(f['currency']) ?? 'USD',
-          status: _getString(f['status']) ?? 'pending',
-          method: _getString(f['method']) ?? 'whish',
-          description: _getString(f['description']),
-          planId: _getString(f['planId']),
-          createdAt: _getTimestamp(f['createdAt']),
-          paidAt: _getTimestamp(f['paidAt']),
-        ),
-      );
-    }
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'payments'},
+      ],
+      'where': _whereEquals('shopId', shopId),
+    }, token: token);
+    final payments = [
+      for (final doc in docs)
+        () {
+          final f = doc['fields'] as Map<String, dynamic>? ?? {};
+          return ShopPayment(
+            id: (doc['name'] as String).split('/').last,
+            amount: _getDouble(f['amount']) ?? 0,
+            currency: _getString(f['currency']) ?? 'USD',
+            status: _getString(f['status']) ?? 'pending',
+            method: _getString(f['method']) ?? 'whish',
+            description: _getString(f['description']),
+            planId: _getString(f['planId']),
+            createdAt: _getTimestamp(f['createdAt']),
+            paidAt: _getTimestamp(f['paidAt']),
+          );
+        }(),
+    ];
     payments.sort(
       (a, b) => (b.createdAt ?? DateTime(1970)).compareTo(
         a.createdAt ?? DateTime(1970),
@@ -1257,20 +1126,8 @@ class CloudSyncService {
     }
   }
 
-  /// Authenticates via Firebase Auth REST API (no Keychain), discovers all
-  /// shops the user owns or admins, and either auto-links (if exactly one
-  /// shop) or returns the list so the UI can show a picker.
-  Future<CloudSyncLinkResult> linkAccount(String email, String password) async {
-    final auth = await _authenticateAndStoreTokens(email, password);
-    if (!auth.success) {
-      return CloudSyncLinkResult(success: false, error: auth.error);
-    }
-    return _discoverShopsForUid(auth.uid!);
-  }
-
-  /// Same shop discovery as [linkAccount], for a session that was already
-  /// established another way (Google sign-in via device pairing) - the
-  /// tokens are stored, so only the uid needs to be read back from them.
+  /// The shops the signed-in owner owns or administers (works for email
+  /// and Google sign-in alike - only the stored tokens are needed).
   Future<CloudSyncLinkResult> discoverShopsForSignedInAccount() async {
     final idToken = await _getValidToken();
     if (idToken == null) {
@@ -1344,25 +1201,212 @@ class CloudSyncService {
     }
   }
 
-  /// Called after the user selects a shop from the multi-shop picker.
-  Future<CloudSyncLinkResult> completeLink(
-    String shopId,
-    String shopName,
-  ) async {
+  /// Makes [shopId] this computer's shop: its plan decides the license
+  /// (fetched and cached for offline use) and its details are pulled in.
+  /// Does NOT start syncing products, customers or sales - that's a
+  /// separate, explicit step (enableSync) and needs DESKTOP_SYNC.
+  Future<CloudSyncLinkResult> linkShop(String shopId, String shopName) async {
     try {
       final token = await _getValidToken();
       if (token == null) {
         return const CloudSyncLinkResult(
           success: false,
-          error: 'Session expired. Please try linking again.',
+          error: 'Session expired. Please sign in again.',
         );
       }
-      await _finalizeLinkWithShop(shopId, shopName, token);
+      final previous = await getLinkedShopId();
+      if (previous != null && previous != shopId) {
+        await _prefs.setBool(_kEnabled, false);
+      }
+      await _prefs.setString(_kShopId, shopId);
+      await _prefs.setString(_kShopName, shopName);
+      await LicenseService().clearCachedLicense();
+      await refreshShopLicense();
+      await syncShopProfile();
       return const CloudSyncLinkResult(success: true);
     } catch (e) {
-      debugPrint('[CloudSync] completeLink: error $e');
+      debugPrint('[CloudSync] linkShop: error $e');
       return CloudSyncLinkResult(success: false, error: e.toString());
     }
+  }
+
+  /// Creates a new shop owned by the signed-in account, from this
+  /// computer's shop details, and links it. The shop gets no public page
+  /// unless its plan includes the online store.
+  Future<CloudSyncLinkResult> createShop({
+    required String name,
+    String? nameAr,
+    String? phone,
+    required String baseCurrency,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      final uid = token == null ? null : uidFromIdToken(token);
+      if (token == null || uid == null) {
+        return const CloudSyncLinkResult(
+          success: false,
+          error: 'Session expired. Please sign in again.',
+        );
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
+      Map<String, dynamic> langName(String value) => {
+        'mapValue': {
+          'fields': {
+            'name': {'stringValue': value},
+            'description': {'stringValue': ''},
+          },
+        },
+      };
+      final arName = (nameAr == null || nameAr.trim().isEmpty) ? name : nameAr;
+      final res = await _post(
+        Uri.parse('$_firestoreBase/shops'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'ownerId': {'stringValue': uid},
+            'adminIds': {
+              'arrayValue': {
+                'values': [
+                  {'stringValue': uid},
+                ],
+              },
+            },
+            'translations': {
+              'mapValue': {
+                'fields': {'en': langName(name), 'ar': langName(arName)},
+              },
+            },
+            if (phone != null && phone.trim().isNotEmpty)
+              'phoneNumber': {'stringValue': phone.trim()},
+            'currencyConfig': {
+              'mapValue': {
+                'fields': {
+                  'baseCurrency': {'stringValue': baseCurrency},
+                  'activeCurrencies': {
+                    'arrayValue': {
+                      'values': [
+                        {'stringValue': baseCurrency},
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+            'isActive': {'booleanValue': true},
+            'createdAt': {'timestampValue': now},
+            'updatedAt': {'timestampValue': now},
+          },
+        }),
+      );
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] createShop: ${res.statusCode} ${res.body}');
+        return const CloudSyncLinkResult(
+          success: false,
+          error: 'The shop could not be created.',
+        );
+      }
+      final shopId =
+          ((jsonDecode(res.body) as Map<String, dynamic>)['name'] as String)
+              .split('/')
+              .last;
+      return linkShop(shopId, name);
+    } catch (e) {
+      debugPrint('[CloudSync] createShop: error $e');
+      return CloudSyncLinkResult(success: false, error: e.toString());
+    }
+  }
+
+  /// Updates the linked shop's names and phone online, then locally.
+  /// Online only by design - a shop's own details are account data.
+  Future<({bool success, String? error})> updateShopDetails({
+    required String name,
+    String? nameAr,
+    String? phone,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      final shopId = await getLinkedShopId();
+      if (token == null || shopId == null) {
+        return (success: false, error: 'Please sign in first.');
+      }
+      final mask = [
+        'translations.en.name',
+        if (nameAr != null) 'translations.ar.name',
+        'phoneNumber',
+        'updatedAt',
+      ].map((f) => 'updateMask.fieldPaths=$f').join('&');
+      final res = await _patch(
+        Uri.parse('$_firestoreBase/shops/$shopId?$mask'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'translations': {
+              'mapValue': {
+                'fields': {
+                  'en': {
+                    'mapValue': {
+                      'fields': {
+                        'name': {'stringValue': name},
+                      },
+                    },
+                  },
+                  if (nameAr != null)
+                    'ar': {
+                      'mapValue': {
+                        'fields': {
+                          'name': {'stringValue': nameAr},
+                        },
+                      },
+                    },
+                },
+              },
+            },
+            'phoneNumber': {'stringValue': phone ?? ''},
+            'updatedAt': {
+              'timestampValue': DateTime.now().toUtc().toIso8601String(),
+            },
+          },
+        }),
+      );
+      if (res.statusCode != 200) {
+        return (success: false, error: 'Could not update the shop online.');
+      }
+      await _prefs.setString(_kShopName, name);
+      await _db.db.update(
+        'shop_profile',
+        {'name': name, 'phone': phone},
+        where: 'id = ?',
+        whereArgs: [1],
+      );
+      return (success: true, error: null);
+    } catch (e) {
+      return (success: false, error: '$e');
+    }
+  }
+
+  /// Starts syncing this computer's products, customers and sales with the
+  /// linked shop. Only allowed when the shop's plan includes DESKTOP_SYNC.
+  Future<({bool success, String? error})> enableSync() async {
+    if (await getLinkedShopId() == null) {
+      return (success: false, error: 'No shop linked.');
+    }
+    if (!await isPosSyncEnabled()) {
+      return (success: false, error: 'PLAN_LACKS_SYNC');
+    }
+    await _prefs.setBool(_kEnabled, true);
+    return (success: true, error: null);
+  }
+
+  /// Stops syncing. The account and the shop stay linked (license, shop
+  /// details and subscription keep working).
+  Future<void> disableSync() async {
+    await _prefs.setBool(_kEnabled, false);
   }
 
   /// Compares this device's local product/customer counts against the
@@ -1371,8 +1415,8 @@ class CloudSyncService {
   /// plan allows online, instead of finding out later as products/
   /// customers silently fail to push one by one. Returns null if the
   /// shop's plan/subscription can't be resolved at all (caller should
-  /// treat that the same as "can't tell, let completeLink's own checks
-  /// handle it" rather than blocking the link over a preview failure).
+  /// treat that the same as "can't tell" - each push still respects the
+  /// plan's limits - rather than blocking sync over a preview failure).
   Future<LinkMigrationPreview?> previewLinkMigration(String shopId) async {
     try {
       final token = await _getValidToken();
@@ -1395,9 +1439,9 @@ class CloudSyncService {
               ? await _getDoc('subscriptions/$subscriptionId', token)
               : null;
       if (subscription == null) {
-        // No resolvable plan at all - completeLink's own per-item checks
-        // will catch this the same way they do for any other shop without
-        // an active subscription; nothing useful to preview here.
+        // No resolvable plan at all - the per-item push checks catch this
+        // like any other shop without an active subscription; nothing
+        // useful to preview here.
         return const LinkMigrationPreview(
           localProducts: 0,
           localCustomers: 0,
@@ -1440,29 +1484,10 @@ class CloudSyncService {
     }
   }
 
-  Future<void> _finalizeLinkWithShop(
-    String shopId,
-    String shopName,
-    String token,
-  ) async {
-    await _prefs.setString(_kShopId, shopId);
-    await _prefs.setString(_kShopName, shopName);
-    await _prefs.setBool(_kEnabled, true);
-    debugPrint(
-      '[CloudSync] _finalizeLinkWithShop: shopId=$shopId shopName=$shopName',
-    );
-
-    // Fetch and cache entitlements (POS_SYNC feature check)
-    await _fetchAndCacheEntitlements(shopId, token);
-
-    // Pull shop name, phone, logo URL into local DB
-    await syncShopProfile();
-  }
-
   /// Clears all stored sync state including the linked email.
   Future<void> unlinkAccount() async {
+    await LicenseService().clearCachedLicense();
     await _prefs.setBool(_kEnabled, false);
-    await _prefs.setBool(_kPosSync, false);
     await _prefs.setString(_kEmail, '');
     await _prefs.setString(_kIdToken, '');
     await _prefs.setString(_kRefreshToken, '');
@@ -1474,8 +1499,14 @@ class CloudSyncService {
 
   // ── State accessors ────────────────────────────────────────────────────────
 
-  Future<bool> isSyncEnabled() async =>
-      (await _prefs.getBool(_kEnabled)) ?? false;
+  /// Whether this computer is syncing data with its shop: switched on by
+  /// the owner (enableSync) AND still allowed by the shop's plan. If the
+  /// subscription lapses past its grace period, sync stops on its own -
+  /// everything keeps working locally.
+  Future<bool> isSyncEnabled() async {
+    if (!((await _prefs.getBool(_kEnabled)) ?? false)) return false;
+    return isPosSyncEnabled();
+  }
 
   Future<String?> getLinkedEmail() => _prefs.getString(_kEmail);
 
@@ -1494,19 +1525,17 @@ class CloudSyncService {
     return (v == null || v.isEmpty) ? null : v;
   }
 
+  /// Whether the shop's plan allows desktop sync, from the cached signed
+  /// license - so it works offline and can't be switched on by editing
+  /// local data. An expired license past its grace period stops sync.
+  /// Plans from before DESKTOP_SYNC existed used 'POS' for the same thing.
   Future<bool> isPosSyncEnabled() async {
-    final cached = await _prefs.getBool(_kPosSync);
-    if (cached != null) return cached;
-    // Pref never set — refresh entitlements if sync is linked
-    final enabled = await isSyncEnabled();
-    if (!enabled) return false;
-    final token = await _getValidToken();
-    final shopId = await getLinkedShopId();
-    if (token != null && shopId != null) {
-      await _fetchAndCacheEntitlements(shopId, token);
-      return (await _prefs.getBool(_kPosSync)) ?? false;
-    }
-    return false;
+    final status = await LicenseService().status();
+    final license = status.license;
+    if (license == null || status.softLocked) return false;
+    final linked = await getLinkedShopId();
+    if (license.shopId != null && license.shopId != linked) return false;
+    return license.hasFeature('DESKTOP_SYNC') || license.hasFeature('POS');
   }
 
   Future<DateTime?> getLastProductSync() async {
@@ -1747,98 +1776,6 @@ class CloudSyncService {
   }
 
   // ── Entitlement check ──────────────────────────────────────────────────────
-
-  Future<void> _fetchAndCacheEntitlements(String shopId, String token) async {
-    try {
-      debugPrint(
-        '[CloudSync] _fetchEntitlements: checking POS feature for shop=$shopId',
-      );
-      final headers = {'Authorization': 'Bearer $token'};
-
-      // Step 1: Fetch shop document to get planId
-      final shopRes = await _get(
-        Uri.parse('$_firestoreBase/shops/$shopId'),
-        headers: headers,
-      );
-
-      if (shopRes.statusCode != 200) {
-        debugPrint(
-          '[CloudSync] _fetchEntitlements: shop fetch failed status=${shopRes.statusCode}, defaulting enabled',
-        );
-        await _prefs.setBool(_kPosSync, true);
-        return;
-      }
-
-      final shopData = jsonDecode(shopRes.body) as Map<String, dynamic>;
-      final shopFields = shopData['fields'] as Map<String, dynamic>? ?? {};
-      final planId = _getString(shopFields['planId']);
-
-      if (planId == null || planId.isEmpty) {
-        debugPrint(
-          '[CloudSync] _fetchEntitlements: no planId on shop, defaulting disabled',
-        );
-        await _prefs.setBool(_kPosSync, false);
-        return;
-      }
-
-      // Step 2: Fetch plan document to get features array
-      final planRes = await _get(
-        Uri.parse('$_firestoreBase/plans/$planId'),
-        headers: headers,
-      );
-
-      if (planRes.statusCode != 200) {
-        debugPrint(
-          '[CloudSync] _fetchEntitlements: plan fetch failed status=${planRes.statusCode}, defaulting enabled',
-        );
-        await _prefs.setBool(_kPosSync, true);
-        return;
-      }
-
-      final planData = jsonDecode(planRes.body) as Map<String, dynamic>;
-      final planFields = planData['fields'] as Map<String, dynamic>? ?? {};
-
-      // Step 3: Check plan's features for 'POS' key.
-      // Supports two Firestore formats:
-      //   - Array of strings:  { arrayValue: { values: [{stringValue:'POS'},...] } }
-      //   - Map of booleans:   { mapValue: { fields: { POS: {booleanValue:true} } } }
-      bool posFound = false;
-      final featuresField = planFields['features'];
-      if (featuresField is Map) {
-        // Array format
-        final arrayValues =
-            (featuresField['arrayValue'] as Map?)?['values'] as List?;
-        if (arrayValues != null) {
-          posFound = arrayValues.any((v) => v is Map && _getString(v) == 'POS');
-        }
-        // Map format (if not found in array)
-        if (!posFound) {
-          final mapFields =
-              (featuresField['mapValue'] as Map?)?['fields'] as Map?;
-          if (mapFields != null) {
-            final posField = mapFields['POS'];
-            if (posField is Map) {
-              posFound = posField['booleanValue'] == true;
-            }
-          }
-        }
-      }
-
-      // If features array doesn't exist on plan, default to enabled (graceful degradation)
-      final hasFeaturesField = planFields.containsKey('features');
-      final posSyncEnabled = hasFeaturesField ? posFound : true;
-
-      await _prefs.setBool(_kPosSync, posSyncEnabled);
-      debugPrint(
-        '[CloudSync] _fetchEntitlements: planId=$planId, posSyncEnabled=$posSyncEnabled',
-      );
-    } catch (e) {
-      debugPrint(
-        '[CloudSync] _fetchEntitlements: error $e — defaulting to enabled',
-      );
-      await _prefs.setBool(_kPosSync, true);
-    }
-  }
 
   // ── Firestore shop queries ─────────────────────────────────────────────────
 
@@ -4736,12 +4673,17 @@ class CloudSyncService {
         }
       }
 
+      // Only the name/address in the language they're written in: replacing
+      // the whole `translations` map used to erase the shop's other-language
+      // name and its descriptions on the web storefront.
+      final lang = name.runes.any(_isArabicRune) ? 'ar' : 'en';
       // Use updateMask to only update specific fields, not overwrite the entire shop doc
       final updateMask =
           'updateMask.fieldPaths=phoneNumber'
           '&updateMask.fieldPaths=taxId'
           '&updateMask.fieldPaths=currencyConfig.baseCurrency'
-          '&updateMask.fieldPaths=translations'
+          '&updateMask.fieldPaths=translations.$lang.name'
+          '&updateMask.fieldPaths=translations.$lang.address'
           '${uploadedLogoUrl != null ? '&updateMask.fieldPaths=imageUrl' : ''}'
           '&updateMask.fieldPaths=updatedAt';
 
@@ -4756,7 +4698,7 @@ class CloudSyncService {
         'translations': {
           'mapValue': {
             'fields': {
-              'en': {
+              lang: {
                 'mapValue': {
                   'fields': {
                     'name': {'stringValue': name},
@@ -4799,6 +4741,9 @@ class CloudSyncService {
       return false;
     }
   }
+
+  static bool _isArabicRune(int r) =>
+      (r >= 0x0600 && r <= 0x06FF) || (r >= 0xFB50 && r <= 0xFEFF);
 
   // ── Full sync orchestrator ──────────────────────────────────────────────
 

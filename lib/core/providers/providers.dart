@@ -215,11 +215,11 @@ final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
   return ref.read(shopServiceProvider).getProfile();
 });
 
-/// Every payment the signed-in owner made to Cave (POS license + the linked
-/// shop's online store), newest first. Online only; errors when offline.
-final accountPaymentsProvider = FutureProvider<List<AccountPayment>>((ref) async {
+/// The linked shop's payments, newest first. Online only; errors offline.
+final shopPaymentsProvider = FutureProvider<List<ShopPayment>>((ref) async {
   final shopId = await ref.watch(cloudSyncLinkedShopIdProvider.future);
-  return ref.read(cloudSyncServiceProvider).fetchAccountPayments(shopId: shopId);
+  if (shopId == null) return const [];
+  return ref.read(cloudSyncServiceProvider).fetchShopPayments(shopId);
 });
 
 /// Formats an amount the way the shop's currency settings say (symbol side,

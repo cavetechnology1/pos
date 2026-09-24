@@ -1,8 +1,7 @@
 // Discount-code math shared by the POS checkout coupon flow and the new
 // license/subscription discount-code field, plus CloudSyncService's
-// not-signed-in guards for the two new/changed license-payment methods
-// (fetchGlobalDiscountCode, createPosLicensePayment with a discount code) -
-// against a real temp database, no network involved.
+// not-signed-in / no-shop guards of the shop subscription calls - against
+// a real temp database, no network involved.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -100,13 +99,27 @@ void main() {
       expect(result.error, isNotNull);
     });
 
-    test('createPosLicensePayment with a discount code still requires sign-in first', () async {
-      final result = await service.createPosLicensePayment(
-        'plan1',
-        discountCodeId: 'some-code-id',
+    test('paying for a shop plan with a discount code still requires sign-in first', () async {
+      await expectLater(
+        service.createShopPlanPayment(
+          shopId: 'shop1',
+          planId: 'plan1',
+          discountCodeId: 'some-code-id',
+        ),
+        throwsA(isA<Exception>()),
       );
-      expect(result.success, isFalse);
-      expect(result.collectUrl, isNull);
+    });
+
+    test('with no shop linked there is no license to fetch, and nothing is guessed', () async {
+      final result = await service.fetchShopLicenseToken();
+      expect(result.hasLicense, isFalse);
+      expect(result.token, isNull);
+    });
+
+    test('sync is never allowed without a license, even if the switch is on', () async {
+      await service.enableSync();
+      expect(await service.isPosSyncEnabled(), isFalse);
+      expect(await service.isSyncEnabled(), isFalse);
     });
   });
 }
