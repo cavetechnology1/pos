@@ -441,6 +441,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsSectionCard(
+            icon: Icons.cloud_outlined,
             title: t.tr('accountTitle'),
             subtitle: t.tr('accountDesc'),
             child: _buildIdentityCardChild(t, cs),
@@ -508,6 +509,11 @@ class _AccountTabState extends ConsumerState<AccountTab> {
                         t: t,
                       ),
             ),
+          ],
+          kSettingsSectionGap,
+          LocalSignInCard(cloudName: _isSignedIn ? _nameCtrl.text : null),
+          // Signing out is the last thing on the page.
+          if (_isSignedIn) ...[
             kSettingsSectionGap,
             SettingsSectionCard(
               child: Column(
@@ -547,8 +553,6 @@ class _AccountTabState extends ConsumerState<AccountTab> {
               ),
             ),
           ],
-          kSettingsSectionGap,
-          LocalSignInCard(cloudName: _isSignedIn ? _nameCtrl.text : null),
         ],
       ),
     );

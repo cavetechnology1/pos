@@ -39,7 +39,7 @@ class SubscriptionPage extends ConsumerWidget {
       padding: kSettingsPagePadding,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
+          constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -138,10 +138,7 @@ class _LicenseSummary extends ConsumerWidget {
                   : t
                       .tr('subLicenseLine')
                       .replaceAll('{plan}', license.planName)
-                      .replaceAll(
-                        '{date}',
-                        formatDateTime(license.expiresAt.toIso8601String()),
-                      ),
+                      .replaceAll('{date}', formatDate(license.expiresAt)),
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),

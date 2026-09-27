@@ -35,6 +35,30 @@ final _license = LicensePayload(
   issuedAt: DateTime(2026, 9, 1),
 );
 
+class _FakeCloud extends CloudSyncService {
+  @override
+  Future<ShopSubscription?> fetchShopSubscription(String shopId) async =>
+      const ShopSubscription(
+        planId: 'p1',
+        planName: 'POS Pro',
+        status: 'active',
+        features: ['DESKTOP_POS', 'DESKTOP_SYNC'],
+      );
+
+  @override
+  Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async => const [
+    ShopPlanOption(
+      id: 'p1',
+      name: 'POS Pro',
+      price: 29.99,
+      currency: 'USD',
+      billingCycle: 'monthly',
+      tier: 'epic',
+      features: ['DESKTOP_POS'],
+    ),
+  ];
+}
+
 Widget _host({
   String? email,
   String? shopId,
@@ -49,6 +73,7 @@ Widget _host({
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
       licenseStatusProvider.overrideWith((_) => Stream.value(_status(license))),
       shopPaymentsProvider.overrideWith((_) async => payments),
+      cloudSyncServiceProvider.overrideWithValue(_FakeCloud()),
     ],
     child: const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
@@ -127,5 +152,98 @@ void main() {
     expect(find.text('900,000 ل.ل'), findsOneWidget);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
+  });
+
+  testWidgets('a pending cash payment blocks paying again and can be cancelled', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    await tester.pumpWidget(
+      _host(
+        email: 'rita@example.com',
+        shopId: 'shop1',
+        license: _license,
+        payments: [
+          ShopPayment(
+            id: 'c1',
+            amount: 29.99,
+            currency: 'USD',
+            status: 'pending',
+            method: 'cash',
+            planId: 'p1',
+            createdAt: DateTime(2026, 9, 20),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('waiting for Cave to confirm'), findsOneWidget);
+    expect(find.text('Cancel request'), findsOneWidget);
+    final renew = tester.widget<ButtonStyleButton>(
+      find.ancestor(
+        of: find.text('Renew or change plan'),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      ),
+    );
+    expect(renew.onPressed, isNull);
+  });
+
+  testWidgets('paid payments offer an invoice; others do not', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    await tester.pumpWidget(
+      _host(
+        email: 'rita@example.com',
+        shopId: 'shop1',
+        license: _license,
+        payments: [
+          ShopPayment(
+            id: 'a',
+            amount: 29.99,
+            currency: 'USD',
+            status: 'paid',
+            method: 'whish',
+            planId: 'p1',
+            createdAt: DateTime(2026, 9, 1),
+          ),
+          ShopPayment(
+            id: 'b',
+            amount: 29.99,
+            currency: 'USD',
+            status: 'cancelled',
+            method: 'cash',
+            planId: 'p1',
+            createdAt: DateTime(2026, 8, 1),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Invoice'), findsOneWidget);
+    await tester.tap(find.byTooltip('Invoice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save as PDF'), findsOneWidget);
+    expect(find.text('Print'), findsOneWidget);
+    // Payments are named after their plan.
+    expect(find.text('POS Pro'), findsWidgets);
+  });
+
+  testWidgets('the plan picker says whether a plan includes this app', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    await tester.pumpWidget(
+      _host(email: 'rita@example.com', shopId: 'shop1', license: _license),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renew or change plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Includes this desktop app'), findsOneWidget);
+    await tester.tap(find.text('POS Pro').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Whish'), findsWidgets);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Renewing adds a new period after your current one ends.'), findsOneWidget);
   });
 }

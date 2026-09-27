@@ -121,6 +121,14 @@ Widget _host(Widget screen, Locale locale) => ProviderScope(
   ),
 );
 
+/// The window the app sees (MediaQuery) and lays out in. (setSurfaceSize
+/// alone would leave MediaQuery at the 800x600 test default.)
+Future<void> _window(WidgetTester tester, Size size) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+}
+
 Future<void> _settle(WidgetTester tester) async {
   // Real database calls don't resolve on the fake clock.
   for (var i = 0; i < 15; i++) {
@@ -221,7 +229,7 @@ void main() {
         testWidgets(
           '${entry.key} · ${locale.languageCode} · ${size.width.toInt()}x${size.height.toInt()}',
           (tester) async {
-            await tester.binding.setSurfaceSize(size);
+            await _window(tester, size);
             await tester.pumpWidget(_host(entry.value(), locale));
             // Any error or overflow fails the test on its own, with the
             // widget that caused it.
@@ -233,5 +241,21 @@ void main() {
         );
       }
     }
+  }
+
+  for (final (locale, name) in const [
+    (Locale('ar'), 'متجر الزاوية للمواد الغذائية والخضار'),
+    (Locale('en'), 'Corner Shop with a long name for the sidebar'),
+  ]) {
+    testWidgets('the sidebar shows the shop name in ${locale.languageCode}', (
+      tester,
+    ) async {
+      await _window(tester, const Size(1920, 1080));
+      await tester.pumpWidget(_host(const DashboardScreen(), locale));
+      await _settle(tester);
+      expect(find.text(name), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+    });
   }
 }

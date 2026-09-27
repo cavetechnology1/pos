@@ -41,6 +41,9 @@ class SyncScheduler {
     if (_started) return;
     _started = true;
 
+    // The sweeps skip while offline, so the connection check has to run
+    // from launch - not only once some screen happens to watch it.
+    ConnectivityService.instance.start();
     _pushTimer = Timer.periodic(pushInterval, (_) => runPushSweep());
     _pullTimer = Timer.periodic(pullInterval, (_) => runPullSweep());
 

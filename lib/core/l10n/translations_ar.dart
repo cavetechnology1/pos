@@ -955,7 +955,7 @@ const translationsAr = <String, String>{
   // ── Cloud Sync ─────────────────────────────
   'cloudSync': 'المزامنة السحابية',
   'cloudSyncDesc':
-      'اربط هذا النظام بحسابك على shops.cave.technology لسحب المنتجات والعملاء ورفع المبيعات إلى السحابة.',
+      'شارك منتجات هذا الجهاز وعملاءه ومبيعاته مع متجرك على كهف - نفسه على الموقع وتطبيق الجوال.',
   'cloudSyncAccount': 'ربط الحساب',
   'cloudSyncLinkedAs': 'مرتبط بـ',
   'cloudSyncLinkedShop': 'معرّف المتجر',
@@ -1077,7 +1077,7 @@ const translationsAr = <String, String>{
   'account': 'الحساب',
   'accountTitle': 'حساب Cave الخاص بك',
   'accountDesc':
-      'هذا هو حساب Cave الخاص بك - نفس تسجيل الدخول المستخدم في shops.cave.technology وتطبيق الجوال. تسجيل الدخول هنا يعمل لكل من المزامنة السحابية وترخيص نظام نقاط البيع.',
+      'حسابك على كهف - نفس تسجيل الدخول في shops.cave.technology وتطبيق الجوال. يرتبط به متجرك واشتراكه والمزامنة السحابية.',
   'forgotPassword': 'نسيت كلمة المرور؟',
   'accountResetEmailSent':
       'تم إرسال رابط إعادة تعيين كلمة المرور. تحقق من بريدك الإلكتروني واتبع الرابط.',

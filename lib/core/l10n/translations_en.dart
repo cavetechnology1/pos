@@ -960,7 +960,7 @@ const translationsEn = <String, String>{
   // ── Cloud Sync ─────────────────────────────
   'cloudSync': 'Cloud Sync',
   'cloudSyncDesc':
-      'Connect this POS to your shops.cave.technology account to pull products & customers and push sales to the cloud.',
+      'Share this computer\'s products, customers and sales with your Cave shop - the same one on the web and the mobile app.',
   'cloudSyncAccount': 'Account Link',
   'cloudSyncLinkedAs': 'Linked as',
   'cloudSyncLinkedShop': 'Shop ID',
@@ -1085,7 +1085,7 @@ const translationsEn = <String, String>{
   'account': 'Account',
   'accountTitle': 'Your Cave Account',
   'accountDesc':
-      'This is your Cave account - the same sign-in used on shops.cave.technology and the mobile app. Signing in here works for both Cloud Sync and your POS License.',
+      'Your Cave account - the same sign-in as shops.cave.technology and the mobile app. It holds your shop, its subscription and cloud sync.',
   'forgotPassword': 'Forgot password?',
   'accountResetEmailSent':
       'Password reset email sent. Check your inbox and follow the link.',

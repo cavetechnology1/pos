@@ -746,7 +746,8 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         children: [
           // ── Account Link Section ────────────────────────
           SettingsSectionCard(
-            title: t.tr('cloudSyncAccount'),
+            icon: Icons.cloud_sync_outlined,
+            title: t.tr('cloudSync'),
             subtitle: t.tr('cloudSyncDesc'),
             child: emailAsync.when(
               loading: () => const LinearProgressIndicator(),
