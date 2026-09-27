@@ -8,6 +8,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Top of Settings > Shop: whether this computer's one shop is connected to
 /// the owner's Cave account. Not connected, the shop lives only here and is
@@ -69,7 +70,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
         content: Text(
           result.success
               ? t.tr('shopLinkedDone')
-              : (result.error ?? t.tr('error')),
+              : cloudErrorText(t, result.error),
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,

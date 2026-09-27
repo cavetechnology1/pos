@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// "Continue with Google" for the desktop POS. Desktop has no Firebase Auth
 /// SDK (Windows/Linux aren't supported by it), so instead of a native Google
@@ -61,12 +62,13 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
 
   Future<void> _start(AppLocalizations t) async {
     setState(() => _starting = true);
-    final result = await ref.read(cloudSyncServiceProvider).startDevicePairing();
+    final result =
+        await ref.read(cloudSyncServiceProvider).startDevicePairing();
     if (!mounted) return;
     setState(() => _starting = false);
 
     if (!result.success || result.code == null) {
-      _snack(result.error ?? t.tr('error'), error: true);
+      _snack(cloudErrorText(t, result.error), error: true);
       return;
     }
 

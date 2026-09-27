@@ -50,6 +50,14 @@ class CloudSyncShop {
 /// The linked shop's subscription (the `subscriptions` collection - the
 /// same one mobile and web show). Everything is a feature of it: the
 /// desktop app (DESKTOP_POS), desktop sync (DESKTOP_SYNC), the online store.
+/// Cave's servers couldn't be reached at all (no internet, timeout...).
+class CloudUnreachable implements Exception {
+  const CloudUnreachable();
+  static const code = 'NETWORK_UNAVAILABLE';
+  @override
+  String toString() => code;
+}
+
 class ShopSubscription {
   const ShopSubscription({
     required this.planId,
@@ -233,35 +241,54 @@ class CloudSyncService {
   // its own explicit timeout.
   static const _networkTimeout = Duration(seconds: 15);
 
+  /// Every request goes through [_send]: a timeout, and any failure to
+  /// reach Cave at all (no internet, DNS, timeout, connection reset)
+  /// becomes one [CloudUnreachable] - whose text, NETWORK_UNAVAILABLE, the
+  /// app shows as "no internet" in the owner's language instead of a raw
+  /// socket error.
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    try {
+      return await request().timeout(_networkTimeout);
+    } on TimeoutException {
+      throw const CloudUnreachable();
+    } on SocketException {
+      throw const CloudUnreachable();
+    } on http.ClientException {
+      throw const CloudUnreachable();
+    } on HandshakeException {
+      throw const CloudUnreachable();
+    }
+  }
+
   Future<http.Response> _get(Uri url, {Map<String, String>? headers}) =>
-      http.get(url, headers: headers).timeout(_networkTimeout);
+      _send(() => http.get(url, headers: headers));
 
   Future<http.Response> _post(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => http
-      .post(url, headers: headers, body: body, encoding: encoding)
-      .timeout(_networkTimeout);
+  }) => _send(
+    () => http.post(url, headers: headers, body: body, encoding: encoding),
+  );
 
   Future<http.Response> _patch(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => http
-      .patch(url, headers: headers, body: body, encoding: encoding)
-      .timeout(_networkTimeout);
+  }) => _send(
+    () => http.patch(url, headers: headers, body: body, encoding: encoding),
+  );
 
   Future<http.Response> _delete(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => http
-      .delete(url, headers: headers, body: body, encoding: encoding)
-      .timeout(_networkTimeout);
+  }) => _send(
+    () => http.delete(url, headers: headers, body: body, encoding: encoding),
+  );
 
   // ── SQLite preference keys ─────────────────────────────────────────────────
   static const _kEmail = 'cloud_sync_email';
@@ -343,7 +370,55 @@ class CloudSyncService {
     String password,
   ) async {
     final result = await _authenticateAndStoreTokens(email, password);
+    if (result.success) await ensureUserProfile();
     return (success: result.success, error: result.error);
+  }
+
+  /// Makes sure the signed-in account has its Cave profile (users/{uid}),
+  /// created with the same defaults the web gives a new owner - so an
+  /// owner who only ever signs in here is a normal Cave user everywhere.
+  /// Never changes an existing profile. Best effort: sign-in doesn't fail
+  /// on it.
+  Future<void> ensureUserProfile() async {
+    try {
+      final token = await _getValidToken();
+      final uid = token == null ? null : uidFromIdToken(token);
+      if (token == null || uid == null) return;
+      final headers = {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
+      final existing = await _get(
+        Uri.parse('$_firestoreBase/users/$uid'),
+        headers: headers,
+      );
+      if (existing.statusCode != 404) return;
+      final profile = await fetchAccountProfile();
+      final email = await getLinkedEmail() ?? '';
+      final now = DateTime.now();
+      final data = <String, dynamic>{
+        'email': email,
+        'displayName':
+            (profile.displayName?.isNotEmpty ?? false)
+                ? profile.displayName
+                : email,
+        'photoURL': profile.photoUrl ?? '',
+        'role': 'shop_owner',
+        'shopLimit': 3,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      // currentDocument.exists=false: never overwrites a profile created
+      // in the meantime (e.g. by the web).
+      final res = await _patch(
+        Uri.parse('$_firestoreBase/users/$uid?currentDocument.exists=false'),
+        headers: headers,
+        body: jsonEncode({'fields': encodeFirestoreFields(data)}),
+      );
+      debugPrint('[CloudSync] ensureUserProfile: ${res.statusCode}');
+    } catch (e) {
+      debugPrint('[CloudSync] ensureUserProfile: error $e');
+    }
   }
 
   /// Sends a Firebase Auth password-reset email via the Identity Toolkit
@@ -695,6 +770,7 @@ class CloudSyncService {
       if (!signedIn) {
         return (status: 'error', error: 'Could not complete sign-in.');
       }
+      await ensureUserProfile();
       return (status: 'completed', error: null);
     } catch (e) {
       debugPrint('[CloudSync] pollDevicePairing: error $e');
@@ -1206,15 +1282,11 @@ class CloudSyncService {
         );
       }
       return (found: true, code: null, error: null);
-    } on TimeoutException {
-      return (
-        found: false,
-        code: null,
-        error: 'Request timed out. Check your connection.',
-      );
+    } on CloudUnreachable {
+      return (found: false, code: null, error: CloudUnreachable.code);
     } catch (e) {
       debugPrint('[CloudSync] fetchGlobalDiscountCode: error $e');
-      return (found: false, code: null, error: 'Check your connection.');
+      return (found: false, code: null, error: CloudUnreachable.code);
     }
   }
 
@@ -1302,15 +1374,11 @@ class CloudSyncService {
         );
       }
       return (found: true, code: null, error: null);
-    } on TimeoutException {
-      return (
-        found: false,
-        code: null,
-        error: 'Request timed out. Check your connection.',
-      );
+    } on CloudUnreachable {
+      return (found: false, code: null, error: CloudUnreachable.code);
     } catch (e) {
       debugPrint('[CloudSync] fetchDiscountCode: error $e');
-      return (found: false, code: null, error: 'Check your connection.');
+      return (found: false, code: null, error: CloudUnreachable.code);
     }
   }
 
@@ -5065,7 +5133,7 @@ class CloudSyncService {
     if (!enabled)
       return const CloudSyncResult(success: false, error: 'Not linked.');
 
-    const totalSteps = 10;
+    const totalSteps = 11;
     int step = 0;
     int totalCount = 0;
 
@@ -5128,6 +5196,15 @@ class CloudSyncService {
       onStepProgress?.call(step, totalSteps, 'Pushing pending orders...');
       final orderPush = await retryPendingOrders();
       totalCount += orderPush.count;
+
+      // Categories, brands and currencies edited here while offline (e.g.
+      // a new shop's base currency) - the background sync pushes these
+      // too, but "Sync now" must leave nothing waiting.
+      step++;
+      onStepProgress?.call(step, totalSteps, 'Pushing other edits...');
+      totalCount += (await pushAllLocalCategoryEdits()).count;
+      totalCount += (await pushAllLocalBrandEdits()).count;
+      totalCount += (await pushAllLocalCurrencyEdits()).count;
 
       onStepProgress?.call(totalSteps, totalSteps, 'Done');
       debugPrint(

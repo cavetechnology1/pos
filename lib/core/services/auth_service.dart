@@ -63,6 +63,7 @@ class AuthService {
     required String displayName,
     required String username,
     required String password,
+    String? shopName,
   }) async {
     final name = displayName.trim();
     final user = username.trim();
@@ -108,6 +109,22 @@ class AuthService {
       },
       where: 'id = ?',
       whereArgs: [id],
+    );
+    // The new install's shop gets the owner's own name instead of the
+    // placeholder, and never keeps the placeholder's phone number.
+    final shop = shopName?.trim() ?? '';
+    if (shop.isNotEmpty) {
+      await _db.db.update(
+        'shop_profile',
+        {'name': shop},
+        where: 'id = 1',
+      );
+    }
+    await _db.db.update(
+      'shop_profile',
+      {'phone': null},
+      where: 'id = 1 AND phone = ?',
+      whereArgs: [AppDatabase.seedPlaceholderPhone],
     );
     await _log(id, 'first_run_setup', 'Owner account created');
     return UserSession(id: id, username: user, displayName: name, role: 'owner');

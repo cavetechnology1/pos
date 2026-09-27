@@ -67,6 +67,18 @@ void main() {
     expect(await _userCount(), 1);
   });
 
+  test("setup names the shop and drops the placeholder's phone", () async {
+    await auth.completeFirstRunSetup(
+      displayName: 'Rita Khoury',
+      username: 'rita',
+      password: 'correct-horse-1',
+      shopName: 'Rita Market',
+    );
+    final shop = (await AppDatabase.instance.db.query('shop_profile')).first;
+    expect(shop['name'], 'Rita Market');
+    expect(shop['phone'], isNull);
+  });
+
   test('restarting after setup does not resurrect the factory admin', () async {
     await auth.completeFirstRunSetup(
       displayName: 'Rita',

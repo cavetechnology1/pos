@@ -281,12 +281,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
                 return Row(
                   children: [
-                    Text(
-                      t.tr('categories'),
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    Expanded(
+                      child: Text(
+                        t.tr('categories'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 16),
                     SizedBox(
                       width: 240,
                       child: TextField(

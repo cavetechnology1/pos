@@ -19,8 +19,14 @@ class _FakeAuth extends AuthService {
     required String displayName,
     required String username,
     required String password,
+    String? shopName,
   }) async {
-    received = {'name': displayName, 'user': username, 'pass': password};
+    received = {
+      'name': displayName,
+      'shop': shopName ?? '',
+      'user': username,
+      'pass': password,
+    };
     return UserSession(id: 1, username: username, displayName: displayName, role: 'owner');
   }
 }
@@ -51,15 +57,17 @@ void main() {
   });
 
   testWidgets('blocks a mismatched password and does not call the service', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1100));
     final auth = _FakeAuth();
     await tester.pumpWidget(_host(auth, (_) {}));
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Rita');
-    await tester.enterText(fields.at(1), 'rita');
-    await tester.enterText(fields.at(2), 'correct-horse-1');
-    await tester.enterText(fields.at(3), 'different-horse-2');
+    await tester.enterText(fields.at(1), 'Rita Market');
+    await tester.enterText(fields.at(2), 'rita');
+    await tester.enterText(fields.at(3), 'correct-horse-1');
+    await tester.enterText(fields.at(4), 'different-horse-2');
     await tester.tap(find.text('Create account & continue'));
     await tester.pumpAndSettle();
 
@@ -68,6 +76,7 @@ void main() {
   });
 
   testWidgets('valid submit calls the service, shows the recovery key, then finishes', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1100));
     final auth = _FakeAuth();
     UserSession? done;
     await tester.pumpWidget(_host(auth, (s) => done = s));
@@ -75,15 +84,21 @@ void main() {
 
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Rita Khoury');
-    await tester.enterText(fields.at(1), 'rita');
-    await tester.enterText(fields.at(2), 'correct-horse-1');
+    await tester.enterText(fields.at(1), 'Rita Market');
+    await tester.enterText(fields.at(2), 'rita');
     await tester.enterText(fields.at(3), 'correct-horse-1');
+    await tester.enterText(fields.at(4), 'correct-horse-1');
     await tester.tap(find.text('Create account & continue'));
     // The button spinner animates forever behind the dialog, so no settle.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(auth.received, {'name': 'Rita Khoury', 'user': 'rita', 'pass': 'correct-horse-1'});
+    expect(auth.received, {
+      'name': 'Rita Khoury',
+      'shop': 'Rita Market',
+      'user': 'rita',
+      'pass': 'correct-horse-1',
+    });
     expect(find.text('CAVE-TEST-KEY1-ABCD'), findsOneWidget);
     expect(done, isNull); // not until the recovery key is acknowledged
 

@@ -142,6 +142,7 @@ class OthersTab extends ConsumerWidget {
                 title: t.tr('productSettings'),
                 subtitle: t.tr('productCodeFieldDesc'),
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: productCodeMode,
                   decoration: const InputDecoration(isDense: true),
                   items: [
@@ -353,6 +354,7 @@ class _BarcodeGeneratorSectionState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   key: ValueKey(_localFormat),
                   initialValue: _localFormat,
                   decoration: InputDecoration(

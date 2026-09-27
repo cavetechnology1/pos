@@ -17,6 +17,7 @@ import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'cash_tender_dialog.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -170,7 +171,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               if (lookup.code == null) {
                 setDialogState(() {
                   isApplyingCode = false;
-                  codeError = lookup.error ?? t.tr('discountCodeInvalid');
+                  codeError =
+                      lookup.error == null
+                          ? t.tr('discountCodeInvalid')
+                          : cloudErrorText(t, lookup.error);
                 });
                 return;
               }

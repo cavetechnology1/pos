@@ -11,6 +11,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 import 'shop_page.dart' show pickShopImage;
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// The single shared Cave account identity: sign in, forgot password, view/
 /// edit profile, change password, sign out. Cloud Sync (shop linking) and
@@ -152,7 +153,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _passwordCtrl.clear();
       await _afterSignIn();
     } else {
-      _showSnack(result.error ?? t.tr('error'), isError: true);
+      _showSnack(cloudErrorText(t, result.error), isError: true);
     }
   }
 
@@ -171,7 +172,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     if (result.success) {
       _showSnack(t.tr('accountResetEmailSent'));
     } else {
-      _showSnack(result.error ?? t.tr('error'), isError: true);
+      _showSnack(cloudErrorText(t, result.error), isError: true);
     }
   }
 
@@ -197,7 +198,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _showSnack(t.tr('accountProfileSaved'));
       await _load();
     } else {
-      _showSnack(result.error ?? t.tr('error'), isError: true);
+      _showSnack(cloudErrorText(t, result.error), isError: true);
     }
   }
 
@@ -228,7 +229,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _confirmPasswordCtrl.clear();
       _showSnack(t.tr('accountPasswordChanged'));
     } else {
-      _showSnack(result.error ?? t.tr('error'), isError: true);
+      _showSnack(cloudErrorText(t, result.error), isError: true);
     }
   }
 

@@ -22,6 +22,10 @@ Future<void> main() async {
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();
+    // Every screen is laid out for at least this much room (checked in
+    // test/screens_smoke_test.dart, English and Arabic); smaller, the
+    // till's product grid and tables stop being usable.
+    await windowManager.setMinimumSize(const Size(1000, 680));
   }
 
   // A rare-but-real failure here (a locked db file, a full disk, a

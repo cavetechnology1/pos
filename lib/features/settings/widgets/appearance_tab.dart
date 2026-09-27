@@ -166,6 +166,7 @@ class AppearanceTab extends ConsumerWidget {
               SettingsSectionCard(
                 title: t.tr('productDisplayMode'),
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: !productImagesEnabled
                       ? 'text'
                       : posImageOnlyMode

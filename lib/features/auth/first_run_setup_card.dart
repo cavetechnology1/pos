@@ -20,6 +20,7 @@ class FirstRunSetupCard extends ConsumerStatefulWidget {
 class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
+  final _shopCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
@@ -30,6 +31,7 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _shopCtrl.dispose();
     _usernameCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
@@ -50,6 +52,7 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
             displayName: _nameCtrl.text,
             username: _usernameCtrl.text,
             password: _passwordCtrl.text,
+            shopName: _shopCtrl.text,
           );
       if (!mounted) return;
       await _showRecoveryKey(t);
@@ -131,9 +134,9 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
               Text(
                 t.tr('setupWelcomeTitle'),
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -147,6 +150,20 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                 decoration: InputDecoration(
                   labelText: t.tr('setupYourName'),
                   prefixIcon: const Icon(Icons.badge_outlined),
+                ),
+                textInputAction: TextInputAction.next,
+                validator:
+                    (v) =>
+                        v == null || v.trim().isEmpty
+                            ? t.tr('requiredField')
+                            : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _shopCtrl,
+                decoration: InputDecoration(
+                  labelText: t.tr('setupShopName'),
+                  prefixIcon: const Icon(Icons.storefront_outlined),
                 ),
                 textInputAction: TextInputAction.next,
                 validator:

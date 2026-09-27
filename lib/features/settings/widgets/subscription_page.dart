@@ -17,6 +17,7 @@ import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Settings > Subscription: the shop's one subscription. Everything paid
 /// is a feature of it - this app (DESKTOP_POS), sync (DESKTOP_SYNC), the
@@ -212,23 +213,7 @@ String featureLabel(AppLocalizations t, String key) {
 }
 
 /// Turns a failed call into words the owner can act on.
-String subscriptionError(AppLocalizations t, Object e) {
-  final msg = '$e'.replaceFirst('Exception: ', '');
-  if (e is SocketException ||
-      e is TimeoutException ||
-      msg.contains('SocketException') ||
-      msg.contains('TimeoutException') ||
-      msg.contains('Failed host lookup')) {
-    return t.tr('subNetworkError');
-  }
-  if (msg.contains('PENDING_PAYMENT')) return t.tr('subPendingBlocks');
-  if (msg.contains('TRIAL_USED')) return t.tr('subTrialUsed');
-  if (msg.contains('CASH_REQUEST_DENIED')) return t.tr('subCashDenied');
-  if (msg.contains('PERMISSION_DENIED') || msg.contains('permission')) {
-    return t.tr('subNotAllowed');
-  }
-  return msg;
-}
+String subscriptionError(AppLocalizations t, Object e) => cloudErrorText(t, e);
 
 void _snack(BuildContext context, String text, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(
@@ -596,7 +581,10 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           _discount = r.code;
         } else {
           _discount = null;
-          _error = r.error ?? t.tr('discountCodeInvalid');
+          _error =
+              r.error == null
+                  ? t.tr('discountCodeInvalid')
+                  : cloudErrorText(t, r.error);
         }
       });
     } catch (e) {
@@ -739,6 +727,19 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               p.features.map((f) => featureLabel(t, f)).join(' • '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+          const SizedBox(height: 4),
+          // The shop has one plan for everything; say plainly whether this
+          // one unlocks this app, so nobody pays and stays on the free tier.
+          p.features.contains('DESKTOP_POS')
+              ? SettingsStatusChip(
+                label: t.tr('subIncludesDesktop'),
+                icon: Icons.desktop_windows_outlined,
+              )
+              : SettingsStatusChip(
+                label: t.tr('subNoDesktop'),
+                icon: Icons.info_outline,
+                positive: false,
+              ),
         ],
       ),
     );

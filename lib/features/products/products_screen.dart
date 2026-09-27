@@ -147,110 +147,50 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
                 final csvMenu = buildProductCsvMenu(context, ref);
 
-                if (isCompact) {
-                  final compactSortControl = DropdownButtonFormField<String>(
-                    initialValue: _sortBy,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.sort),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'name_asc',
-                        child: Text(t.tr('sortNameAsc')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'name_desc',
-                        child: Text(t.tr('sortNameDesc')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'price_asc',
-                        child: Text(t.tr('sortPriceAsc')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'price_desc',
-                        child: Text(t.tr('sortPriceDesc')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'stock_asc',
-                        child: Text(t.tr('sortStockAsc')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'stock_desc',
-                        child: Text(t.tr('sortStockDesc')),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => _sortBy = v ?? 'name_asc'),
-                  );
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              t.tr('products'),
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          csvMenu,
-                          const SizedBox(width: 8),
-                          bulkBarcodeButton,
-                          const SizedBox(width: 8),
-                          addButton,
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        decoration: InputDecoration(
-                          hintText: t.tr('searchProducts'),
-                          prefixIcon: const Icon(Icons.search),
-                        ),
-                        onChanged:
-                            (v) => setState(() => _search = v.toLowerCase()),
-                      ),
-                      const SizedBox(height: 8),
-                      compactSortControl,
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: viewToggle,
-                      ),
-                    ],
-                  );
-                }
-
-                return Row(
+                // Title and actions on top (the actions wrap onto a second
+                // line on a narrow window), search and sort below - never
+                // wider than the window, in either language.
+                final title = Text(
+                  t.tr('products'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                );
+                final actions = Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [csvMenu, bulkBarcodeButton, addButton],
+                );
+                final search = TextField(
+                  decoration: InputDecoration(
+                    hintText: t.tr('searchProducts'),
+                    prefixIcon: const Icon(Icons.search),
+                  ),
+                  onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      t.tr('products'),
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        title,
+                        const SizedBox(width: 16),
+                        Expanded(child: actions),
+                      ],
                     ),
-                    const Spacer(),
-                    SizedBox(
-                      width: 280,
-                      child: TextField(
-                        decoration: InputDecoration(
-                          hintText: t.tr('searchProducts'),
-                          prefixIcon: const Icon(Icons.search),
-                        ),
-                        onChanged:
-                            (v) => setState(() => _search = v.toLowerCase()),
-                      ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: search),
+                        const SizedBox(width: 12),
+                        sortControl,
+                        const SizedBox(width: 4),
+                        viewToggle,
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    sortControl,
-                    const SizedBox(width: 6),
-                    viewToggle,
-                    const SizedBox(width: 8),
-                    csvMenu,
-                    const SizedBox(width: 8),
-                    bulkBarcodeButton,
-                    const SizedBox(width: 8),
-                    addButton,
                   ],
                 );
               },

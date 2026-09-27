@@ -8,6 +8,7 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/features/settings/account_cloud_state.dart';
 import 'cloud_sync_tab.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Settings > Cloud Sync: the plain-language status card ("everything is
 /// synced", "no internet - 4 changes waiting"...) above the shop link and
@@ -65,7 +66,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
         content: Text(
           result.success
               ? t.tr('cloudSyncFullSyncDone')
-              : '${t.tr('cloudSyncError')}: ${result.error}',
+              : '${t.tr('cloudSyncError')}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -313,4 +314,3 @@ class SyncStatusCard extends StatelessWidget {
     );
   }
 }
-

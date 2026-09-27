@@ -6,6 +6,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 class CloudSyncTab extends ConsumerStatefulWidget {
   const CloudSyncTab({super.key, this.embedded = false});
@@ -18,7 +19,6 @@ class CloudSyncTab extends ConsumerStatefulWidget {
 }
 
 class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
-
   bool _isLinking = false;
   bool _isSyncingProducts = false;
   bool _isSyncingCustomers = false;
@@ -40,7 +40,6 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
   int _ordersCurrent = 0, _ordersTotal = 0;
   int _fullSyncStep = 0, _fullSyncTotal = 10;
   String _fullSyncStepName = '';
-
 
   @override
   void initState() {
@@ -199,7 +198,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
           content: Text(
             result.error == 'PLAN_LACKS_SYNC'
                 ? t.tr('cloudSyncUpgradeRequired')
-                : (result.error ?? t.tr('error')),
+                : cloudErrorText(t, result.error),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
@@ -303,7 +302,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         content: Text(
           result.success
               ? t.tr('cloudSyncProfileSynced')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -346,7 +345,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncProductsSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -387,7 +386,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncCustomersSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -428,7 +427,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncCurrenciesSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -469,7 +468,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncCategoriesSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -510,7 +509,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncBrandsSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -551,7 +550,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
               ? t
                   .tr('cloudSyncOrdersSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -600,7 +599,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         content: Text(
           result.success
               ? t.tr('cloudSyncFullSyncDone')
-              : '${t.tr("cloudSyncError")}: ${result.error}',
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -667,7 +666,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                   .tr('cloudSyncRetriedSuccess')
                   .replaceAll('{count}', '$totalCount')
               : (anyFailed
-                  ? (orderResult.error ?? t.tr('cloudSyncError'))
+                  ? cloudErrorText(t, orderResult.error)
                   : t.tr('cloudSyncError')),
         ),
         backgroundColor: totalCount > 0 ? Colors.green : cs.error,
@@ -707,7 +706,10 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
           Text(t.tr('cloudSyncOffBody').replaceAll('{shop}', shopName)),
           const SizedBox(height: 12),
           if (_isFullSyncing) ...[
-            Text(_fullSyncStepName, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              _fullSyncStepName,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: _fullSyncTotal > 0 ? _fullSyncStep / _fullSyncTotal : null,
@@ -1062,6 +1064,7 @@ class _UpgradeRequiredCard extends StatelessWidget {
     );
   }
 }
+
 class _SyncStatusRow extends StatelessWidget {
   const _SyncStatusRow({
     required this.label,

@@ -13,6 +13,7 @@ import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'shop_section.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Settings > Shop. This computer has exactly one shop:
 /// - not connected to a Cave account, it lives only here and is edited
@@ -536,7 +537,7 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
     final r = await ref.read(cloudSyncServiceProvider).fetchShopDocument();
     if (!mounted) return;
     if (r.shop == null) {
-      setState(() => _loadError = r.error);
+      setState(() => _loadError = r.error ?? 'error');
       return;
     }
     final shop = r.shop!;
@@ -719,7 +720,7 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
       _newLogoPath = null;
       await _load();
     } else {
-      _snack(context, r.error ?? t.tr('error'), error: true);
+      _snack(context, cloudErrorText(t, r.error), error: true);
     }
   }
 
@@ -779,7 +780,7 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_loadError!),
+            Text(cloudErrorText(t, _loadError)),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _load,

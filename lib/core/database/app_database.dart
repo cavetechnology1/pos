@@ -10,6 +10,10 @@ class AppDatabase {
   Database? _db;
   Database get db => _db!;
 
+  /// Phone on the seeded placeholder shop; first-run setup clears it so a
+  /// new shop never prints Cave's number on its receipts.
+  static const seedPlaceholderPhone = '+96181804403';
+
   Future<void> init() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -671,7 +675,7 @@ class AppDatabase {
       await _db!.insert('shop_profile', {
         'id': 1,
         'name': 'Cave',
-        'phone': '+96181804403',
+        'phone': seedPlaceholderPhone,
         'receipt_footer': 'www.cave.technology | info@cave.technology',
         'base_currency': 'USD',
       });
