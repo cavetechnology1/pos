@@ -46,3 +46,28 @@ List<ScriptRun> splitScriptRuns(String text) {
   }
   return runs;
 }
+
+/// Arabic vowel and Quranic marks (tanween, shadda, ...). The pdf package
+/// draws them as separate glyphs - "شكراً" printed as "شكر1" - so they're
+/// left out of printed documents; Arabic reads normally without them.
+String stripArabicMarks(String text) =>
+    text.replaceAll(RegExp('[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
+
+/// What a PDF should draw, left to right: text split into script runs,
+/// with every Arabic word as its own piece. The pdf package sometimes
+/// drops the space between two Arabic words ("متجر الزاوية" printed as
+/// "متجرالزاوية"), so Arabic words are laid out one by one. Runs go
+/// right-to-left when the text starts with Arabic (unless [forceLtr]), and
+/// the words inside an Arabic run always read right-to-left.
+List<ScriptRun> pdfVisualPieces(String text, {bool forceLtr = false}) {
+  final runs = splitScriptRuns(stripArabicMarks(text));
+  final rtlBase = !forceLtr && runs.isNotEmpty && runs.first.arabic;
+  return [
+    for (final run in rtlBase ? runs.reversed : runs)
+      if (run.arabic)
+        for (final word in run.text.split(' ').reversed)
+          ScriptRun(word, arabic: true)
+      else
+        run,
+  ];
+}

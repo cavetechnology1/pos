@@ -1,10 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cave_pos/core/providers/providers.dart';
-import 'package:cave_pos/core/models/entities.dart';
-import 'package:cave_pos/core/l10n/app_localizations.dart';
-import 'package:cave_pos/core/services/auth_service.dart';
 
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/auth_service.dart';
+import 'package:cave_pos/features/settings/widgets/settings_shared.dart';
+import 'package:cave_pos/features/shared/ltr_text.dart';
+
+/// Settings > Users & Roles: who can sign in on this computer.
+///
+/// The main owner (the first owner) is the person behind the shop's Cave
+/// account: their details are edited on the Account page, and they can't
+/// be removed, disabled or demoted, so the shop can never lock itself out.
+/// Everyone else is a local sign-in (owner, manager or cashier).
 class UserManagementScreen extends ConsumerStatefulWidget {
   const UserManagementScreen({super.key});
 
@@ -13,22 +24,17 @@ class UserManagementScreen extends ConsumerStatefulWidget {
       _UserManagementScreenState();
 }
 
+String roleLabel(AppLocalizations t, String role) => switch (role) {
+  'owner' => t.tr('adminRole'),
+  'manager' => t.tr('shopAdminRole'),
+  'cashier' => t.tr('cashier'),
+  _ => role,
+};
+
 class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   List<UserEntity> _users = [];
+  int? _mainOwnerId;
   bool _loading = true;
-
-  String _roleLabel(AppLocalizations t, String role) {
-    switch (role) {
-      case 'owner':
-        return t.tr('adminRole');
-      case 'manager':
-        return t.tr('shopAdminRole');
-      case 'cashier':
-        return t.tr('cashier');
-      default:
-        return role;
-    }
-  }
 
   @override
   void initState() {
@@ -37,242 +43,69 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   Future<void> _load() async {
-    final users = await ref.read(authServiceProvider).listUsers();
-    if (mounted) {
-      setState(() {
-        _users = users;
-        _loading = false;
-      });
+    final auth = ref.read(authServiceProvider);
+    final users = await auth.listUsers();
+    final mainOwner = await auth.mainOwner();
+    if (!mounted) return;
+    setState(() {
+      _users = users;
+      _mainOwnerId = mainOwner?.id;
+      _loading = false;
+    });
+  }
+
+  void _snack(String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor:
+            error ? Theme.of(context).colorScheme.error : Colors.green,
+      ),
+    );
+  }
+
+  void _openAccount() => Navigator.of(
+    context,
+  ).pushReplacementNamed(Routes.settings, arguments: 'account');
+
+  Future<void> _edit([UserEntity? user]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _UserDialog(user: user),
+    );
+    if (saved == true && mounted) {
+      final t = AppLocalizations.of(context);
+      _snack(t.tr(user == null ? 'userCreated' : 'userSaved'));
+      await _load();
     }
   }
 
-  void _showAddDialog() {
-    final nameCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    String role = 'cashier';
-    final t = AppLocalizations.of(context);
-
-    showDialog(
-      context: context,
-      builder:
-          (ctx) => StatefulBuilder(
-            builder:
-                (ctx, setDialogState) => AlertDialog(
-                  title: Text(t.tr('addUser')),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('fullName'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: userCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('username'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: passCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('password'),
-                        ),
-                        obscureText: true,
-                      ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: role,
-                        decoration: InputDecoration(labelText: t.tr('role')),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'owner',
-                            child: Text(t.tr('adminRole')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'manager',
-                            child: Text(t.tr('shopAdminRole')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'cashier',
-                            child: Text(t.tr('cashier')),
-                          ),
-                        ],
-                        onChanged:
-                            (v) => setDialogState(() => role = v ?? 'cashier'),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(t.tr('cancel')),
-                    ),
-                    FilledButton(
-                      onPressed: () async {
-                        await ref
-                            .read(authServiceProvider)
-                            .createUser(
-                              username: userCtrl.text.trim(),
-                              displayName: nameCtrl.text.trim(),
-                              role: role,
-                              password: passCtrl.text,
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _load();
-                      },
-                      child: Text(t.tr('create')),
-                    ),
-                  ],
-                ),
-          ),
-    );
+  Future<void> _setActive(UserEntity user, bool active) async {
+    await ref.read(authServiceProvider).updateUser(user.id, isActive: active);
+    await _load();
   }
 
-  void _showEditDialog(UserEntity user) {
-    final userCtrl = TextEditingController(text: user.username);
-    final nameCtrl = TextEditingController(text: user.displayName);
-    final passCtrl = TextEditingController();
-    var role = user.role;
-    var isActive = user.isActive;
-    final t = AppLocalizations.of(context);
-
-    showDialog(
-      context: context,
-      builder:
-          (ctx) => StatefulBuilder(
-            builder:
-                (ctx, setDialogState) => AlertDialog(
-                  title: Text(t.tr('editUser')),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: userCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('username'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: nameCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('fullName'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: role,
-                        decoration: InputDecoration(labelText: t.tr('role')),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'owner',
-                            child: Text(t.tr('adminRole')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'manager',
-                            child: Text(t.tr('shopAdminRole')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'cashier',
-                            child: Text(t.tr('cashier')),
-                          ),
-                        ],
-                        onChanged:
-                            (v) => setDialogState(() => role = v ?? user.role),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: passCtrl,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: t.tr('newPasswordOptional'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        title: Text(t.tr('active')),
-                        value: isActive,
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: (v) => setDialogState(() => isActive = v),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(t.tr('cancel')),
-                    ),
-                    FilledButton(
-                      onPressed: () async {
-                        final nextUsername = userCtrl.text.trim();
-                        final nextDisplayName = nameCtrl.text.trim();
-                        final nextRole = role;
-                        try {
-                          await ref
-                              .read(authServiceProvider)
-                              .updateUser(
-                                user.id,
-                                username: nextUsername,
-                                displayName: nextDisplayName,
-                                role: nextRole,
-                                isActive: isActive,
-                              );
-                        } catch (_) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text(t.tr('usernameAlreadyExists')),
-                              ),
-                            );
-                          }
-                          return;
-                        }
-                        if (passCtrl.text.trim().isNotEmpty) {
-                          await ref
-                              .read(authServiceProvider)
-                              .changePassword(user.id, passCtrl.text.trim());
-                        }
-                        final current = ref.read(currentUserProvider);
-                        if (current != null && current.id == user.id) {
-                          ref
-                              .read(currentUserProvider.notifier)
-                              .state = UserSession(
-                            id: current.id,
-                            username: nextUsername,
-                            displayName: nextDisplayName,
-                            role: nextRole,
-                          );
-                        }
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _load();
-                      },
-                      child: Text(t.tr('save')),
-                    ),
-                  ],
-                ),
-          ),
-    );
-  }
-
-  Future<void> _deleteUser(UserEntity user) async {
+  Future<void> _delete(UserEntity user) async {
     final t = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
           (ctx) => AlertDialog(
             title: Text(t.tr('deleteUser')),
-            content: Text(t.tr('deleteUserConfirm')),
+            content: Text(
+              t
+                  .tr('deleteUserConfirmNamed')
+                  .replaceAll('{name}', user.displayName),
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: Text(t.tr('cancel')),
               ),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                ),
                 onPressed: () => Navigator.pop(ctx, true),
                 child: Text(t.tr('delete')),
               ),
@@ -280,79 +113,444 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
           ),
     );
     if (confirmed != true) return;
-
     final result = await ref.read(authServiceProvider).deleteUser(user.id);
     if (!mounted) return;
-
-    final message = switch (result) {
+    _snack(switch (result) {
       DeleteUserResult.deleted => t.tr('userDeleted'),
       DeleteUserResult.deactivated => t.tr('userDeactivatedDueToReferences'),
       DeleteUserResult.blockedLastOwner => t.tr('cannotDeleteLastOwner'),
-    };
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-    _load();
+    }, error: result == DeleteUserResult.blockedLastOwner);
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-
     final t = AppLocalizations.of(context);
+    if (_loading) return const Center(child: CircularProgressIndicator());
     final currentUser = ref.watch(currentUserProvider);
+    final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
+    final signedIn = email != null && email.isNotEmpty;
+    final canOpenAccount = roleCan(
+      currentUser?.role,
+      Permission.manageAccountAndCloud,
+    );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(t.tr('userManagement'))),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: null,
-        onPressed: _showAddDialog,
-        icon: const Icon(Icons.person_add),
-        label: Text(t.tr('addUser')),
-      ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _users.length,
-        itemBuilder: (_, i) {
-          final u = _users[i];
-          return Card(
-            child: ListTile(
-              leading: CircleAvatar(
-                child: Text(u.displayName[0].toUpperCase()),
-              ),
-              title: Text(u.displayName),
-              subtitle: Text('@${u.username} • ${_roleLabel(t, u.role)}'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+    return settingsTabBody(
+      embedded: false,
+      maxWidth: 760,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionCard(
+            icon: Icons.group_outlined,
+            title: t.tr('usersAndRoles'),
+            subtitle: t.tr('usersIntro'),
+            trailing: FilledButton.icon(
+              onPressed: () => _edit(),
+              icon: const Icon(Icons.person_add_alt_1, size: 18),
+              label: Text(t.tr('addUser')),
+            ),
+            child: Column(
+              children: [
+                for (final u in _users) ...[
+                  _UserTile(
+                    user: u,
+                    isMainOwner: u.id == _mainOwnerId,
+                    isYou: u.id == currentUser?.id,
+                    cloudEmail: u.id == _mainOwnerId ? email : null,
+                    onEdit:
+                        u.id == _mainOwnerId
+                            ? (canOpenAccount ? _openAccount : null)
+                            : () => _edit(u),
+                    onDelete:
+                        u.id == _mainOwnerId || u.id == currentUser?.id
+                            ? null
+                            : () => _delete(u),
+                    onActive:
+                        u.id == _mainOwnerId || u.id == currentUser?.id
+                            ? null
+                            : (v) => _setActive(u, v),
+                  ),
+                  if (u != _users.last) const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
+          kSettingsSectionGap,
+          SettingsSectionCard(
+            icon: Icons.admin_panel_settings_outlined,
+            title: t.tr('rolesTitle'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final role in ['owner', 'manager', 'cashier'])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 130,
+                          child: Text(
+                            roleLabel(t, role),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Expanded(child: Text(t.tr('roleHelp_$role'))),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!signedIn && canOpenAccount) ...[
+            kSettingsSectionGap,
+            SettingsSectionCard(
+              icon: Icons.cloud_outlined,
+              title: t.tr('usersCaveAccountTitle'),
+              child: Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit, size: 18),
-                    tooltip: t.tr('edit'),
-                    onPressed: () => _showEditDialog(u),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    tooltip: t.tr('delete'),
-                    onPressed:
-                        currentUser?.id == u.id ? null : () => _deleteUser(u),
-                  ),
-                  if (!u.isActive) Chip(label: Text(t.tr('disabled'))),
-                  Switch(
-                    value: u.isActive,
-                    onChanged: (v) async {
-                      await ref
-                          .read(authServiceProvider)
-                          .updateUser(u.id, isActive: v);
-                      _load();
-                    },
+                  Expanded(child: Text(t.tr('usersCaveAccountBody'))),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    onPressed: _openAccount,
+                    child: Text(t.tr('goToAccount')),
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ],
+        ],
       ),
+    );
+  }
+}
+
+class _UserTile extends StatelessWidget {
+  const _UserTile({
+    required this.user,
+    required this.isMainOwner,
+    required this.isYou,
+    required this.cloudEmail,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onActive,
+  });
+
+  final UserEntity user;
+  final bool isMainOwner;
+  final bool isYou;
+  final String? cloudEmail;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final ValueChanged<bool>? onActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final name =
+        user.displayName.trim().isEmpty ? user.username : user.displayName;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor:
+                user.isActive
+                    ? cs.primaryContainer
+                    : cs.surfaceContainerHighest,
+            child: Text(
+              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              style: TextStyle(color: cs.onPrimaryContainer),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: user.isActive ? null : cs.outline,
+                      ),
+                    ),
+                    if (isMainOwner)
+                      SettingsStatusChip(
+                        label: t.tr('mainOwner'),
+                        icon: Icons.verified_outlined,
+                      ),
+                    if (isYou)
+                      SettingsStatusChip(
+                        label: t.tr('you'),
+                        icon: Icons.person_outline,
+                        positive: false,
+                      ),
+                    if (!user.isActive)
+                      SettingsStatusChip(
+                        label: t.tr('disabled'),
+                        icon: Icons.block,
+                        positive: false,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    LtrText('@${user.username}'),
+                    Text('  •  ${roleLabel(t, user.role)}'),
+                  ],
+                ),
+                if (isMainOwner)
+                  Text(
+                    cloudEmail == null
+                        ? t.tr('mainOwnerNoCloud')
+                        : t
+                            .tr('mainOwnerCloud')
+                            .replaceAll('{email}', cloudEmail!),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ),
+          if (onActive != null)
+            Tooltip(
+              message: t.tr(
+                user.isActive ? 'userCanSignIn' : 'userCannotSignIn',
+              ),
+              child: Switch(value: user.isActive, onChanged: onActive),
+            ),
+          IconButton(
+            icon: Icon(
+              isMainOwner
+                  ? Icons.manage_accounts_outlined
+                  : Icons.edit_outlined,
+            ),
+            tooltip: t.tr(isMainOwner ? 'editInAccount' : 'edit'),
+            onPressed: onEdit,
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: t.tr('delete'),
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Add or edit a local sign-in (not the main owner - that's Account).
+class _UserDialog extends ConsumerStatefulWidget {
+  const _UserDialog({this.user});
+  final UserEntity? user;
+
+  @override
+  ConsumerState<_UserDialog> createState() => _UserDialogState();
+}
+
+class _UserDialogState extends ConsumerState<_UserDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _name = TextEditingController(
+    text: widget.user?.displayName ?? '',
+  );
+  late final _username = TextEditingController(
+    text: widget.user?.username ?? '',
+  );
+  final _password = TextEditingController();
+  late String _role = widget.user?.role ?? 'cashier';
+  bool _obscure = true;
+  bool _saving = false;
+  String? _usernameError;
+
+  bool get _isNew => widget.user == null;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _username.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _usernameError = null);
+    if (!_formKey.currentState!.validate()) return;
+    final t = AppLocalizations.of(context);
+    final auth = ref.read(authServiceProvider);
+    final username = _username.text.trim();
+    setState(() => _saving = true);
+    try {
+      if (await auth.usernameTaken(username, exceptId: widget.user?.id)) {
+        setState(() {
+          _saving = false;
+          _usernameError = t.tr('usernameAlreadyExists');
+        });
+        return;
+      }
+      if (_isNew) {
+        await auth.createUser(
+          username: username,
+          displayName: _name.text.trim(),
+          role: _role,
+          password: _password.text,
+        );
+      } else {
+        final user = widget.user!;
+        await auth.updateUser(
+          user.id,
+          username: username,
+          displayName: _name.text.trim(),
+          role: _role,
+        );
+        if (_password.text.isNotEmpty) {
+          await auth.changePassword(user.id, _password.text);
+        }
+        final current = ref.read(currentUserProvider);
+        if (current != null && current.id == user.id) {
+          ref.read(currentUserProvider.notifier).state = UserSession(
+            id: current.id,
+            username: username,
+            displayName: _name.text.trim(),
+            role: _role,
+          );
+        }
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${t.tr('error')}: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final minLength = AuthService.minPasswordLength(_role);
+    InputDecoration deco(
+      String label,
+      IconData icon, {
+      String? helper,
+      String? error,
+      Widget? suffix,
+    }) => InputDecoration(
+      labelText: label,
+      helperText: helper,
+      errorText: error,
+      prefixIcon: Icon(icon, size: 20),
+      suffixIcon: suffix,
+      border: const OutlineInputBorder(),
+      isDense: true,
+    );
+    return AlertDialog(
+      title: Text(t.tr(_isNew ? 'addUser' : 'editUser')),
+      content: SizedBox(
+        width: 440,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _name,
+                autofocus: _isNew,
+                decoration: deco(t.tr('fullName'), Icons.badge_outlined),
+                validator:
+                    (v) =>
+                        (v ?? '').trim().isEmpty ? t.tr('fieldRequired') : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _username,
+                textDirection: TextDirection.ltr,
+                textAlign: ltrValueAlign(context),
+                decoration: deco(
+                  t.tr('username'),
+                  Icons.alternate_email,
+                  error: _usernameError,
+                ),
+                validator: (v) {
+                  final value = (v ?? '').trim();
+                  if (value.isEmpty) return t.tr('fieldRequired');
+                  if (value.contains(' ')) return t.tr('usernameNoSpaces');
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _role,
+                decoration: deco(
+                  t.tr('role'),
+                  Icons.admin_panel_settings_outlined,
+                ),
+                items: [
+                  for (final r in ['owner', 'manager', 'cashier'])
+                    DropdownMenuItem(value: r, child: Text(roleLabel(t, r))),
+                ],
+                onChanged: (v) => setState(() => _role = v ?? _role),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _password,
+                obscureText: _obscure,
+                decoration: deco(
+                  t.tr(_isNew ? 'password' : 'newPasswordOptional'),
+                  Icons.lock_outline,
+                  helper: t
+                      .tr('passwordMinChars')
+                      .replaceAll('{n}', '$minLength'),
+                  suffix: IconButton(
+                    icon: Icon(
+                      _obscure ? Icons.visibility_off : Icons.visibility,
+                    ),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+                validator: (v) {
+                  final value = v ?? '';
+                  if (value.isEmpty && !_isNew) return null;
+                  if (value.length < minLength) {
+                    return t
+                        .tr('passwordMinChars')
+                        .replaceAll('{n}', '$minLength');
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: Text(t.tr('cancel')),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child:
+              _saving
+                  ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : Text(t.tr(_isNew ? 'create' : 'save')),
+        ),
+      ],
     );
   }
 }

@@ -492,12 +492,13 @@ class PrintService {
       child: pw.Text(value, textAlign: textAlign, style: styleFor(arabic)),
     );
 
-    final runs = splitScriptRuns(text);
-    if (runs.length <= 1) {
-      return run(text, runs.isNotEmpty && runs.first.arabic);
+    final visual = pdfVisualPieces(text, forceLtr: forceLtr);
+    if (visual.length <= 1) {
+      return run(
+        visual.isEmpty ? '' : visual.first.text,
+        visual.isNotEmpty && visual.first.arabic,
+      );
     }
-    final rtlBase = !forceLtr && runs.first.arabic;
-    final visual = rtlBase ? runs.reversed.toList() : runs;
     final alignment = switch (textAlign) {
       pw.TextAlign.center => pw.WrapAlignment.center,
       pw.TextAlign.right => pw.WrapAlignment.end,
@@ -507,7 +508,7 @@ class PrintService {
       textDirection: pw.TextDirection.ltr,
       child: pw.Wrap(
         alignment: alignment,
-        spacing: fontSize * 0.3,
+        spacing: fontSize * 0.45,
         children: [for (final r in visual) run(r.text, r.arabic)],
       ),
     );
@@ -692,7 +693,7 @@ class PrintService {
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
                   _scriptText(
-                    text: shop.name,
+                    text: shop.localizedName(arabic: texts.isRtl),
                     arabicRegular: arabicRegular,
                     arabicBold: arabicBold,
                     latinRegular: latinRegular,
@@ -998,7 +999,7 @@ class PrintService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
-                text(shop.name, size: 18, bold: true),
+                text(shop.localizedName(arabic: tr.isRtl), size: 18, bold: true),
                 text(tr.title, size: 14),
                 pw.SizedBox(height: 10),
                 kv(tr.customerLabel, customer.name),
@@ -1102,7 +1103,7 @@ class PrintService {
                   crossAxisAlignment: pw.CrossAxisAlignment.center,
                   children: [
                     _scriptText(
-                      text: shop.name,
+                      text: shop.localizedName(arabic: tr.isRtl),
                       arabicRegular: arabicRegular,
                       arabicBold: arabicBold,
                       latinRegular: latinRegular,

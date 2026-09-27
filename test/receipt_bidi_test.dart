@@ -81,4 +81,26 @@ void main() {
       });
     }
   });
+
+  group('pdfVisualPieces', () {
+    test('each Arabic word is its own piece, right to left', () {
+      expect(pdfVisualPieces('متجر الزاوية'), const [
+        ScriptRun('الزاوية', arabic: true),
+        ScriptRun('متجر', arabic: true),
+      ]);
+    });
+
+    test('English inside Arabic keeps its own order', () {
+      expect(pdfVisualPieces('الخطة Pro 2'), const [
+        ScriptRun('Pro 2', arabic: false),
+        ScriptRun('الخطة', arabic: true),
+      ]);
+    });
+
+    test('vowel marks are left out of printed text', () {
+      expect(pdfVisualPieces('شكراً'), const [
+        ScriptRun('شكرا', arabic: true),
+      ]);
+    });
+  });
 }

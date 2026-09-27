@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:printing/printing.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +13,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
 import 'settings_shared.dart';
@@ -57,7 +62,7 @@ class SubscriptionPage extends ConsumerWidget {
               else ...[
                 _ShopPlanSection(shopId: shopId),
                 const SizedBox(height: 16),
-                const _PaymentHistorySection(),
+                _PaymentHistorySection(shopId: shopId),
               ],
             ],
           ),
@@ -68,7 +73,11 @@ class SubscriptionPage extends ConsumerWidget {
 }
 
 class _Pointer extends StatelessWidget {
-  const _Pointer({required this.text, required this.button, required this.page});
+  const _Pointer({
+    required this.text,
+    required this.button,
+    required this.page,
+  });
   final String text;
   final String button;
   final String page;
@@ -202,8 +211,48 @@ String featureLabel(AppLocalizations t, String key) {
   return label == 'feature_$key' ? key : label;
 }
 
-/// The shop's plan: status, what it includes, and renew or change with
-/// Whish from inside the app.
+/// Turns a failed call into words the owner can act on.
+String subscriptionError(AppLocalizations t, Object e) {
+  final msg = '$e'.replaceFirst('Exception: ', '');
+  if (e is SocketException ||
+      e is TimeoutException ||
+      msg.contains('SocketException') ||
+      msg.contains('TimeoutException') ||
+      msg.contains('Failed host lookup')) {
+    return t.tr('subNetworkError');
+  }
+  if (msg.contains('PENDING_PAYMENT')) return t.tr('subPendingBlocks');
+  if (msg.contains('TRIAL_USED')) return t.tr('subTrialUsed');
+  if (msg.contains('CASH_REQUEST_DENIED')) return t.tr('subCashDenied');
+  if (msg.contains('PERMISSION_DENIED') || msg.contains('permission')) {
+    return t.tr('subNotAllowed');
+  }
+  return msg;
+}
+
+void _snack(BuildContext context, String text, {bool error = false}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(text),
+      backgroundColor:
+          error ? Theme.of(context).colorScheme.error : Colors.green,
+    ),
+  );
+}
+
+String _planTitle(BuildContext context, ShopPlanOption p) {
+  final isAr = Localizations.localeOf(context).languageCode == 'ar';
+  return isAr && (p.nameAr?.isNotEmpty ?? false) ? p.nameAr! : p.name;
+}
+
+/// The shop's plans by id, for naming payments and invoices.
+final _shopPlansProvider = FutureProvider.family<List<ShopPlanOption>, String>(
+  (ref, shopId) => ref.read(cloudSyncServiceProvider).fetchShopPlans(shopId),
+);
+
+/// The shop's plan: status, what it includes, a pending request (which
+/// blocks paying another way until it's confirmed or cancelled), and
+/// choosing, renewing or changing the plan from inside the app.
 class _ShopPlanSection extends ConsumerStatefulWidget {
   const _ShopPlanSection({required this.shopId});
   final String shopId;
@@ -214,6 +263,7 @@ class _ShopPlanSection extends ConsumerStatefulWidget {
 
 class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
   late Future<ShopSubscription?> _future = _load();
+  bool _busy = false;
 
   Future<ShopSubscription?> _load() =>
       ref.read(cloudSyncServiceProvider).fetchShopSubscription(widget.shopId);
@@ -228,10 +278,56 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
     ref.invalidate(shopPaymentsProvider);
   }
 
+  Future<void> _cancel(ShopPayment p) async {
+    final t = AppLocalizations.of(context);
+    final ok = await confirmCancelRequest(context);
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(cloudSyncServiceProvider).cancelPendingPayment(p.id);
+      if (mounted) _snack(context, t.tr('subRequestCancelled'));
+    } catch (e) {
+      if (mounted) _snack(context, subscriptionError(t, e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+    ref.invalidate(shopPaymentsProvider);
+  }
+
+  Future<void> _checkWhish(ShopPayment p) async {
+    final t = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      final status = await ref
+          .read(cloudSyncServiceProvider)
+          .verifyShopPlanPayment(p.externalId!);
+      if (!mounted) return;
+      if (status == 'paid') {
+        _snack(context, t.tr('subPaidActivated'));
+        await _refresh();
+      } else if (status == 'pending') {
+        _snack(context, t.tr('subStillPending'));
+      } else {
+        _snack(context, t.tr('subPaymentFailed'), error: true);
+        ref.invalidate(shopPaymentsProvider);
+      }
+    } catch (e) {
+      if (mounted) _snack(context, subscriptionError(t, e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
+    final payments = ref.watch(shopPaymentsProvider).valueOrNull ?? const [];
+    final pending = payments.where((p) => p.status == 'pending').toList();
+    final pendingCash = pending.where((p) => p.method == 'cash').firstOrNull;
+    final pendingWhish =
+        pending
+            .where((p) => p.method == 'whish' && p.externalId != null)
+            .firstOrNull;
+
     return _Section(
       icon: Icons.workspace_premium_outlined,
       title: t.tr('subShopPlanTitle'),
@@ -246,7 +342,12 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
           if (snap.connectionState != ConnectionState.done) {
             return const LinearProgressIndicator();
           }
-          if (snap.hasError) return Text(t.tr('subNeedsInternet'));
+          if (snap.hasError) {
+            return _ErrorRetry(
+              message: subscriptionError(t, snap.error!),
+              onRetry: _refresh,
+            );
+          }
           final sub = snap.data;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,24 +366,19 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        t.tr(sub.isActive ? 'subActive' : 'subInactive'),
-                      ),
-                      backgroundColor:
+                    SettingsStatusChip(
+                      label: t.tr(sub.isActive ? 'subActive' : 'subInactive'),
+                      icon:
                           sub.isActive
-                              ? Colors.green.withValues(alpha: 0.15)
-                              : cs.errorContainer,
+                              ? Icons.check_circle_outline
+                              : Icons.error_outline,
+                      positive: sub.isActive,
                     ),
                     if (sub.endDate != null)
                       Text(
                         t
                             .tr(sub.isActive ? 'subValidUntil' : 'subEndedOn')
-                            .replaceAll(
-                              '{date}',
-                              formatDateTime(sub.endDate!.toIso8601String()),
-                            ),
+                            .replaceAll('{date}', formatDate(sub.endDate!)),
                       ),
                   ],
                 ),
@@ -299,20 +395,75 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                   ],
                 ),
               ],
+              if (pendingCash != null) ...[
+                const SizedBox(height: 12),
+                _PendingBanner(
+                  text: t
+                      .tr('subPendingCashBody')
+                      .replaceAll(
+                        '{amount}',
+                        formatMoney(
+                          pendingCash.amount,
+                          null,
+                          code: pendingCash.currency,
+                        ),
+                      ),
+                  actions: [
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _cancel(pendingCash),
+                      child: Text(t.tr('subCancelRequest')),
+                    ),
+                  ],
+                ),
+              ] else if (pendingWhish != null) ...[
+                const SizedBox(height: 12),
+                _PendingBanner(
+                  text: t.tr('subPendingWhishBody'),
+                  actions: [
+                    FilledButton.tonal(
+                      onPressed: _busy ? null : () => _checkWhish(pendingWhish),
+                      child: Text(t.tr('subCheckNow')),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : () => _cancel(pendingWhish),
+                      child: Text(t.tr('subCancelRequest')),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               FilledButton.icon(
-                icon: const Icon(Icons.payment),
+                icon: const Icon(Icons.workspace_premium),
                 label: Text(
                   t.tr(sub == null ? 'subChoosePlan' : 'subRenewOrChange'),
                 ),
-                onPressed: () async {
-                  final paid = await showDialog<bool>(
-                    context: context,
-                    builder: (_) => _PlanDialog(shopId: widget.shopId),
-                  );
-                  if (paid == true && mounted) await _refresh();
-                },
+                // A cash payment waiting for Cave blocks paying another
+                // way (same rule as the web and mobile app).
+                onPressed:
+                    pendingCash != null || _busy
+                        ? null
+                        : () async {
+                          final done = await showDialog<bool>(
+                            context: context,
+                            builder:
+                                (_) => _PlanDialog(
+                                  shopId: widget.shopId,
+                                  current: sub,
+                                ),
+                          );
+                          if (done == true && mounted) await _refresh();
+                        },
               ),
+              if (pendingCash != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    t.tr('subPendingBlocks'),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
             ],
           );
         },
@@ -321,11 +472,87 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
   }
 }
 
-/// Pick a plan, optionally apply a discount code, pay with Whish in the
-/// browser, and wait here until the payment is confirmed.
+Future<bool> confirmCancelRequest(BuildContext context) async {
+  final t = AppLocalizations.of(context);
+  return await showDialog<bool>(
+        context: context,
+        builder:
+            (ctx) => AlertDialog(
+              title: Text(t.tr('subCancelRequest')),
+              content: Text(t.tr('subCancelRequestBody')),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(t.tr('subKeepRequest')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(t.tr('subCancelRequest')),
+                ),
+              ],
+            ),
+      ) ??
+      false;
+}
+
+class _PendingBanner extends StatelessWidget {
+  const _PendingBanner({required this.text, required this.actions});
+  final String text;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Colors.orange.shade800;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.hourglass_top, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+          const SizedBox(width: 8),
+          Wrap(spacing: 8, children: actions),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorRetry extends StatelessWidget {
+  const _ErrorRetry({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return Row(
+      children: [
+        Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
+        const SizedBox(width: 8),
+        Expanded(child: Text(message)),
+        TextButton(onPressed: onRetry, child: Text(t.tr('retry'))),
+      ],
+    );
+  }
+}
+
+String formatDate(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Pick a plan and how to pay: a free plan or trial is activated right
+/// away; a paid plan is paid with Whish in the browser (this dialog waits
+/// for the confirmation) or requested as cash for Cave to confirm. A
+/// discount code applies to paid plans.
 class _PlanDialog extends ConsumerStatefulWidget {
-  const _PlanDialog({required this.shopId});
+  const _PlanDialog({required this.shopId, this.current});
   final String shopId;
+  final ShopSubscription? current;
 
   @override
   ConsumerState<_PlanDialog> createState() => _PlanDialogState();
@@ -338,6 +565,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   final _codeCtrl = TextEditingController();
   ShopPlanOption? _selected;
   DiscountCode? _discount;
+  String _method = 'whish';
   bool _busy = false;
   String? _externalId;
   String? _error;
@@ -358,49 +586,79 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       _busy = true;
       _error = null;
     });
-    final r = await ref
-        .read(cloudSyncServiceProvider)
-        .fetchGlobalDiscountCode(code);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (r.code != null && r.code!.isValid()) {
-        _discount = r.code;
-      } else {
-        _discount = null;
-        _error = r.error ?? t.tr('discountCodeInvalid');
-      }
-    });
+    try {
+      final r = await ref
+          .read(cloudSyncServiceProvider)
+          .fetchGlobalDiscountCode(code);
+      if (!mounted) return;
+      setState(() {
+        if (r.code != null && r.code!.isValid()) {
+          _discount = r.code;
+        } else {
+          _discount = null;
+          _error = r.error ?? t.tr('discountCodeInvalid');
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = subscriptionError(t, e));
+    }
+    if (mounted) setState(() => _busy = false);
   }
 
-  String _message(Object e) {
-    final t = AppLocalizations.of(context);
-    final msg = '$e'.replaceFirst('Exception: ', '');
-    if (msg.contains('PENDING_PAYMENT')) return t.tr('subPendingBlocks');
-    return msg;
-  }
+  double get _discountAmount =>
+      _discount == null || _selected == null
+          ? 0
+          : _discount!.calculateDiscount(_selected!.price).toDouble();
 
-  Future<void> _pay() async {
+  Future<void> _confirm() async {
     final plan = _selected;
     if (plan == null) return;
+    final t = AppLocalizations.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
+    final service = ref.read(cloudSyncServiceProvider);
     try {
-      final payment = await ref
-          .read(cloudSyncServiceProvider)
-          .createShopPlanPayment(
-            shopId: widget.shopId,
-            planId: plan.id,
-            description: plan.name,
-            discountCodeId: _discount?.id,
-          );
-      await launchUrl(
+      if (plan.isFree) {
+        await service.activateFreePlan(shopId: widget.shopId, planId: plan.id);
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        _snack(
+          context,
+          t.tr(plan.isTrial ? 'subTrialActivated' : 'subFreeActivated'),
+        );
+        return;
+      }
+      final description = t
+          .tr('subPaymentDescription')
+          .replaceAll('{plan}', _planTitle(context, plan));
+      if (_method == 'cash') {
+        await service.requestCashPayment(
+          shopId: widget.shopId,
+          plan: plan,
+          discount: _discountAmount > 0 ? _discount : null,
+          description: description,
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        _snack(context, t.tr('subCashRequested'));
+        return;
+      }
+      final payment = await service.createShopPlanPayment(
+        shopId: widget.shopId,
+        planId: plan.id,
+        description: description,
+        discountCodeId: _discountAmount > 0 ? _discount?.id : null,
+      );
+      final opened = await launchUrl(
         Uri.parse(payment.collectUrl),
         mode: LaunchMode.externalApplication,
       );
       if (!mounted) return;
+      if (!opened) {
+        setState(() => _error = t.tr('subBrowserFailed'));
+      }
       setState(() => _externalId = payment.externalId);
       // Whish is an external browser page with no callback into this app;
       // the server activates the plan on its own. Check every 5s for up to
@@ -412,7 +670,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         if (done || attempts >= 60) timer.cancel();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = subscriptionError(t, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -431,12 +689,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       if (status == 'paid') {
         _poll?.cancel();
         Navigator.of(context).pop(true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(t.tr('subPaidActivated')),
-            backgroundColor: Colors.green,
-          ),
-        );
+        _snack(context, t.tr('subPaidActivated'));
         return true;
       }
       if (status != 'pending') {
@@ -445,146 +698,206 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       }
       if (!silent) setState(() => _error = t.tr('subStillPending'));
     } catch (e) {
-      if (!silent && mounted) setState(() => _error = _message(e));
+      if (!silent && mounted) setState(() => _error = subscriptionError(t, e));
     }
     return false;
+  }
+
+  String _changeNote(AppLocalizations t, ShopPlanOption plan) {
+    final current = widget.current;
+    if (current == null || !current.isActive) return '';
+    return t.tr(current.planId == plan.id ? 'subRenewNote' : 'subSwitchNote');
+  }
+
+  Widget _planTile(AppLocalizations t, ShopPlanOption p) {
+    final price =
+        p.isFree
+            ? t.tr(p.isTrial ? 'subFreeTrial' : 'subFree')
+            : '${formatMoney(p.price, null, code: p.currency)} / '
+                '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}';
+    return RadioListTile<String>(
+      value: p.id,
+      contentPadding: EdgeInsets.zero,
+      title: Row(
+        children: [
+          Flexible(child: Text(_planTitle(context, p))),
+          if (widget.current?.planId == p.id) ...[
+            const SizedBox(width: 8),
+            SettingsStatusChip(
+              label: t.tr('subCurrentPlan'),
+              icon: Icons.check,
+            ),
+          ],
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(price, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (p.features.isNotEmpty)
+            Text(
+              p.features.map((f) => featureLabel(t, f)).join(' • '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final waiting = _externalId != null;
+    final plan = _selected;
     final errorText =
         _error == null
             ? null
-            : Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            : Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             );
+
+    Widget body;
+    if (waiting) {
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+          Text(t.tr('subWaitingForPayment')),
+          if (errorText != null) errorText,
+        ],
+      );
+    } else {
+      body = FutureBuilder<List<ShopPlanOption>>(
+        future: _plans,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const SizedBox(
+              height: 80,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (snap.hasError) return Text(subscriptionError(t, snap.error!));
+          final plans = snap.data ?? const [];
+          if (plans.isEmpty) return Text(t.tr('subNoPlans'));
+          final total = plan == null ? 0.0 : plan.price - _discountAmount;
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RadioGroup<String>(
+                  groupValue: plan?.id,
+                  onChanged:
+                      (id) => setState(() {
+                        _selected = plans.firstWhere((p) => p.id == id);
+                        _error = null;
+                      }),
+                  child: Column(
+                    children: [for (final p in plans) _planTile(t, p)],
+                  ),
+                ),
+                if (plan != null && _changeNote(t, plan).isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: Text(
+                      _changeNote(t, plan),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                if (plan != null && !plan.isFree) ...[
+                  const Divider(),
+                  Text(
+                    t.tr('subPayWith'),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  RadioGroup<String>(
+                    groupValue: _method,
+                    onChanged: (v) => setState(() => _method = v ?? 'whish'),
+                    child: Column(
+                      children: [
+                        RadioListTile<String>(
+                          value: 'whish',
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Whish'),
+                          subtitle: Text(t.tr('subWhishHint')),
+                        ),
+                        RadioListTile<String>(
+                          value: 'cash',
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(t.tr('paymentMethod_cash')),
+                          subtitle: Text(t.tr('subCashHint')),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _codeCtrl,
+                          textDirection: TextDirection.ltr,
+                          decoration: InputDecoration(
+                            labelText: t.tr('discountCode'),
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                            suffixIcon:
+                                _discount == null
+                                    ? null
+                                    : const Icon(
+                                      Icons.check_circle,
+                                      color: Colors.green,
+                                    ),
+                          ),
+                          onSubmitted: (_) => _applyCode(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _applyCode,
+                        child: Text(t.tr('apply')),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (_discountAmount > 0)
+                    _TotalLine(
+                      label: t.tr('discount'),
+                      value: formatMoney(
+                        -_discountAmount,
+                        null,
+                        code: plan.currency,
+                      ),
+                    ),
+                  _TotalLine(
+                    label: t.tr('total'),
+                    value: formatMoney(total, null, code: plan.currency),
+                    strong: true,
+                  ),
+                ],
+                if (errorText != null) errorText,
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    final confirmLabel =
+        plan == null || plan.isFree
+            ? t.tr('subActivate')
+            : _method == 'cash'
+            ? t.tr('subSendCashRequest')
+            : t.tr('subPayWithWhish');
     return AlertDialog(
       title: Text(t.tr('subShopPlanTitle')),
-      content: SizedBox(
-        width: 480,
-        child:
-            waiting
-                ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const LinearProgressIndicator(),
-                    const SizedBox(height: 12),
-                    Text(t.tr('subWaitingForPayment')),
-                    if (errorText != null) ...[
-                      const SizedBox(height: 8),
-                      errorText,
-                    ],
-                  ],
-                )
-                : FutureBuilder<List<ShopPlanOption>>(
-                  future: _plans,
-                  builder: (context, snap) {
-                    if (snap.connectionState != ConnectionState.done) {
-                      return const SizedBox(
-                        height: 80,
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    if (snap.hasError) return Text(t.tr('subNeedsInternet'));
-                    final plans = snap.data ?? const [];
-                    if (plans.isEmpty) return Text(t.tr('subNoPlans'));
-                    final isAr =
-                        Localizations.localeOf(context).languageCode == 'ar';
-                    return SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          RadioGroup<String>(
-                            groupValue: _selected?.id,
-                            onChanged:
-                                (id) => setState(
-                                  () =>
-                                      _selected = plans.firstWhere(
-                                        (p) => p.id == id,
-                                      ),
-                                ),
-                            child: Column(
-                              children: [
-                                for (final p in plans)
-                                  RadioListTile<String>(
-                                    value: p.id,
-                                    title: Text(
-                                      isAr && (p.nameAr?.isNotEmpty ?? false)
-                                          ? p.nameAr!
-                                          : p.name,
-                                    ),
-                                    subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${formatMoney(p.price, null, code: p.currency)} / '
-                                          '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}',
-                                        ),
-                                        if (p.features.isNotEmpty)
-                                          Text(
-                                            p.features
-                                                .map((f) => featureLabel(t, f))
-                                                .join(' • '),
-                                            style:
-                                                Theme.of(
-                                                  context,
-                                                ).textTheme.bodySmall,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _codeCtrl,
-                                  textDirection: TextDirection.ltr,
-                                  decoration: InputDecoration(
-                                    labelText: t.tr('discountCode'),
-                                    isDense: true,
-                                    suffixIcon:
-                                        _discount == null
-                                            ? null
-                                            : const Icon(
-                                              Icons.check_circle,
-                                              color: Colors.green,
-                                            ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton(
-                                onPressed: _busy ? null : _applyCode,
-                                child: Text(t.tr('apply')),
-                              ),
-                            ],
-                          ),
-                          if (_discount != null && _selected != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                '${t.tr('discount')}: ${formatMoney(-_discount!.calculateDiscount(_selected!.price).toDouble(), null, code: _selected!.currency)}',
-                              ),
-                            ),
-                          if (errorText != null) ...[
-                            const SizedBox(height: 8),
-                            errorText,
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
-      ),
+      content: SizedBox(width: 520, child: body),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -604,27 +917,125 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                    : const Icon(Icons.open_in_new),
-            label: Text(t.tr('subPayWithWhish')),
-            onPressed: _selected == null || _busy ? null : _pay,
+                    : Icon(
+                      plan != null && !plan.isFree && _method == 'whish'
+                          ? Icons.open_in_new
+                          : Icons.check,
+                    ),
+            label: Text(confirmLabel),
+            onPressed: plan == null || _busy ? null : _confirm,
           ),
       ],
     );
   }
 }
 
-/// The shop's payment history - the same records mobile and web show.
+class _TotalLine extends StatelessWidget {
+  const _TotalLine({
+    required this.label,
+    required this.value,
+    this.strong = false,
+  });
+  final String label;
+  final String value;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final style =
+        strong
+            ? Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)
+            : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text(value, style: style, textDirection: TextDirection.ltr),
+        ],
+      ),
+    );
+  }
+}
+
+/// The shop's payment history - the same records mobile and web show -
+/// with an invoice for every paid payment and cancelling a pending one.
 class _PaymentHistorySection extends ConsumerWidget {
-  const _PaymentHistorySection();
+  const _PaymentHistorySection({required this.shopId});
+  final String shopId;
+
+  Future<void> _invoice(
+    BuildContext context,
+    WidgetRef ref,
+    ShopPayment p,
+    String planName, {
+    required bool save,
+  }) async {
+    final t = AppLocalizations.of(context);
+    final arabic = t.isRtl;
+    try {
+      final profile = await ref.read(shopServiceProvider).getProfile();
+      final email = await ref.read(cloudSyncServiceProvider).getLinkedEmail();
+      final bytes = await buildSubscriptionInvoicePdf(
+        payment: p,
+        billTo: InvoiceBillTo(
+          shopName: profile.localizedName(arabic: arabic),
+          email: email,
+          phone: profile.phone,
+        ),
+        planName: planName,
+        arabic: arabic,
+      );
+      final fileName =
+          'cave-invoice-${p.id.substring(0, p.id.length.clamp(0, 8))}.pdf';
+      if (!save) {
+        await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName);
+        return;
+      }
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: t.tr('subSaveInvoice'),
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        bytes: bytes,
+      );
+      if (path == null) return;
+      final file = File(path.endsWith('.pdf') ? path : '$path.pdf');
+      await file.writeAsBytes(bytes, flush: true);
+      if (context.mounted) _snack(context, t.tr('subInvoiceSaved'));
+    } catch (e) {
+      if (context.mounted) {
+        _snack(context, '${t.tr('error')}: $e', error: true);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final payments = ref.watch(shopPaymentsProvider);
+    final plans = ref.watch(_shopPlansProvider(shopId)).valueOrNull ?? const [];
     String methodLabel(String method) {
       final label = t.tr('paymentMethod_$method');
       return label == 'paymentMethod_$method' ? method : label;
     }
+
+    String planName(ShopPayment p) {
+      final plan = plans.where((x) => x.id == p.planId).firstOrNull;
+      if (plan != null) return _planTitle(context, plan);
+      return p.description?.isNotEmpty == true
+          ? p.description!
+          : t.tr('subShopPlanTitle');
+    }
+
+    Color statusColor(String status) => switch (status) {
+      'paid' => Colors.green.shade700,
+      'pending' => Colors.orange.shade800,
+      'cancelled' || 'refunded' => Theme.of(context).colorScheme.outline,
+      _ => Theme.of(context).colorScheme.error,
+    };
 
     return _Section(
       icon: Icons.receipt_long_outlined,
@@ -636,50 +1047,114 @@ class _PaymentHistorySection extends ConsumerWidget {
       ),
       child: payments.when(
         loading: () => const LinearProgressIndicator(),
-        error: (_, __) => Text(t.tr('subNeedsInternet')),
+        error:
+            (e, _) => _ErrorRetry(
+              message: subscriptionError(t, e),
+              onRetry: () => ref.invalidate(shopPaymentsProvider),
+            ),
         data: (list) {
           if (list.isEmpty) return Text(t.tr('subNoPayments'));
           return Column(
             children: [
-              for (final p in list)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.receipt_outlined),
-                  title: Text(
-                    p.description?.isNotEmpty == true
-                        ? p.description!
-                        : t.tr('subShopPlanTitle'),
-                  ),
-                  subtitle: Text(
-                    [
-                      methodLabel(p.method),
-                      if (p.createdAt != null)
-                        formatDateTime(p.createdAt!.toIso8601String()),
-                    ].join('  •  '),
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+              for (final p in list) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
                     children: [
-                      Text(
-                        formatMoney(p.amount, null, code: p.currency),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      Icon(
+                        p.method == 'whish'
+                            ? Icons.credit_card
+                            : p.method == 'cash'
+                            ? Icons.payments_outlined
+                            : Icons.card_giftcard,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
-                      Text(
-                        t.tr('paymentStatus_${p.status}'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color:
-                              p.status == 'paid'
-                                  ? Colors.green.shade700
-                                  : p.status == 'pending'
-                                  ? Colors.orange.shade800
-                                  : Theme.of(context).colorScheme.error,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              planName(p),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              [
+                                methodLabel(p.method),
+                                if (p.createdAt != null)
+                                  formatDateTime(
+                                    p.createdAt!.toIso8601String(),
+                                  ),
+                              ].join('  •  '),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            formatMoney(p.amount, null, code: p.currency),
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            t.tr('paymentStatus_${p.status}'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: statusColor(p.status),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 48,
+                        child:
+                            p.status == 'paid'
+                                ? PopupMenuButton<bool>(
+                                  tooltip: t.tr('subInvoice'),
+                                  icon: const Icon(Icons.description_outlined),
+                                  onSelected:
+                                      (save) => _invoice(
+                                        context,
+                                        ref,
+                                        p,
+                                        planName(p),
+                                        save: save,
+                                      ),
+                                  itemBuilder:
+                                      (_) => [
+                                        PopupMenuItem(
+                                          value: true,
+                                          child: ListTile(
+                                            leading: const Icon(Icons.download),
+                                            title: Text(t.tr('subSaveInvoice')),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: false,
+                                          child: ListTile(
+                                            leading: const Icon(
+                                              Icons.print_outlined,
+                                            ),
+                                            title: Text(
+                                              t.tr('subPrintInvoice'),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                )
+                                : null,
                       ),
                     ],
                   ),
                 ),
+                if (p != list.last) const Divider(height: 1),
+              ],
             ],
           );
         },

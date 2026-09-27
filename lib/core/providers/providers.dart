@@ -271,7 +271,9 @@ final barcodeGenCounterProvider = FutureProvider<int>((ref) async {
 final isOnlineProvider = StreamProvider<bool>((ref) async* {
   final service = ConnectivityService.instance;
   service.start();
-  yield service.lastKnownOnline;
+  // The first value is a real answer, not the placeholder from before the
+  // first probe (which made pages flash "needs internet" on launch).
+  yield service.hasChecked ? service.lastKnownOnline : await service.checkNow();
   yield* service.onStatusChanged;
 });
 

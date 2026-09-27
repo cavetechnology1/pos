@@ -20,7 +20,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 13,
+        version: 14,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -61,6 +61,7 @@ class AppDatabase {
       CREATE TABLE shop_profile (
         id              INTEGER PRIMARY KEY DEFAULT 1,
         name            TEXT NOT NULL DEFAULT 'My Shop',
+        name_ar         TEXT,
         address         TEXT,
         phone           TEXT,
         tax_id          TEXT,
@@ -639,6 +640,14 @@ class AppDatabase {
         await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_order_tenders_order ON order_tenders(order_id)',
         );
+      } catch (_) {}
+    }
+
+    if (oldVersion < 14) {
+      // The shop's Arabic name, shown in the app and on receipts when the
+      // app or receipt is in Arabic (the Cave shop has one per language).
+      try {
+        await db.execute('ALTER TABLE shop_profile ADD COLUMN name_ar TEXT');
       } catch (_) {}
     }
   }

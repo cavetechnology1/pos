@@ -25,6 +25,7 @@ Widget _host({
   String? shopId,
   String? shopName,
   bool posSync = true,
+  bool syncOn = true,
   bool online = true,
   int pending = 0,
   LicensePayload? license,
@@ -36,6 +37,7 @@ Widget _host({
       cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
       cloudSyncLinkedShopNameProvider.overrideWith((_) async => shopName),
       cloudSyncPosSyncEnabledProvider.overrideWith((_) async => posSync),
+      cloudSyncEnabledProvider.overrideWith((_) async => syncOn),
       cloudSyncPendingCountProvider.overrideWith((_) async => pending),
       cloudSyncSyncStatusProvider.overrideWith((_) async => status),
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
@@ -148,5 +150,38 @@ void main() {
 
     expect(find.text('Your plan does not include POS sync'), findsOneWidget);
     expect(find.text('Sync now'), findsNothing);
+  });
+
+  testWidgets('sync switched off never claims to be synced', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        email: 'rita@example.com',
+        shopId: 's1',
+        shopName: 'Rita Market',
+        license: _license(),
+        syncOn: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sync is off'), findsOneWidget);
+    expect(find.text('Everything is synced'), findsNothing);
+    expect(find.text('Sync now'), findsNothing);
+  });
+
+  testWidgets('sync on but never run offers the first sync', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        email: 'rita@example.com',
+        shopId: 's1',
+        shopName: 'Rita Market',
+        license: _license(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not synced yet'), findsOneWidget);
+    expect(find.text('Everything is synced'), findsNothing);
+    expect(find.text('Sync now'), findsOneWidget);
   });
 }

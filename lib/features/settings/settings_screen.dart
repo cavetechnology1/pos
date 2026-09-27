@@ -72,13 +72,6 @@ final _groups = <_GroupDef>[
       Permission.manageAccountAndCloud,
     ),
     _PageDef(
-      SettingsPages.subscription,
-      'subscription',
-      Icons.workspace_premium_outlined,
-      () => const SubscriptionPage(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
       SettingsPages.cloudSync,
       'cloudSync',
       Icons.cloud_sync_outlined,
@@ -93,6 +86,13 @@ final _groups = <_GroupDef>[
       Icons.storefront_outlined,
       () => const ShopPage(),
       Permission.manageShopSettings,
+    ),
+    _PageDef(
+      SettingsPages.subscription,
+      'subscription',
+      Icons.workspace_premium_outlined,
+      () => const SubscriptionPage(),
+      Permission.manageAccountAndCloud,
     ),
     _PageDef(
       SettingsPages.currencies,

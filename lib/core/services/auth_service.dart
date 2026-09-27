@@ -196,6 +196,32 @@ class AuthService {
     return _log(userId, action, detail);
   }
 
+  /// Shortest password allowed for [role]: owners guard the whole shop
+  /// (same rule as first-run setup), staff sign in many times a day.
+  static int minPasswordLength(String role) => role == 'owner' ? 8 : 4;
+
+  /// The main owner: the first active owner. They hold the Cave account,
+  /// so they can't be removed, disabled or demoted - the shop can never be
+  /// locked out of its own settings.
+  Future<UserEntity?> mainOwner() async {
+    final id = await firstActiveOwnerId();
+    if (id == null) return null;
+    final rows = await _db.db.query('users', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : UserEntity.fromMap(rows.first);
+  }
+
+  Future<bool> usernameTaken(String username, {int? exceptId}) async {
+    final rows = await _db.db.query(
+      'users',
+      where: exceptId == null
+          ? 'LOWER(username) = LOWER(?)'
+          : 'LOWER(username) = LOWER(?) AND id != ?',
+      whereArgs: [username, if (exceptId != null) exceptId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<List<UserEntity>> listUsers() async {
     final rows = await _db.db.query('users', orderBy: 'id');
     return rows.map(UserEntity.fromMap).toList();
@@ -273,7 +299,9 @@ class AuthService {
   }
 
   Future<bool> _hasUserReferences(int userId) async {
-    final tables = ['sales', 'due_payments', 'shift_sessions', 'audit_log'];
+    // Sales live in `orders` (there is no `sales` table - checking it made
+    // every staff delete fail with "no such table").
+    final tables = ['orders', 'due_payments', 'shift_sessions', 'audit_log'];
     for (final table in tables) {
       final result = await _db.db.rawQuery(
         'SELECT COUNT(*) AS c FROM $table WHERE user_id = ?',

@@ -247,7 +247,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     }
 
     final shopName = shopAsync.maybeWhen(
-      data: (shop) => shop.name,
+      data: (shop) => shop.localizedName(arabic: t.isRtl),
       orElse: () => t.isRtl ? 'المتجر' : 'Shop',
     );
 

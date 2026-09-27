@@ -79,9 +79,21 @@ class ShopPayment {
     this.planId,
     this.createdAt,
     this.paidAt,
+    this.originalAmount,
+    this.discountAmount,
+    this.discountCode,
+    this.externalId,
   });
   final String id;
   final double amount;
+
+  /// The Whish payment reference, for checking an unfinished Whish payment.
+  final String? externalId;
+
+  /// Plan price before a discount code, when one was used.
+  final double? originalAmount;
+  final double? discountAmount;
+  final String? discountCode;
   final String currency;
   final String status; // pending | paid | failed | rejected | refunded | cancelled
   final String method; // whish | cash | free | admin ...
@@ -104,7 +116,13 @@ class ShopPlanOption {
     this.features = const [],
     this.productLimit,
     this.customerLimit,
+    this.isTrial = false,
   });
+
+  /// A one-time free trial (each shop can use it once).
+  final bool isTrial;
+
+  bool get isFree => price <= 0;
 
   final String id;
   final String name;
@@ -902,9 +920,6 @@ class CloudSyncService {
             const [];
         if (!shopIds.contains(shopId)) continue;
       }
-      // Free plans (e.g. a trial) aren't something to pay for through
-      // Whish - an admin assigns those.
-      if ((_getDouble(fields['price']) ?? 0) <= 0) continue;
       final limitsFields = _getMapFields(fields['limits']) ?? {};
       final id = (doc['name'] as String).split('/').last;
       plans.add(
@@ -919,6 +934,7 @@ class CloudSyncService {
           tier: _getString(fields['tier']) ?? 'common',
           productLimit: _getInt(limitsFields['products']),
           customerLimit: _getInt(limitsFields['customers']),
+          isTrial: _getBool(fields['isTrial']) ?? false,
         ),
       );
     }
@@ -972,6 +988,100 @@ class CloudSyncService {
     return (collectUrl: url, externalId: externalId);
   }
 
+  /// Activates a free plan (or a one-time trial) for the shop. The server
+  /// checks the plan really is free and that a trial is used once
+  /// (TRIAL_USED otherwise) - same function the web and mobile call.
+  Future<void> activateFreePlan({
+    required String shopId,
+    required String planId,
+  }) async {
+    await _callFunction('activateFreePlan', {
+      'shopId': shopId,
+      'planId': planId,
+    });
+  }
+
+  /// Asks Cave to confirm a cash payment: a pending payment an admin
+  /// approves (then the plan starts). The amount must be the plan price
+  /// minus the discount - the security rules check it the same way.
+  Future<void> requestCashPayment({
+    required String shopId,
+    required ShopPlanOption plan,
+    DiscountCode? discount,
+    required String description,
+  }) async {
+    final token = await _getValidToken();
+    final uid = token == null ? null : uidFromIdToken(token);
+    if (token == null || uid == null) throw Exception('Please sign in first.');
+    final discountAmount =
+        discount == null ? 0.0 : discount.calculateDiscount(plan.price).toDouble();
+    final amount = (plan.price - discountAmount).clamp(0, double.infinity);
+    final now = DateTime.now();
+    final data = <String, dynamic>{
+      'shopId': shopId,
+      'planId': plan.id,
+      'userId': uid,
+      'amount': double.parse(amount.toStringAsFixed(2)),
+      'originalAmount': plan.price,
+      'currency': plan.currency,
+      'method': 'cash',
+      'status': 'pending',
+      'description': description,
+      'createdBy': 'shop_owner',
+      'createdByUserId': uid,
+      if (discount != null && discountAmount > 0) ...{
+        'discountCodeId': discount.id,
+        'discountCode': discount.code,
+        'discountAmount': discountAmount,
+      },
+      'createdAt': now,
+      'updatedAt': now,
+    };
+    final res = await _post(
+      Uri.parse('$_firestoreBase/payments'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'fields': encodeFirestoreFields(data)}),
+    );
+    if (res.statusCode != 200) {
+      debugPrint('[CloudSync] requestCashPayment: ${res.statusCode} ${res.body}');
+      throw Exception(
+        res.statusCode == 403
+            ? 'CASH_REQUEST_DENIED'
+            : 'The request could not be sent.',
+      );
+    }
+  }
+
+  /// Withdraws one of the shop's pending payments (e.g. to pay another
+  /// way). Kept on record as cancelled, never deleted.
+  Future<void> cancelPendingPayment(String paymentId) async {
+    final token = await _getValidToken();
+    if (token == null) throw Exception('Please sign in first.');
+    final now = DateTime.now();
+    final data = <String, dynamic>{
+      'status': 'cancelled',
+      'cancelledAt': now,
+      'updatedAt': now,
+    };
+    final res = await _patch(
+      Uri.parse(
+        '$_firestoreBase/payments/$paymentId?${firestoreUpdateMask(data.keys)}',
+      ),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'fields': encodeFirestoreFields(data)}),
+    );
+    if (res.statusCode != 200) {
+      debugPrint('[CloudSync] cancelPendingPayment: ${res.statusCode} ${res.body}');
+      throw Exception('The request could not be cancelled.');
+    }
+  }
+
   /// Asks the server to check a Whish payment and, if paid, activate the
   /// subscription. Returns 'paid', 'pending' or a failure status.
   Future<String> verifyShopPlanPayment(String externalId) async {
@@ -1006,6 +1116,10 @@ class CloudSyncService {
             planId: _getString(f['planId']),
             createdAt: _getTimestamp(f['createdAt']),
             paidAt: _getTimestamp(f['paidAt']),
+            originalAmount: _getDouble(f['originalAmount']),
+            discountAmount: _getDouble(f['discountAmount']),
+            discountCode: _getString(f['discountCode']),
+            externalId: _getString(f['externalId']),
           );
         }(),
     ];
@@ -1883,6 +1997,7 @@ class CloudSyncService {
 
       final address =
           translated('en') ?? translated('ar') ?? _getString(fields['address']);
+      final nameAr = _getString(_getMapFields(translations?['ar'])?['name']);
       final taxId = _getString(fields['taxId']);
       final logoUrl =
           _getString(fields['imageUrl']) ?? // shops.cave.technology field
@@ -1918,6 +2033,8 @@ class CloudSyncService {
       // Update shop_profile in SQLite
       final updates = <String, Object?>{};
       if (name.isNotEmpty) updates['name'] = name;
+      updates['name_ar'] =
+          nameAr == null || nameAr.trim().isEmpty ? null : nameAr.trim();
       if (phone != null) updates['phone'] = phone;
       if (address != null) updates['address'] = address;
       if (taxId != null) updates['tax_id'] = taxId;
@@ -4857,7 +4974,9 @@ class CloudSyncService {
       // Only the name/address in the language they're written in: replacing
       // the whole `translations` map used to erase the shop's other-language
       // name and its descriptions on the web storefront.
-      final lang = name.runes.any(_isArabicRune) ? 'ar' : 'en';
+      final nameAr = (shop['name_ar'] as String? ?? '').trim();
+      final lang =
+          nameAr.isEmpty && name.runes.any(_isArabicRune) ? 'ar' : 'en';
       // Use updateMask to only update specific fields, not overwrite the entire shop doc
       final updateMask =
           'updateMask.fieldPaths=phoneNumber'
@@ -4865,6 +4984,7 @@ class CloudSyncService {
           '&updateMask.fieldPaths=currencyConfig.baseCurrency'
           '&updateMask.fieldPaths=translations.$lang.name'
           '&updateMask.fieldPaths=translations.$lang.address'
+          '${nameAr.isNotEmpty ? '&updateMask.fieldPaths=translations.ar.name' : ''}'
           '${uploadedLogoUrl != null ? '&updateMask.fieldPaths=imageUrl' : ''}'
           '&updateMask.fieldPaths=updatedAt';
 
@@ -4887,6 +5007,14 @@ class CloudSyncService {
                   },
                 },
               },
+              if (nameAr.isNotEmpty)
+                'ar': {
+                  'mapValue': {
+                    'fields': {
+                      'name': {'stringValue': nameAr},
+                    },
+                  },
+                },
             },
           },
         },

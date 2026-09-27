@@ -220,6 +220,7 @@ class _LocalShopForm extends ConsumerStatefulWidget {
 
 class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
   final _name = TextEditingController();
+  final _nameAr = TextEditingController();
   final _address = TextEditingController();
   final _phone = TextEditingController();
   final _taxId = TextEditingController();
@@ -237,6 +238,7 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
     final profile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     _name.text = profile.name;
+    _nameAr.text = profile.nameAr ?? '';
     _address.text = profile.address ?? '';
     _phone.text = profile.phone ?? '';
     _taxId.text = profile.taxId ?? '';
@@ -249,6 +251,7 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
   @override
   void dispose() {
     _name.dispose();
+    _nameAr.dispose();
     _address.dispose();
     _phone.dispose();
     _taxId.dispose();
@@ -268,6 +271,7 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
     // footer, stock and scale settings) instead of blanking it.
     final updated = ShopProfile(
       name: _name.text.trim(),
+      nameAr: clean(_nameAr),
       address: clean(_address),
       phone: clean(_phone),
       taxId: clean(_taxId),
@@ -315,11 +319,21 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
                 },
               ),
               const SizedBox(height: 20),
-              TextField(
-                controller: _name,
-                decoration: _field(
-                  t.tr('shopName'),
-                  icon: Icons.badge_outlined,
+              SettingsFieldPair(
+                first: TextField(
+                  controller: _name,
+                  decoration: _field(
+                    t.tr('shopName'),
+                    icon: Icons.badge_outlined,
+                  ),
+                ),
+                second: TextField(
+                  controller: _nameAr,
+                  textDirection: TextDirection.rtl,
+                  decoration: _field(
+                    t.tr('shopNameAr'),
+                    icon: Icons.badge_outlined,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -404,6 +418,7 @@ class _OfflineShopSummary extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             row(Icons.badge_outlined, t.tr('shopName'), profile.name),
+            row(Icons.badge_outlined, t.tr('shopNameAr'), profile.nameAr),
             row(Icons.location_on_outlined, t.tr('address'), profile.address),
             row(Icons.phone_outlined, t.tr('phone'), profile.phone),
             row(Icons.numbers, t.tr('taxId'), profile.taxId),

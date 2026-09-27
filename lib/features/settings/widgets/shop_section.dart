@@ -120,6 +120,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
           (_) => _NewShopDialog(
             initial: _NewShopDetails(
               name: profile.name,
+              nameAr: profile.nameAr,
               phone: profile.phone ?? '',
             ),
           ),

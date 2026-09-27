@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
@@ -108,8 +110,28 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     }
   }
 
+  /// The main owner on this computer is the Cave account holder: their
+  /// local name follows the account's name.
+  Future<void> _syncOwnerName(String name) async {
+    if (name.trim().isEmpty) return;
+    final auth = ref.read(authServiceProvider);
+    final owner = await auth.mainOwner();
+    if (owner == null || owner.displayName == name.trim()) return;
+    await auth.updateUser(owner.id, displayName: name.trim());
+    final current = ref.read(currentUserProvider);
+    if (current != null && current.id == owner.id) {
+      ref.read(currentUserProvider.notifier).state = UserSession(
+        id: current.id,
+        username: current.username,
+        displayName: name.trim(),
+        role: current.role,
+      );
+    }
+  }
+
   Future<void> _afterSignIn() async {
     await _load();
+    await _syncOwnerName(_nameCtrl.text);
     ref.invalidate(cloudSyncLinkedEmailProvider);
     ref.invalidate(posLicenseProvider);
   }
@@ -171,6 +193,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     if (!mounted) return;
     setState(() => _isSavingProfile = false);
     if (result.success) {
+      await _syncOwnerName(name);
       _showSnack(t.tr('accountProfileSaved'));
       await _load();
     } else {
@@ -412,8 +435,9 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 
     return settingsTabBody(
       embedded: widget.embedded,
+      maxWidth: 760,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsSectionCard(
             title: t.tr('accountTitle'),
@@ -522,6 +546,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
               ),
             ),
           ],
+          kSettingsSectionGap,
+          LocalSignInCard(cloudName: _isSignedIn ? _nameCtrl.text : null),
         ],
       ),
     );
@@ -790,6 +816,224 @@ class _ChangePasswordForm extends StatelessWidget {
             label: Text(t.tr('accountChangePassword')),
           ),
       ],
+    );
+  }
+}
+
+/// The main owner's username and password for opening this app - offline,
+/// separate from the Cave account password. The name follows the Cave
+/// account when signed in ([cloudName]); otherwise it's edited here.
+class LocalSignInCard extends ConsumerStatefulWidget {
+  const LocalSignInCard({super.key, this.cloudName});
+  final String? cloudName;
+
+  @override
+  ConsumerState<LocalSignInCard> createState() => _LocalSignInCardState();
+}
+
+class _LocalSignInCardState extends ConsumerState<LocalSignInCard> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  UserEntity? _owner;
+  bool _saving = false;
+  bool _obscure = true;
+  String? _usernameError;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final owner = await ref.read(authServiceProvider).mainOwner();
+    if (!mounted || owner == null) return;
+    _name.text = owner.displayName;
+    _username.text = owner.username;
+    setState(() => _owner = owner);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _username.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final t = AppLocalizations.of(context);
+    setState(() => _usernameError = null);
+    if (!_formKey.currentState!.validate()) return;
+    final auth = ref.read(authServiceProvider);
+    final owner = _owner!;
+    final username = _username.text.trim();
+    setState(() => _saving = true);
+    if (await auth.usernameTaken(username, exceptId: owner.id)) {
+      setState(() {
+        _saving = false;
+        _usernameError = t.tr('usernameAlreadyExists');
+      });
+      return;
+    }
+    final name = widget.cloudName == null ? _name.text.trim() : null;
+    await auth.updateUser(owner.id, username: username, displayName: name);
+    if (_password.text.isNotEmpty) {
+      await auth.changePassword(owner.id, _password.text);
+    }
+    final current = ref.read(currentUserProvider);
+    if (current != null && current.id == owner.id) {
+      ref.read(currentUserProvider.notifier).state = UserSession(
+        id: current.id,
+        username: username,
+        displayName: name ?? current.displayName,
+        role: current.role,
+      );
+    }
+    _password.clear();
+    _confirm.clear();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t.tr('localSignInSaved')),
+        backgroundColor: Colors.green,
+      ),
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    if (_owner == null) return const SizedBox.shrink();
+    final minLength = AuthService.minPasswordLength('owner');
+    InputDecoration deco(
+      String label,
+      IconData icon, {
+      String? error,
+      String? helper,
+    }) => InputDecoration(
+      labelText: label,
+      errorText: error,
+      helperText: helper,
+      prefixIcon: Icon(icon, size: 20),
+      border: const OutlineInputBorder(),
+      isDense: true,
+    );
+    return SettingsSectionCard(
+      icon: Icons.computer_outlined,
+      title: t.tr('localSignInTitle'),
+      subtitle: t.tr('localSignInBody'),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsFieldPair(
+              first:
+                  widget.cloudName == null
+                      ? TextFormField(
+                        controller: _name,
+                        decoration: deco(
+                          t.tr('fullName'),
+                          Icons.badge_outlined,
+                        ),
+                        validator:
+                            (v) =>
+                                (v ?? '').trim().isEmpty
+                                    ? t.tr('fieldRequired')
+                                    : null,
+                      )
+                      : InputDecorator(
+                        decoration: deco(
+                          t.tr('fullName'),
+                          Icons.badge_outlined,
+                          helper: t.tr('localNameFromCave'),
+                        ).copyWith(enabled: false),
+                        child: Text(_owner!.displayName),
+                      ),
+              second: TextFormField(
+                controller: _username,
+                textDirection: TextDirection.ltr,
+                textAlign: ltrValueAlign(context),
+                decoration: deco(
+                  t.tr('username'),
+                  Icons.alternate_email,
+                  error: _usernameError,
+                ),
+                validator: (v) {
+                  final value = (v ?? '').trim();
+                  if (value.isEmpty) return t.tr('fieldRequired');
+                  if (value.contains(' ')) return t.tr('usernameNoSpaces');
+                  return null;
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            SettingsFieldPair(
+              first: TextFormField(
+                controller: _password,
+                obscureText: _obscure,
+                decoration: deco(
+                  t.tr('newPasswordOptional'),
+                  Icons.lock_outline,
+                  helper: t
+                      .tr('passwordMinChars')
+                      .replaceAll('{n}', '$minLength'),
+                ).copyWith(
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscure ? Icons.visibility_off : Icons.visibility,
+                    ),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+                validator: (v) {
+                  final value = v ?? '';
+                  if (value.isEmpty) return null;
+                  return value.length < minLength
+                      ? t.tr('passwordMinChars').replaceAll('{n}', '$minLength')
+                      : null;
+                },
+              ),
+              second: TextFormField(
+                controller: _confirm,
+                obscureText: _obscure,
+                decoration: deco(
+                  t.tr('confirmPassword'),
+                  Icons.lock_reset_outlined,
+                ),
+                validator:
+                    (v) =>
+                        (v ?? '') != _password.text
+                            ? t.tr('accountPasswordsMismatch')
+                            : null,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon:
+                    _saving
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : const Icon(Icons.save_outlined, size: 18),
+                label: Text(t.tr('save')),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

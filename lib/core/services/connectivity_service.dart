@@ -9,8 +9,8 @@ import 'package:flutter/foundation.dart';
 /// `connectivity_plus` alone only reports whether this device is attached
 /// to *some* network (e.g. Wi-Fi) - a shop's router can be connected with
 /// no working internet behind it, which would still read as "online" from
-/// that signal alone. This combines it with a lightweight DNS reachability
-/// probe against the host every cloud sync call actually talks to, so
+/// that signal alone. This combines it with a lightweight connection probe
+/// against the host every cloud sync call actually talks to, so
 /// "online" here means "cloud sync can plausibly work," not just "there's
 /// a Wi-Fi icon."
 class ConnectivityService {
@@ -36,6 +36,11 @@ class ConnectivityService {
   Stream<bool> get onStatusChanged => _controller.stream;
 
   bool get lastKnownOnline => _lastKnown;
+
+  /// Whether at least one probe has finished - before that,
+  /// [lastKnownOnline] is only a placeholder.
+  bool get hasChecked => _checked;
+  bool _checked = false;
 
   /// Starts watching. Safe to call more than once - only the first call
   /// does anything.
@@ -69,14 +74,20 @@ class ConnectivityService {
   Future<bool> checkNow() async {
     bool online;
     try {
-      final result = await InternetAddress.lookup(
+      // A real connection, not a DNS lookup: the operating system answers
+      // lookups from its cache, which read as "online" with the cable out.
+      final socket = await Socket.connect(
         _probeHost,
-      ).timeout(_probeTimeout);
-      online = result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+        443,
+        timeout: _probeTimeout,
+      );
+      socket.destroy();
+      online = true;
     } catch (e) {
       debugPrint('[Connectivity] probe failed: $e');
       online = false;
     }
+    _checked = true;
     _updateStatus(online);
     return online;
   }

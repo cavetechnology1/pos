@@ -79,9 +79,12 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
     final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
     final shopName = ref.watch(cloudSyncLinkedShopNameProvider).valueOrNull;
+    // Nothing is assumed while still loading: an unknown state never reads
+    // as "synced".
     final posSync =
-        ref.watch(cloudSyncPosSyncEnabledProvider).valueOrNull ?? true;
-    final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
+        ref.watch(cloudSyncPosSyncEnabledProvider).valueOrNull ?? false;
+    final syncOn = ref.watch(cloudSyncEnabledProvider).valueOrNull ?? false;
+    final online = ref.watch(isOnlineProvider).valueOrNull ?? false;
     final pending = ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
     final status = ref.watch(cloudSyncSyncStatusProvider).valueOrNull;
     final signedIn = email != null && email.isNotEmpty;
@@ -99,8 +102,10 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                   signedIn: signedIn,
                   shopLinked: shopId != null && shopId.isNotEmpty,
                   posSyncEnabled: posSync,
+                  syncOn: syncOn,
                   online: online,
                   pendingCount: pending,
+                  lastSync: latestSync(status),
                 ),
                 email: email,
                 shopName: shopName,
@@ -212,6 +217,16 @@ class SyncStatusCard extends StatelessWidget {
         accent = cs.error;
         title = t.tr('syncCardPlanTitle');
         body = t.tr('syncCardPlanBody');
+      case SyncCardKind.syncOff:
+        icon = Icons.sync_disabled;
+        accent = cs.outline;
+        title = t.tr('syncCardOffTitle');
+        body = t.tr('syncCardOffBody').replaceAll('{shop}', shopName ?? '');
+      case SyncCardKind.neverSynced:
+        icon = Icons.cloud_queue;
+        accent = cs.primary;
+        title = t.tr('syncCardNeverTitle');
+        body = t.tr('syncCardNeverBody').replaceAll('{shop}', shopName ?? '');
       case SyncCardKind.noInternet:
         icon = Icons.wifi_off;
         accent = Colors.orange.shade800;

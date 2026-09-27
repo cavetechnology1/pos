@@ -7,29 +7,39 @@ enum SyncCardKind {
   offlineMode,
   signedInNoShop,
   planLacksSync,
+  syncOff,
   noInternet,
   uploading,
+  neverSynced,
   synced,
 }
 
+/// "Synced" is only ever claimed when sync is on, the computer is online,
+/// nothing is waiting and a sync has actually completed.
 SyncCardKind computeSyncCardKind({
   required bool signedIn,
   required bool shopLinked,
   required bool posSyncEnabled,
+  required bool syncOn,
   required bool online,
   required int pendingCount,
+  required DateTime? lastSync,
 }) {
   if (!signedIn) return SyncCardKind.offlineMode;
   if (!shopLinked) return SyncCardKind.signedInNoShop;
   if (!posSyncEnabled) return SyncCardKind.planLacksSync;
+  if (!syncOn) return SyncCardKind.syncOff;
   if (!online) return SyncCardKind.noInternet;
   if (pendingCount > 0) return SyncCardKind.uploading;
+  if (lastSync == null) return SyncCardKind.neverSynced;
   return SyncCardKind.synced;
 }
 
 /// "Sync now" only makes sense when a push/pull can actually happen.
 bool canSyncNow(SyncCardKind kind) =>
-    kind == SyncCardKind.uploading || kind == SyncCardKind.synced;
+    kind == SyncCardKind.uploading ||
+    kind == SyncCardKind.neverSynced ||
+    kind == SyncCardKind.synced;
 
 /// The most recent successful sync of any kind, or null if never synced.
 DateTime? latestSync(CloudSyncStatus? s) {

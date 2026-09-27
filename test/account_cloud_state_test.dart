@@ -9,14 +9,19 @@ SyncCardKind _kind({
   bool signedIn = true,
   bool shopLinked = true,
   bool posSync = true,
+  bool syncOn = true,
   bool online = true,
   int pending = 0,
+  DateTime? lastSync,
+  bool neverSynced = false,
 }) => computeSyncCardKind(
   signedIn: signedIn,
   shopLinked: shopLinked,
   posSyncEnabled: posSync,
+  syncOn: syncOn,
   online: online,
   pendingCount: pending,
+  lastSync: neverSynced ? null : (lastSync ?? DateTime(2026, 9, 27)),
 );
 
 void main() {
@@ -40,6 +45,18 @@ void main() {
       expect(_kind(online: false, pending: 3), SyncCardKind.noInternet);
     });
 
+    test('sync switched off is never shown as synced', () {
+      expect(_kind(syncOn: false), SyncCardKind.syncOff);
+      expect(_kind(syncOn: false, online: false), SyncCardKind.syncOff);
+    });
+
+    test('never synced is not "synced", and offers the first sync', () {
+      expect(_kind(neverSynced: true), SyncCardKind.neverSynced);
+      expect(canSyncNow(SyncCardKind.neverSynced), isTrue);
+      // Offline wins: nothing can sync anyway.
+      expect(_kind(neverSynced: true, online: false), SyncCardKind.noInternet);
+    });
+
     test('online with waiting changes is uploading, otherwise synced', () {
       expect(_kind(pending: 2), SyncCardKind.uploading);
       expect(_kind(), SyncCardKind.synced);
@@ -52,6 +69,7 @@ void main() {
         SyncCardKind.offlineMode,
         SyncCardKind.signedInNoShop,
         SyncCardKind.planLacksSync,
+        SyncCardKind.syncOff,
         SyncCardKind.noInternet,
       ]) {
         expect(canSyncNow(k), isFalse, reason: '$k');

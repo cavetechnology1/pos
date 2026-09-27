@@ -78,6 +78,7 @@ class ShopProfile {
   const ShopProfile({
     this.id = 1,
     required this.name,
+    this.nameAr,
     this.address,
     this.phone,
     this.taxId,
@@ -91,6 +92,9 @@ class ShopProfile {
 
   final int id;
   final String name;
+
+  /// The shop's Arabic name, when it has one.
+  final String? nameAr;
   final String? address;
   final String? phone;
   final String? taxId;
@@ -111,9 +115,15 @@ class ShopProfile {
   /// synced its shop profile.
   final ScaleBarcodeConfig? scaleBarcodeConfig;
 
+  /// The name to show in [arabic] or not: the Arabic name in Arabic when
+  /// there is one, otherwise the main name.
+  String localizedName({required bool arabic}) =>
+      arabic && (nameAr?.trim().isNotEmpty ?? false) ? nameAr!.trim() : name;
+
   factory ShopProfile.fromMap(Map<String, Object?> map) => ShopProfile(
     id: map['id'] as int,
     name: map['name'] as String,
+    nameAr: map['name_ar'] as String?,
     address: map['address'] as String?,
     phone: map['phone'] as String?,
     taxId: map['tax_id'] as String?,
@@ -130,6 +140,7 @@ class ShopProfile {
   Map<String, Object?> toMap() => {
     'id': id,
     'name': name,
+    'name_ar': nameAr,
     'address': address,
     'phone': phone,
     'tax_id': taxId,
@@ -146,6 +157,7 @@ class ShopProfile {
 
   ShopProfile copyWith({
     String? name,
+    String? nameAr,
     String? address,
     String? phone,
     String? taxId,
@@ -158,6 +170,7 @@ class ShopProfile {
   }) => ShopProfile(
     id: id,
     name: name ?? this.name,
+    nameAr: nameAr ?? this.nameAr,
     address: address ?? this.address,
     phone: phone ?? this.phone,
     taxId: taxId ?? this.taxId,
