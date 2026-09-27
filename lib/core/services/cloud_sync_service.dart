@@ -10,6 +10,7 @@ import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/utils/firestore_value.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -494,6 +495,110 @@ class CloudSyncService {
     } catch (e) {
       debugPrint('[CloudSync] updateAccountDisplayName: error $e');
       return (success: false, error: e.toString());
+    }
+  }
+
+  /// The signed-in account's profile as the web's My Account page keeps it
+  /// (Firestore users/{uid}): name in both languages, phone and photo.
+  /// Online only.
+  Future<({Map<String, dynamic>? user, String? error})>
+  fetchAccountDetails() async {
+    try {
+      final token = await _getValidToken();
+      final uid = token == null ? null : uidFromIdToken(token);
+      if (token == null || uid == null) {
+        return (user: null, error: 'Please sign in first.');
+      }
+      final res = await _get(
+        Uri.parse('$_firestoreBase/users/$uid'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (res.statusCode == 404) return (user: <String, dynamic>{}, error: null);
+      if (res.statusCode != 200) {
+        return (user: null, error: 'Could not load your account.');
+      }
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return (
+        user: decodeFirestoreFields(body['fields'] as Map<String, dynamic>?),
+        error: null,
+      );
+    } catch (e) {
+      return (user: null, error: '$e');
+    }
+  }
+
+  /// Saves name (both languages), phone and - when [newPhotoPath] is set -
+  /// a new photo, to the account everywhere (Firebase Auth's display name
+  /// and photo, and the users/{uid} profile the web and mobile show).
+  /// [removePhoto] clears the photo.
+  Future<({bool success, String? error})> saveAccountDetails({
+    required String displayName,
+    String? displayNameAr,
+    String? phoneNumber,
+    String? newPhotoPath,
+    bool removePhoto = false,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      final uid = token == null ? null : uidFromIdToken(token);
+      if (token == null || uid == null) {
+        return (success: false, error: 'Please sign in first.');
+      }
+      String? photoUrl;
+      if (newPhotoPath != null) {
+        photoUrl = await _uploadImage(
+          newPhotoPath,
+          'users/$uid/avatar_${DateTime.now().millisecondsSinceEpoch}'
+          '${p.extension(newPhotoPath).toLowerCase()}',
+          token,
+        );
+        if (photoUrl == null) {
+          return (success: false, error: 'The photo could not be uploaded.');
+        }
+      }
+      final authRes = await _post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'idToken': token,
+          'displayName': displayName,
+          if (photoUrl != null) 'photoUrl': photoUrl,
+          if (removePhoto && photoUrl == null) 'deleteAttribute': ['PHOTO_URL'],
+        }),
+      );
+      if (authRes.statusCode != 200) {
+        final body = jsonDecode(authRes.body) as Map<String, dynamic>;
+        final code =
+            (body['error'] as Map?)?['message'] as String? ?? 'UNKNOWN';
+        return (success: false, error: _friendlyAuthError(code));
+      }
+      final data = <String, dynamic>{
+        'displayName': displayName,
+        'displayNameAr': displayNameAr ?? '',
+        'phoneNumber': phoneNumber ?? '',
+        if (photoUrl != null) 'photoURL': photoUrl,
+        if (removePhoto && photoUrl == null) 'photoURL': '',
+        'updatedAt': DateTime.now(),
+      };
+      final res = await _patch(
+        Uri.parse(
+          '$_firestoreBase/users/$uid?${firestoreUpdateMask(data.keys)}',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'fields': encodeFirestoreFields(data)}),
+      );
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] saveAccountDetails: ${res.statusCode} ${res.body}');
+        return (success: false, error: 'Could not save your account.');
+      }
+      return (success: true, error: null);
+    } catch (e) {
+      return (success: false, error: '$e');
     }
   }
 
@@ -1312,6 +1417,12 @@ class CloudSyncService {
           ((jsonDecode(res.body) as Map<String, dynamic>)['name'] as String)
               .split('/')
               .last;
+      // The new shop starts from this computer's shop: its address, tax ID
+      // and logo go up before linking pulls the shop back down.
+      // A brand-new shop never inherits another shop's sync switch.
+      await _prefs.setBool(_kEnabled, false);
+      await _prefs.setString(_kShopId, shopId);
+      await pushShopProfileToCloud();
       return linkShop(shopId, name);
     } catch (e) {
       debugPrint('[CloudSync] createShop: error $e');
@@ -1319,12 +1430,62 @@ class CloudSyncService {
     }
   }
 
-  /// Updates the linked shop's names and phone online, then locally.
-  /// Online only by design - a shop's own details are account data.
-  Future<({bool success, String? error})> updateShopDetails({
-    required String name,
-    String? nameAr,
-    String? phone,
+  /// Top-level shop fields the desktop Shop page edits - the same ones the
+  /// web and mobile shop settings edit. Saving replaces exactly these, so
+  /// anything else on the shop (plan, owner, currencies...) is untouched.
+  static const shopEditableFields = [
+    'translations',
+    'phoneNumber',
+    'whatsappNumber',
+    'email',
+    'facebookUrl',
+    'instagramUrl',
+    'taxId',
+    'languageConfig',
+    'fulfillmentOptions',
+    'checkoutSettings',
+    'openingHours',
+    'displaySettings',
+    'branding',
+    'stockTrackingEnabled',
+    'scaleBarcodeConfig',
+  ];
+
+  /// The linked shop as plain values (the Shop page edits a copy of this).
+  /// Online only.
+  Future<({Map<String, dynamic>? shop, String? error})>
+  fetchShopDocument() async {
+    try {
+      final token = await _getValidToken();
+      final shopId = await getLinkedShopId();
+      if (token == null || shopId == null) {
+        return (shop: null, error: 'Please sign in first.');
+      }
+      final res = await _get(
+        Uri.parse('$_firestoreBase/shops/$shopId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (res.statusCode != 200) {
+        debugPrint('[CloudSync] fetchShopDocument: ${res.statusCode}');
+        return (shop: null, error: 'Could not load the shop.');
+      }
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return (
+        shop: decodeFirestoreFields(body['fields'] as Map<String, dynamic>?),
+        error: null,
+      );
+    } catch (e) {
+      return (shop: null, error: '$e');
+    }
+  }
+
+  /// Saves the Shop page: [shop] holds [shopEditableFields] (anything else
+  /// in it is ignored). [newLogoPath], when set, is uploaded as the logo.
+  /// Then this computer's copy (name, phone, address, logo, stock and scale
+  /// settings, tax ID) is refreshed from the saved shop.
+  Future<({bool success, String? error})> saveShopDocument(
+    Map<String, dynamic> shop, {
+    String? newLogoPath,
   }) async {
     try {
       final token = await _getValidToken();
@@ -1332,58 +1493,56 @@ class CloudSyncService {
       if (token == null || shopId == null) {
         return (success: false, error: 'Please sign in first.');
       }
-      final mask = [
-        'translations.en.name',
-        if (nameAr != null) 'translations.ar.name',
-        'phoneNumber',
-        'updatedAt',
-      ].map((f) => 'updateMask.fieldPaths=$f').join('&');
+      final data = <String, dynamic>{
+        for (final k in shopEditableFields)
+          if (shop.containsKey(k)) k: shop[k],
+      };
+      if (newLogoPath != null) {
+        final url = await _uploadImage(
+          newLogoPath,
+          'shops/$shopId/logo_${DateTime.now().millisecondsSinceEpoch}'
+          '${p.extension(newLogoPath).toLowerCase()}',
+          token,
+        );
+        if (url == null) {
+          return (success: false, error: 'The logo could not be uploaded.');
+        }
+        data['imageUrl'] = url;
+      }
+      data['updatedAt'] = DateTime.now();
       final res = await _patch(
-        Uri.parse('$_firestoreBase/shops/$shopId?$mask'),
+        Uri.parse(
+          '$_firestoreBase/shops/$shopId?${firestoreUpdateMask(data.keys)}',
+        ),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({
-          'fields': {
-            'translations': {
-              'mapValue': {
-                'fields': {
-                  'en': {
-                    'mapValue': {
-                      'fields': {
-                        'name': {'stringValue': name},
-                      },
-                    },
-                  },
-                  if (nameAr != null)
-                    'ar': {
-                      'mapValue': {
-                        'fields': {
-                          'name': {'stringValue': nameAr},
-                        },
-                      },
-                    },
-                },
-              },
-            },
-            'phoneNumber': {'stringValue': phone ?? ''},
-            'updatedAt': {
-              'timestampValue': DateTime.now().toUtc().toIso8601String(),
-            },
-          },
-        }),
+        body: jsonEncode({'fields': encodeFirestoreFields(data)}),
       );
       if (res.statusCode != 200) {
-        return (success: false, error: 'Could not update the shop online.');
+        debugPrint('[CloudSync] saveShopDocument: ${res.statusCode} ${res.body}');
+        return (success: false, error: 'Could not save the shop online.');
       }
-      await _prefs.setString(_kShopName, name);
+
+      final translations = shop['translations'] as Map? ?? const {};
+      final en = translations['en'] as Map? ?? const {};
+      final ar = translations['ar'] as Map? ?? const {};
+      String pick(String key) {
+        final v = '${en[key] ?? ''}'.trim();
+        return v.isNotEmpty ? v : '${ar[key] ?? ''}'.trim();
+      }
+
+      final name = pick('name');
+      if (name.isNotEmpty) await _prefs.setString(_kShopName, name);
+      final taxId = '${shop['taxId'] ?? ''}'.trim();
       await _db.db.update(
         'shop_profile',
-        {'name': name, 'phone': phone},
+        {'address': pick('address'), 'tax_id': taxId.isEmpty ? null : taxId},
         where: 'id = ?',
         whereArgs: [1],
       );
+      await syncShopProfile();
       return (success: true, error: null);
     } catch (e) {
       return (success: false, error: '$e');
@@ -1714,7 +1873,17 @@ class CloudSyncService {
       final name = _extractName(fields);
       final phone =
           _getString(fields['phone']) ?? _getString(fields['phoneNumber']);
-      final address = _getString(fields['address']);
+      // The web keeps the address per language under translations; older
+      // shops have a flat `address`.
+      final translations = _getMapFields(fields['translations']);
+      String? translated(String lang) {
+        final v = _getString(_getMapFields(translations?[lang])?['address']);
+        return v == null || v.trim().isEmpty ? null : v;
+      }
+
+      final address =
+          translated('en') ?? translated('ar') ?? _getString(fields['address']);
+      final taxId = _getString(fields['taxId']);
       final logoUrl =
           _getString(fields['imageUrl']) ?? // shops.cave.technology field
           _getString(fields['logo']) ??
@@ -1751,6 +1920,7 @@ class CloudSyncService {
       if (name.isNotEmpty) updates['name'] = name;
       if (phone != null) updates['phone'] = phone;
       if (address != null) updates['address'] = address;
+      if (taxId != null) updates['tax_id'] = taxId;
       if (logoUrl != null) updates['cloud_logo_url'] = logoUrl;
       if (localLogoPath != null) updates['logo_path'] = localLogoPath;
       updates['track_stock'] = trackStock ? 1 : 0;
@@ -4591,6 +4761,19 @@ class CloudSyncService {
     String localPath,
     String shopId,
     String token,
+  ) => _uploadImage(
+    localPath,
+    'shops/$shopId/logo_${DateTime.now().millisecondsSinceEpoch}'
+    '${p.extension(localPath).toLowerCase()}',
+    token,
+  );
+
+  /// Uploads a local image to Storage at [objectPath] and returns its
+  /// public download URL, or null on failure.
+  Future<String?> _uploadImage(
+    String localPath,
+    String objectPath,
+    String token,
   ) async {
     try {
       final file = File(localPath);
@@ -4603,8 +4786,6 @@ class CloudSyncService {
         '.webp' => 'image/webp',
         _ => 'image/jpeg',
       };
-      final objectPath =
-          'shops/$shopId/logo_${DateTime.now().millisecondsSinceEpoch}$ext';
       final uploadUrl = Uri.parse(
         'https://firebasestorage.googleapis.com/v0/b/$_storageBucket/o'
         '?name=${Uri.encodeComponent(objectPath)}',
@@ -4620,7 +4801,7 @@ class CloudSyncService {
       );
       if (res.statusCode != 200) {
         debugPrint(
-          '[CloudSync] _uploadShopLogo failed: ${res.statusCode} ${res.body}',
+          '[CloudSync] _uploadImage failed: ${res.statusCode} ${res.body}',
         );
         return null;
       }
@@ -4632,7 +4813,7 @@ class CloudSyncService {
           '$encodedPath?alt=media'
           '${downloadToken != null ? '&token=$downloadToken' : ''}';
     } catch (e) {
-      debugPrint('[CloudSync] _uploadShopLogo: error $e');
+      debugPrint('[CloudSync] _uploadImage: error $e');
       return null;
     }
   }

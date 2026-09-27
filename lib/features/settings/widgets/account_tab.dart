@@ -1,11 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
-import 'shop_section.dart';
+import 'shop_page.dart' show pickShopImage;
 
 /// The single shared Cave account identity: sign in, forgot password, view/
 /// edit profile, change password, sign out. Cloud Sync (shop linking) and
@@ -29,6 +32,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
+  final _nameArCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
   final _currentPasswordCtrl = TextEditingController();
   final _newPasswordCtrl = TextEditingController();
   final _confirmPasswordCtrl = TextEditingController();
@@ -38,7 +43,10 @@ class _AccountTabState extends ConsumerState<AccountTab> {
   bool _obscureNewPassword = true;
   bool _isSigningIn = false;
   bool _isSendingReset = false;
-  bool _isSavingName = false;
+  bool _isSavingProfile = false;
+  bool _profileLoaded = false;
+  String? _newPhotoPath;
+  bool _removePhoto = false;
   bool _isChangingPassword = false;
   bool _isSigningOut = false;
   bool _isSignedIn = false;
@@ -57,6 +65,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _nameCtrl.dispose();
+    _nameArCtrl.dispose();
+    _phoneCtrl.dispose();
     _currentPasswordCtrl.dispose();
     _newPasswordCtrl.dispose();
     _confirmPasswordCtrl.dispose();
@@ -75,12 +85,26 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _isShopLinked = shopLinked;
     });
     if (signedIn) {
+      // The web's My Account profile (users/{uid}) first, then the sign-in
+      // account's own name/photo for accounts that never saved one there.
+      final details = await service.fetchAccountDetails();
       final profile = await service.fetchAccountProfile();
       if (!mounted) return;
-      if (profile.success) {
-        _nameCtrl.text = profile.displayName ?? '';
-        setState(() => _photoUrl = profile.photoUrl);
+      final user = details.user ?? const <String, dynamic>{};
+      String? pick(dynamic a, String? b) {
+        final v = a is String && a.trim().isNotEmpty ? a : b;
+        return v == null || v.trim().isEmpty ? null : v;
       }
+
+      _nameCtrl.text = pick(user['displayName'], profile.displayName) ?? '';
+      _nameArCtrl.text = pick(user['displayNameAr'], null) ?? '';
+      _phoneCtrl.text = pick(user['phoneNumber'], null) ?? '';
+      setState(() {
+        _photoUrl = pick(user['photoURL'], profile.photoUrl);
+        _newPhotoPath = null;
+        _removePhoto = false;
+        _profileLoaded = details.user != null || profile.success;
+      });
     }
   }
 
@@ -129,16 +153,26 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     }
   }
 
-  Future<void> _saveName(AppLocalizations t) async {
+  Future<void> _saveProfile(AppLocalizations t) async {
     final name = _nameCtrl.text.trim();
-    setState(() => _isSavingName = true);
+    if (name.isEmpty) return;
+    String? clean(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+    setState(() => _isSavingProfile = true);
     final result = await ref
         .read(cloudSyncServiceProvider)
-        .updateAccountDisplayName(name);
+        .saveAccountDetails(
+          displayName: name,
+          displayNameAr: clean(_nameArCtrl),
+          phoneNumber: clean(_phoneCtrl),
+          newPhotoPath: _newPhotoPath,
+          removePhoto: _removePhoto,
+        );
     if (!mounted) return;
-    setState(() => _isSavingName = false);
+    setState(() => _isSavingProfile = false);
     if (result.success) {
-      _showSnack(t.tr('accountNameSaved'));
+      _showSnack(t.tr('accountProfileSaved'));
+      await _load();
     } else {
       _showSnack(result.error ?? t.tr('error'), isError: true);
     }
@@ -185,8 +219,11 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       _signedInEmail = null;
       _isShopLinked = false;
       _photoUrl = null;
+      _profileLoaded = false;
     });
     _nameCtrl.clear();
+    _nameArCtrl.clear();
+    _phoneCtrl.clear();
     ref.invalidate(cloudSyncLinkedEmailProvider);
     ref.invalidate(cloudSyncLinkedShopIdProvider);
     ref.invalidate(cloudSyncLinkedShopNameProvider);
@@ -212,7 +249,8 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     if (_isSignedIn) {
       return _SignedInHeader(
         email: _signedInEmail!,
-        photoUrl: _photoUrl,
+        name: _nameCtrl.text,
+        photo: _photoImage(),
         cs: cs,
       );
     }
@@ -231,10 +269,146 @@ class _AccountTabState extends ConsumerState<AccountTab> {
     );
   }
 
+  ImageProvider? _photoImage() {
+    if (_newPhotoPath != null) return FileImage(File(_newPhotoPath!));
+    if (_removePhoto || _photoUrl == null) return null;
+    return NetworkImage(_photoUrl!);
+  }
+
+  Widget _profileCard(AppLocalizations t, bool online) {
+    if (!online) {
+      return SettingsSectionCard(
+        icon: Icons.person_outline,
+        title: t.tr('accountProfile'),
+        child: SettingsOfflineNote(text: t.tr('accountNeedsInternet')),
+      );
+    }
+    if (!_profileLoaded) {
+      return const SettingsSectionCard(child: LinearProgressIndicator());
+    }
+    final photo = _photoImage();
+    return SettingsSectionCard(
+      icon: Icons.person_outline,
+      title: t.tr('accountProfile'),
+      subtitle: t.tr('accountProfileBody'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 36,
+                backgroundImage: photo,
+                onBackgroundImageError: photo == null ? null : (_, _) {},
+                child:
+                    photo == null ? const Icon(Icons.person, size: 36) : null,
+              ),
+              const SizedBox(width: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.upload_outlined, size: 18),
+                    label: Text(t.tr('accountChangePhoto')),
+                    onPressed: () async {
+                      final path = await pickShopImage();
+                      if (path != null) {
+                        setState(() {
+                          _newPhotoPath = path;
+                          _removePhoto = false;
+                        });
+                      }
+                    },
+                  ),
+                  if (photo != null)
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(t.tr('accountRemovePhoto')),
+                      onPressed:
+                          () => setState(() {
+                            _newPhotoPath = null;
+                            _removePhoto = true;
+                          }),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          SettingsFieldPair(
+            first: TextField(
+              controller: _nameCtrl,
+              decoration: InputDecoration(
+                labelText: t.tr('accountDisplayName'),
+                prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            second: TextField(
+              controller: _nameArCtrl,
+              textDirection: TextDirection.rtl,
+              decoration: InputDecoration(
+                labelText: t.tr('accountDisplayNameAr'),
+                prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SettingsFieldPair(
+            first: TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              textAlign: ltrValueAlign(context),
+              decoration: InputDecoration(
+                labelText: t.tr('accountPhone'),
+                prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            second: InputDecorator(
+              decoration: InputDecoration(
+                labelText: t.tr('email'),
+                prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                border: const OutlineInputBorder(),
+                isDense: true,
+                enabled: false,
+              ),
+              child: LtrText(_signedInEmail ?? ''),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton.icon(
+              onPressed: _isSavingProfile ? null : () => _saveProfile(t),
+              icon:
+                  _isSavingProfile
+                      ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                      : const Icon(Icons.save_outlined, size: 18),
+              label: Text(t.tr('accountSaveProfile')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
+    final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
+    final shopName = ref.watch(cloudSyncLinkedShopNameProvider).valueOrNull;
 
     return settingsTabBody(
       embedded: widget.embedded,
@@ -249,55 +423,65 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 
           if (_isSignedIn) ...[
             kSettingsSectionGap,
-            const ShopSection(),
+            _profileCard(t, online),
             kSettingsSectionGap,
             SettingsSectionCard(
-              title: t.tr('accountProfile'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              icon: Icons.storefront_outlined,
+              title: t.tr('accountShopTitle'),
+              child: Row(
                 children: [
-                  TextField(
-                    controller: _nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: t.tr('accountDisplayName'),
-                      prefixIcon: const Icon(Icons.badge_outlined),
-                      isDense: true,
+                  Expanded(
+                    child: Text(
+                      shopName == null || shopName.isEmpty
+                          ? t.tr('accountShopNone')
+                          : shopName,
+                      style:
+                          shopName == null || shopName.isEmpty
+                              ? null
+                              : Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  if (_isSavingName)
-                    const LinearProgressIndicator()
-                  else
-                    OutlinedButton.icon(
-                      onPressed: () => _saveName(t),
-                      icon: const Icon(Icons.save_outlined, size: 16),
-                      label: Text(t.tr('accountSaveName')),
-                    ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.arrow_forward, size: 18),
+                    label: Text(t.tr('accountOpenShop')),
+                    onPressed:
+                        () => Navigator.of(context).pushReplacementNamed(
+                          Routes.settings,
+                          arguments: 'shop',
+                        ),
+                  ),
                 ],
               ),
             ),
             kSettingsSectionGap,
             SettingsSectionCard(
+              icon: Icons.lock_outline,
               title: t.tr('accountChangePassword'),
-              child: _ChangePasswordForm(
-                currentPasswordCtrl: _currentPasswordCtrl,
-                newPasswordCtrl: _newPasswordCtrl,
-                confirmPasswordCtrl: _confirmPasswordCtrl,
-                obscureCurrent: _obscureCurrentPassword,
-                obscureNew: _obscureNewPassword,
-                isChanging: _isChangingPassword,
-                onToggleObscureCurrent:
-                    () => setState(
-                      () => _obscureCurrentPassword = !_obscureCurrentPassword,
-                    ),
-                onToggleObscureNew:
-                    () => setState(
-                      () => _obscureNewPassword = !_obscureNewPassword,
-                    ),
-                onSubmit: () => _changePassword(t),
-                onForgotPassword: () => _forgotPassword(t),
-                t: t,
-              ),
+              subtitle: t.tr('accountSecurityBody'),
+              child:
+                  !online
+                      ? SettingsOfflineNote(text: t.tr('accountNeedsInternet'))
+                      : _ChangePasswordForm(
+                        currentPasswordCtrl: _currentPasswordCtrl,
+                        newPasswordCtrl: _newPasswordCtrl,
+                        confirmPasswordCtrl: _confirmPasswordCtrl,
+                        obscureCurrent: _obscureCurrentPassword,
+                        obscureNew: _obscureNewPassword,
+                        isChanging: _isChangingPassword,
+                        onToggleObscureCurrent:
+                            () => setState(
+                              () =>
+                                  _obscureCurrentPassword =
+                                      !_obscureCurrentPassword,
+                            ),
+                        onToggleObscureNew:
+                            () => setState(
+                              () => _obscureNewPassword = !_obscureNewPassword,
+                            ),
+                        onSubmit: () => _changePassword(t),
+                        onForgotPassword: () => _forgotPassword(t),
+                        t: t,
+                      ),
             ),
             kSettingsSectionGap,
             SettingsSectionCard(
@@ -347,30 +531,52 @@ class _AccountTabState extends ConsumerState<AccountTab> {
 // ── Sub-widgets ──────────────────────────────────────────────────────────────
 
 class _SignedInHeader extends StatelessWidget {
-  const _SignedInHeader({required this.email, required this.cs, this.photoUrl});
+  const _SignedInHeader({
+    required this.email,
+    required this.name,
+    required this.cs,
+    this.photo,
+  });
 
   final String email;
+  final String name;
   final ColorScheme cs;
-  final String? photoUrl;
+  final ImageProvider? photo;
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
     return Row(
       children: [
-        (photoUrl != null && photoUrl!.isNotEmpty)
-            ? CircleAvatar(
-              radius: 11,
-              backgroundColor: cs.primaryContainer,
-              backgroundImage: NetworkImage(photoUrl!),
-              onBackgroundImageError: (_, __) {},
-            )
-            : Icon(Icons.account_circle, color: cs.primary, size: 22),
-        const SizedBox(width: 8),
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: cs.primaryContainer,
+          backgroundImage: photo,
+          onBackgroundImageError: photo == null ? null : (_, _) {},
+          child:
+              photo == null
+                  ? Icon(Icons.person, color: cs.onPrimaryContainer)
+                  : null,
+        ),
+        const SizedBox(width: 14),
         Expanded(
-          child: Text(
-            email,
-            style: TextStyle(fontWeight: FontWeight.w600, color: cs.primary),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (name.isNotEmpty)
+                Text(
+                  name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              LtrText(email, style: TextStyle(color: cs.onSurfaceVariant)),
+            ],
           ),
+        ),
+        SettingsStatusChip(
+          label: t.tr('accountSignedInChip'),
+          icon: Icons.verified_user_outlined,
         ),
       ],
     );

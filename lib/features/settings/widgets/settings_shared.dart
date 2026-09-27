@@ -9,11 +9,19 @@ class SettingsSectionCard extends StatelessWidget {
     required this.child,
     this.title,
     this.subtitle,
+    this.icon,
+    this.trailing,
   });
 
   final Widget child;
   final String? title;
   final String? subtitle;
+
+  /// Shown before the title, in the theme's primary color.
+  final IconData? icon;
+
+  /// Shown at the end of the title row (e.g. a status chip).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -24,11 +32,26 @@ class SettingsSectionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (title != null) ...[
-              Text(
-                title!,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (trailing != null) trailing!,
+                ],
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
@@ -62,4 +85,99 @@ Widget settingsTabBody({
       ),
     ),
   );
+}
+
+/// Two form fields side by side on a wide page, stacked on a narrow one.
+class SettingsFieldPair extends StatelessWidget {
+  const SettingsFieldPair({
+    super.key,
+    required this.first,
+    required this.second,
+  });
+
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 520) {
+          return Column(children: [first, const SizedBox(height: 12), second]);
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            Expanded(child: second),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A small colored label, e.g. "Connected" / "On this computer only".
+class SettingsStatusChip extends StatelessWidget {
+  const SettingsStatusChip({
+    super.key,
+    required this.label,
+    required this.icon,
+    this.positive = true,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = positive ? Colors.green.shade700 : cs.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: (positive ? Colors.green : cs.outline).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A note shown in place of an online-only form while offline.
+class SettingsOfflineNote extends StatelessWidget {
+  const SettingsOfflineNote({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 20, color: cs.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
 }

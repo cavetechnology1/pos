@@ -105,7 +105,7 @@ void main() {
     expect(find.text('Subscription'), findsWidgets);
     expect(find.text('Cloud Sync'), findsWidgets);
     for (final label in [
-      'Shop Branding',
+      'Shop',
       'Currencies',
       'Users & Roles',
       'Backup & Restore',
@@ -121,14 +121,16 @@ void main() {
     await tester.pumpWidget(_host('manager'));
     await _settle(tester);
 
-    expect(find.text('Shop Branding'), findsOneWidget);
+    expect(find.text('Shop'), findsOneWidget);
     expect(find.text('Hardware'), findsOneWidget);
     expect(find.text('Subscription'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Users & Roles'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     // Lands on the first page it's allowed to see, not a blank screen.
-    expect(find.text('Upload Logo'), findsWidgets);
+    expect(find.text('Shop details'), findsWidgets);
+    // Connecting the shop to a Cave account is the owner's call.
+    expect(find.text('Go to Account'), findsNothing);
   });
 
   testWidgets('cashier only gets Look & language, and lands there directly', (tester) async {
@@ -138,7 +140,7 @@ void main() {
 
     expect(find.text('Subscription'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
-    expect(find.text('Shop Branding'), findsNothing);
+    expect(find.text('Shop'), findsNothing);
     expect(find.text('Users & Roles'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     expect(find.text('Language'), findsOneWidget);
@@ -152,7 +154,7 @@ void main() {
 
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pump();
-    expect(find.text('Shop Branding'), findsNothing);
+    expect(find.text('Shop'), findsNothing);
     expect(find.text('Language'), findsWidgets);
   });
 }

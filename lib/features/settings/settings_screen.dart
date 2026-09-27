@@ -12,13 +12,13 @@ import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
 import 'widgets/appearance_tab.dart';
 import 'widgets/backup_tab.dart';
-import 'widgets/branding_tab.dart';
 import 'widgets/currency_tab.dart';
 import 'widgets/font_settings_tab.dart';
 import 'widgets/hardware_tab.dart';
 import 'widgets/language_tab.dart';
 import 'widgets/others_tab.dart';
 import 'widgets/receipt_customization_tab.dart';
+import 'widgets/shop_page.dart';
 
 /// Ids other screens can pass as the route argument to open a specific page
 /// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
@@ -29,7 +29,11 @@ abstract final class SettingsPages {
 
   /// The former combined Account & Cloud page; old links land on Account.
   static const legacyAccountCloud = 'accountCloud';
-  static const branding = 'branding';
+  /// The one shop page (details, and its Cave account connection).
+  static const shop = 'shop';
+
+  /// The former Shop Branding page; old links land on Shop.
+  static const legacyBranding = 'branding';
   static const currencies = 'currencies';
   static const users = 'users';
   static const receipt = 'receipt';
@@ -84,10 +88,10 @@ final _groups = <_GroupDef>[
   ]),
   _GroupDef('settingsGroupShop', [
     _PageDef(
-      SettingsPages.branding,
-      'shopBranding',
+      SettingsPages.shop,
+      'shop',
       Icons.storefront_outlined,
-      () => const BrandingTab(),
+      () => const ShopPage(),
       Permission.manageShopSettings,
     ),
     _PageDef(
@@ -189,10 +193,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // deep link or a stale saved id just falls back to the first visible
     // page instead of showing a page a cashier/manager isn't allowed to see.
     final requested = widget.initialPage;
-    _selected =
-        requested == null || requested == SettingsPages.legacyAccountCloud
-            ? SettingsPages.account
-            : requested;
+    _selected = switch (requested) {
+      null || SettingsPages.legacyAccountCloud => SettingsPages.account,
+      SettingsPages.legacyBranding => SettingsPages.shop,
+      _ => requested,
+    };
   }
 
   static const double _sidebarWidth = 236;

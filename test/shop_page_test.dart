@@ -1,0 +1,115 @@
+// Settings > Shop with providers overridden (no database/network): one
+// shop either way. Not connected, it's edited here, offline, and saving
+// keeps what the form doesn't show. Connected but offline, it's shown
+// read-only with a "needs internet" note.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/shop_service.dart';
+import 'package:cave_pos/features/settings/widgets/shop_page.dart';
+
+class _FakeShopService extends ShopService {
+  _FakeShopService(this.profile);
+  ShopProfile profile;
+
+  @override
+  Future<ShopProfile> getProfile() async => profile;
+
+  @override
+  Future<void> updateProfile(ShopProfile profile) async =>
+      this.profile = profile;
+}
+
+const _profile = ShopProfile(
+  name: 'Corner Shop',
+  address: 'Hamra',
+  phone: '+961 70 123 456',
+  taxId: '123',
+  baseCurrency: 'LBP',
+  receiptFooter: 'Thanks!',
+  trackStock: true,
+);
+
+Widget _host(
+  _FakeShopService shops, {
+  String? email,
+  String? shopId,
+  bool online = true,
+}) {
+  return ProviderScope(
+    overrides: [
+      shopServiceProvider.overrideWithValue(shops),
+      currentUserProvider.overrideWith(
+        (ref) => const UserSession(
+          id: 1,
+          username: 'owner',
+          displayName: 'Owner',
+          role: 'owner',
+        ),
+      ),
+      cloudSyncLinkedEmailProvider.overrideWith((_) async => email),
+      cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
+      cloudSyncLinkedShopNameProvider.overrideWith((_) async => 'Corner Shop'),
+      isOnlineProvider.overrideWith((_) => Stream.value(online)),
+    ],
+    child: const MaterialApp(
+      localizationsDelegates: [AppLocalizations.delegate],
+      supportedLocales: supportedLocales,
+      home: Scaffold(body: ShopPage()),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('not connected: edited here, and saving keeps hidden settings', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1400));
+    final shops = _FakeShopService(_profile);
+    await tester.pumpWidget(_host(shops));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This computer only'), findsOneWidget);
+    expect(find.text('Go to Account'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Corner Shop'),
+      'Corner Shop 2',
+    );
+    await tester.tap(find.text('Save Shop Profile'));
+    await tester.pumpAndSettle();
+
+    expect(shops.profile.name, 'Corner Shop 2');
+    expect(shops.profile.baseCurrency, 'LBP');
+    expect(shops.profile.receiptFooter, 'Thanks!');
+    expect(shops.profile.trackStock, isTrue);
+    expect(shops.profile.phone, '+961 70 123 456');
+  });
+
+  testWidgets('connected but offline: read-only with a needs-internet note', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1400));
+    await tester.pumpWidget(
+      _host(
+        _FakeShopService(_profile),
+        email: 'rita@example.com',
+        shopId: 'shop1',
+        online: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Connected'), findsOneWidget);
+    expect(
+      find.textContaining('Editing your shop needs the internet'),
+      findsOneWidget,
+    );
+    expect(find.text('Corner Shop'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+}

@@ -731,7 +731,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
         onChangeShop:
             () => Navigator.of(
               context,
-            ).pushReplacementNamed(Routes.settings, arguments: 'account'),
+            ).pushReplacementNamed(Routes.settings, arguments: 'shop'),
         t: t,
         cs: cs,
       );

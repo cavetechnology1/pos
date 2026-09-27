@@ -1,26 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 
-/// Account > Your shop. Everything paid (the desktop app, sync, the online
-/// store) belongs to a shop, so after signing in the owner picks one of
-/// their shops or creates one from this computer's details. Linking a shop
-/// only fetches its plan and details - it never starts syncing sales or
-/// products (that's Cloud Sync, and needs a plan with sync).
-/// Needs the internet; the till keeps working offline either way.
-class ShopSection extends ConsumerStatefulWidget {
-  const ShopSection({super.key});
+/// Top of Settings > Shop: whether this computer's one shop is connected to
+/// the owner's Cave account. Not connected, the shop lives only here and is
+/// edited offline. Connected, it IS the Cave shop (the same one on the web
+/// and mobile): its plan decides the license, and it's edited online.
+/// Connecting means choosing one of the account's shops or creating one
+/// from this computer's details. It never starts syncing sales or products
+/// (that's Cloud Sync, and needs a plan with sync).
+class ShopConnectionCard extends ConsumerStatefulWidget {
+  const ShopConnectionCard({super.key});
 
   @override
-  ConsumerState<ShopSection> createState() => _ShopSectionState();
+  ConsumerState<ShopConnectionCard> createState() => _ShopConnectionCardState();
 }
 
-class _ShopSectionState extends ConsumerState<ShopSection> {
+class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
   bool _choosing = false;
   bool _busy = false;
   Future<List<CloudSyncShop>>? _shops;
@@ -64,7 +67,9 @@ class _ShopSectionState extends ConsumerState<ShopSection> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          result.success ? t.tr('shopLinkedDone') : (result.error ?? t.tr('error')),
+          result.success
+              ? t.tr('shopLinkedDone')
+              : (result.error ?? t.tr('error')),
         ),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
@@ -74,44 +79,49 @@ class _ShopSectionState extends ConsumerState<ShopSection> {
 
   Future<void> _use(CloudSyncShop shop) async {
     final t = AppLocalizations.of(context);
-    final currentId = await ref.read(cloudSyncServiceProvider).getLinkedShopId();
-    final syncing = await ref.read(cloudSyncServiceProvider).isSyncEnabled();
+    final service = ref.read(cloudSyncServiceProvider);
+    final currentId = await service.getLinkedShopId();
+    final syncing = await service.isSyncEnabled();
     if (!mounted) return;
-    if (currentId != null && currentId != shop.shopId && syncing) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder:
-            (ctx) => AlertDialog(
-              title: Text(t.tr('cloudSyncSwitchShop')),
-              content: Text(t.tr('shopSwitchStopsSync')),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(t.tr('cancel')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(t.tr('cloudSyncSwitchShop')),
-                ),
-              ],
+    final ok = await showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(
+              t.tr('shopUseThisTitle').replaceAll('{shop}', shop.name),
             ),
-      );
-      if (ok != true) return;
-    }
-    await _run(
-      () => ref.read(cloudSyncServiceProvider).linkShop(shop.shopId, shop.name),
+            content: Text(
+              currentId != null && currentId != shop.shopId && syncing
+                  ? '${t.tr('shopUseThisBody')}\n\n${t.tr('shopSwitchStopsSync')}'
+                  : t.tr('shopUseThisBody'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('shopUseThis')),
+              ),
+            ],
+          ),
     );
+    if (ok != true) return;
+    await _run(() => service.linkShop(shop.shopId, shop.name));
   }
 
   Future<void> _create() async {
     final profile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
-    final details = await showDialog<_ShopDetails>(
+    final details = await showDialog<_NewShopDetails>(
       context: context,
       builder:
-          (_) => _ShopDetailsDialog(
-            titleKey: 'shopCreateTitle',
-            initial: _ShopDetails(name: profile.name, phone: profile.phone ?? ''),
+          (_) => _NewShopDialog(
+            initial: _NewShopDetails(
+              name: profile.name,
+              phone: profile.phone ?? '',
+            ),
           ),
     );
     if (details == null) return;
@@ -127,104 +137,75 @@ class _ShopSectionState extends ConsumerState<ShopSection> {
     );
   }
 
-  Future<void> _edit(String currentName) async {
-    final t = AppLocalizations.of(context);
-    final profile = await ref.read(shopServiceProvider).getProfile();
-    if (!mounted) return;
-    final details = await showDialog<_ShopDetails>(
-      context: context,
-      builder:
-          (_) => _ShopDetailsDialog(
-            titleKey: 'shopEditTitle',
-            initial: _ShopDetails(name: currentName, phone: profile.phone ?? ''),
-          ),
-    );
-    if (details == null) return;
-    setState(() => _busy = true);
-    final r = await ref
-        .read(cloudSyncServiceProvider)
-        .updateShopDetails(
-          name: details.name,
-          nameAr: details.nameAr,
-          phone: details.phone,
-        );
-    if (!mounted) return;
-    setState(() => _busy = false);
-    _invalidate();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(r.success ? t.tr('shopProfileSaved') : (r.error ?? t.tr('error'))),
-        backgroundColor:
-            r.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
+    final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
     final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
-    final shopName = ref.watch(cloudSyncLinkedShopNameProvider).valueOrNull;
+    final signedIn = email != null && email.isNotEmpty;
     final linked = shopId != null && shopId.isNotEmpty;
+    // Connecting or switching the Cave shop is the owner's call (the same
+    // permission as Account); managers see the status only.
+    final canConnect = roleCan(
+      ref.watch(currentUserProvider)?.role,
+      Permission.manageAccountAndCloud,
+    );
+
+    final chip =
+        linked
+            ? SettingsStatusChip(
+              label: t.tr('shopConnected'),
+              icon: Icons.cloud_done_outlined,
+            )
+            : SettingsStatusChip(
+              label: t.tr('shopLocalOnly'),
+              icon: Icons.computer_outlined,
+              positive: false,
+            );
 
     Widget body;
-    if (!online) {
-      body = Text(
-        linked
-            ? t.tr('shopOfflineLinked').replaceAll('{shop}', shopName ?? '')
-            : t.tr('shopOfflineNone'),
-      );
-    } else if (_busy) {
+    if (_busy) {
       body = const LinearProgressIndicator();
-    } else if (linked && !_choosing) {
+    } else if (!canConnect) {
+      body = Text(t.tr(linked ? 'shopConnectedBody' : 'shopLocalOnlyOwner'));
+    } else if (!signedIn) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.storefront_outlined),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  shopName ?? '',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
+          Text(t.tr('shopLocalOnlyBody')),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: Text(t.tr('shopEditDetails')),
-                onPressed: () => _edit(shopName ?? ''),
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.swap_horiz, size: 16),
-                label: Text(t.tr('cloudSyncChangeShop')),
-                onPressed: _startChoosing,
-              ),
-            ],
+          OutlinedButton.icon(
+            icon: const Icon(Icons.login, size: 18),
+            label: Text(t.tr('goToAccount')),
+            onPressed:
+                () => Navigator.of(
+                  context,
+                ).pushReplacementNamed(Routes.settings, arguments: 'account'),
           ),
         ],
+      );
+    } else if (!online) {
+      body = SettingsOfflineNote(
+        text: t.tr(linked ? 'shopOfflineLinked' : 'shopOfflineNone'),
       );
     } else if (!_choosing) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t.tr('shopNoneBody')),
+          Text(t.tr(linked ? 'shopConnectedBody' : 'shopNoneBody')),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            icon: const Icon(Icons.store_mall_directory_outlined),
-            label: Text(t.tr('shopChooseOrCreate')),
-            onPressed: _startChoosing,
-          ),
+          linked
+              ? TextButton.icon(
+                icon: const Icon(Icons.swap_horiz, size: 18),
+                label: Text(t.tr('cloudSyncChangeShop')),
+                onPressed: _startChoosing,
+              )
+              : FilledButton.icon(
+                icon: const Icon(Icons.link, size: 18),
+                label: Text(t.tr('shopChooseOrCreate')),
+                onPressed: _startChoosing,
+              ),
         ],
       );
     } else {
@@ -239,31 +220,48 @@ class _ShopSectionState extends ConsumerState<ShopSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (shops.isNotEmpty) ...[
-                Text(t.tr('shopYourShops')),
+                Text(
+                  t.tr('shopYourShops'),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
                 const SizedBox(height: 6),
                 for (final s in shops)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    elevation: 0,
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.5),
                     child: ListTile(
                       leading: const Icon(Icons.storefront_outlined),
                       title: Text(s.name),
-                      trailing: FilledButton.tonal(
-                        onPressed: s.shopId == shopId ? null : () => _use(s),
-                        child: Text(
-                          t.tr(s.shopId == shopId ? 'shopInUse' : 'shopUseThis'),
-                        ),
-                      ),
+                      trailing:
+                          s.shopId == shopId
+                              ? SettingsStatusChip(
+                                label: t.tr('shopInUse'),
+                                icon: Icons.check,
+                              )
+                              : FilledButton.tonal(
+                                onPressed: () => _use(s),
+                                child: Text(t.tr('shopUseThis')),
+                              ),
                     ),
                   ),
                 const SizedBox(height: 8),
               ],
-              OutlinedButton.icon(
-                icon: const Icon(Icons.add_business_outlined),
-                label: Text(t.tr('shopCreateNew')),
-                onPressed: _create,
-              ),
-              TextButton(
-                onPressed: () => setState(() => _choosing = false),
-                child: Text(t.tr('cancel')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.add_business_outlined, size: 18),
+                    label: Text(t.tr('shopCreateNew')),
+                    onPressed: _create,
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _choosing = false),
+                    child: Text(t.tr('cancel')),
+                  ),
+                ],
               ),
             ],
           );
@@ -272,30 +270,30 @@ class _ShopSectionState extends ConsumerState<ShopSection> {
     }
 
     return SettingsSectionCard(
-      title: t.tr('shopSectionTitle'),
-      subtitle: t.tr('shopSectionBody'),
+      icon: Icons.cloud_outlined,
+      title: t.tr('shopConnectionTitle'),
+      trailing: chip,
       child: body,
     );
   }
 }
 
-class _ShopDetails {
-  const _ShopDetails({required this.name, this.nameAr, this.phone = ''});
+class _NewShopDetails {
+  const _NewShopDetails({required this.name, this.nameAr, this.phone = ''});
   final String name;
   final String? nameAr;
   final String phone;
 }
 
-class _ShopDetailsDialog extends StatefulWidget {
-  const _ShopDetailsDialog({required this.titleKey, required this.initial});
-  final String titleKey;
-  final _ShopDetails initial;
+class _NewShopDialog extends StatefulWidget {
+  const _NewShopDialog({required this.initial});
+  final _NewShopDetails initial;
 
   @override
-  State<_ShopDetailsDialog> createState() => _ShopDetailsDialogState();
+  State<_NewShopDialog> createState() => _NewShopDialogState();
 }
 
-class _ShopDetailsDialogState extends State<_ShopDetailsDialog> {
+class _NewShopDialogState extends State<_NewShopDialog> {
   late final _name = TextEditingController(text: widget.initial.name);
   late final _nameAr = TextEditingController(text: widget.initial.nameAr ?? '');
   late final _phone = TextEditingController(text: widget.initial.phone);
@@ -312,23 +310,30 @@ class _ShopDetailsDialogState extends State<_ShopDetailsDialog> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(t.tr(widget.titleKey)),
+      title: Text(t.tr('shopCreateTitle')),
       content: SizedBox(
-        width: 380,
+        width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              t.tr('shopCreateBody'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: _name,
+              autofocus: true,
               decoration: InputDecoration(labelText: t.tr('shopNameEn')),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             TextField(
               controller: _nameAr,
               textDirection: TextDirection.rtl,
               decoration: InputDecoration(labelText: t.tr('shopNameAr')),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
@@ -349,14 +354,15 @@ class _ShopDetailsDialogState extends State<_ShopDetailsDialog> {
             if (_name.text.trim().isEmpty) return;
             Navigator.pop(
               context,
-              _ShopDetails(
+              _NewShopDetails(
                 name: _name.text.trim(),
-                nameAr: _nameAr.text.trim().isEmpty ? null : _nameAr.text.trim(),
+                nameAr:
+                    _nameAr.text.trim().isEmpty ? null : _nameAr.text.trim(),
                 phone: _phone.text.trim(),
               ),
             );
           },
-          child: Text(t.tr('save')),
+          child: Text(t.tr('shopCreateNew')),
         ),
       ],
     );

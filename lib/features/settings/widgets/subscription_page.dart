@@ -44,8 +44,8 @@ class SubscriptionPage extends ConsumerWidget {
               else if (!linked)
                 _Pointer(
                   text: t.tr('subChooseShopFirst'),
-                  button: t.tr('goToAccount'),
-                  page: 'account',
+                  button: t.tr('accountOpenShop'),
+                  page: 'shop',
                 )
               else if (!online)
                 Card(

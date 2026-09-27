@@ -1,6 +1,6 @@
 // Settings > Subscription with providers overridden (no database/network):
 // the shop's one plan. Signed out asks to sign in; no shop points to
-// Account; offline shows what the saved license allows plus "needs
+// Shop; offline shows what the saved license allows plus "needs
 // internet"; online lists the shop's payments.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,11 +68,11 @@ void main() {
     expect(find.text('Payment history'), findsNothing);
   });
 
-  testWidgets('signed in without a shop points to Account', (tester) async {
+  testWidgets('signed in without a shop points to the Shop page', (tester) async {
     await tester.pumpWidget(_host(email: 'rita@example.com'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Go to Account'), findsOneWidget);
+    expect(find.text('Open shop settings'), findsOneWidget);
   });
 
   testWidgets('offline: the saved license still shows what is allowed', (tester) async {
