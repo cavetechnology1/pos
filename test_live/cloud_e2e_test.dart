@@ -365,6 +365,16 @@ void main() {
     // ── Plans: trial once, cash request blocks, cancel keeps the record ──
     final plans = await cloud.fetchShopPlans(shopId!);
     expect(plans.map((p) => p.id), contains(_trialPlanId));
+    // The two independent desktop plans are for sale and unlock this app.
+    for (final id in ['pos-desktop-monthly', 'pos-desktop-yearly']) {
+      final posPlan = plans.firstWhere((p) => p.id == id);
+      expect(posPlan.features, containsAll(['DESKTOP_POS', 'DESKTOP_SYNC']));
+      expect(posPlan.productLimit, isNull, reason: 'unlimited');
+    }
+    expect(
+      plans.firstWhere((p) => p.id == 'pos-desktop-yearly').billingCycle,
+      'yearly',
+    );
     expect(plans.map((p) => p.id), isNot(contains(_fullPlanId)),
         reason: 'custom plan for other shops hidden');
     await cloud.activateFreePlan(shopId: shopId!, planId: _trialPlanId);

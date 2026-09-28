@@ -978,6 +978,10 @@ class CloudSyncService {
   /// Plans the owner can buy for the online store - the same list mobile's
   /// subscription page offers (active plans, plus custom plans assigned to
   /// this shop), minus free ones, which can't be paid for.
+  /// Plans store "unlimited" as 0 (or -1); in the app that's null.
+  static int? _limitOrNull(int? limit) =>
+      limit == null || limit <= 0 ? null : limit;
+
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({
       'from': [
@@ -1008,8 +1012,8 @@ class CloudSyncService {
           currency: _getString(fields['currency']) ?? 'USD',
           billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
           tier: _getString(fields['tier']) ?? 'common',
-          productLimit: _getInt(limitsFields['products']),
-          customerLimit: _getInt(limitsFields['customers']),
+          productLimit: _limitOrNull(_getInt(limitsFields['products'])),
+          customerLimit: _limitOrNull(_getInt(limitsFields['customers'])),
           isTrial: _getBool(fields['isTrial']) ?? false,
         ),
       );
