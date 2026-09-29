@@ -242,6 +242,16 @@ class CloudSyncService {
   // its own explicit timeout.
   static const _networkTimeout = Duration(seconds: 15);
 
+  /// The `updateMask` query for a PATCH that should change only
+  /// [fieldPaths]. Without one Firestore replaces the whole document,
+  /// erasing every field this app doesn't send: product photos and
+  /// variations, the Arabic name, anything added on the web or mobile.
+  /// A path listed here but missing from the body is deleted.
+  @visibleForTesting
+  static String updateMaskQuery(Iterable<String> fieldPaths) => fieldPaths
+      .map((path) => 'updateMask.fieldPaths=${Uri.encodeQueryComponent(path)}')
+      .join('&');
+
   /// Every request goes through [_send]: a timeout, and any failure to
   /// reach Cave at all (no internet, DNS, timeout, connection reset)
   /// becomes one [CloudUnreachable] - whose text, NETWORK_UNAVAILABLE, the
@@ -3240,9 +3250,8 @@ class CloudSyncService {
   /// Pushes a locally created/edited category to Firestore `/categories`.
   /// Categories/brands aren't plan-limited resources (unlike products/
   /// customers), so there's no [_canCreateResource] gate here - and
-  /// unlike customers, nothing else ever writes computed fields onto a
-  /// category doc, so a full-document PATCH (no updateMask) is safe,
-  /// matching [pushCurrencyToCloud]'s pattern.
+  /// updates are masked to the fields the desktop manages (see
+  /// [updateMaskQuery]) so the web's Arabic name and image survive.
   Future<bool> pushCategoryToCloud(int localId) async {
     try {
       final token = await _getValidToken();
@@ -3264,6 +3273,20 @@ class CloudSyncService {
       final fields = <String, dynamic>{
         'shopId': {'stringValue': shopId},
         'name': {'stringValue': cat['name'] as String? ?? ''},
+        // The web and mobile read the name from translations first.
+        'translations': {
+          'mapValue': {
+            'fields': {
+              'en': {
+                'mapValue': {
+                  'fields': {
+                    'name': {'stringValue': cat['name'] as String? ?? ''},
+                  },
+                },
+              },
+            },
+          },
+        },
         'imageUrl':
             (cat['image_url'] as String?)?.isNotEmpty == true
                 ? {'stringValue': cat['image_url'] as String}
@@ -3276,8 +3299,13 @@ class CloudSyncService {
       };
 
       if (cloudId != null && cloudId.isNotEmpty) {
+        // Leaves the Arabic name and anything else set elsewhere alone.
+        final mask = updateMaskQuery([
+          ...fields.keys.where((k) => k != 'translations'),
+          'translations.en.name',
+        ]);
         final res = await _patch(
-          Uri.parse('$_firestoreBase/categories/$cloudId'),
+          Uri.parse('$_firestoreBase/categories/$cloudId?$mask'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
@@ -3341,6 +3369,20 @@ class CloudSyncService {
       final fields = <String, dynamic>{
         'shopId': {'stringValue': shopId},
         'name': {'stringValue': brand['name'] as String? ?? ''},
+        // The web and mobile read the name from translations first.
+        'translations': {
+          'mapValue': {
+            'fields': {
+              'en': {
+                'mapValue': {
+                  'fields': {
+                    'name': {'stringValue': brand['name'] as String? ?? ''},
+                  },
+                },
+              },
+            },
+          },
+        },
         'imageUrl':
             (brand['image_url'] as String?)?.isNotEmpty == true
                 ? {'stringValue': brand['image_url'] as String}
@@ -3353,8 +3395,13 @@ class CloudSyncService {
       };
 
       if (cloudId != null && cloudId.isNotEmpty) {
+        // Leaves the Arabic name and anything else set elsewhere alone.
+        final mask = updateMaskQuery([
+          ...fields.keys.where((k) => k != 'translations'),
+          'translations.en.name',
+        ]);
         final res = await _patch(
-          Uri.parse('$_firestoreBase/brands/$cloudId'),
+          Uri.parse('$_firestoreBase/brands/$cloudId?$mask'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
@@ -4576,13 +4623,32 @@ class CloudSyncService {
       String resultCloudId;
       if (cloudId != null && cloudId.isNotEmpty) {
         // Update existing
+        // Only the fields the desktop manages. Photos, variations and the
+        // Arabic name/description set on the web or mobile stay as they are
+        // (the desktop has no Arabic text to send - `ar` is blank here).
+        final translations = fields['translations'] as Map<String, dynamic>;
+        final english =
+            ((translations['mapValue'] as Map)['fields'] as Map)['en'];
+        final patchFields = Map<String, dynamic>.of(fields)
+          ..['translations'] = {
+            'mapValue': {
+              'fields': {'en': english},
+            },
+          };
+        final mask = updateMaskQuery([
+          ...fields.keys.where((k) => k != 'translations'),
+          // Listed even when absent so a removed discount is cleared.
+          if (!fields.containsKey('discountPrice')) 'discountPrice',
+          'translations.en.name',
+          'translations.en.description',
+        ]);
         final res = await _patch(
-          Uri.parse('$_firestoreBase/products/$cloudId'),
+          Uri.parse('$_firestoreBase/products/$cloudId?$mask'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
           },
-          body: jsonEncode({'fields': fields}),
+          body: jsonEncode({'fields': patchFields}),
         );
         if (res.statusCode != 200) {
           debugPrint('[CloudSync] pushProduct PATCH failed: ${res.statusCode}');

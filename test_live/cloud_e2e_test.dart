@@ -552,6 +552,7 @@ void main() {
             'ar': {'name': 'كنافة'},
           },
           'price': 3.0,
+          'imageUrl': 'https://example.com/knefeh.jpg',
           'isPublished': true,
           'isAvailable': true,
           'createdAt': DateTime.now(),
@@ -567,6 +568,21 @@ void main() {
       isTrue,
     );
     step('a product added online is pulled down');
+
+    // Editing it on the desktop changes only what the desktop manages:
+    // the photo and Arabic name added online survive the upload.
+    final knefeh = (await products.listProducts()).firstWhere(
+      (p) => p.name.contains('Knefeh'),
+    );
+    await products.update(knefeh.copyWith(sellPrice: 3.5));
+    final knefehDoc = await _getDoc(
+      'products/${(jsonDecode(webProduct.body)['name'] as String).split('/').last}',
+    );
+    expect(knefehDoc?['price'], 3.5, reason: '$knefehDoc');
+    expect(knefehDoc?['imageUrl'], 'https://example.com/knefeh.jpg');
+    expect(knefehDoc?['translations']?['ar']?['name'], 'كنافة');
+    expect(knefehDoc?['translations']?['en']?['name'], 'Web Knefeh');
+    step('a desktop edit keeps the photo and Arabic name added online');
 
     // ── Payment history and invoices ──
     payments = await cloud.fetchShopPayments(shopId!);
