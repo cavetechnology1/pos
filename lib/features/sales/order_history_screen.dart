@@ -36,6 +36,9 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
         return t.tr('cash');
       case 'card':
         return t.tr('card');
+      case 'whish':
+      case 'whish_pay':
+        return t.tr('whish');
       case 'due':
         return t.tr('due');
       case 'split':

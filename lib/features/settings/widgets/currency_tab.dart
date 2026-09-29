@@ -504,6 +504,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                           currentProfile.copyWith(baseCurrency: v),
                         );
                     ref.invalidate(shopProfileProvider);
+                    ref.invalidate(whishSettingsProvider);
                     ref.invalidate(posDisplayCurrencyProvider);
                   },
                 ),

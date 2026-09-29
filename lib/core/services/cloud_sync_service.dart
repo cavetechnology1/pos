@@ -10,6 +10,7 @@ import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
@@ -1635,6 +1636,7 @@ class CloudSyncService {
     'branding',
     'stockTrackingEnabled',
     'scaleBarcodeConfig',
+    'paymentSettings',
   ];
 
   /// The linked shop as plain values (the Shop page edits a copy of this).
@@ -1733,6 +1735,48 @@ class CloudSyncService {
     } catch (e) {
       return (success: false, error: '$e');
     }
+  }
+
+  /// Uploads an image picked here (e.g. the shop's Whish QR) to the linked
+  /// shop's Storage folder; returns its public URL, or null.
+  Future<String?> uploadShopImage(String localPath, String name) async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return null;
+    return _uploadImage(
+      localPath,
+      'shops/$shopId/${name}_${DateTime.now().millisecondsSinceEpoch}'
+      '${p.extension(localPath).toLowerCase()}',
+      token,
+    );
+  }
+
+  /// Connects the linked shop's own Whish Pay merchant account: the keys go
+  /// to the saveShopWhishPay function, which checks them with Whish and
+  /// keeps them server-side (never on this computer). Returns the summary
+  /// the shop shows ({env, channelLast4}).
+  Future<Map<String, dynamic>> connectWhishPay({
+    required String channel,
+    required String secret,
+    required String websiteUrl,
+    required String env,
+  }) async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) throw Exception('No linked shop.');
+    return _callFunction('saveShopWhishPay', {
+      'shopId': shopId,
+      'channel': channel,
+      'secret': secret,
+      'websiteUrl': websiteUrl,
+      'env': env,
+    });
+  }
+
+  /// Disconnects Whish Pay; the keys are deleted server-side.
+  Future<void> disconnectWhishPay() async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) throw Exception('No linked shop.');
+    await _callFunction('removeShopWhishPay', {'shopId': shopId});
   }
 
   /// Starts syncing this computer's products, customers and sales with the
@@ -2102,6 +2146,8 @@ class CloudSyncService {
         }
       }
 
+      await _syncWhishSettings(fields['paymentSettings']);
+
       // Update shop_profile in SQLite
       final updates = <String, Object?>{};
       if (name.isNotEmpty) updates['name'] = name;
@@ -2131,6 +2177,32 @@ class CloudSyncService {
     } catch (e, st) {
       debugPrint('[CloudSync] syncShopProfile: error $e\n$st');
       return CloudSyncResult(success: false, error: e.toString());
+    }
+  }
+
+  /// The Cave shop's Whish details, kept here for the till (offline); the
+  /// QR image is downloaded only when it changed.
+  Future<void> _syncWhishSettings(dynamic paymentSettingsField) async {
+    try {
+      final payment = decodeFirestoreValue(paymentSettingsField);
+      final whish = payment is Map ? payment['whish'] : null;
+      final current = await WhishSettings.load(_prefs);
+      var next = WhishSettings.fromCloud(
+        whish is Map ? Map<String, dynamic>.from(whish) : null,
+        qrLocalPath: current.qrLocalPath,
+      );
+      if (next.qrImageUrl.isEmpty) {
+        next = WhishSettings.fromCloud(next.toCloud());
+      } else if (next.qrImageUrl != current.qrImageUrl || !current.hasQrFile) {
+        final dir = p.join((await getApplicationSupportDirectory()).path, 'logos');
+        final dest = p.join(dir, 'whish_qr_${DateTime.now().millisecondsSinceEpoch}${_extFromUrl(next.qrImageUrl)}');
+        if (await _downloadImageToFile(next.qrImageUrl, dest)) {
+          next = next.copyWith(qrLocalPath: dest);
+        }
+      }
+      await next.save(_prefs);
+    } catch (e) {
+      debugPrint('[CloudSync] _syncWhishSettings: error $e');
     }
   }
 

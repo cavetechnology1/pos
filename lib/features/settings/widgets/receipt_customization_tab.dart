@@ -83,6 +83,7 @@ class _ReceiptCustomizationTabState
           ),
         );
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

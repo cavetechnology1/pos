@@ -21,6 +21,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/whish_settings.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -210,6 +211,11 @@ final activeShiftProvider = FutureProvider<ShiftSessionEntity?>((ref) async {
 });
 
 // ── Shop Profile ────────────────────────────
+
+/// The shop's Whish details for the till (offline) - see WhishSettings.
+final whishSettingsProvider = FutureProvider.autoDispose<WhishSettings>(
+  (ref) => WhishSettings.load(ref.read(preferencesServiceProvider)),
+);
 
 final shopProfileProvider = FutureProvider<ShopProfile>((ref) async {
   return ref.read(shopServiceProvider).getProfile();

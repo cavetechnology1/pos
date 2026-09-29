@@ -60,6 +60,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ref.invalidate(brandListProvider);
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

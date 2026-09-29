@@ -18,6 +18,7 @@ import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'cash_tender_dialog.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/sales/whish_till_dialog.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -612,6 +613,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (isMixedCurrencyTender(tenderLines, changeLines)) {
         effectivePaymentMethod = 'mixed';
       }
+    } else if (_paymentMethod == 'whish') {
+      // The customer pays the shop's Whish (QR or number); the cashier
+      // completes the sale once it shows in the shop's Whish app.
+      final whish = await ref.read(whishSettingsProvider.future);
+      if (!mounted) return;
+      final received = await showWhishTillDialog(
+        context: context,
+        settings: whish,
+        amountText: displayMoney(
+          amount: total,
+          baseCode: baseCurrency,
+          displayCode: paymentCurrency,
+          currencies: currencies,
+        ),
+      );
+      if (!received || !mounted) return;
+      paidAmount = total;
     } else {
       // card - the existing single-amount confirmation (no change concept).
       final result = await showDialog<double?>(
@@ -1010,6 +1028,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final productsAsync = ref.watch(productListProvider);
     final categoriesAsync = ref.watch(categoryListProvider);
     final currenciesAsync = ref.watch(currencyListProvider);
+    // Whish is offered at the till once the shop has a Whish number or QR.
+    final whishAtTill =
+        ref.watch(whishSettingsProvider).valueOrNull?.usableAtTill ?? false;
+    if (_paymentMethod == 'whish' && !whishAtTill) _paymentMethod = 'cash';
     final posDisplayCurrencyAsync = ref.watch(posDisplayCurrencyProvider);
     final shopProfileAsync = ref.watch(shopProfileProvider);
     final shiftEnabledAsync = ref.watch(shiftFeatureEnabledProvider);
@@ -1729,6 +1751,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     value: 'card',
                                     child: Text(t.tr('card')),
                                   ),
+                                  if (whishAtTill)
+                                    DropdownMenuItem(
+                                      value: 'whish',
+                                      child: Text(t.tr('whish')),
+                                    ),
                                   DropdownMenuItem(
                                     value: 'due',
                                     child: Text(t.tr('due')),

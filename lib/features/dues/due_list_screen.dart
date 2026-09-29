@@ -71,6 +71,11 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                             value: 'card',
                             child: Text(t.tr('card')),
                           ),
+                          // A customer settling a due by Whish transfer.
+                          DropdownMenuItem(
+                            value: 'whish',
+                            child: Text(t.tr('whish')),
+                          ),
                         ],
                         onChanged:
                             (v) => setDialogState(() => method = v ?? 'cash'),

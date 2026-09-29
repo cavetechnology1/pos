@@ -32,7 +32,7 @@ class ReceiptTexts {
   final String thankYou;
   final bool isRtl;
 
-  /// Label per stored payment method ('cash', 'card', 'due', 'mixed').
+  /// Label per stored payment method ('cash', 'card', 'whish', 'due', 'mixed').
   final Map<String, String> paymentMethods;
 
   const ReceiptTexts({
@@ -58,6 +58,7 @@ class ReceiptTexts {
     this.paymentMethods = const {
       'cash': 'CASH',
       'card': 'CARD',
+      'whish': 'WHISH',
       'due': 'DUE',
       'mixed': 'CASH - MIXED CURRENCY',
     },

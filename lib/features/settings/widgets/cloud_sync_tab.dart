@@ -184,6 +184,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ref.invalidate(brandListProvider);
       ref.invalidate(orderListProvider);
       ref.invalidate(shopProfileProvider);
+      ref.invalidate(whishSettingsProvider);
       if (!syncResult.success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -283,6 +284,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(brandListProvider);
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(t.tr('cloudSyncUnlinkedSuccess'))));
@@ -296,6 +298,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     if (!mounted) return;
     setState(() => _isSyncingProfile = false);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -593,6 +596,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(brandListProvider);
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

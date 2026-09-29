@@ -38,6 +38,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
     ref.invalidate(posLicenseProvider);
     ref.invalidate(licenseStatusProvider);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
     ref.invalidate(shopPaymentsProvider);
   }
 

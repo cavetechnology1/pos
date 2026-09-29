@@ -10,6 +10,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/shop_service.dart';
+import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/features/settings/widgets/shop_page.dart';
 
 class _FakeShopService extends ShopService {
@@ -43,6 +44,9 @@ Widget _host(
   return ProviderScope(
     overrides: [
       shopServiceProvider.overrideWithValue(shops),
+      whishSettingsProvider.overrideWith(
+        (ref) async => const WhishSettings(enabled: true, phone: '+961 70 123 456'),
+      ),
       currentUserProvider.overrideWith(
         (ref) => const UserSession(
           id: 1,

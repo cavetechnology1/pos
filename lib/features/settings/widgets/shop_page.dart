@@ -13,6 +13,7 @@ import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'shop_section.dart';
+import 'whish_payment_section.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Settings > Shop. This computer has exactly one shop:
@@ -42,9 +43,11 @@ class ShopPage extends ConsumerWidget {
             children: [
               const ShopConnectionCard(),
               kSettingsSectionGap,
-              if (!linked)
-                const _LocalShopForm()
-              else if (!online)
+              if (!linked) ...[
+                const _LocalShopForm(),
+                kSettingsSectionGap,
+                const LocalWhishPaymentSection(),
+              ] else if (!online)
                 _OfflineShopSummary(note: t.tr('shopEditNeedsInternet'))
               else
                 _CloudShopEditor(key: ValueKey(shopId)),
@@ -61,22 +64,33 @@ class ShopPage extends ConsumerWidget {
 /// Lets the owner pick an image, shrinks it like product photos and keeps
 /// it in the app's folder as `shop_logo_<time>` (the name
 /// CloudSyncService treats as "picked here, upload it").
-Future<String?> pickShopImage() async {
+Future<String?> pickShopImage() => pickImageFile();
+
+/// Picks an image into the app's folder. [keepOriginal] copies it as-is -
+/// for a QR code, which recompressing could make unreadable - and names it
+/// `whish_qr_<time>`, never taken for a new logo.
+Future<String?> pickImageFile({bool keepOriginal = false}) async {
   final result = await FilePicker.platform.pickFiles(type: FileType.image);
   final path = result?.files.firstOrNull?.path;
   if (path == null) return null;
   try {
-    final original = await File(path).readAsBytes();
-    final compressed = await compressProductImage(original, maxSide: 800);
     final dir = Directory(
       p.join((await getApplicationSupportDirectory()).path, 'logos'),
     );
     if (!dir.existsSync()) dir.createSync(recursive: true);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    if (keepOriginal) {
+      final dest = p.join(
+        dir.path,
+        'whish_qr_$stamp${p.extension(path).toLowerCase()}',
+      );
+      await File(path).copy(dest);
+      return dest;
+    }
+    final original = await File(path).readAsBytes();
+    final compressed = await compressProductImage(original, maxSide: 800);
     final ext = compressed?.extension ?? p.extension(path).toLowerCase();
-    final dest = p.join(
-      dir.path,
-      'shop_logo_${DateTime.now().millisecondsSinceEpoch}$ext',
-    );
+    final dest = p.join(dir.path, 'shop_logo_$stamp$ext');
     if (compressed != null && compressed.bytes.length < original.length) {
       await File(dest).writeAsBytes(compressed.bytes, flush: true);
     } else {
@@ -285,6 +299,7 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
     );
     await ref.read(shopServiceProvider).updateProfile(updated);
     ref.invalidate(shopProfileProvider);
+    ref.invalidate(whishSettingsProvider);
     if (!mounted) return;
     setState(() {
       _saving = false;
@@ -505,6 +520,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
   bool _compactGrid = false;
   String? _primaryColor;
   bool _trackStock = false;
+  Map<String, dynamic> _paymentSettings = {};
+  Map<String, dynamic> _whishPay = {};
   bool _scaleEnabled = false;
   String _scaleValueType = 'weightGrams';
 
@@ -612,6 +629,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
     _compactGrid = display['compactGrid'] as bool? ?? false;
     _primaryColor = map(shop['branding'])['primaryColor'] as String?;
     _trackStock = shop['stockTrackingEnabled'] as bool? ?? false;
+    _paymentSettings = map(shop['paymentSettings']);
+    _whishPay = map(shop['whishPay']);
 
     final scale = map(shop['scaleBarcodeConfig']);
     _scaleEnabled = scale['enabled'] as bool? ?? false;
@@ -693,6 +712,10 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
       },
       'branding': {...map(original['branding']), 'primaryColor': _primaryColor},
       'stockTrackingEnabled': _trackStock,
+      'paymentSettings': {
+        ...map(original['paymentSettings']),
+        ..._paymentSettings,
+      },
       'scaleBarcodeConfig': {
         'enabled': _scaleEnabled,
         'prefixes': [
@@ -715,6 +738,7 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
     setState(() => _saving = false);
     if (r.success) {
       ref.invalidate(shopProfileProvider);
+      ref.invalidate(whishSettingsProvider);
       ref.invalidate(cloudSyncLinkedShopNameProvider);
       _snack(context, t.tr('shopSavedEverywhere'));
       _newLogoPath = null;
@@ -1037,6 +1061,17 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
                 ),
             ],
           ),
+        ),
+        kSettingsSectionGap,
+        // ── Payments (Whish) ──
+        CloudWhishPaymentSection(
+          value: _paymentSettings,
+          onChanged: (v) => setState(() => _paymentSettings = v),
+          whishPay: _whishPay,
+          currency:
+              (_original!['currencyConfig'] as Map?)?['baseCurrency']
+                  as String? ??
+              'USD',
         ),
         kSettingsSectionGap,
         // ── Opening hours ──

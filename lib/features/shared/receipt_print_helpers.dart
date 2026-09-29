@@ -32,6 +32,7 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     paymentMethods: {
       'cash': t.tr('cash'),
       'card': t.tr('card'),
+      'whish': t.tr('whish'),
       'due': t.tr('due'),
       'mixed': t.tr('paymentMixedCurrency'),
     },
