@@ -12,6 +12,7 @@ import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
 import 'shop_page.dart' show pickShopImage;
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/skeleton.dart';
 
 /// The single shared Cave account identity: sign in, forgot password, view/
 /// edit profile, change password, sign out. Cloud Sync (shop linking) and
@@ -308,7 +309,11 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       );
     }
     if (!_profileLoaded) {
-      return const SettingsSectionCard(child: LinearProgressIndicator());
+      return SettingsSectionCard(
+        icon: Icons.person_outline,
+        title: t.tr('accountProfile'),
+        child: const SkeletonForm(fields: 2),
+      );
     }
     final photo = _photoImage();
     return SettingsSectionCard(

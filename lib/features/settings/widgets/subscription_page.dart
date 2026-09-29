@@ -18,6 +18,7 @@ import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/skeleton.dart';
 
 /// Settings > Subscription: the shop's one subscription. Everything paid
 /// is a feature of it - this app (DESKTOP_POS), sync (DESKTOP_SYNC), the
@@ -322,7 +323,7 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const LinearProgressIndicator();
+            return const SkeletonLines(lines: 3);
           }
           if (snap.hasError) {
             return _ErrorRetry(
@@ -775,10 +776,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         future: _plans,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const SizedBox(
-              height: 80,
-              child: Center(child: CircularProgressIndicator()),
-            );
+            return const SkeletonList(rows: 3);
           }
           if (snap.hasError) return Text(subscriptionError(t, snap.error!));
           final plans = snap.data ?? const [];
@@ -1044,7 +1042,7 @@ class _PaymentHistorySection extends ConsumerWidget {
         onPressed: () => ref.invalidate(shopPaymentsProvider),
       ),
       child: payments.when(
-        loading: () => const LinearProgressIndicator(),
+        loading: () => const SkeletonList(rows: 3, leading: false),
         error:
             (e, _) => _ErrorRetry(
               message: subscriptionError(t, e),

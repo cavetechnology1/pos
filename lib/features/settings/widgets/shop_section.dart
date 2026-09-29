@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/skeleton.dart';
 
 /// Top of Settings > Shop: whether this computer's one shop is connected to
 /// the owner's Cave account. Not connected, the shop lives only here and is
@@ -216,7 +217,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
         future: _shops,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const LinearProgressIndicator();
+            return const SkeletonList(rows: 2);
           }
           final shops = snap.data ?? const [];
           return Column(

@@ -15,6 +15,7 @@ import 'settings_shared.dart';
 import 'shop_section.dart';
 import 'whish_payment_section.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/skeleton.dart';
 
 /// Settings > Shop. This computer has exactly one shop:
 /// - not connected to a Cave account, it lives only here and is edited
@@ -817,8 +818,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
     }
     if (_original == null) {
       return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(child: CircularProgressIndicator()),
+        padding: EdgeInsets.all(24),
+        child: SkeletonForm(fields: 8),
       );
     }
     final license = ref.watch(licenseStatusProvider).valueOrNull?.license;
