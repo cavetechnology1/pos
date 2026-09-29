@@ -12,6 +12,7 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
+import 'package:cave_pos/core/services/support_contact.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -992,6 +993,26 @@ class CloudSyncService {
   /// Plans store "unlimited" as 0 (or -1); in the app that's null.
   static int? _limitOrNull(int? limit) =>
       limit == null || limit <= 0 ? null : limit;
+
+  /// Cave's support contact (appConfig/public - public, no sign-in
+  /// needed). Saved on this computer; offline, the last one saved is used.
+  Future<SupportContact> fetchSupportContact() async {
+    final prefs = _prefs;
+    try {
+      final res = await _get(Uri.parse('$_firestoreBase/appConfig/public'));
+      if (res.statusCode == 200) {
+        final fields =
+            (jsonDecode(res.body) as Map<String, dynamic>)['fields']
+                as Map<String, dynamic>?;
+        final contact = SupportContact.fromMap(decodeFirestoreFields(fields));
+        await contact.save(prefs);
+        return contact;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] fetchSupportContact: $e');
+    }
+    return SupportContact.load(prefs);
+  }
 
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({

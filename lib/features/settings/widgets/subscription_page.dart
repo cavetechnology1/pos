@@ -16,6 +16,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
+import 'payment_help_card.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/shared/skeleton.dart';
@@ -820,13 +821,32 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                         RadioListTile<String>(
                           value: 'whish',
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Whish'),
+                          title: Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/images/whishpay.png',
+                                height: 22,
+                              ),
+                              const Text('Whish Pay'),
+                              Text(
+                                t.tr('supportRecommended'),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.labelSmall?.copyWith(
+                                  color: Colors.green.shade700,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                           subtitle: Text(t.tr('subWhishHint')),
                         ),
                         RadioListTile<String>(
                           value: 'cash',
                           contentPadding: EdgeInsets.zero,
-                          title: Text(t.tr('paymentMethod_cash')),
+                          title: Text(t.tr('supportCashFallbackTitle')),
                           subtitle: Text(t.tr('subCashHint')),
                         ),
                       ],
@@ -875,6 +895,21 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                     label: t.tr('total'),
                     value: formatMoney(total, null, code: plan.currency),
                     strong: true,
+                  ),
+                  if (_method == 'cash')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        t.tr('supportCashSteps'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  PaymentHelpCard(
+                    shopName:
+                        ref.watch(shopProfileProvider).valueOrNull?.name ?? '',
+                    planName: _planTitle(context, plan),
+                    amount: formatMoney(total, null, code: plan.currency),
+                    discountCode: _discount?.code,
                   ),
                 ],
                 if (errorText != null) errorText,

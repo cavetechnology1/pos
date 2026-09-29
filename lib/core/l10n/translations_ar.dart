@@ -1174,4 +1174,19 @@ const translationsAr = <String, String>{
   'scaleBarcodeValueDecimals': 'الخانات العشرية للقيمة',
   'scaleBarcodeValueTypeWeight': 'الوزن (غرام)',
   'scaleBarcodeValueTypePrice': 'السعر',
+
+  // Support contact / payment help
+  'supportRecommended': 'موصى به',
+  'supportCashFallbackTitle': 'نقداً (إذا لم يكن Whish متاحاً)',
+  'supportCashSteps': '١. أرسل الطلب. ٢. تواصل معنا أدناه لترتيب الدفع. ٣. نفعّل خطتك فور استلام المبلغ. يمكنك إلغاء الطلب في أي وقت والدفع عبر Whish بدلاً منه.',
+  'supportPayHelpTitle': 'تحتاج مساعدة في الدفع؟',
+  'supportPayHelpBody': 'Whish لا يعمل، أو تفضّل الدفع نقداً؟ فريقنا جاهز للمساعدة.',
+  'supportWhatsappUs': 'راسلنا على واتساب',
+  'supportEmailUs': 'البريد الإلكتروني',
+  'supportPayHelpSubject': 'دفع الاشتراك - {shop}',
+  'supportPayHelpMessage': 'مرحباً فريق Cave، أريد دفع اشتراكي.\nالمتجر: {shop}\nالخطة: {plan}\nالمبلغ: {amount}',
+  'supportPayHelpCode': 'كود الخصم: {code}',
+  'supportOpenFailed': 'تعذّر الفتح. جرّب خياراً آخر.',
+  'supportContactUs': 'تواصل معنا',
+  'supportHelpCenter': 'مركز المساعدة',
 };

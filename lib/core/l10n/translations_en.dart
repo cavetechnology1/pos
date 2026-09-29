@@ -1182,4 +1182,19 @@ const translationsEn = <String, String>{
   'scaleBarcodeValueDecimals': 'Value Decimals',
   'scaleBarcodeValueTypeWeight': 'Weight (grams)',
   'scaleBarcodeValueTypePrice': 'Price',
+
+  // Support contact / payment help
+  'supportRecommended': 'Recommended',
+  'supportCashFallbackTitle': 'Cash (if Whish isn\'t available)',
+  'supportCashSteps': '1. Send the request. 2. Contact us below to arrange the payment. 3. We activate your plan as soon as we receive it. You can cancel the request anytime to pay with Whish instead.',
+  'supportPayHelpTitle': 'Need help paying?',
+  'supportPayHelpBody': 'Whish not working, or you\'d rather pay in cash? Our team will help.',
+  'supportWhatsappUs': 'WhatsApp us',
+  'supportEmailUs': 'Email',
+  'supportPayHelpSubject': 'Subscription payment - {shop}',
+  'supportPayHelpMessage': 'Hello Cave team, I\'d like to pay for my subscription.\nShop: {shop}\nPlan: {plan}\nAmount: {amount}',
+  'supportPayHelpCode': 'Discount code: {code}',
+  'supportOpenFailed': 'Couldn\'t open it. Please try another option.',
+  'supportContactUs': 'Contact us',
+  'supportHelpCenter': 'Help center',
 };

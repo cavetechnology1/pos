@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 
-class FeaturesGuideScreen extends StatelessWidget {
+class FeaturesGuideScreen extends ConsumerWidget {
   const FeaturesGuideScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final sections = _sections(t);
+    final support =
+        ref.watch(supportContactProvider).valueOrNull ?? SupportContact.defaults;
 
     return AppShell(
       currentRoute: Routes.featuresGuide,
@@ -27,11 +32,24 @@ class FeaturesGuideScreen extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed:
                     () => launchUrl(
-                      Uri.parse('https://shops.cave.technology/help'),
+                      Uri.https('shops.cave.technology', '/help', {
+                        'lang': t.locale.languageCode,
+                      }),
                       mode: LaunchMode.externalApplication,
                     ),
                 icon: const Icon(Icons.open_in_new, size: 16),
                 label: Text(t.tr('onlineHelpCenter')),
+              ),
+              // Cave's support (WhatsApp when set, else email) - the
+              // number admins set online, remembered for offline use.
+              FilledButton.icon(
+                onPressed:
+                    () => launchUrl(
+                      support.whatsappUri() ?? support.mailtoUri(),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                icon: const Icon(Icons.support_agent, size: 16),
+                label: Text(t.tr('supportContactUs')),
               ),
             ],
           ),

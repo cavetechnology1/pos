@@ -12,6 +12,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/widgets/subscription_page.dart';
+import 'package:cave_pos/core/services/support_contact.dart';
 
 LicenseStatus _status(LicensePayload? license) => evaluateLicense(
   license,
@@ -74,6 +75,9 @@ Widget _host({
       licenseStatusProvider.overrideWith((_) => Stream.value(_status(license))),
       shopPaymentsProvider.overrideWith((_) async => payments),
       cloudSyncServiceProvider.overrideWithValue(_FakeCloud()),
+      supportContactProvider.overrideWith(
+        (_) async => const SupportContact(whatsapp: '+96181804403'),
+      ),
     ],
     child: const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
@@ -242,8 +246,11 @@ void main() {
     expect(find.text('Includes this desktop app'), findsOneWidget);
     await tester.tap(find.text('POS Pro').last);
     await tester.pumpAndSettle();
-    expect(find.text('Whish'), findsWidgets);
-    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Whish Pay'), findsOneWidget);
+    expect(find.text("Cash (if Whish isn't available)"), findsOneWidget);
+    // Help paying: WhatsApp Cave's support number, or email.
+    expect(find.text('Need help paying?'), findsOneWidget);
+    expect(find.text('WhatsApp us'), findsOneWidget);
     expect(find.text('Renewing adds a new period after your current one ends.'), findsOneWidget);
   });
 }
