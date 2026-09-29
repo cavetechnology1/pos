@@ -1313,6 +1313,7 @@ class CloudSyncService {
             usageCount: _getInt(fields['usageCount']) ?? 0,
             isActive: _getBool(fields['isActive']) ?? true,
             shopId: null,
+            forShopId: _getString(fields['forShopId']),
           ),
           error: null,
         );

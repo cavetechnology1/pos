@@ -576,14 +576,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           .fetchGlobalDiscountCode(code);
       if (!mounted) return;
       setState(() {
-        if (r.code != null && r.code!.isValid()) {
+        final reason = r.code?.invalidReason(forShop: widget.shopId);
+        if (r.code != null && reason == null) {
           _discount = r.code;
         } else {
           _discount = null;
           _error =
               r.error != null
                   ? cloudErrorText(t, r.error)
-                  : t.tr(DiscountCode.reasonKey(r.code?.invalidReason()));
+                  : t.tr(DiscountCode.reasonKey(reason));
         }
       });
     } catch (e) {

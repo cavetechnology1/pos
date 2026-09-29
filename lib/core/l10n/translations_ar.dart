@@ -908,6 +908,7 @@ const translationsAr = <String, String>{
   'discountCodeNotStarted': 'هذا الكود غير مفعّل بعد.',
   'discountCodeUsedUp': 'وصل هذا الكود إلى حد الاستخدام.',
   'discountCodeInactive': 'تم إيقاف هذا الكود.',
+  'discountCodeOtherShop': 'هذا الكود مخصّص لمتجر آخر.',
   'discountCodeMinAmount': 'الحد الأدنى لقيمة الطلب هو {amount}',
   'discountCodeCheckConnection': 'تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
   'discountCodeRequiresConnection': 'أكواد الخصم تتطلب اتصالاً بالإنترنت.',

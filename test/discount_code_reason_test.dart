@@ -32,4 +32,11 @@ void main() {
     });
     expect(code().invalidReason(), isNull);
   });
+
+  test('a personal code works only for its own shop', () {
+    const c = DiscountCode(id: 'd', code: 'BACK-7KQ3M', value: 20, forShopId: 'shopA');
+    expect(c.invalidReason(forShop: 'shopA'), isNull);
+    expect(DiscountCode.reasonKey(c.invalidReason(forShop: 'shopB')), 'discountCodeOtherShop');
+    expect(translationsAr['discountCodeOtherShop'], isNotNull);
+  });
 }

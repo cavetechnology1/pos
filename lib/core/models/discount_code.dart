@@ -19,6 +19,7 @@ class DiscountCode {
     this.usageCount = 0,
     this.isActive = true,
     this.shopId,
+    this.forShopId,
   });
 
   final String id;
@@ -38,11 +39,18 @@ class DiscountCode {
   /// practice, but kept nullable to mirror the shared shape.
   final String? shopId;
 
+  /// A personal Cave subscription code (e.g. a win-back offer) that only
+  /// this one shop may use; null for codes anyone can use.
+  final String? forShopId;
+
   bool isValid() => invalidReason() == null;
 
   /// Why the code can't be used right now, or null if it can:
-  /// 'inactive' | 'notStarted' | 'expired' | 'usedUp'.
-  String? invalidReason() {
+  /// 'inactive' | 'notStarted' | 'expired' | 'usedUp' | 'otherShop'.
+  String? invalidReason({String? forShop}) {
+    if (forShopId != null && forShop != null && forShopId != forShop) {
+      return 'otherShop';
+    }
     if (!isActive) return 'inactive';
     final now = DateTime.now();
     if (startDate != null && now.isBefore(startDate!)) return 'notStarted';
@@ -57,6 +65,7 @@ class DiscountCode {
     'notStarted' => 'discountCodeNotStarted',
     'usedUp' => 'discountCodeUsedUp',
     'inactive' => 'discountCodeInactive',
+    'otherShop' => 'discountCodeOtherShop',
     _ => 'discountCodeInvalid',
   };
 
