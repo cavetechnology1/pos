@@ -907,6 +907,10 @@ const translationsEn = <String, String>{
   'discountCode': 'Discount Code',
   'discountCodeApplied': 'Code "{code}" applied',
   'discountCodeInvalid': 'Invalid or expired code',
+  'discountCodeExpired': 'This code has expired.',
+  'discountCodeNotStarted': "This code isn't active yet.",
+  'discountCodeUsedUp': 'This code has reached its usage limit.',
+  'discountCodeInactive': 'This code has been turned off.',
   'discountCodeMinAmount': 'Minimum order amount is {amount}',
   'discountCodeCheckConnection': 'Check your connection and try again.',
   'discountCodeRequiresConnection':

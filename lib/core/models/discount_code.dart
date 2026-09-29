@@ -38,14 +38,27 @@ class DiscountCode {
   /// practice, but kept nullable to mirror the shared shape.
   final String? shopId;
 
-  bool isValid() {
-    if (!isActive) return false;
+  bool isValid() => invalidReason() == null;
+
+  /// Why the code can't be used right now, or null if it can:
+  /// 'inactive' | 'notStarted' | 'expired' | 'usedUp'.
+  String? invalidReason() {
+    if (!isActive) return 'inactive';
     final now = DateTime.now();
-    if (startDate != null && now.isBefore(startDate!)) return false;
-    if (endDate != null && now.isAfter(endDate!)) return false;
-    if (usageLimit != null && usageCount >= usageLimit!) return false;
-    return true;
+    if (startDate != null && now.isBefore(startDate!)) return 'notStarted';
+    if (endDate != null && now.isAfter(endDate!)) return 'expired';
+    if (usageLimit != null && usageCount >= usageLimit!) return 'usedUp';
+    return null;
   }
+
+  /// Translation key for [invalidReason].
+  static String reasonKey(String? reason) => switch (reason) {
+    'expired' => 'discountCodeExpired',
+    'notStarted' => 'discountCodeNotStarted',
+    'usedUp' => 'discountCodeUsedUp',
+    'inactive' => 'discountCodeInactive',
+    _ => 'discountCodeInvalid',
+  };
 
   num calculateDiscount(num amount) {
     if (!isValid()) return 0;

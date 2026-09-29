@@ -182,7 +182,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               if (!lookup.code!.isValid()) {
                 setDialogState(() {
                   isApplyingCode = false;
-                  codeError = t.tr('discountCodeInvalid');
+                  codeError = t.tr(
+                    DiscountCode.reasonKey(lookup.code!.invalidReason()),
+                  );
                 });
                 return;
               }

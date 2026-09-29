@@ -580,9 +580,9 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         } else {
           _discount = null;
           _error =
-              r.error == null
-                  ? t.tr('discountCodeInvalid')
-                  : cloudErrorText(t, r.error);
+              r.error != null
+                  ? cloudErrorText(t, r.error)
+                  : t.tr(DiscountCode.reasonKey(r.code?.invalidReason()));
         }
       });
     } catch (e) {
