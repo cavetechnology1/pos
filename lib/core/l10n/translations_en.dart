@@ -1265,4 +1265,13 @@ const translationsEn = <String, String>{
   'quickAddAdd': 'Add {count}',
   'quickAddAdded': '{count} products added.',
   'quickAddLimit': 'Stopped at your plan\'s product limit.',
+
+  // Own domain
+  'ownDomainTitle': 'Your own domain',
+  'ownDomainBody': 'Your online shop on your own address, like www.myshop.com.',
+  'ownDomainNone': 'Not connected.',
+  'ownDomainManage': 'Manage on the web',
+  'ownDomainStatus_pending_dns': 'Waiting for DNS',
+  'ownDomainStatus_securing': 'Securing',
+  'ownDomainStatus_active': 'Live',
 };

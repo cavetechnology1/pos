@@ -11,6 +11,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'settings_shared.dart';
 import 'shop_section.dart';
 import 'whish_payment_section.dart';
@@ -1074,6 +1075,7 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
                   as String? ??
               'USD',
         ),
+        _OwnDomainCard(customDomain: _original!['customDomain'] as Map?),
         kSettingsSectionGap,
         // ── Opening hours ──
         SettingsSectionCard(
@@ -1313,3 +1315,57 @@ class _ColorDot extends StatelessWidget {
     );
   }
 }
+
+/// The shop's own domain (www.myshop.com): its status here, set up and
+/// managed on the web (Settings > Your own domain) where DNS records are
+/// shown and checked.
+class _OwnDomainCard extends ConsumerWidget {
+  const _OwnDomainCard({required this.customDomain});
+  final Map? customDomain;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull ?? '';
+    final domain = customDomain?['domain'] as String?;
+    final status = customDomain?['status'] as String?;
+    return SettingsSectionCard(
+      icon: Icons.language,
+      title: t.tr('ownDomainTitle'),
+      subtitle: t.tr('ownDomainBody'),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (domain != null) ...[
+            Text(domain, textDirection: TextDirection.ltr),
+            SettingsStatusChip(
+              label: t.tr('ownDomainStatus_${status ?? 'pending_dns'}'),
+              icon:
+                  status == 'active'
+                      ? Icons.check_circle_outline
+                      : Icons.hourglass_top,
+              positive: status == 'active',
+            ),
+          ] else
+            Text(t.tr('ownDomainNone')),
+          OutlinedButton.icon(
+            onPressed:
+                shopId.isEmpty
+                    ? null
+                    : () => launchUrl(
+                      Uri.https('shops.cave.technology', '/s/$shopId/settings', {
+                        'lang': t.locale.languageCode,
+                      }),
+                      mode: LaunchMode.externalApplication,
+                    ),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: Text(t.tr('ownDomainManage')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

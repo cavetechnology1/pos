@@ -1257,4 +1257,13 @@ const translationsAr = <String, String>{
   'quickAddAdd': 'أضف {count}',
   'quickAddAdded': 'أُضيف {count} منتج.',
   'quickAddLimit': 'توقفت الإضافة عند حد المنتجات في خطتك.',
+
+  // Own domain
+  'ownDomainTitle': 'نطاقك الخاص',
+  'ownDomainBody': 'متجرك الإلكتروني على عنوانك الخاص، مثل www.myshop.com.',
+  'ownDomainNone': 'غير مربوط.',
+  'ownDomainManage': 'الإدارة على الويب',
+  'ownDomainStatus_pending_dns': 'بانتظار DNS',
+  'ownDomainStatus_securing': 'جارٍ التأمين',
+  'ownDomainStatus_active': 'يعمل',
 };
