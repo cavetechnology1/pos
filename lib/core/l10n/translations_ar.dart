@@ -1266,4 +1266,10 @@ const translationsAr = <String, String>{
   'ownDomainStatus_pending_dns': 'بانتظار DNS',
   'ownDomainStatus_securing': 'جارٍ التأمين',
   'ownDomainStatus_active': 'يعمل',
+  'branchThisComputer': 'فرع هذا الكمبيوتر',
+  'branchThisComputerBody': 'تظهر مبيعات هذا الصندوق تحت هذا الفرع، وتعرض الإيصالات اسمه وعنوانه وهاتفه.',
+  'branchLabel': 'الفرع',
+  'branchNoneSet': 'غير محدد',
+  'branchNone': 'لا توجد فروع لمتجرك بعد. أضفها على الويب (باقة الأعمال).',
+  'branchLoadFailed': 'تعذر تحميل الفروع. اتصل بالإنترنت وحاول مرة أخرى.',
 };

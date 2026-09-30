@@ -1274,4 +1274,10 @@ const translationsEn = <String, String>{
   'ownDomainStatus_pending_dns': 'Waiting for DNS',
   'ownDomainStatus_securing': 'Securing',
   'ownDomainStatus_active': 'Live',
+  'branchThisComputer': 'This computer\'s branch',
+  'branchThisComputerBody': 'Sales from this till are reported under this branch, and receipts show its name, address and phone.',
+  'branchLabel': 'Branch',
+  'branchNoneSet': 'Not set',
+  'branchNone': 'Your shop has no branches yet. Add them on the web (Business plan).',
+  'branchLoadFailed': 'Couldn\'t load branches. Connect to the internet and try again.',
 };

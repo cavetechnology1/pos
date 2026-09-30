@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/currency_service.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
@@ -381,6 +382,7 @@ class PrintService {
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
       currencies: await _loadCurrencies(),
+      branch: await ThisBranch.load(),
     );
     final pdfBytes = await doc.save();
 
@@ -450,6 +452,7 @@ class PrintService {
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
       currencies: await _loadCurrencies(),
+      branch: await ThisBranch.load(),
     );
     return doc.save();
   }
@@ -643,8 +646,14 @@ class PrintService {
     required ReceiptTexts texts,
     pw.MemoryImage? brandingLogo,
     List<CurrencyEntity> currencies = const [],
+    ShopBranch? branch,
   }) {
     final (arabicRegular, arabicBold, latinRegular, latinBold) = fonts;
+    // A branch's own address/phone replace the shop's on its receipts.
+    final address =
+        (branch?.address.isNotEmpty ?? false) ? branch!.address : shop.address;
+    final phone =
+        (branch?.phone.isNotEmpty ?? false) ? branch!.phone : shop.phone;
     final doc = pw.Document();
     final fs = rs.fontSize;
     String money(double amount, String code, {bool symbol = true}) =>
@@ -704,9 +713,21 @@ class PrintService {
                     bold: true,
                     textAlign: pw.TextAlign.center,
                   ),
-                  if (shop.address != null)
+                  if (branch != null)
                     _scriptText(
-                      text: shop.address!,
+                      text: branch.localizedName(arabic: texts.isRtl),
+                      arabicRegular: arabicRegular,
+                      arabicBold: arabicBold,
+                      latinRegular: latinRegular,
+                      latinBold: latinBold,
+                      fontSize: fs + 1,
+                      isRtl: texts.isRtl,
+                      bold: true,
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  if (address != null)
+                    _scriptText(
+                      text: address,
                       arabicRegular: arabicRegular,
                       arabicBold: arabicBold,
                       latinRegular: latinRegular,
@@ -715,10 +736,10 @@ class PrintService {
                       isRtl: texts.isRtl,
                       textAlign: pw.TextAlign.center,
                     ),
-                  if (shop.phone != null)
+                  if (phone != null)
                     _keyValueLine(
                       label: texts.tel,
-                      value: shop.phone!,
+                      value: phone,
                       arabicRegular: arabicRegular,
                       arabicBold: arabicBold,
                       latinRegular: latinRegular,

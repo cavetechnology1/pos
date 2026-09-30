@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -986,6 +987,40 @@ class CloudSyncService {
       status: _getString(fields['status']) ?? 'active',
       endDate: _getTimestamp(fields['endDate']),
     );
+  }
+
+  /// The linked shop's branches (plans with BRANCHES), oldest first.
+  /// Throws when offline or not signed in.
+  Future<List<ShopBranch>> fetchBranches(String shopId) async {
+    final token = await _getValidToken();
+    if (token == null) throw Exception('Please sign in first.');
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'branches'},
+      ],
+      'where': _whereEquals('shopId', shopId),
+    }, token: token);
+    DateTime created(Map<String, dynamic> d) =>
+        _getTimestamp((d['fields'] as Map?)?['createdAt']) ?? DateTime(1970);
+    docs.sort((a, b) => created(a).compareTo(created(b)));
+    return [
+      for (final doc in docs)
+        () {
+          final f = doc['fields'] as Map<String, dynamic>? ?? {};
+          final tr =
+              (f['translations']?['mapValue']?['fields'] as Map?) ?? const {};
+          String name(String lang) =>
+              _getString(tr[lang]?['mapValue']?['fields']?['name']) ?? '';
+          return ShopBranch(
+            id: (doc['name'] as String).split('/').last,
+            nameEn: name('en'),
+            nameAr: name('ar'),
+            address: _getString(f['address']) ?? '',
+            phone: _getString(f['phone']) ?? '',
+            isActive: f['isActive']?['booleanValue'] as bool? ?? true,
+          );
+        }(),
+    ];
   }
 
   /// Plans the owner can buy for the online store - the same list mobile's
@@ -3941,6 +3976,8 @@ class CloudSyncService {
     List<Map<String, dynamic>> tenderRows = const [],
   }) async {
     try {
+      // The branch this computer is set to (Settings > Shop), if any.
+      final branch = await ThisBranch.load();
       final digits =
           createdAt.codeUnits
               .where((c) => c >= 48 && c <= 57)
@@ -4041,6 +4078,10 @@ class CloudSyncService {
         'customerId': {'stringValue': customerCloudId ?? ''},
         'customerName': {'stringValue': customerName},
         'source': {'stringValue': 'pos'},
+        if (branch != null) ...{
+          'branchId': {'stringValue': branch.id},
+          'branchName': {'stringValue': branch.localizedName(arabic: false)},
+        },
         'subtotal': {'doubleValue': subtotal},
         'discountType': {'nullValue': null},
         'discountValue': {'doubleValue': 0},

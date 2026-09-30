@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1077,6 +1078,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
         ),
         _OwnDomainCard(customDomain: _original!['customDomain'] as Map?),
         kSettingsSectionGap,
+        const _BranchCard(),
+        kSettingsSectionGap,
         // ── Opening hours ──
         SettingsSectionCard(
           icon: Icons.schedule,
@@ -1369,3 +1372,144 @@ class _OwnDomainCard extends ConsumerWidget {
   }
 }
 
+
+/// Which branch this computer belongs to. Its sales are tagged with it in
+/// the cloud (reports per branch) and its receipts show the branch name,
+/// address and phone. Listing needs internet; the choice is kept locally.
+class _BranchCard extends ConsumerStatefulWidget {
+  const _BranchCard();
+
+  @override
+  ConsumerState<_BranchCard> createState() => _BranchCardState();
+}
+
+class _BranchCardState extends ConsumerState<_BranchCard> {
+  ShopBranch? _current;
+  List<ShopBranch>? _branches;
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final current = await ThisBranch.load();
+    List<ShopBranch>? branches;
+    var failed = false;
+    try {
+      final shopId = await ref.read(cloudSyncServiceProvider).getLinkedShopId();
+      if (shopId != null) {
+        branches = await ref
+            .read(cloudSyncServiceProvider)
+            .fetchBranches(shopId);
+      }
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _current = current;
+      _branches = branches;
+      _failed = failed;
+      _loading = false;
+    });
+    // Keep the saved copy fresh (renamed branch, new address).
+    if (current != null && branches != null) {
+      final fresh = branches.where((b) => b.id == current.id).firstOrNull;
+      if (fresh != null) await ThisBranch.save(fresh);
+      if (mounted && fresh != null) setState(() => _current = fresh);
+    }
+  }
+
+  Future<void> _choose(String? id) async {
+    final branch = _branches?.where((b) => b.id == id).firstOrNull;
+    await ThisBranch.save(branch);
+    if (mounted) setState(() => _current = branch);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final arabic = t.locale.languageCode == 'ar';
+    final branches = _branches ?? const <ShopBranch>[];
+    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull ?? '';
+    // Keep a saved branch selectable even if the list couldn't load.
+    final options = [
+      ...branches,
+      if (_current != null && !branches.any((b) => b.id == _current!.id))
+        _current!,
+    ];
+    return SettingsSectionCard(
+      icon: Icons.account_tree_outlined,
+      title: t.tr('branchThisComputer'),
+      subtitle: t.tr('branchThisComputerBody'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_loading)
+            const LinearProgressIndicator()
+          else if (options.isEmpty)
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(t.tr(_failed ? 'branchLoadFailed' : 'branchNone')),
+                if (_failed)
+                  TextButton(onPressed: _load, child: Text(t.tr('retry')))
+                else
+                  OutlinedButton.icon(
+                    onPressed:
+                        shopId.isEmpty
+                            ? null
+                            : () => launchUrl(
+                              Uri.https(
+                                'shops.cave.technology',
+                                '/s/$shopId/branches',
+                                {'lang': t.locale.languageCode},
+                              ),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: Text(t.tr('ownDomainManage')),
+                  ),
+              ],
+            )
+          else ...[
+            DropdownButtonFormField<String>(
+              key: ValueKey(_current?.id),
+              initialValue: _current?.id ?? '',
+              decoration: InputDecoration(
+                labelText: t.tr('branchLabel'),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(value: '', child: Text(t.tr('branchNoneSet'))),
+                for (final b in options)
+                  DropdownMenuItem(
+                    value: b.id,
+                    child: Text(b.localizedName(arabic: arabic)),
+                  ),
+              ],
+              onChanged: (v) => _choose(v == null || v.isEmpty ? null : v),
+            ),
+            if (_failed) ...[
+              const SizedBox(height: 8),
+              Text(
+                t.tr('branchLoadFailed'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
