@@ -1246,4 +1246,23 @@ const translationsEn = <String, String>{
   'businessType_beauty': 'Beauty',
   'businessType_electronics': 'Electronics',
   'businessType_other': 'Something else',
+
+  // Quick add
+  'quickAddTitle': 'Quick add',
+  'back': 'Back',
+  'quickAddPasteHint': 'Paste a list: one product per line with its price, e.g. "Zaatar manoushe - 1.5". A line without a price starts a category. Arabic or English, USD or LBP.',
+  'quickAddPlaceholder': 'Manakish\nZaatar manoushe - 1.5\nCheese manoushe - 2.5\n\nDrinks\nWater 0.5\nTurkish coffee 150,000 LBP',
+  'quickAddFromPhoto': 'Read a menu photo',
+  'quickAddReading': 'Reading the photo...',
+  'quickAddPhotoNeedsOnline': 'Reading photos needs the internet and your online shop connected. Pasting works offline.',
+  'quickAddPhotoFailed': 'Couldn\'t read that photo. Try a clearer, straight photo, or paste the list instead.',
+  'quickAddNothingFound': 'No products with prices found. Put each product on its own line with its price.',
+  'quickAddFind': 'Find products',
+  'quickAddReviewHint': 'Found {count} products. Check them, then add.',
+  'quickAddName': 'Name',
+  'quickAddPrice': 'Price',
+  'quickAddCategory': 'Category',
+  'quickAddAdd': 'Add {count}',
+  'quickAddAdded': '{count} products added.',
+  'quickAddLimit': 'Stopped at your plan\'s product limit.',
 };

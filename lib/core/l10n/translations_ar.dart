@@ -1238,4 +1238,23 @@ const translationsAr = <String, String>{
   'businessType_beauty': 'تجميل',
   'businessType_electronics': 'إلكترونيات',
   'businessType_other': 'شيء آخر',
+
+  // Quick add
+  'quickAddTitle': 'إضافة سريعة',
+  'back': 'رجوع',
+  'quickAddPasteHint': 'الصق قائمة: منتج في كل سطر مع سعره، مثل «منقوشة زعتر - 1.5». السطر بلا سعر يبدأ فئة جديدة. بالعربية أو الإنجليزية، بالدولار أو الليرة.',
+  'quickAddPlaceholder': 'مناقيش\nمنقوشة زعتر - 1.5\nمنقوشة جبنة - 2.5\n\nمشروبات\nمياه 0.5\nقهوة تركية 150,000 ل.ل',
+  'quickAddFromPhoto': 'اقرأ صورة القائمة',
+  'quickAddReading': 'جارٍ قراءة الصورة...',
+  'quickAddPhotoNeedsOnline': 'قراءة الصور تحتاج الإنترنت وربط متجرك الإلكتروني. اللصق يعمل دون إنترنت.',
+  'quickAddPhotoFailed': 'تعذّرت قراءة الصورة. جرّب صورة أوضح ومستقيمة، أو الصق القائمة بدلاً منها.',
+  'quickAddNothingFound': 'لم نجد منتجات بأسعار. ضع كل منتج في سطر مع سعره.',
+  'quickAddFind': 'ابحث عن المنتجات',
+  'quickAddReviewHint': 'وجدنا {count} منتجاً. راجعها ثم أضفها.',
+  'quickAddName': 'الاسم',
+  'quickAddPrice': 'السعر',
+  'quickAddCategory': 'الفئة',
+  'quickAddAdd': 'أضف {count}',
+  'quickAddAdded': 'أُضيف {count} منتج.',
+  'quickAddLimit': 'توقفت الإضافة عند حد المنتجات في خطتك.',
 };

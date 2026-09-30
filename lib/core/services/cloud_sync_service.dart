@@ -1038,6 +1038,18 @@ class CloudSyncService {
     return offers;
   }
 
+  /// The text of a menu / price-list photo, one row per line (readMenuPhoto
+  /// function), for Quick add. Needs the internet and a linked shop.
+  Future<String> readMenuPhoto(List<int> imageBytes) async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) throw Exception('Connect your online shop first.');
+    final result = await _callFunction('readMenuPhoto', {
+      'shopId': shopId,
+      'image': base64Encode(imageBytes),
+    });
+    return result['text'] as String? ?? '';
+  }
+
   /// The shop's invite link and how many shops joined through it.
   Future<ReferralInfo> fetchReferralInfo(String shopId) async =>
       ReferralInfo.fromMap(

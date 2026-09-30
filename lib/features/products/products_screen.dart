@@ -13,6 +13,7 @@ import 'package:cave_pos/features/products/product_csv_actions.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/products/label_print_dialog.dart';
 import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
+import 'quick_add_dialog.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -145,6 +146,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   label: Text(t.tr('bulkGenerateBarcodes')),
                 );
 
+                final quickAddButton = OutlinedButton.icon(
+                  onPressed: () => showQuickAddDialog(context, ref),
+                  icon: const Icon(Icons.bolt, size: 16),
+                  label: Text(t.tr('quickAddTitle')),
+                );
+
                 final csvMenu = buildProductCsvMenu(context, ref);
 
                 // Title and actions on top (the actions wrap onto a second
@@ -161,7 +168,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [csvMenu, bulkBarcodeButton, addButton],
+                  children: [csvMenu, bulkBarcodeButton, quickAddButton, addButton],
                 );
                 final search = TextField(
                   decoration: InputDecoration(
