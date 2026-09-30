@@ -6,6 +6,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'setup_checklist.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -121,6 +122,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ],
             ),
             const SizedBox(height: 24),
+
+            const SetupChecklist(),
 
             // Quick stats row
             Wrap(
