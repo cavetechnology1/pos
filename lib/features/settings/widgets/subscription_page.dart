@@ -5,12 +5,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:printing/printing.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
+import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/subscription_invoice.dart';
@@ -66,6 +68,8 @@ class SubscriptionPage extends ConsumerWidget {
                 _ShopPlanSection(shopId: shopId),
                 const SizedBox(height: 16),
                 _PaymentHistorySection(shopId: shopId),
+                const SizedBox(height: 16),
+                _InviteSection(shopId: shopId),
               ],
             ],
           ),
@@ -415,6 +419,24 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                   ],
                 ),
               ],
+              _OffersList(
+                shopId: widget.shopId,
+                onUse:
+                    pendingCash != null || _busy
+                        ? null
+                        : (code) async {
+                          final done = await showDialog<bool>(
+                            context: context,
+                            builder:
+                                (_) => _PlanDialog(
+                                  shopId: widget.shopId,
+                                  current: sub,
+                                  initialCode: code,
+                                ),
+                          );
+                          if (done == true && mounted) await _refresh();
+                        },
+              ),
               const SizedBox(height: 12),
               FilledButton.icon(
                 icon: const Icon(Icons.workspace_premium),
@@ -534,9 +556,12 @@ String formatDate(DateTime d) =>
 /// for the confirmation) or requested as cash for Cave to confirm. A
 /// discount code applies to paid plans.
 class _PlanDialog extends ConsumerStatefulWidget {
-  const _PlanDialog({required this.shopId, this.current});
+  const _PlanDialog({required this.shopId, this.current, this.initialCode});
   final String shopId;
   final ShopSubscription? current;
+
+  /// A personal offer the owner chose to use: filled in and applied.
+  final String? initialCode;
 
   @override
   ConsumerState<_PlanDialog> createState() => _PlanDialogState();
@@ -554,6 +579,16 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   String? _externalId;
   String? _error;
   Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.initialCode;
+    if (code != null && code.isNotEmpty) {
+      _codeCtrl.text = code;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applyCode());
+    }
+  }
 
   @override
   void dispose() {
@@ -697,7 +732,12 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     return t.tr(current.planId == plan.id ? 'subRenewNote' : 'subSwitchNote');
   }
 
-  Widget _planTile(AppLocalizations t, ShopPlanOption p) {
+  Widget _planTile(
+    AppLocalizations t,
+    ShopPlanOption p,
+    List<ShopPlanOption> plans,
+  ) {
+    final savings = YearlySavings.of(p, plans);
     final price =
         p.isFree
             ? t.tr(p.isTrial ? 'subFreeTrial' : 'subFree')
@@ -722,6 +762,16 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(price, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (savings != null)
+            Text(
+              '${t.tr('planSavePercent').replaceAll('{percent}', '${savings.percent}')}'
+              ' · '
+              '${t.tr('planPerMonth').replaceAll('{amount}', formatMoney(savings.perMonth, null, code: p.currency))}',
+              style: TextStyle(
+                color: Colors.green.shade700,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           if (p.features.isNotEmpty)
             Text(
               p.features.map((f) => featureLabel(t, f)).join(' • '),
@@ -797,7 +847,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                         _error = null;
                       }),
                   child: Column(
-                    children: [for (final p in plans) _planTile(t, p)],
+                    children: [for (final p in plans) _planTile(t, p, plans)],
                   ),
                 ),
                 if (plan != null && _changeNote(t, plan).isNotEmpty)
@@ -1194,3 +1244,154 @@ class _PaymentHistorySection extends ConsumerWidget {
     );
   }
 }
+
+/// "An offer for you": personal win-back offers and invite rewards, each
+/// with "Use" (opens the plan picker with the code applied).
+class _OffersList extends ConsumerWidget {
+  const _OffersList({required this.shopId, required this.onUse});
+  final String shopId;
+  final void Function(String code)? onUse;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final offers = ref.watch(personalOffersProvider(shopId)).valueOrNull;
+    if (offers == null || offers.isEmpty) return const SizedBox.shrink();
+    final green = Colors.green.shade700;
+    String date(DateTime d) =>
+        '${d.day}/${d.month}/${d.year}';
+    return Column(
+      children: [
+        for (final o in offers)
+          Container(
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: green.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: green.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  o.isReferral ? Icons.card_giftcard : Icons.local_offer,
+                  color: green,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        o.isReferral
+                            ? t
+                                .tr('offersFreeMonthTitle')
+                                .replaceAll(
+                                  '{amount}',
+                                  formatMoney(
+                                    (o.maxDiscountAmount ?? 0).toDouble(),
+                                    null,
+                                    code: 'USD',
+                                  ),
+                                )
+                            : t
+                                .tr('offersDiscountTitle')
+                                .replaceAll('{percent}', '${o.percent.round()}'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        t
+                            .tr('offersDetails')
+                            .replaceAll('{code}', o.code)
+                            .replaceAll('{date}', date(o.endDate)),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: onUse == null ? null : () => onUse!(o.code),
+                  child: Text(t.tr('offersUse')),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// "Invite a shop, get a free month": the shop's invite link to copy or
+/// share on WhatsApp, and how many shops joined through it.
+class _InviteSection extends ConsumerWidget {
+  const _InviteSection({required this.shopId});
+  final String shopId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final info = ref.watch(referralInfoProvider(shopId));
+    if (info.hasError) return const SizedBox.shrink();
+    final shopName = ref.watch(shopProfileProvider).valueOrNull?.name ?? '';
+    return SettingsSectionCard(
+      icon: Icons.card_giftcard,
+      title: t.tr('inviteTitle'),
+      subtitle: t.tr('inviteBody'),
+      child: info.when(
+        loading: () => const SkeletonLines(lines: 2),
+        error: (_, __) => const SizedBox.shrink(),
+        data:
+            (r) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t
+                      .tr('inviteStats')
+                      .replaceAll('{invited}', '${r.invited}')
+                      .replaceAll('{rewarded}', '${r.rewarded}'),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                SelectableText(r.link, textDirection: TextDirection.ltr),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: r.link));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(t.tr('inviteCopied'))),
+                        );
+                      },
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: Text(t.tr('inviteCopy')),
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF25D366),
+                      ),
+                      onPressed:
+                          () => launchUrl(
+                            Uri.https('wa.me', '/', {
+                              'text': t
+                                  .tr('inviteShareMessage')
+                                  .replaceAll('{shop}', shopName)
+                                  .replaceAll('{link}', r.link),
+                            }),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                      icon: const Icon(Icons.chat, size: 16),
+                      label: Text(t.tr('inviteShareWhatsapp')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+      ),
+    );
+  }
+}
+

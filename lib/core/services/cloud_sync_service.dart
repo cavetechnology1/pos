@@ -13,6 +13,7 @@ import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
+import 'package:cave_pos/core/models/referral.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -994,6 +995,55 @@ class CloudSyncService {
   static int? _limitOrNull(int? limit) =>
       limit == null || limit <= 0 ? null : limit;
 
+  /// Personal codes made for [shopId] (win-back offers, invite rewards)
+  /// that can still be used, soonest-ending first.
+  Future<List<PersonalOffer>> fetchPersonalOffers(String shopId) async {
+    final token = await _getValidToken();
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'discount_codes'},
+      ],
+      'where': {
+        'compositeFilter': {
+          'op': 'AND',
+          'filters': [
+            _whereEquals('forShopId', shopId),
+            _whereEquals('isActive', true),
+          ],
+        },
+      },
+    }, token: token);
+    final now = DateTime.now();
+    final offers = <PersonalOffer>[];
+    for (final doc in docs) {
+      final f = doc['fields'] as Map<String, dynamic>? ?? {};
+      final end = DateTime.tryParse(
+        f['endDate']?['timestampValue'] as String? ?? '',
+      );
+      final used = _getInt(f['usageCount']) ?? 0;
+      final limit = _getInt(f['usageLimit']);
+      if (end == null || end.isBefore(now)) continue;
+      if (limit != null && used >= limit) continue;
+      offers.add(
+        PersonalOffer(
+          code: _getString(f['code']) ?? '',
+          percent: _getDouble(f['value']) ?? 0,
+          endDate: end,
+          isReferral: _getString(f['campaign']) == 'referral',
+          maxDiscountAmount: _getDouble(f['maxDiscountAmount']),
+        ),
+      );
+    }
+    offers.sort((a, b) => a.endDate.compareTo(b.endDate));
+    return offers;
+  }
+
+  /// The shop's invite link and how many shops joined through it.
+  Future<ReferralInfo> fetchReferralInfo(String shopId) async =>
+      ReferralInfo.fromMap(
+        await _callFunction('getReferralInfo', {'shopId': shopId}),
+      );
+
   /// Cave's support contact (appConfig/public - public, no sign-in
   /// needed). Saved on this computer; offline, the last one saved is used.
   Future<SupportContact> fetchSupportContact() async {
@@ -1562,6 +1612,7 @@ class CloudSyncService {
     String? nameAr,
     String? phone,
     required String baseCurrency,
+    String? inviteCode,
   }) async {
     try {
       final token = await _getValidToken();
@@ -1605,6 +1656,10 @@ class CloudSyncService {
             },
             if (phone != null && phone.trim().isNotEmpty)
               'phoneNumber': {'stringValue': phone.trim()},
+            // Joined through another shop's invite: the linkReferredShop
+            // function links them, and they earn a free month.
+            if (inviteCode != null && inviteCode.isNotEmpty)
+              'referredByCode': {'stringValue': inviteCode},
             'currencyConfig': {
               'mapValue': {
                 'fields': {

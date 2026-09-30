@@ -137,6 +137,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
             nameAr: details.nameAr,
             phone: details.phone,
             baseCurrency: profile.baseCurrency,
+            inviteCode: details.inviteCode,
           ),
     );
   }
@@ -283,10 +284,18 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
 }
 
 class _NewShopDetails {
-  const _NewShopDetails({required this.name, this.nameAr, this.phone = ''});
+  const _NewShopDetails({
+    required this.name,
+    this.nameAr,
+    this.phone = '',
+    this.inviteCode,
+  });
   final String name;
   final String? nameAr;
   final String phone;
+
+  /// Another shop's invite code (they earn a free month).
+  final String? inviteCode;
 }
 
 class _NewShopDialog extends StatefulWidget {
@@ -301,12 +310,14 @@ class _NewShopDialogState extends State<_NewShopDialog> {
   late final _name = TextEditingController(text: widget.initial.name);
   late final _nameAr = TextEditingController(text: widget.initial.nameAr ?? '');
   late final _phone = TextEditingController(text: widget.initial.phone);
+  final _invite = TextEditingController();
 
   @override
   void dispose() {
     _name.dispose();
     _nameAr.dispose();
     _phone.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
@@ -345,6 +356,18 @@ class _NewShopDialogState extends State<_NewShopDialog> {
               textAlign: ltrValueAlign(context),
               decoration: InputDecoration(labelText: t.tr('phone')),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _invite,
+              textCapitalization: TextCapitalization.characters,
+              textDirection: TextDirection.ltr,
+              textAlign: ltrValueAlign(context),
+              decoration: InputDecoration(
+                labelText: t.tr('inviteCodeLabel'),
+                helperText: t.tr('inviteCodeHint'),
+                prefixIcon: const Icon(Icons.card_giftcard, size: 18),
+              ),
+            ),
           ],
         ),
       ),
@@ -363,6 +386,10 @@ class _NewShopDialogState extends State<_NewShopDialog> {
                 nameAr:
                     _nameAr.text.trim().isEmpty ? null : _nameAr.text.trim(),
                 phone: _phone.text.trim(),
+                inviteCode:
+                    RegExp(r'^[A-Za-z0-9]{4,12}$').hasMatch(_invite.text.trim())
+                        ? _invite.text.trim().toUpperCase()
+                        : null,
               ),
             );
           },

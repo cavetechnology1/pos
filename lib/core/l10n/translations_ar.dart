@@ -1190,4 +1190,21 @@ const translationsAr = <String, String>{
   'supportOpenFailed': 'تعذّر الفتح. جرّب خياراً آخر.',
   'supportContactUs': 'تواصل معنا',
   'supportHelpCenter': 'مركز المساعدة',
+
+  // Offers, invites, yearly savings
+  'offersDiscountTitle': 'عرض لك: خصم {percent}%',
+  'offersFreeMonthTitle': 'شهرك المجاني لدعوة متجر (حتى {amount})',
+  'offersDetails': 'الكود {code}، صالح حتى {date}.',
+  'offersUse': 'استخدم العرض',
+  'inviteTitle': 'ادعُ متجراً واحصل على شهر مجاني',
+  'inviteBody': 'شارك رابطك مع أصحاب المتاجر. عندما يدفع متجر انضم عبره أول خطة له، تحصل على شهرك التالي مجاناً.',
+  'inviteStats': 'انضم {invited} · {rewarded} شهر مجاني مكتسب',
+  'inviteCopy': 'نسخ الرابط',
+  'inviteCopied': 'تم نسخ الرابط',
+  'inviteShareWhatsapp': 'شارك على واتساب',
+  'inviteShareMessage': 'أستخدم Cave لمتجري {shop}: متجر إلكتروني مع طلبات واتساب، ونقطة بيع تعمل دون إنترنت. جرّبه مجاناً: {link}',
+  'inviteCodeLabel': 'كود الدعوة (اختياري)',
+  'inviteCodeHint': 'وصلتك دعوة من متجر آخر؟ أدخل الكود.',
+  'planSavePercent': 'وفّر {percent}%',
+  'planPerMonth': 'فقط {amount} شهرياً',
 };

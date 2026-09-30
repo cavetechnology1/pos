@@ -13,6 +13,7 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/widgets/subscription_page.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
+import 'package:cave_pos/core/models/referral.dart';
 
 LicenseStatus _status(LicensePayload? license) => evaluateLicense(
   license,
@@ -77,6 +78,24 @@ Widget _host({
       cloudSyncServiceProvider.overrideWithValue(_FakeCloud()),
       supportContactProvider.overrideWith(
         (_) async => const SupportContact(whatsapp: '+96181804403'),
+      ),
+      personalOffersProvider.overrideWith(
+        (ref, shopId) async => [
+          PersonalOffer(
+            code: 'BACK-7KQ3M',
+            percent: 20,
+            endDate: DateTime(2030, 10, 7),
+            isReferral: false,
+          ),
+        ],
+      ),
+      referralInfoProvider.overrideWith(
+        (ref, shopId) async => ReferralInfo.fromMap({
+          'code': 'NGHKWX',
+          'link': 'https://shops.cave.technology/register?ref=NGHKWX',
+          'invited': 2,
+          'rewarded': 1,
+        }),
       ),
     ],
     child: const MaterialApp(
@@ -252,5 +271,23 @@ void main() {
     expect(find.text('Need help paying?'), findsOneWidget);
     expect(find.text('WhatsApp us'), findsOneWidget);
     expect(find.text('Renewing adds a new period after your current one ends.'), findsOneWidget);
+  });
+
+  testWidgets('offers and the invite card show when the shop has them', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 2000));
+    await tester.pumpWidget(
+      _host(email: 'rita@example.com', shopId: 'shop1', license: _license),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('An offer for you: 20% off'), findsOneWidget);
+    expect(find.text('Code BACK-7KQ3M, valid until 7/10/2030.'), findsOneWidget);
+    expect(find.text('Invite a shop, get a free month'), findsOneWidget);
+    expect(find.text('2 joined · 1 free months earned'), findsOneWidget);
+    expect(
+      find.text('https://shops.cave.technology/register?ref=NGHKWX'),
+      findsOneWidget,
+    );
   });
 }

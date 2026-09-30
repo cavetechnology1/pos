@@ -1198,4 +1198,21 @@ const translationsEn = <String, String>{
   'supportOpenFailed': 'Couldn\'t open it. Please try another option.',
   'supportContactUs': 'Contact us',
   'supportHelpCenter': 'Help center',
+
+  // Offers, invites, yearly savings
+  'offersDiscountTitle': 'An offer for you: {percent}% off',
+  'offersFreeMonthTitle': 'Your free month for inviting a shop (up to {amount})',
+  'offersDetails': 'Code {code}, valid until {date}.',
+  'offersUse': 'Use this offer',
+  'inviteTitle': 'Invite a shop, get a free month',
+  'inviteBody': 'Share your link with other shop owners. When a shop that joins with it pays for its first plan, you get your next month free.',
+  'inviteStats': '{invited} joined · {rewarded} free months earned',
+  'inviteCopy': 'Copy link',
+  'inviteCopied': 'Link copied',
+  'inviteShareWhatsapp': 'Share on WhatsApp',
+  'inviteShareMessage': 'I use Cave for my shop {shop}: an online shop with WhatsApp orders, and a POS that works offline. Try it free: {link}',
+  'inviteCodeLabel': 'Invite code (optional)',
+  'inviteCodeHint': 'Got an invite from another shop? Enter its code.',
+  'planSavePercent': 'Save {percent}%',
+  'planPerMonth': 'just {amount} a month',
 };

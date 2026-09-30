@@ -23,6 +23,7 @@ import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
+import 'package:cave_pos/core/models/referral.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -217,6 +218,20 @@ final activeShiftProvider = FutureProvider<ShiftSessionEntity?>((ref) async {
 final whishSettingsProvider = FutureProvider.autoDispose<WhishSettings>(
   (ref) => WhishSettings.load(ref.read(preferencesServiceProvider)),
 );
+
+/// Personal offers for a shop (win-back / invite rewards). Online only.
+final personalOffersProvider = FutureProvider.autoDispose
+    .family<List<PersonalOffer>, String>(
+      (ref, shopId) =>
+          ref.read(cloudSyncServiceProvider).fetchPersonalOffers(shopId),
+    );
+
+/// The shop's invite link and results. Online only.
+final referralInfoProvider = FutureProvider.autoDispose
+    .family<ReferralInfo, String>(
+      (ref, shopId) =>
+          ref.read(cloudSyncServiceProvider).fetchReferralInfo(shopId),
+    );
 
 /// Cave's support contact for "Need help paying?" - the saved copy
 /// offline.
