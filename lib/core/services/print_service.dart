@@ -1021,7 +1021,11 @@ class PrintService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
-                text(shop.localizedName(arabic: tr.isRtl), size: 18, bold: true),
+                text(
+                  shop.localizedName(arabic: tr.isRtl),
+                  size: 18,
+                  bold: true,
+                ),
                 text(tr.title, size: 14),
                 pw.SizedBox(height: 10),
                 kv(tr.customerLabel, customer.name),
@@ -1058,6 +1062,108 @@ class PrintService {
       name: 'Statement-${customer.name}',
     );
     return true;
+  }
+
+  /// A kitchen ticket: the table, the time, and the items to prepare, in
+  /// big type. Goes to the kitchen printer when one is set (Settings >
+  /// Hardware), else the receipt printer. Same fallback as receipts.
+  Future<bool> printKitchenTicket({
+    required String title,
+    required List<({double qty, String name})> lines,
+    String? note,
+    required bool rtl,
+    String? kitchenPrinterName,
+    String? preferredPrinterName,
+  }) async {
+    lastUsedFallback = false;
+    lastFallbackPdfPath = null;
+    lastFallbackImagePath = null;
+    final (arabicRegular, arabicBold, latinRegular, latinBold) =
+        await _loadPdfFonts();
+    pw.Widget text(
+      String t,
+      double size, {
+      bool bold = false,
+      bool center = false,
+    }) => _scriptText(
+      text: t,
+      arabicRegular: arabicRegular,
+      arabicBold: arabicBold,
+      latinRegular: latinRegular,
+      latinBold: latinBold,
+      fontSize: size,
+      isRtl: rtl,
+      bold: bold,
+      textAlign: center ? pw.TextAlign.center : pw.TextAlign.start,
+    );
+    String qty(double q) =>
+        q == q.roundToDouble() ? '${q.toInt()}' : q.toStringAsFixed(3);
+    final now = DateTime.now();
+    final time =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final doc = pw.Document();
+    doc.addPage(
+      pw.Page(
+        pageFormat: _receipt80Format,
+        build:
+            (ctx) => pw.Directionality(
+              textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+              child: pw.Container(
+                color: PdfColors.white,
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 6,
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    text(title, 20, bold: true, center: true),
+                    text(time, 11, center: true),
+                    pw.Divider(),
+                    for (final l in lines)
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                        child: text(
+                          '${qty(l.qty)} x  ${l.name}',
+                          15,
+                          bold: true,
+                        ),
+                      ),
+                    if (note != null && note.trim().isNotEmpty) ...[
+                      pw.Divider(),
+                      text(note.trim(), 12),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+      ),
+    );
+    final pdfBytes = await doc.save();
+    final name = 'Kitchen-${now.millisecondsSinceEpoch}';
+    for (final printerName in [kitchenPrinterName, preferredPrinterName]) {
+      if (printerName == null || printerName.isEmpty) continue;
+      try {
+        final printer = await _resolvePrinter(printerName);
+        if (printer == null) continue;
+        await Printing.directPrintPdf(
+          printer: printer,
+          onLayout: (_) async => pdfBytes,
+          name: name,
+          format: _receipt80Format,
+        );
+        return true;
+      } catch (_) {}
+    }
+    try {
+      return await Printing.layoutPdf(
+        onLayout: (_) async => pdfBytes,
+        name: name,
+        format: _receipt80Format,
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> printShiftReport({
@@ -1151,7 +1257,11 @@ class PrintService {
                     kv(tr.shift, '#${shift.id}', valueLtr: true),
                     if (cashierName != null && cashierName.trim().isNotEmpty)
                       kv(tr.cashier, cashierName),
-                    kv(tr.openedAt, formatDateTime(shift.openedAt), valueLtr: true),
+                    kv(
+                      tr.openedAt,
+                      formatDateTime(shift.openedAt),
+                      valueLtr: true,
+                    ),
                     kv(
                       tr.closedAt,
                       formatDateTime(
@@ -1165,11 +1275,7 @@ class PrintService {
                       money(summary.openingCash),
                       valueLtr: true,
                     ),
-                    kv(
-                      tr.cashSales,
-                      money(summary.cashOrders),
-                      valueLtr: true,
-                    ),
+                    kv(tr.cashSales, money(summary.cashOrders), valueLtr: true),
                     kv(
                       tr.cashDuePayments,
                       money(summary.cashDuePayments),

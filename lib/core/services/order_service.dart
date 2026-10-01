@@ -32,6 +32,9 @@ class OrderService {
 
     /// The customer used a loyalty reward on this sale.
     bool loyaltyRedeemed = false,
+
+    /// The restaurant table this sale was for (a table's bill).
+    String? tableNumber,
   }) async {
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
@@ -71,6 +74,7 @@ class OrderService {
         'payment_method': paymentMethod,
         'status': status,
         'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
+        'table_number': tableNumber,
       });
 
       for (final item in items) {

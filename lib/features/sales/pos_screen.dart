@@ -20,10 +20,14 @@ import 'cash_tender_dialog.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/sales/whish_till_dialog.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
-  const PosScreen({super.key});
+  const PosScreen({super.key, this.table});
+
+  /// Restaurants: the table whose bill this cart is (from Tables).
+  final String? table;
 
   @override
   ConsumerState<PosScreen> createState() => _PosScreenState();
@@ -89,7 +93,142 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFieldFocus.requestFocus();
+      _enterTable();
     });
+  }
+
+  final _tabs = TableTabService();
+
+  /// Loads the table's bill into the cart (or leaves a table's bill when
+  /// opening the till normally), so bills never mix.
+  Future<void> _enterTable() async {
+    final active = ref.read(activeTableProvider);
+    if (active == widget.table) return;
+    final cart = ref.read(cartProvider.notifier);
+    if (active != null) cart.clear();
+    ref.read(activeTableProvider.notifier).state = widget.table;
+    if (widget.table != null) {
+      cart.replaceAll(await _tabs.load(widget.table!));
+    }
+  }
+
+  /// Prints a kitchen ticket with what's new on this table's bill.
+  Future<void> _sendToKitchen() async {
+    final t = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final table = widget.table;
+    if (table == null) return;
+    final items = ref.read(cartProvider);
+    final lines = await _tabs.unsent(table, items);
+    if (!mounted) return;
+    if (lines.isEmpty) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(t.tr('kitchenNothingNew'))),
+      );
+      return;
+    }
+    final noteCtrl = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text('${t.tr('tableLabel')} $table'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final l in lines)
+                    Text(
+                      '${l.qty == l.qty.roundToDouble() ? l.qty.toInt() : l.qty}× ${l.name}',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteCtrl,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: t.tr('kitchenNote'),
+                      hintText: t.tr('kitchenNoteHint'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, noteCtrl.text),
+                icon: const Icon(Icons.print, size: 18),
+                label: Text(t.tr('kitchenSend')),
+              ),
+            ],
+          ),
+    );
+    if (note == null || !mounted) return;
+    final prefs = ref.read(preferencesServiceProvider);
+    await ref
+        .read(printServiceProvider)
+        .printKitchenTicket(
+          title: '${t.tr('tableLabel')} $table',
+          lines: [for (final l in lines) (qty: l.qty, name: l.name)],
+          note: note,
+          rtl: t.locale.languageCode == 'ar',
+          kitchenPrinterName: await prefs.getString('kitchen_printer_name'),
+          preferredPrinterName:
+              ref.read(preferredPrinterNameProvider).valueOrNull,
+        );
+    await _tabs.markSent(table, ref.read(cartProvider));
+    messenger.showSnackBar(SnackBar(content: Text(t.tr('kitchenSent'))));
+  }
+
+  Widget _tableBar(AppLocalizations t) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: cs.primary,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.table_restaurant, color: cs.onPrimary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${t.tr('tableLabel')} ${widget.table}',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: cs.onPrimary,
+              ),
+            ),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: _sendToKitchen,
+            icon: const Icon(Icons.soup_kitchen, size: 18),
+            label: Text(t.tr('kitchenSend')),
+          ),
+          const SizedBox(width: 6),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: cs.onPrimary),
+            onPressed: () {
+              // The bill is saved as it changes; leave it on the table.
+              ref.read(activeTableProvider.notifier).state = null;
+              ref.read(cartProvider.notifier).clear();
+              Navigator.pushReplacementNamed(context, Routes.tables);
+            },
+            child: Text(t.tr('navTables')),
+          ),
+        ],
+      ),
+    );
   }
 
   void _onBarcode(String barcode) async {
@@ -808,6 +947,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               baseCurrencyCode: baseCurrency,
             ),
             loyaltyRedeemed: _useReward && _rewardReady,
+            tableNumber: widget.table,
           );
     } on ArgumentError {
       if (mounted) {
@@ -847,6 +987,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (!mounted) return;
 
     ref.read(cartProvider.notifier).clear();
+    // The table is paid: its bill is closed.
+    if (widget.table != null) unawaited(_tabs.close(widget.table!));
     setState(() {
       _discountAmount = 0;
       _taxAmount = 0;
@@ -1141,6 +1283,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // A table's bill is saved as it changes (works offline).
+    ref.listen<List<CartItem>>(cartProvider, (_, next) {
+      final table = widget.table;
+      if (table != null && ref.read(activeTableProvider) == table) {
+        _tabs.save(table, next);
+      }
+    });
     final cart = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
     final subtotal = cartNotifier.subtotal;
@@ -1811,6 +1960,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 const SizedBox(height: 8),
                               ],
 
+                              if (widget.table != null) _tableBar(t),
                               customersAsync.when(
                                 data:
                                     (customers) => Row(

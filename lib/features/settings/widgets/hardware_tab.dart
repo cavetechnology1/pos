@@ -15,6 +15,8 @@ class HardwareTab extends ConsumerStatefulWidget {
 class _HardwareTabState extends ConsumerState<HardwareTab> {
   List<Printer> _printers = [];
   String? _selectedPrinterName;
+  // Restaurants: where kitchen tickets print (null = the receipt printer).
+  String? _kitchenPrinterName;
   bool _loading = true;
   bool _saving = false;
   bool _testPrinting = false;
@@ -39,9 +41,12 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
       final printers = await Printing.listPrinters();
       final prefs = ref.read(preferencesServiceProvider);
       final preferred = await prefs.getString('preferred_printer_name');
+      final kitchen = await prefs.getString('kitchen_printer_name');
       if (mounted) {
         setState(() {
           _printers = printers;
+          _kitchenPrinterName =
+              (kitchen == null || kitchen.isEmpty) ? null : kitchen;
           _selectedPrinterName =
               (preferred == null || preferred.isEmpty) ? null : preferred;
           _loading = false;
@@ -79,6 +84,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     setState(() => _saving = true);
     final prefs = ref.read(preferencesServiceProvider);
     await prefs.setString('preferred_printer_name', _selectedPrinterName ?? '');
+    await prefs.setString('kitchen_printer_name', _kitchenPrinterName ?? '');
     ref.invalidate(preferredPrinterNameProvider);
     if (mounted) {
       setState(() => _saving = false);
@@ -179,6 +185,30 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                       ],
                     ),
                   ),
+                if (_printers.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _kitchenPrinterName ?? '',
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: t.tr('kitchenPrinter'),
+                      helperText: t.tr('kitchenPrinterHint'),
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text(t.tr('kitchenPrinterSame')),
+                      ),
+                      for (final p in _printers)
+                        DropdownMenuItem(value: p.name, child: Text(p.name)),
+                    ],
+                    onChanged: (v) => setState(
+                      () => _kitchenPrinterName =
+                          (v == null || v.isEmpty) ? null : v,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [

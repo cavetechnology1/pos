@@ -26,6 +26,8 @@ import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/reports/profit_screen.dart';
 import 'package:cave_pos/features/reports/restock_screen.dart';
+import 'package:cave_pos/features/restaurant/tables_screen.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -187,6 +189,18 @@ void main() {
         'cost_price': p.$3, 'stock_qty': p.$4, 'category_id': cat,
       }));
     }
+    await RestaurantSettings.saveLocal(['1', '2', '3', '4', '5', '6', 'Terrace']);
+    final prods = [
+      for (final r in await db.query('products'))
+        ProductEntity.fromMap(r),
+    ];
+    await TableTabService().save('2', [
+      CartItem(product: prods[0], qty: 2, unitPrice: prods[0].sellPrice),
+      CartItem(product: prods[3], qty: 2, unitPrice: prods[3].sellPrice),
+    ]);
+    await TableTabService().save('5', [
+      CartItem(product: prods[1], qty: 3, unitPrice: prods[1].sellPrice),
+    ]);
     final now = DateTime.now().toUtc();
     for (var o = 0; o < 6; o++) {
       final created = now.subtract(Duration(days: o * 2));
@@ -214,7 +228,7 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  for (final page in ['profit', 'restock']) {
+  for (final page in ['profit', 'restock', 'tables']) {
     for (final lang in ['en', 'ar']) {
       testWidgets('$page $lang', (tester) async {
         const size = Size(1440, 1000);
@@ -308,7 +322,7 @@ void main() {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
-                home: page == 'profit' ? const ProfitScreen() : const RestockScreen(),
+                home: page == 'profit' ? const ProfitScreen() : page == 'restock' ? const RestockScreen() : const TablesScreen(),
               ),
             ),
           ),

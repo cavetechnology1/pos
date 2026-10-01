@@ -612,6 +612,7 @@ class OrderEntity {
     this.source = 'pos',
     this.updatedAt,
     this.loyaltyRedeemed = false,
+    this.tableNumber,
   });
 
   final int id;
@@ -639,6 +640,9 @@ class OrderEntity {
   /// A loyalty reward was used on this sale.
   final bool loyaltyRedeemed;
 
+  /// The restaurant table this sale was for, if any.
+  final String? tableNumber;
+
   factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
     receiptNumber: map['receipt_number'] as String,
@@ -662,6 +666,7 @@ class OrderEntity {
     source: map['source'] as String? ?? 'pos',
     updatedAt: map['updated_at'] as String?,
     loyaltyRedeemed: (map['loyalty_redeemed'] as int?) == 1,
+    tableNumber: map['table_number'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -687,6 +692,7 @@ class OrderEntity {
     'source': source,
     'updated_at': updatedAt,
     'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
+    'table_number': tableNumber,
   };
 }
 

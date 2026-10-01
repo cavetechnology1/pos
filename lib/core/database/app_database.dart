@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 15,
+        version: 16,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -205,6 +205,7 @@ class AppDatabase {
         source          TEXT    NOT NULL DEFAULT 'pos',
         updated_at      TEXT,
         loyalty_redeemed INTEGER NOT NULL DEFAULT 0,
+        table_number    TEXT,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (customer_id) REFERENCES customers(id),
         FOREIGN KEY (user_id)     REFERENCES users(id)
@@ -250,6 +251,18 @@ class AppDatabase {
         amount_in_base REAL    NOT NULL,
         FOREIGN KEY (order_id) REFERENCES orders(id)
       )
+    ''');
+
+    // ── Table bills (restaurants) ──
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS table_tabs (
+          table_name TEXT PRIMARY KEY,
+          items      TEXT NOT NULL DEFAULT '[]',
+          sent       TEXT NOT NULL DEFAULT '{}',
+          note       TEXT,
+          opened_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT
+        )
     ''');
     batch.execute(
       'CREATE INDEX idx_order_tenders_order ON order_tenders(order_id)',
@@ -654,6 +667,26 @@ class AppDatabase {
       // app or receipt is in Arabic (the Cave shop has one per language).
       try {
         await db.execute('ALTER TABLE shop_profile ADD COLUMN name_ar TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 16) {
+      // Restaurants: open bills per table (kept on this computer, so they
+      // work offline) and the table a sale was for.
+      try {
+        await db.execute('''
+        CREATE TABLE IF NOT EXISTS table_tabs (
+          table_name TEXT PRIMARY KEY,
+          items      TEXT NOT NULL DEFAULT '[]',
+          sent       TEXT NOT NULL DEFAULT '{}',
+          note       TEXT,
+          opened_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT
+        )
+        ''');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
       } catch (_) {}
     }
 

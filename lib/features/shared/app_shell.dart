@@ -267,9 +267,12 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     // sees it. Filtered once here so the rendered list, the selected index,
     // and taps all agree on the same positions - there is no separate
     // index table to drift out of sync with this one.
+    final restaurant = ref.watch(restaurantModeProvider).valueOrNull ?? false;
     final allNavEntries = [
       (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
+      if (restaurant)
+        (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
       (Icons.category, t.tr('navCategories'), Routes.categories),
       (Icons.branding_watermark, t.tr('navBrands'), Routes.brands),

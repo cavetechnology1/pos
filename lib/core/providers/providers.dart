@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
@@ -372,6 +373,20 @@ final cloudSyncEnabledProvider = FutureProvider<bool>((ref) async {
 
 // ── Cart (in-memory) ────────────────────────
 
+/// The table whose bill the till's cart is (restaurants), or null.
+final activeTableProvider = StateProvider<String?>((ref) => null);
+
+/// Whether this shop works with tables: table ordering is on in the cloud,
+/// the shop is a restaurant/café, or this computer has its own tables.
+final restaurantModeProvider = FutureProvider<bool>((ref) async {
+  if (await RestaurantSettings.cloudEnabled()) return true;
+  if ((await RestaurantSettings.localTables()).isNotEmpty) return true;
+  final type = await ref
+      .read(preferencesServiceProvider)
+      .getString('business_type');
+  return type == 'restaurant' || type == 'cafe';
+});
+
 final cartProvider = StateNotifierProvider<CartNotifier, List<CartItem>>((ref) {
   return CartNotifier();
 });
@@ -441,6 +456,9 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   }
 
   void clear() => state = [];
+
+  /// Replaces the whole cart (e.g. loading a table's open bill).
+  void replaceAll(List<CartItem> items) => state = List.of(items);
 
   double get subtotal => state.fold(0, (s, i) => s + i.lineTotal);
 }

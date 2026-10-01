@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -992,6 +993,103 @@ class CloudSyncService {
       status: _getString(fields['status']) ?? 'active',
       endDate: _getTimestamp(fields['endDate']),
     );
+  }
+
+  /// Open orders customers placed from a table's QR code (web), oldest
+  /// first. Needs internet.
+  Future<List<TableOrder>> fetchTableOrders() async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return const [];
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'orders'},
+      ],
+      'where': {
+        'compositeFilter': {
+          'op': 'AND',
+          'filters': [
+            _whereEquals('shopId', shopId),
+            _whereEquals('source', 'web-table'),
+          ],
+        },
+      },
+    }, token: token);
+    const open = {'pending', 'confirmed', 'preparing', 'ready'};
+    final out = <TableOrder>[];
+    for (final d in docs) {
+      final f = d['fields'] as Map<String, dynamic>? ?? {};
+      final status = _getString(f['fulfillmentStatus']) ?? 'pending';
+      if (!open.contains(status)) continue;
+      out.add(
+        TableOrder(
+          id: (d['name'] as String).split('/').last,
+          table: _getString(f['tableNumber']) ?? '',
+          status: status,
+          note: _getString(f['notes']),
+          createdAt:
+              _getTimestamp(f['createdAt']) ??
+              _getTimestamp(f['saleDate']) ??
+              DateTime.now(),
+          items: [
+            for (final v
+                in (f['items']?['arrayValue']?['values'] as List? ?? const []))
+              () {
+                final it =
+                    (v as Map)['mapValue']?['fields']
+                        as Map<String, dynamic>? ??
+                    {};
+                return (
+                  productId: _getString(it['productId']) ?? '',
+                  name: _getString(it['productName']) ?? '',
+                  qty: _getDouble(it['quantity']) ?? 0,
+                  unitPrice: _getDouble(it['unitPrice']) ?? 0,
+                );
+              }(),
+          ],
+        ),
+      );
+    }
+    out.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return out;
+  }
+
+  /// Moves a web order to another kitchen stage (or cancels it, e.g. when
+  /// its items were added to the table's bill at the till).
+  Future<bool> setOrderFulfillment(
+    String orderId,
+    String status, {
+    String? reason,
+  }) async {
+    final token = await _getValidToken();
+    if (token == null) return false;
+    final fields = <String, dynamic>{
+      'fulfillmentStatus': {'stringValue': status},
+      'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+      if (reason != null) 'cancelReason': {'stringValue': reason},
+    };
+    final res = await _patch(
+      Uri.parse(
+        '$_firestoreBase/orders/$orderId?${updateMaskQuery(fields.keys.toList())}',
+      ),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'fields': fields}),
+    );
+    return res.statusCode == 200;
+  }
+
+  /// The local product for a cloud product id, if this computer has it.
+  Future<ProductEntity?> localProductForCloudId(String cloudId) async {
+    final rows = await _db.db.query(
+      'products',
+      where: 'cloud_id = ?',
+      whereArgs: [cloudId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : ProductEntity.fromMap(rows.first);
   }
 
   /// productId -> cost from the shop's private productCosts records.
@@ -2324,6 +2422,11 @@ class CloudSyncService {
           _getString(fields['logoPath']);
       final trackStock = _getBool(fields['stockTrackingEnabled']) ?? false;
       await StockPerBranch.save(_getBool(fields['stockPerBranch']) ?? false);
+      final restaurant = _getMapFields(fields['restaurant']);
+      await RestaurantSettings.saveCloud(
+        enabled: _getBool(restaurant?['enabled']) ?? false,
+        tables: _getStringList(restaurant?['tables']),
+      );
       final loyalty = _getMapFields(fields['loyalty']);
       final reward = _getMapFields(loyalty?['reward']);
       _loyaltySettings = LoyaltySettings(
@@ -3804,6 +3907,7 @@ class CloudSyncService {
                 .toList(),
         tenderRows: tenders.map((r) => r.toMap()).toList(),
         loyaltyRedeemed: order.loyaltyRedeemed,
+        tableNumber: order.tableNumber,
       );
 
       if (ok) {
@@ -3891,6 +3995,7 @@ class CloudSyncService {
           tenderRows:
               tenderRows.map((r) => Map<String, dynamic>.from(r)).toList(),
           loyaltyRedeemed: (row['loyalty_redeemed'] as int?) == 1,
+          tableNumber: row['table_number'] as String?,
         );
 
         if (ok) {
@@ -4072,6 +4177,7 @@ class CloudSyncService {
     required List<Map<String, dynamic>> itemRows,
     List<Map<String, dynamic>> tenderRows = const [],
     bool loyaltyRedeemed = false,
+    String? tableNumber,
   }) async {
     try {
       // The branch this computer is set to (Settings > Shop), if any.
@@ -4195,6 +4301,10 @@ class CloudSyncService {
         if (customerPhone != null)
           'customerPhone': {'stringValue': customerPhone},
         if (loyaltyRedeemed) 'loyaltyRedeemed': {'booleanValue': true},
+        if (tableNumber != null && tableNumber.isNotEmpty) ...{
+          'tableNumber': {'stringValue': tableNumber},
+          'orderType': {'stringValue': 'dineIn'},
+        },
         if (branch != null) ...{
           'branchId': {'stringValue': branch.id},
           'branchName': {'stringValue': branch.localizedName(arabic: false)},
@@ -5808,4 +5918,23 @@ class CloudSyncService {
         return 'Authentication error ($code). Please try again.';
     }
   }
+}
+
+/// An order a customer placed from a table's QR code.
+class TableOrder {
+  const TableOrder({
+    required this.id,
+    required this.table,
+    required this.status,
+    required this.createdAt,
+    required this.items,
+    this.note,
+  });
+  final String id;
+  final String table;
+  final String status;
+  final DateTime createdAt;
+  final List<({String productId, String name, double qty, double unitPrice})>
+  items;
+  final String? note;
 }
