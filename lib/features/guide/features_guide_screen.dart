@@ -114,6 +114,52 @@ class FeaturesGuideScreen extends ConsumerWidget {
         ],
       ),
       _GuideSection(
+        title: t.tr('guideQuickAddTitle'),
+        benefit: t.tr('guideQuickAddBenefit'),
+        steps: [
+          t.tr('guideQuickAddStep1'),
+          t.tr('guideQuickAddStep2'),
+          t.tr('guideQuickAddStep3'),
+        ],
+      ),
+      _GuideSection(
+        title: t.tr('guideTablesTitle'),
+        benefit: t.tr('guideTablesBenefit'),
+        steps: [
+          t.tr('guideTablesStep1'),
+          t.tr('guideTablesStep2'),
+          t.tr('guideTablesStep3'),
+          t.tr('guideTablesStep4'),
+        ],
+      ),
+      _GuideSection(
+        title: t.tr('guideLoyaltyTitle'),
+        benefit: t.tr('guideLoyaltyBenefit'),
+        steps: [
+          t.tr('guideLoyaltyStep1'),
+          t.tr('guideLoyaltyStep2'),
+          t.tr('guideLoyaltyStep3'),
+        ],
+      ),
+      _GuideSection(
+        title: t.tr('guideProfitTitle'),
+        benefit: t.tr('guideProfitBenefit'),
+        steps: [
+          t.tr('guideProfitStep1'),
+          t.tr('guideProfitStep2'),
+          t.tr('guideProfitStep3'),
+        ],
+      ),
+      _GuideSection(
+        title: t.tr('guideBranchesTitle'),
+        benefit: t.tr('guideBranchesBenefit'),
+        steps: [
+          t.tr('guideBranchesStep1'),
+          t.tr('guideBranchesStep2'),
+          t.tr('guideBranchesStep3'),
+        ],
+      ),
+      _GuideSection(
         title: t.tr('guideShiftTitle'),
         benefit: t.tr('guideShiftBenefit'),
         steps: [
