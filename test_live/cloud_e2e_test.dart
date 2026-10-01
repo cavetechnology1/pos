@@ -32,6 +32,7 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/shop_service.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 
@@ -185,6 +186,7 @@ void main() {
         'loyaltyLedger',
         'productCosts',
         'stockTransfers',
+        'reviews',
       ]) {
         for (final d in await _where(c, 'shopId', shopId!)) {
           await del(d.path);
@@ -556,7 +558,13 @@ void main() {
     expect(zaatar.data.containsKey('costPrice'), isFalse,
         reason: 'the public product must not show the cost');
     expect((await _getDoc('productCosts/$zaatarId'))?['costPrice'], 0.5);
-    final firstOrder = (await _where('orders', 'shopId', shopId!)).single.data;
+    final firstOrderDoc = (await _where('orders', 'shopId', shopId!)).single;
+    final firstOrder = firstOrderDoc.data;
+    // Its review code is the one the WhatsApp receipt links to.
+    expect(
+      firstOrder['reviewToken'],
+      await ReviewLink.token(firstOrderDoc.path.split('/').last),
+    );
     expect(((firstOrder['items'] as List).single as Map)['cost'], 0.5);
     expect(firstOrder['customerPhone'], '+961 3 000 111');
     step('the cost is private (productCosts) and the sale carries its cost');

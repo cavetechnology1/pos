@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
@@ -4196,12 +4197,9 @@ class CloudSyncService {
         final phone = rows.isEmpty ? null : rows.first['phone'] as String?;
         if (phone != null && phone.trim().isNotEmpty) customerPhone = phone;
       }
-      final digits =
-          createdAt.codeUnits
-              .where((c) => c >= 48 && c <= 57)
-              .map(String.fromCharCode)
-              .join();
-      final docId = 'pos_${orderId}_$digits';
+      final docId = ReviewLink.cloudOrderId(orderId, createdAt);
+      // The customer's review link code (same one the receipt carries).
+      final reviewToken = await ReviewLink.token(docId);
 
       final createdAtDt =
           DateTime.tryParse(createdAt)?.toUtc() ?? DateTime.now().toUtc();
@@ -4301,6 +4299,7 @@ class CloudSyncService {
         if (customerPhone != null)
           'customerPhone': {'stringValue': customerPhone},
         if (loyaltyRedeemed) 'loyaltyRedeemed': {'booleanValue': true},
+        'reviewToken': {'stringValue': reviewToken},
         if (tableNumber != null && tableNumber.isNotEmpty) ...{
           'tableNumber': {'stringValue': tableNumber},
           'orderType': {'stringValue': 'dineIn'},

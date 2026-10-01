@@ -7,6 +7,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 
 /// Sends a sale's receipt on WhatsApp: asks for the number (the customer's,
@@ -98,6 +99,7 @@ Future<void> sendReceiptOnWhatsApp(
     change: change,
     due: sale.dueAmount,
     money: (v) => money(v),
+    reviewLink: await ReviewLink.linkForSale(sale.id, sale.createdAt),
     loyalty:
         settings.enabled && card != null
             ? ReceiptLoyalty(

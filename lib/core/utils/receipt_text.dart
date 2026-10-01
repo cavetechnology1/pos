@@ -45,6 +45,7 @@ String receiptText({
   double due = 0,
   required String Function(double) money,
   ReceiptLoyalty? loyalty,
+  String? reviewLink,
 }) {
   final l = arabic ? _ar : _en;
   final lines = <String>[
@@ -86,6 +87,11 @@ String receiptText({
     }
     if (loyalty.link != null) lines.add('${l['card']}: ${loyalty.link}');
   }
+  if (reviewLink != null) {
+    lines
+      ..add('')
+      ..add('${l['rate']}: $reviewLink');
+  }
   lines
     ..add('')
     ..add(l['thanks']!);
@@ -101,6 +107,7 @@ const _en = {
   'due': 'Still to pay',
   'stamps': 'Stamps',
   'card': 'Your card',
+  'rate': 'How was it? Rate us',
   'thanks': 'Thank you!',
 };
 
@@ -113,6 +120,7 @@ const _ar = {
   'due': 'المتبقي للدفع',
   'stamps': 'الأختام',
   'card': 'بطاقتك',
+  'rate': 'كيف كانت تجربتك؟ قيّمنا',
   'thanks': 'شكراً لك!',
 };
 
