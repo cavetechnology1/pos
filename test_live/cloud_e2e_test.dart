@@ -30,6 +30,9 @@ import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/shop_service.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 
 const _apiKey = 'AIzaSyCiKO33gcVrlz3aNEilAinlnHTOooMYkYw';
@@ -177,6 +180,11 @@ void main() {
         'brands',
         'currencies',
         'discount_usage',
+        'branches',
+        'loyaltyCards',
+        'loyaltyLedger',
+        'productCosts',
+        'stockTransfers',
       ]) {
         for (final d in await _where(c, 'shopId', shopId!)) {
           await del(d.path);
@@ -539,6 +547,104 @@ void main() {
     expect(await _where('customers', 'shopId', shopId!), isNotEmpty);
     expect(await _where('orders', 'shopId', shopId!), isNotEmpty);
     step('product, customer and sale pushed; nothing left pending');
+
+    // ── Costs stay private; sales carry their cost and the customer's phone ──
+    final zaatar = cloudProducts.firstWhere(
+      (d) => '${d.data['translations']?['en']?['name']}'.contains('Zaatar'),
+    );
+    final zaatarId = zaatar.path.split('/').last;
+    expect(zaatar.data.containsKey('costPrice'), isFalse,
+        reason: 'the public product must not show the cost');
+    expect((await _getDoc('productCosts/$zaatarId'))?['costPrice'], 0.5);
+    final firstOrder = (await _where('orders', 'shopId', shopId!)).single.data;
+    expect(((firstOrder['items'] as List).single as Map)['cost'], 0.5);
+    expect(firstOrder['customerPhone'], '+961 3 000 111');
+    step('the cost is private (productCosts) and the sale carries its cost');
+
+    // ── Branch, table and loyalty on a sale ──
+    Future<void> adminPatch(String path, Map<String, dynamic> fields) async {
+      final r = await http.patch(
+        Uri.parse(
+          '$_docs/$path?${CloudSyncService.updateMaskQuery(fields.keys)}',
+        ),
+        headers: {..._adminHeaders, 'Content-Type': 'application/json'},
+        body: jsonEncode({'fields': encodeFirestoreFields(fields)}),
+      );
+      expect(r.statusCode, 200, reason: r.body);
+    }
+
+    final branchRes = await http.post(
+      Uri.parse('$_docs/branches'),
+      headers: {..._adminHeaders, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'fields': encodeFirestoreFields({
+          'shopId': shopId,
+          'translations': {
+            'en': {'name': 'Hamra'},
+            'ar': {'name': 'الحمرا'},
+          },
+          'isActive': true,
+        }),
+      }),
+    );
+    expect(branchRes.statusCode, 200, reason: branchRes.body);
+    final branchId =
+        ((jsonDecode(branchRes.body) as Map)['name'] as String).split('/').last;
+    await adminPatch('shops/$shopId', {
+      'loyalty': {
+        'enabled': true,
+        'stampsRequired': 3,
+        'minOrderAmount': 0,
+        'reward': {'en': 'a free coffee', 'ar': 'قهوة مجانية'},
+      },
+      'restaurant': {
+        'enabled': true,
+        'tables': ['1', '2', '3', '4'],
+      },
+    });
+    final branches = await cloud.fetchBranches(shopId!);
+    expect(branches.map((b) => b.id), contains(branchId));
+    await ThisBranch.save(branches.firstWhere((b) => b.id == branchId));
+    await cloud.fullSync(); // brings down loyalty and table settings
+    expect(await RestaurantSettings.tables(), ['1', '2', '3', '4']);
+    expect((await LoyaltySettings.load()).stampsRequired, 3);
+    await OrderService().createOrder(
+      items: [CartItem(product: listed, qty: 1, unitPrice: listed.sellPrice)],
+      userId: userId,
+      discountAmount: 0,
+      taxAmount: 0,
+      paidAmount: 1.5,
+      paymentMethod: 'cash',
+      currencyCode: 'USD',
+      exchangeRate: 1,
+      customerId: customer.id,
+      tableNumber: '4',
+    );
+    expect((await cloud.fullSync()).success, isTrue);
+    final tableOrder = (await _where('orders', 'shopId', shopId!))
+        .map((d) => d.data)
+        .firstWhere((o) => o['tableNumber'] == '4');
+    expect(tableOrder['branchId'], branchId);
+    expect(tableOrder['branchName'], 'Hamra');
+    expect(tableOrder['orderType'], 'dineIn');
+    step('a sale carries its branch and table');
+
+    // The server stamps the customer's card (by phone number).
+    List<Map<String, dynamic>> cards = const [];
+    for (var i = 0; i < 20 && cards.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      cards = [
+        for (final d in await _where('loyaltyCards', 'shopId', shopId!)) d.data,
+      ];
+    }
+    expect(cards, hasLength(1));
+    expect(cards.single['phoneKey'], '3000111');
+    expect(cards.single['stamps'], greaterThanOrEqualTo(1));
+    await cloud.syncLoyaltyCards();
+    final card = await LoyaltyCache.forPhone('03 000 111');
+    expect(card?.id, isNotNull);
+    expect(card!.stamps, cards.single['stamps']);
+    step('the loyalty card is stamped and kept on this computer');
 
     // A product added on the web/mobile arrives here.
     final webProduct = await http.post(
