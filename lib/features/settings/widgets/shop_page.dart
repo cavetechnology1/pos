@@ -1432,6 +1432,11 @@ class _BranchCardState extends ConsumerState<_BranchCard> {
     final branch = _branches?.where((b) => b.id == id).firstOrNull;
     await ThisBranch.save(branch);
     if (mounted) setState(() => _current = branch);
+    // Stock per branch: this till now shows its new branch's stock.
+    if (await StockPerBranch.enabled()) {
+      await ref.read(cloudSyncServiceProvider).syncProductsFromCloud();
+      ref.invalidate(productListProvider);
+    }
   }
 
   @override

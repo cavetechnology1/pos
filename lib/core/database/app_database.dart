@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 14,
+        version: 15,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -204,6 +204,7 @@ class AppDatabase {
         cloud_id        TEXT,
         source          TEXT    NOT NULL DEFAULT 'pos',
         updated_at      TEXT,
+        loyalty_redeemed INTEGER NOT NULL DEFAULT 0,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (customer_id) REFERENCES customers(id),
         FOREIGN KEY (user_id)     REFERENCES users(id)
@@ -224,6 +225,7 @@ class AppDatabase {
         unit_price   REAL    NOT NULL,
         discount     REAL    NOT NULL DEFAULT 0,
         line_total   REAL    NOT NULL,
+        unit_cost    REAL    NOT NULL DEFAULT 0,
         FOREIGN KEY (order_id)   REFERENCES orders(id),
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
@@ -652,6 +654,28 @@ class AppDatabase {
       // app or receipt is in Arabic (the Cave shop has one per language).
       try {
         await db.execute('ALTER TABLE shop_profile ADD COLUMN name_ar TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 15) {
+      // What each sold item cost the shop at sale time, for profit reports.
+      // Older sales get today's product cost as the best estimate.
+      try {
+        await db.execute(
+          'ALTER TABLE order_items ADD COLUMN unit_cost REAL NOT NULL DEFAULT 0',
+        );
+      } catch (_) {}
+      try {
+        // A loyalty reward used on this sale (pushed as loyaltyRedeemed).
+        await db.execute(
+          'ALTER TABLE orders ADD COLUMN loyalty_redeemed INTEGER NOT NULL DEFAULT 0',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'UPDATE order_items SET unit_cost = COALESCE((SELECT cost_price '
+          'FROM products WHERE products.id = order_items.product_id), 0)',
+        );
       } catch (_) {}
     }
   }

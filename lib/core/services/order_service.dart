@@ -29,6 +29,9 @@ class OrderService {
     /// [paidAmount] in base currency - this only persists the breakdown,
     /// it does not recompute paidAmount from it.
     List<OrderTenderEntity> tenderRows = const [],
+
+    /// The customer used a loyalty reward on this sale.
+    bool loyaltyRedeemed = false,
   }) async {
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
@@ -67,6 +70,7 @@ class OrderService {
         'exchange_rate': exchangeRate,
         'payment_method': paymentMethod,
         'status': status,
+        'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
       });
 
       for (final item in items) {
@@ -78,6 +82,7 @@ class OrderService {
           'unit_price': item.unitPrice,
           'discount': item.discount,
           'line_total': item.lineTotal,
+          'unit_cost': item.product.costPrice,
         });
         if (trackStock) {
           await txn.rawUpdate(

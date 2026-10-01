@@ -19,6 +19,8 @@ import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'cash_tender_dialog.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/sales/whish_till_dialog.dart';
+import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
@@ -45,6 +47,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   double _taxAmount = 0;
   String _paymentMethod = 'cash';
   bool _isCheckoutPrinting = false;
+
+  // Loyalty card of the selected customer (from this computer's copy).
+  LoyaltySettings _loyalty = const LoyaltySettings();
+  LoyaltyCardInfo? _card;
+  bool _useReward = false;
   bool _isShiftWorking = false;
 
   // Category filter (null = All)
@@ -470,9 +477,86 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
+  /// The selected customer's stamps, when the shop has loyalty on.
+  Future<void> _loadCard(int? customerId) async {
+    final settings = await LoyaltySettings.load();
+    final customers = ref.read(customerListProvider).valueOrNull ?? const [];
+    final phone = customers.where((c) => c.id == customerId).firstOrNull?.phone;
+    final card =
+        customerId == null || !settings.enabled
+            ? null
+            : await LoyaltyCache.forPhone(phone);
+    if (!mounted || customerId != _selectedCustomerId) return;
+    setState(() {
+      _loyalty = settings;
+      _card = card;
+      _useReward = false;
+    });
+  }
+
+  bool get _rewardReady =>
+      _card != null &&
+      _loyalty.enabled &&
+      _card!.stamps >= _loyalty.stampsRequired;
+
+  Widget _loyaltyTile(AppLocalizations t) {
+    final card = _card;
+    if (card == null || !_loyalty.enabled) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final reward = _loyalty.reward(arabic: t.locale.languageCode == 'ar');
+    final inCard = card.stamps % _loyalty.stampsRequired;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color:
+              _rewardReady
+                  ? Colors.green.withValues(alpha: 0.14)
+                  : cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              _rewardReady ? Icons.card_giftcard : Icons.loyalty,
+              size: 20,
+              color: _rewardReady ? Colors.green[800] : cs.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _rewardReady
+                    ? (reward.isEmpty
+                        ? t.tr('loyaltyRewardReady')
+                        : t
+                            .tr('loyaltyRewardReadyNamed')
+                            .replaceAll('{reward}', reward))
+                    : t
+                        .tr('loyaltyStamps')
+                        .replaceAll('{stamps}', '$inCard')
+                        .replaceAll('{required}', '${_loyalty.stampsRequired}'),
+              ),
+            ),
+            if (_rewardReady) ...[
+              Text(t.tr('loyaltyUseReward')),
+              Switch(
+                value: _useReward,
+                onChanged: (v) => setState(() => _useReward = v),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   void _selectCustomer(int? id) {
+    _loadCard(id);
     setState(() {
       _selectedCustomerId = id;
+      _card = null;
+      _useReward = false;
       if (id == null && _paymentMethod == 'due') {
         _paymentMethod = 'cash';
         ScaffoldMessenger.of(context).showSnackBar(
@@ -723,6 +807,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               currencies: currencies,
               baseCurrencyCode: baseCurrency,
             ),
+            loyaltyRedeemed: _useReward && _rewardReady,
           );
     } on ArgumentError {
       if (mounted) {
@@ -744,11 +829,30 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           );
     }
 
+    // The customer's card after this sale (kept on this computer until the
+    // next sync brings the cloud's count), for the WhatsApp receipt.
+    final customerPhone =
+        (ref.read(customerListProvider).valueOrNull ?? const <CustomerEntity>[])
+            .where((c) => c.id == sale.customerId)
+            .firstOrNull
+            ?.phone;
+    final cardAfter =
+        sale.customerId == null
+            ? null
+            : await LoyaltyCache.recordSale(
+              phone: customerPhone,
+              total: sale.totalAmount,
+              redeemed: sale.loyaltyRedeemed,
+            );
+    if (!mounted) return;
+
     ref.read(cartProvider.notifier).clear();
     setState(() {
       _discountAmount = 0;
       _taxAmount = 0;
       _selectedCustomerId = null;
+      _card = null;
+      _useReward = false;
       _paymentMethod = 'cash';
       _appliedDiscountCode = null;
     });
@@ -810,9 +914,24 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     unawaited(ref.read(cloudSyncServiceProvider).pushStockDecrements(items));
 
     if (mounted) {
+      final t = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context).tr('orderCompleted')),
+          content: Text(t.tr('orderCompleted')),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: t.tr('waReceiptAction'),
+            onPressed:
+                () => sendReceiptOnWhatsApp(
+                  context,
+                  ref,
+                  sale: sale,
+                  items: items,
+                  tenders: saleTenders,
+                  phone: customerPhone,
+                  card: cardAfter,
+                ),
+          ),
         ),
       );
     }
@@ -1710,6 +1829,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 loading: () => const SizedBox.shrink(),
                                 error: (_, __) => const SizedBox.shrink(),
                               ),
+                              _loyaltyTile(t),
                               const SizedBox(height: 8),
                               // Payment method
                               if (currencies.length > 1) ...[

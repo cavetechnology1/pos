@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -107,7 +108,8 @@ class ShopPayment {
   final double? discountAmount;
   final String? discountCode;
   final String currency;
-  final String status; // pending | paid | failed | rejected | refunded | cancelled
+  final String
+  status; // pending | paid | failed | rejected | refunded | cancelled
   final String method; // whish | cash | free | admin ...
   final String? description;
   final String? planId;
@@ -620,7 +622,9 @@ class CloudSyncService {
         Uri.parse('$_firestoreBase/users/$uid'),
         headers: {'Authorization': 'Bearer $token'},
       );
-      if (res.statusCode == 404) return (user: <String, dynamic>{}, error: null);
+      if (res.statusCode == 404) {
+        return (user: <String, dynamic>{}, error: null);
+      }
       if (res.statusCode != 200) {
         return (user: null, error: 'Could not load your account.');
       }
@@ -700,7 +704,9 @@ class CloudSyncService {
         body: jsonEncode({'fields': encodeFirestoreFields(data)}),
       );
       if (res.statusCode != 200) {
-        debugPrint('[CloudSync] saveAccountDetails: ${res.statusCode} ${res.body}');
+        debugPrint(
+          '[CloudSync] saveAccountDetails: ${res.statusCode} ${res.body}',
+        );
         return (success: false, error: 'Could not save your account.');
       }
       return (success: true, error: null);
@@ -953,6 +959,7 @@ class CloudSyncService {
     for (final v in (field?['arrayValue']?['values'] as List? ?? const []))
       if (_getString(v) != null) _getString(v)!,
   ];
+
   /// The linked shop's current online-store subscription - the active (or
   /// grace-period) one if there is one, otherwise the most recent. null if
   /// the shop has never subscribed. Throws if the server can't be reached,
@@ -981,12 +988,45 @@ class CloudSyncService {
       features: _getStringList(plan?['features']),
       planId: planId,
       planName:
-          _getString(fields['planName']) ??
-          _getString(plan?['name']) ??
-          planId,
+          _getString(fields['planName']) ?? _getString(plan?['name']) ?? planId,
       status: _getString(fields['status']) ?? 'active',
       endDate: _getTimestamp(fields['endDate']),
     );
+  }
+
+  /// Loyalty settings from the last shop sync (null before one ran).
+  LoyaltySettings? _loyaltySettings;
+
+  /// Keeps this computer's copy of the loyalty cards (stamps per customer
+  /// phone) so the till can show them offline. Best effort.
+  Future<void> syncLoyaltyCards() async {
+    try {
+      final settings = _loyaltySettings;
+      final shopId = await getLinkedShopId();
+      final token = await _getValidToken();
+      if (settings == null || shopId == null || token == null) return;
+      final cards = <String, ({String id, int stamps})>{};
+      if (settings.enabled) {
+        final docs = await _runQuery({
+          'from': [
+            {'collectionId': 'loyaltyCards'},
+          ],
+          'where': _whereEquals('shopId', shopId),
+        }, token: token);
+        for (final doc in docs) {
+          final f = doc['fields'] as Map<String, dynamic>? ?? {};
+          final key = _getString(f['phoneKey']);
+          if (key == null) continue;
+          cards[key] = (
+            id: (doc['name'] as String).split('/').last,
+            stamps: _getDouble(f['stamps'])?.round() ?? 0,
+          );
+        }
+      }
+      await LoyaltyCache.replace(settings, cards);
+    } catch (e) {
+      debugPrint('[CloudSync] syncLoyaltyCards: $e');
+    }
   }
 
   /// The linked shop's branches (plans with BRANCHES), oldest first.
@@ -1223,7 +1263,9 @@ class CloudSyncService {
     final uid = token == null ? null : uidFromIdToken(token);
     if (token == null || uid == null) throw Exception('Please sign in first.');
     final discountAmount =
-        discount == null ? 0.0 : discount.calculateDiscount(plan.price).toDouble();
+        discount == null
+            ? 0.0
+            : discount.calculateDiscount(plan.price).toDouble();
     final amount = (plan.price - discountAmount).clamp(0, double.infinity);
     final now = DateTime.now();
     final data = <String, dynamic>{
@@ -1255,7 +1297,9 @@ class CloudSyncService {
       body: jsonEncode({'fields': encodeFirestoreFields(data)}),
     );
     if (res.statusCode != 200) {
-      debugPrint('[CloudSync] requestCashPayment: ${res.statusCode} ${res.body}');
+      debugPrint(
+        '[CloudSync] requestCashPayment: ${res.statusCode} ${res.body}',
+      );
       throw Exception(
         res.statusCode == 403
             ? 'CASH_REQUEST_DENIED'
@@ -1286,7 +1330,9 @@ class CloudSyncService {
       body: jsonEncode({'fields': encodeFirestoreFields(data)}),
     );
     if (res.statusCode != 200) {
-      debugPrint('[CloudSync] cancelPendingPayment: ${res.statusCode} ${res.body}');
+      debugPrint(
+        '[CloudSync] cancelPendingPayment: ${res.statusCode} ${res.body}',
+      );
       throw Exception('The request could not be cancelled.');
     }
   }
@@ -1843,7 +1889,9 @@ class CloudSyncService {
         body: jsonEncode({'fields': encodeFirestoreFields(data)}),
       );
       if (res.statusCode != 200) {
-        debugPrint('[CloudSync] saveShopDocument: ${res.statusCode} ${res.body}');
+        debugPrint(
+          '[CloudSync] saveShopDocument: ${res.statusCode} ${res.body}',
+        );
         return (success: false, error: 'Could not save the shop online.');
       }
 
@@ -2256,6 +2304,16 @@ class CloudSyncService {
           _getString(fields['logoURL']) ??
           _getString(fields['logoPath']);
       final trackStock = _getBool(fields['stockTrackingEnabled']) ?? false;
+      await StockPerBranch.save(_getBool(fields['stockPerBranch']) ?? false);
+      final loyalty = _getMapFields(fields['loyalty']);
+      final reward = _getMapFields(loyalty?['reward']);
+      _loyaltySettings = LoyaltySettings(
+        enabled: _getBool(loyalty?['enabled']) ?? false,
+        stampsRequired: _getDouble(loyalty?['stampsRequired'])?.round() ?? 10,
+        minOrderAmount: _getDouble(loyalty?['minOrderAmount']) ?? 0,
+        rewardEn: _getString(reward?['en']) ?? '',
+        rewardAr: _getString(reward?['ar']) ?? '',
+      );
       final scaleBarcodeConfigJson = _decodeScaleBarcodeConfig(
         fields['scaleBarcodeConfig'],
       );
@@ -2328,8 +2386,14 @@ class CloudSyncService {
       if (next.qrImageUrl.isEmpty) {
         next = WhishSettings.fromCloud(next.toCloud());
       } else if (next.qrImageUrl != current.qrImageUrl || !current.hasQrFile) {
-        final dir = p.join((await getApplicationSupportDirectory()).path, 'logos');
-        final dest = p.join(dir, 'whish_qr_${DateTime.now().millisecondsSinceEpoch}${_extFromUrl(next.qrImageUrl)}');
+        final dir = p.join(
+          (await getApplicationSupportDirectory()).path,
+          'logos',
+        );
+        final dest = p.join(
+          dir,
+          'whish_qr_${DateTime.now().millisecondsSinceEpoch}${_extFromUrl(next.qrImageUrl)}',
+        );
         if (await _downloadImageToFile(next.qrImageUrl, dest)) {
           next = next.copyWith(qrLocalPath: dest);
         }
@@ -2448,6 +2512,7 @@ class CloudSyncService {
       }
 
       final shopId = await getLinkedShopId();
+      final stockBranchId = await StockPerBranch.activeBranchId();
       if (shopId == null) {
         return const CloudSyncResult(
           success: false,
@@ -2528,7 +2593,12 @@ class CloudSyncService {
         // Decimal-capable (weight-based products track fractional kg on
         // hand) - _getDouble (not _getInt) so a fractional Firestore value
         // isn't truncated on the way in.
-        final stockQty = _getDouble(fields['stockQuantity']) ?? 0;
+        // Stock per branch: this till sells its own branch's stock.
+        final branchStock = _getMapFields(fields['branchStock']);
+        final stockQty =
+            (stockBranchId != null && branchStock != null)
+                ? _getDouble(branchStock[stockBranchId]) ?? 0
+                : _getDouble(fields['stockQuantity']) ?? 0;
         final rawSku = _getString(fields['sku'])?.trim() ?? '';
         final sku = rawSku.isNotEmpty ? rawSku : 'cloud_$docId';
         final barcode = _getString(fields['barcode']) ?? '';
@@ -3704,10 +3774,12 @@ class CloudSyncService {
                     'unit_price': i.unitPrice,
                     'discount': i.discount,
                     'line_total': i.lineTotal,
+                    'unit_cost': i.unitCost,
                   },
                 )
                 .toList(),
         tenderRows: tenders.map((r) => r.toMap()).toList(),
+        loyaltyRedeemed: order.loyaltyRedeemed,
       );
 
       if (ok) {
@@ -3794,6 +3866,7 @@ class CloudSyncService {
           itemRows: itemRows.map((r) => Map<String, dynamic>.from(r)).toList(),
           tenderRows:
               tenderRows.map((r) => Map<String, dynamic>.from(r)).toList(),
+          loyaltyRedeemed: (row['loyalty_redeemed'] as int?) == 1,
         );
 
         if (ok) {
@@ -3974,10 +4047,25 @@ class CloudSyncService {
     required String status,
     required List<Map<String, dynamic>> itemRows,
     List<Map<String, dynamic>> tenderRows = const [],
+    bool loyaltyRedeemed = false,
   }) async {
     try {
       // The branch this computer is set to (Settings > Shop), if any.
       final branch = await ThisBranch.load();
+      // The customer's phone travels with the order, so loyalty stamps
+      // count even when the customer hasn't synced to the cloud yet.
+      String? customerPhone;
+      if (customerId != null) {
+        final rows = await _db.db.query(
+          'customers',
+          columns: ['phone'],
+          where: 'id = ?',
+          whereArgs: [customerId],
+          limit: 1,
+        );
+        final phone = rows.isEmpty ? null : rows.first['phone'] as String?;
+        if (phone != null && phone.trim().isNotEmpty) customerPhone = phone;
+      }
       final digits =
           createdAt.codeUnits
               .where((c) => c >= 48 && c <= 57)
@@ -4057,7 +4145,9 @@ class CloudSyncService {
               'unitPrice': {
                 'doubleValue': (r['unit_price'] as num?)?.toDouble() ?? 0,
               },
-              'cost': {'doubleValue': 0},
+              'cost': {
+                'doubleValue': (r['unit_cost'] as num?)?.toDouble() ?? 0,
+              },
               'discount': {
                 'doubleValue': (r['discount'] as num?)?.toDouble() ?? 0,
               },
@@ -4078,6 +4168,9 @@ class CloudSyncService {
         'customerId': {'stringValue': customerCloudId ?? ''},
         'customerName': {'stringValue': customerName},
         'source': {'stringValue': 'pos'},
+        if (customerPhone != null)
+          'customerPhone': {'stringValue': customerPhone},
+        if (loyaltyRedeemed) 'loyaltyRedeemed': {'booleanValue': true},
         if (branch != null) ...{
           'branchId': {'stringValue': branch.id},
           'branchName': {'stringValue': branch.localizedName(arabic: false)},
@@ -4495,6 +4588,7 @@ class CloudSyncService {
         'unit_price': unitPrice,
         'discount': discount,
         'line_total': lineTotal,
+        'unit_cost': _fDouble(f['cost']),
       });
     }
   }
@@ -4562,8 +4656,9 @@ class CloudSyncService {
       final limits =
           plan['limits']?['mapValue']?['fields'] as Map<String, dynamic>?;
       final limitValue = limits != null ? _getInt(limits[resourceType]) : null;
-      if (limitValue == null || limitValue == 0 || limitValue == -1)
+      if (limitValue == null || limitValue == 0 || limitValue == -1) {
         return true;
+      }
 
       final counter = await _getDoc('shopCounters/$shopId', token);
       final currentCount =
@@ -4653,6 +4748,7 @@ class CloudSyncService {
 
       final cloudId = p['cloud_id'] as String?;
       final now = DateTime.now().toUtc().toIso8601String();
+      final stockBranchId = await StockPerBranch.activeBranchId();
 
       // Resolve category cloud_id
       String? categoryCloudId;
@@ -4724,9 +4820,22 @@ class CloudSyncService {
           'discountPrice': {'doubleValue': discountPrice},
         // doubleValue (not integerValue) - a weight-based product's stock
         // is decimal-capable (fractional kg on hand).
-        'stockQuantity': {
-          'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
-        },
+        // Stock per branch: an edit here sets this branch's count (the
+        // server keeps the total in line); a new product starts with it.
+        if (stockBranchId == null || cloudId == null || cloudId.isEmpty)
+          'stockQuantity': {
+            'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
+          },
+        if (stockBranchId != null)
+          'branchStock': {
+            'mapValue': {
+              'fields': {
+                stockBranchId: {
+                  'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
+                },
+              },
+            },
+          },
         'lowStockThreshold': {
           'doubleValue': (p['low_stock_threshold'] as num?)?.toDouble() ?? 5,
         },
@@ -4766,7 +4875,10 @@ class CloudSyncService {
             },
           };
         final mask = updateMaskQuery([
-          ...fields.keys.where((k) => k != 'translations'),
+          ...fields.keys.where(
+            (k) => k != 'translations' && k != 'branchStock',
+          ),
+          if (stockBranchId != null) 'branchStock.$stockBranchId',
           // Listed even when absent so a removed discount is cleared.
           if (!fields.containsKey('discountPrice')) 'discountPrice',
           'translations.en.name',
@@ -4855,6 +4967,7 @@ class CloudSyncService {
 
       final token = await _getValidToken();
       if (token == null) return false;
+      final stockBranchId = await StockPerBranch.activeBranchId();
 
       final writes = <Map<String, dynamic>>[];
       for (final item in items) {
@@ -4879,6 +4992,12 @@ class CloudSyncService {
                 // qty (and so this decrement) can be fractional.
                 'increment': {'doubleValue': -item.qty},
               },
+              // Stock per branch: this till's branch too, in the same write.
+              if (stockBranchId != null)
+                {
+                  'fieldPath': 'branchStock.$stockBranchId',
+                  'increment': {'doubleValue': -item.qty},
+                },
             ],
           },
         });
@@ -5414,6 +5533,7 @@ class CloudSyncService {
       step++;
       onStepProgress?.call(step, totalSteps, 'Syncing shop profile...');
       await syncShopProfile();
+      await syncLoyaltyCards();
 
       // 2. Sync products (pull)
       step++;

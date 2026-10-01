@@ -611,6 +611,7 @@ class OrderEntity {
     this.cloudId,
     this.source = 'pos',
     this.updatedAt,
+    this.loyaltyRedeemed = false,
   });
 
   final int id;
@@ -635,6 +636,9 @@ class OrderEntity {
   final String source; // 'pos' | 'web'
   final String? updatedAt;
 
+  /// A loyalty reward was used on this sale.
+  final bool loyaltyRedeemed;
+
   factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
     receiptNumber: map['receipt_number'] as String,
@@ -657,6 +661,7 @@ class OrderEntity {
     cloudId: map['cloud_id'] as String?,
     source: map['source'] as String? ?? 'pos',
     updatedAt: map['updated_at'] as String?,
+    loyaltyRedeemed: (map['loyalty_redeemed'] as int?) == 1,
   );
 
   Map<String, Object?> toMap() => {
@@ -681,6 +686,7 @@ class OrderEntity {
     'cloud_id': cloudId,
     'source': source,
     'updated_at': updatedAt,
+    'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
   };
 }
 
@@ -694,6 +700,7 @@ class OrderItemEntity {
     required this.unitPrice,
     required this.discount,
     required this.lineTotal,
+    this.unitCost = 0,
   });
 
   final int id;
@@ -705,6 +712,12 @@ class OrderItemEntity {
   final double discount;
   final double lineTotal;
 
+  /// What one unit cost the shop at sale time (0 = unknown).
+  final double unitCost;
+
+  /// Line profit, or null when the cost isn't known.
+  double? get profit => unitCost > 0 ? lineTotal - unitCost * qty : null;
+
   factory OrderItemEntity.fromMap(Map<String, Object?> map) => OrderItemEntity(
     id: map['id'] as int,
     orderId: map['order_id'] as int,
@@ -714,6 +727,7 @@ class OrderItemEntity {
     unitPrice: (map['unit_price'] as num).toDouble(),
     discount: (map['discount'] as num).toDouble(),
     lineTotal: (map['line_total'] as num).toDouble(),
+    unitCost: (map['unit_cost'] as num?)?.toDouble() ?? 0,
   );
 
   Map<String, Object?> toMap() => {
@@ -725,6 +739,7 @@ class OrderItemEntity {
     'unit_price': unitPrice,
     'discount': discount,
     'line_total': lineTotal,
+    'unit_cost': unitCost,
   };
 }
 

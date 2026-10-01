@@ -1,0 +1,112 @@
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/utils/profit_report.dart';
+
+/// A product that reached its low-stock level.
+class RestockRow {
+  const RestockRow({
+    required this.productId,
+    required this.name,
+    required this.stock,
+    required this.level,
+    this.unit,
+  });
+  final int productId;
+  final String name;
+  final double stock;
+  final double level;
+  final String? unit;
+
+  bool get out => stock <= 0;
+  int get suggested => suggestedOrder(stock, level);
+}
+
+/// Profit and restock reports from this computer's own data - works
+/// offline. Same rules as the web and mobile reports.
+class ReportsService {
+  final _db = AppDatabase.instance;
+
+  /// Sales lines in [from, to) (local dates), refunded sales left out.
+  Future<ProfitReport> profit({DateTime? from, DateTime? to}) async {
+    String day(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final where = <String>["o.status != 'refunded'"];
+    final args = <Object>[];
+    if (from != null) {
+      where.add("date(o.created_at, 'localtime') >= ?");
+      args.add(day(from));
+    }
+    if (to != null) {
+      where.add("date(o.created_at, 'localtime') < ?");
+      args.add(day(to));
+    }
+    final rows = await _db.db.rawQuery('''
+      SELECT oi.order_id, oi.product_id, oi.product_name, oi.qty, oi.line_total,
+             CASE WHEN oi.unit_cost > 0 THEN oi.unit_cost
+                  ELSE COALESCE(p.cost_price, 0) END AS unit_cost,
+             p.category_id, date(o.created_at, 'localtime') AS day,
+             o.discount_amount
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      LEFT JOIN products p ON p.id = oi.product_id
+      WHERE ${where.join(' AND ')}
+    ''', args);
+    final discounts = <int, double>{};
+    final lines = <ProfitLine>[];
+    for (final r in rows) {
+      final orderId = r['order_id'] as int;
+      discounts[orderId] = (r['discount_amount'] as num?)?.toDouble() ?? 0;
+      final productId = r['product_id'] as int? ?? 0;
+      final name = r['product_name'] as String? ?? '';
+      lines.add(
+        ProfitLine(
+          orderId: orderId,
+          productKey: productId > 0 ? 'p$productId' : 'n:$name',
+          productName: name,
+          categoryKey: '${r['category_id'] ?? 'none'}',
+          day: r['day'] as String? ?? '',
+          qty: (r['qty'] as num?)?.toDouble() ?? 0,
+          lineTotal: (r['line_total'] as num?)?.toDouble() ?? 0,
+          unitCost: (r['unit_cost'] as num?)?.toDouble() ?? 0,
+        ),
+      );
+    }
+    return computeProfit(lines, discounts);
+  }
+
+  /// Category id -> name, for the report's category tab.
+  Future<Map<String, String>> categoryNames() async {
+    final rows = await _db.db.query('categories', columns: ['id', 'name']);
+    return {for (final r in rows) '${r['id']}': r['name'] as String? ?? ''};
+  }
+
+  /// Active products at or under their low-stock level, out of stock first.
+  Future<List<RestockRow>> restock() async {
+    final rows = await _db.db.rawQuery('''
+      SELECT id, name, stock_qty, low_stock_threshold, unit, pricing_method
+      FROM products
+      WHERE is_active = 1 AND stock_qty <= low_stock_threshold
+      ORDER BY (stock_qty <= 0) DESC, stock_qty ASC, name
+    ''');
+    return [
+      for (final r in rows)
+        RestockRow(
+          productId: r['id'] as int,
+          name: r['name'] as String? ?? '',
+          stock: (r['stock_qty'] as num?)?.toDouble() ?? 0,
+          level:
+              (r['low_stock_threshold'] as num?)?.toDouble() ?? defaultLowStock,
+          unit:
+              r['pricing_method'] == 'weight'
+                  ? (r['unit'] as String? ?? 'kg')
+                  : null,
+        ),
+    ];
+  }
+
+  Future<int> productsWithoutCost() async {
+    final r = await _db.db.rawQuery(
+      'SELECT COUNT(*) AS c FROM products WHERE is_active = 1 AND cost_price <= 0',
+    );
+    return (r.first['c'] as num?)?.toInt() ?? 0;
+  }
+}

@@ -10,6 +10,9 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/loyalty_cache.dart';
 
 class OrderHistoryScreen extends ConsumerStatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -48,77 +51,32 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
     }
   }
 
+  /// The receipt on WhatsApp - same message as right after checkout,
+  /// with the customer's loyalty stamps when the shop has loyalty on.
   Future<void> _sendWhatsApp(dynamic sale, AppLocalizations t) async {
-    // 1. Determine phone number
-    String? phone;
-    if (sale.customerId != null) {
-      final customer = await ref
-          .read(customerServiceProvider)
-          .getById(sale.customerId as int);
-      phone = customer?.phone;
-    }
-
-    if (!mounted) return;
-
-    // 2. If no phone found, prompt the user
-    if (phone == null || phone.isEmpty) {
-      final phoneCtrl = TextEditingController();
-      final entered = await showDialog<String>(
-        context: context,
-        builder:
-            (ctx) => AlertDialog(
-              title: Text(t.tr('enterPhone')),
-              content: SizedBox(
-                width: 360,
-                child: TextField(
-                  controller: phoneCtrl,
-                  textDirection: TextDirection.ltr,
-                  textAlign: ltrValueAlign(context),
-                  autofocus: true,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: t.tr('phoneForWhatsApp'),
-                    hintText: '+9611234567',
-                    prefixIcon: const Icon(Icons.phone),
-                  ),
-                  onSubmitted: (_) => Navigator.pop(ctx, phoneCtrl.text.trim()),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(t.tr('cancel')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, phoneCtrl.text.trim()),
-                  child: Text(t.tr('send')),
-                ),
-              ],
-            ),
-      );
-      if (entered == null || entered.isEmpty) return;
-      phone = entered;
-    }
-
-    if (!mounted) return;
-    setState(() => _whatsappSaleId = sale.id as int);
-
+    final order = sale as OrderEntity;
+    setState(() => _whatsappSaleId = order.id);
     try {
-      final items = await ref
-          .read(orderServiceProvider)
-          .getItems(sale.id as int);
-      final shop = await ref.read(shopServiceProvider).getProfile();
+      String? phone;
+      if (order.customerId != null) {
+        final customer = await ref
+            .read(customerServiceProvider)
+            .getById(order.customerId!);
+        phone = customer?.phone;
+      }
+      final orders = ref.read(orderServiceProvider);
+      final items = await orders.getItems(order.id);
+      final tenders = await orders.getTenders(order.id);
+      final card = await LoyaltyCache.forPhone(phone);
       if (!mounted) return;
-      final texts = localizedReceiptTexts(context);
-      final currencies =
-          await ref.read(currencyServiceProvider).listCurrencies();
-      await sendReceiptViaWhatsApp(
-        sale: sale,
+      await sendReceiptOnWhatsApp(
+        context,
+        ref,
+        sale: order,
         items: items,
-        shop: shop,
+        tenders: tenders,
         phone: phone,
-        texts: texts,
-        currencies: currencies,
+        card: card,
       );
     } finally {
       if (mounted) setState(() => _whatsappSaleId = null);

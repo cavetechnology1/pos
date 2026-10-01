@@ -66,3 +66,22 @@ class ThisBranch {
   static Future<void> save(ShopBranch? branch) => PreferencesService()
       .setString(_key, branch == null ? '' : jsonEncode(branch.toJson()));
 }
+
+/// Whether the linked shop counts stock per branch (shop.stockPerBranch,
+/// synced down). When it does and this computer has a branch, the till
+/// shows and sells that branch's stock.
+class StockPerBranch {
+  static const _key = 'stock_per_branch';
+
+  static Future<void> save(bool enabled) =>
+      PreferencesService().setString(_key, enabled ? '1' : '0');
+
+  static Future<bool> enabled() async =>
+      (await PreferencesService().getString(_key)) == '1';
+
+  /// This computer's branch id when stock is per branch, else null.
+  static Future<String?> activeBranchId() async {
+    if (!await enabled()) return null;
+    return (await ThisBranch.load())?.id;
+  }
+}

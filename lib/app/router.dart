@@ -16,6 +16,8 @@ import 'package:cave_pos/features/settings/settings_screen.dart';
 import 'package:cave_pos/features/categories/categories_screen.dart';
 import 'package:cave_pos/features/brands/brands_screen.dart';
 import 'package:cave_pos/features/guide/features_guide_screen.dart';
+import 'package:cave_pos/features/reports/profit_screen.dart';
+import 'package:cave_pos/features/reports/restock_screen.dart';
 
 /// Named route constants.
 class Routes {
@@ -33,6 +35,8 @@ class Routes {
   static const categories = '/categories';
   static const brands = '/brands';
   static const featuresGuide = '/features-guide';
+  static const profit = '/profit';
+  static const restock = '/restock';
 
   /// Where a fresh sign-in should land. A cashier's nav has no Dashboard
   /// item (it leads with revenue, which is not their business), so they
@@ -74,6 +78,10 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return _page(const BrandsScreen());
     case Routes.featuresGuide:
       return _page(const FeaturesGuideScreen());
+    case Routes.profit:
+      return _page(const ProfitScreen());
+    case Routes.restock:
+      return _page(const RestockScreen());
     default:
       return _page(const DashboardScreen());
   }
