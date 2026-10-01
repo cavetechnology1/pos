@@ -994,6 +994,25 @@ class CloudSyncService {
     );
   }
 
+  /// productId -> cost from the shop's private productCosts records.
+  Future<Map<String, double>> _productCosts(String shopId, String token) async {
+    try {
+      final docs = await _runQuery({
+        'from': [
+          {'collectionId': 'productCosts'},
+        ],
+        'where': _whereEquals('shopId', shopId),
+      }, token: token);
+      return {
+        for (final d in docs)
+          (d['name'] as String).split('/').last:
+              _getDouble((d['fields'] as Map?)?['costPrice']) ?? 0,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Loyalty settings from the last shop sync (null before one ran).
   LoyaltySettings? _loyaltySettings;
 
@@ -2580,6 +2599,9 @@ class CloudSyncService {
       // Resolve app support directory once for all image downloads
       final appDir = (await getApplicationSupportDirectory()).path;
 
+      // Costs are private (productCosts), not on the public product.
+      final costs = await _productCosts(shopId, token);
+
       int count = 0;
       for (final item in docs) {
         final doc = item['document'] as Map<String, dynamic>;
@@ -2686,7 +2708,9 @@ class CloudSyncService {
         // neither - this used to hardcode 0.0 unconditionally, which wiped
         // any cost price entered locally on every single product pull.
         final cloudCost =
-            _getDouble(fields['costPrice']) ?? _getDouble(fields['cost']);
+            costs[docId] ??
+            _getDouble(fields['costPrice']) ??
+            _getDouble(fields['cost']);
 
         final productMap = <String, Object?>{
           'name': name,
@@ -4813,9 +4837,6 @@ class CloudSyncService {
         // contract.md). Earlier desktop pushes wrote this as `cost`; every
         // reader now falls back to that legacy key so nothing already in
         // Firestore is orphaned.
-        'costPrice': {
-          'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0,
-        },
         if (discountPrice != null)
           'discountPrice': {'doubleValue': discountPrice},
         // doubleValue (not integerValue) - a weight-based product's stock
@@ -4931,6 +4952,29 @@ class CloudSyncService {
         );
         await _incrementShopCounter(shopId, 'products', token);
         resultCloudId = newDocId;
+      }
+
+      // The cost goes to the private productCosts record (shop team only).
+      final costRes = await _patch(
+        Uri.parse('$_firestoreBase/productCosts/$resultCloudId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'fields': {
+            'shopId': {'stringValue': shopId},
+            'costPrice': {
+              'doubleValue': (p['cost_price'] as num?)?.toDouble() ?? 0,
+            },
+            'updatedAt': {'timestampValue': now},
+          },
+        }),
+      );
+      if (costRes.statusCode != 200) {
+        debugPrint(
+          '[CloudSync] pushProduct cost failed: ${costRes.statusCode}',
+        );
       }
 
       await _db.db.update(
