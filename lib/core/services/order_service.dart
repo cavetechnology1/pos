@@ -35,13 +35,17 @@ class OrderService {
 
     /// The restaurant table this sale was for (a table's bill).
     String? tableNumber,
+
+    /// Dine-in service charge, added to the total, and its rate.
+    double serviceCharge = 0,
+    double serviceChargePercent = 0,
   }) async {
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
     }
 
     final subtotal = items.fold<double>(0, (sum, item) => sum + item.lineTotal);
-    final totalAmount = subtotal - discountAmount + taxAmount;
+    final totalAmount = subtotal - discountAmount + taxAmount + serviceCharge;
     final dueAmount = totalAmount - paidAmount;
     final status = dueAmount > 0 ? 'due' : 'completed';
     final receiptNumber = _receiptNumber();
@@ -75,6 +79,8 @@ class OrderService {
         'status': status,
         'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
         'table_number': tableNumber,
+        'service_charge': serviceCharge,
+        'service_charge_percent': serviceChargePercent,
       });
 
       for (final item in items) {
@@ -87,6 +93,7 @@ class OrderService {
           'discount': item.discount,
           'line_total': item.lineTotal,
           'unit_cost': item.product.costPrice,
+          'note': item.note,
         });
         if (trackStock) {
           await txn.rawUpdate(

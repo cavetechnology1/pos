@@ -24,6 +24,7 @@ import 'package:cave_pos/core/utils/purchases.dart';
 
 part 'cloud_sync_expenses.dart';
 part 'cloud_sync_purchases.dart';
+part 'cloud_sync_kitchen.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -1051,6 +1052,7 @@ class CloudSyncService {
                   name: _getString(it['productName']) ?? '',
                   qty: _getDouble(it['quantity']) ?? 0,
                   unitPrice: _getDouble(it['unitPrice']) ?? 0,
+                  note: _getString(it['note']),
                 );
               }(),
           ],
@@ -2442,6 +2444,18 @@ class CloudSyncService {
       await RestaurantSettings.saveCloud(
         enabled: _getBool(restaurant?['enabled']) ?? false,
         tables: _getStringList(restaurant?['tables']),
+        serviceChargePercent:
+            _getDouble(restaurant?['serviceChargePercent']) ?? 0,
+        quickNotes: _getStringList(restaurant?['quickNotes']),
+        stations: [
+          for (final v
+              in (restaurant?['stations']?['arrayValue']?['values'] as List? ??
+                  const []))
+            decodeFirestoreFields(
+              (v as Map)['mapValue']?['fields'] as Map<String, dynamic>?,
+            ),
+        ],
+        autoPrint: _getBool(restaurant?['autoPrint']) ?? false,
       );
       final loyalty = _getMapFields(fields['loyalty']);
       final reward = _getMapFields(loyalty?['reward']);
@@ -3918,12 +3932,15 @@ class CloudSyncService {
                     'discount': i.discount,
                     'line_total': i.lineTotal,
                     'unit_cost': i.unitCost,
+                    'note': i.note,
                   },
                 )
                 .toList(),
         tenderRows: tenders.map((r) => r.toMap()).toList(),
         loyaltyRedeemed: order.loyaltyRedeemed,
         tableNumber: order.tableNumber,
+        serviceCharge: order.serviceCharge,
+        serviceChargePercent: order.serviceChargePercent,
       );
 
       if (ok) {
@@ -4012,6 +4029,9 @@ class CloudSyncService {
               tenderRows.map((r) => Map<String, dynamic>.from(r)).toList(),
           loyaltyRedeemed: (row['loyalty_redeemed'] as int?) == 1,
           tableNumber: row['table_number'] as String?,
+          serviceCharge: (row['service_charge'] as num?)?.toDouble() ?? 0,
+          serviceChargePercent:
+              (row['service_charge_percent'] as num?)?.toDouble() ?? 0,
         );
 
         if (ok) {
@@ -4194,6 +4214,8 @@ class CloudSyncService {
     List<Map<String, dynamic>> tenderRows = const [],
     bool loyaltyRedeemed = false,
     String? tableNumber,
+    double serviceCharge = 0,
+    double serviceChargePercent = 0,
   }) async {
     try {
       // The branch this computer is set to (Settings > Shop), if any.
@@ -4299,6 +4321,8 @@ class CloudSyncService {
               },
               'variationId': {'nullValue': null},
               'variationName': {'nullValue': null},
+              if ((r['note'] as String?)?.isNotEmpty == true)
+                'note': {'stringValue': r['note'] as String},
             },
           },
         });
@@ -4328,6 +4352,10 @@ class CloudSyncService {
         'discountValue': {'doubleValue': 0},
         'discountAmount': {'doubleValue': discountAmount},
         'tax': {'doubleValue': taxAmount},
+        if (serviceCharge > 0) ...{
+          'serviceCharge': {'doubleValue': serviceCharge},
+          'serviceChargePercent': {'doubleValue': serviceChargePercent},
+        },
         'totalAmount': {'doubleValue': totalAmount},
         'paidAmount': {'doubleValue': paidAmount},
         'dueAmount': {'doubleValue': dueAmount},
@@ -5955,7 +5983,9 @@ class TableOrder {
   final String table;
   final String status;
   final DateTime createdAt;
-  final List<({String productId, String name, double qty, double unitPrice})>
+  final List<
+    ({String productId, String name, double qty, double unitPrice, String? note})
+  >
   items;
   final String? note;
 }

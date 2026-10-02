@@ -10,6 +10,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/core/services/kitchen_tickets.dart';
 
 /// Tables (restaurants): every table with its open bill. Tap a table to
 /// add to its bill at the till. Orders customers sent from a table's QR
@@ -77,23 +78,20 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
 
   Future<bool> _printTicket(
     String title,
-    List<({double qty, String name})> lines,
+    List<KitchenLine> lines,
     String? note,
   ) async {
-    final prefs = ref.read(preferencesServiceProvider);
     final rtl = AppLocalizations.of(context).locale.languageCode == 'ar';
-    final kitchenPrinter = await prefs.getString('kitchen_printer_name');
-    return ref
-        .read(printServiceProvider)
-        .printKitchenTicket(
-          title: title,
-          lines: lines,
-          note: note,
-          rtl: rtl,
-          kitchenPrinterName: kitchenPrinter,
-          preferredPrinterName:
-              ref.read(preferredPrinterNameProvider).valueOrNull,
-        );
+    return KitchenTickets(
+      ref.read(printServiceProvider),
+      ref.read(preferencesServiceProvider),
+    ).printAll(
+      title: title,
+      lines: lines,
+      note: note,
+      rtl: rtl,
+      preferredPrinterName: ref.read(preferredPrinterNameProvider).valueOrNull,
+    );
   }
 
   /// A QR order goes on the table's bill (paid at the till with the rest)
@@ -105,19 +103,32 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     try {
       final cloud = ref.read(cloudSyncServiceProvider);
       final add = <CartItem>[];
+      final lines = <KitchenLine>[];
       final missing = <String>[];
       for (final it in order.items) {
         final p = await cloud.localProductForCloudId(it.productId);
+        lines.add(
+          KitchenLine(it.qty, it.name, note: it.note, productId: p?.id),
+        );
         if (p == null) {
           missing.add(it.name);
           continue;
         }
-        add.add(CartItem(product: p, qty: it.qty, unitPrice: it.unitPrice));
+        add.add(
+          CartItem(
+            product: p,
+            qty: it.qty,
+            unitPrice: it.unitPrice,
+            note: it.note,
+          ),
+        );
       }
       await _svc.addSentLines(order.table, add);
-      await _printTicket('${t.tr('tableLabel')} ${order.table} · QR', [
-        for (final it in order.items) (qty: it.qty, name: it.name),
-      ], order.note);
+      await _printTicket(
+        '${t.tr('tableLabel')} ${order.table} · QR',
+        lines,
+        order.note,
+      );
       await cloud.setOrderFulfillment(
         order.id,
         'cancelled',

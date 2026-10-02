@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
+import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 
 void main() {
@@ -84,10 +85,19 @@ void main() {
             unitCost: (l['cost'] as num).toDouble(),
           ),
       ];
-      final r = computeProfit(lines, {
-        for (final e in discounts.entries)
-          e.key.codeUnitAt(0): e.value.toDouble(),
-      });
+      final charges = (c['serviceCharges'] as Map? ?? const {})
+          .cast<String, num>();
+      final r = computeProfit(
+        lines,
+        {
+          for (final e in discounts.entries)
+            e.key.codeUnitAt(0): e.value.toDouble(),
+        },
+        serviceChargeByOrder: {
+          for (final e in charges.entries)
+            e.key.codeUnitAt(0): e.value.toDouble(),
+        },
+      );
       final e = c['expect'] as Map<String, dynamic>;
       expect(r.sales, closeTo((e['sales'] as num).toDouble(), 1e-6));
       expect(r.cost, closeTo((e['cost'] as num).toDouble(), 1e-6));
@@ -97,6 +107,10 @@ void main() {
         closeTo((e['unknownSales'] as num).toDouble(), 1e-6),
       );
       expect(r.orders, e['orders']);
+      expect(
+        r.serviceCharges,
+        closeTo((e['serviceCharges'] as num? ?? 0).toDouble(), 1e-6),
+      );
     }
   });
 
@@ -154,6 +168,45 @@ void main() {
           lang: i['lang'] as String,
         ),
         c['text'],
+      );
+    }
+  });
+
+  test('service charge', () {
+    for (final c in cases['serviceCharge'] as List) {
+      expect(
+        serviceChargeFor((c[0] as num).toDouble(), (c[1] as num).toDouble()),
+        closeTo((c[2] as num).toDouble(), 1e-9),
+        reason: '$c',
+      );
+    }
+  });
+
+  test('kitchen tickets by station', () {
+    for (final c in cases['kitchenTickets'] as List) {
+      final stations = [
+        for (final s in c['stations'] as List)
+          KitchenStation.fromMap(Map<String, dynamic>.from(s as Map)),
+      ];
+      final lines = <KitchenItem>[
+        for (final l in c['lines'] as List)
+          (
+            name: l['name'] as String,
+            qty: (l['qty'] as num).toDouble(),
+            note: l['note'] as String? ?? '',
+            categoryId: l['categoryId'] as String?,
+          ),
+      ];
+      expect(
+        [
+          for (final t in ticketsByStation(lines, stations))
+            {
+              'station': t.station?.id,
+              'lines': [for (final l in t.lines) l.name],
+            },
+        ],
+        c['tickets'],
+        reason: c['about'] as String,
       );
     }
   });

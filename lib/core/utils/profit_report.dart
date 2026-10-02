@@ -46,6 +46,9 @@ class ProfitReport {
   double profit = 0;
   double unknownSales = 0;
   double discounts = 0;
+
+  /// Dine-in service charges: income with no cost (in sales and profit).
+  double serviceCharges = 0;
   int orders = 0;
   final byProduct = <ProfitRow>[];
   final byCategory = <ProfitRow>[];
@@ -58,8 +61,9 @@ class ProfitReport {
 /// [discountByOrder]: each order's order-wide discount.
 ProfitReport computeProfit(
   List<ProfitLine> lines,
-  Map<int, double> discountByOrder,
-) {
+  Map<int, double> discountByOrder, {
+  Map<int, double> serviceChargeByOrder = const {},
+}) {
   final r = ProfitReport();
   final lineSums = <int, double>{};
   for (final l in lines) {
@@ -111,6 +115,17 @@ ProfitReport computeProfit(
     bump(categories, l.categoryKey, '', sales, cost, known, l.qty);
     bump(days, l.day, l.day, sales, cost, known, l.qty);
   }
+  // Service charges: income with no cost, on the order's day.
+  final dayOf = <int, String>{for (final l in lines) l.orderId: l.day};
+  serviceChargeByOrder.forEach((id, amount) {
+    if (amount <= 0 || !lineSums.containsKey(id)) return;
+    r.serviceCharges += amount;
+    r.sales += amount;
+    r.profit += amount;
+    final day = dayOf[id];
+    if (day != null) bump(days, day, day, amount, 0, true, 0);
+  });
+
   int byProfit(ProfitRow a, ProfitRow b) {
     final c = b.profit.compareTo(a.profit);
     return c != 0 ? c : b.sales.compareTo(a.sales);

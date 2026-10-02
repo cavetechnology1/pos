@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:printing/printing.dart';
+import 'package:cave_pos/core/services/kitchen_tickets.dart';
+import 'package:cave_pos/core/services/print_station.dart';
+import 'package:cave_pos/core/services/table_tab_service.dart';
+import 'package:cave_pos/core/utils/restaurant.dart';
 import 'settings_shared.dart';
 
 class HardwareTab extends ConsumerStatefulWidget {
@@ -17,6 +21,12 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
   String? _selectedPrinterName;
   // Restaurants: where kitchen tickets print (null = the receipt printer).
   String? _kitchenPrinterName;
+  // Kitchen stations (from the shop) and this computer's printer for each.
+  List<KitchenStation> _stations = const [];
+  final Map<String, String?> _stationPrinters = {};
+  // This till prints new orders in the kitchen (and the shop allows it).
+  bool _printStation = false;
+  bool _shopAutoPrint = false;
   bool _loading = true;
   bool _saving = false;
   bool _testPrinting = false;
@@ -42,11 +52,27 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
       final prefs = ref.read(preferencesServiceProvider);
       final preferred = await prefs.getString('preferred_printer_name');
       final kitchen = await prefs.getString('kitchen_printer_name');
+      final stations = await RestaurantSettings.stations();
+      final stationPrinters = <String, String?>{
+        for (final s in stations)
+          s.id: await prefs.getString(KitchenTickets.stationPrinterKey(s.id)),
+      };
+      final printStation = await PrintStation.isEnabled();
+      final shopAutoPrint = await RestaurantSettings.autoPrint();
       if (mounted) {
         setState(() {
           _printers = printers;
           _kitchenPrinterName =
               (kitchen == null || kitchen.isEmpty) ? null : kitchen;
+          _stations = stations;
+          _stationPrinters
+            ..clear()
+            ..addAll({
+              for (final e in stationPrinters.entries)
+                e.key: (e.value == null || e.value!.isEmpty) ? null : e.value,
+            });
+          _printStation = printStation;
+          _shopAutoPrint = shopAutoPrint;
           _selectedPrinterName =
               (preferred == null || preferred.isEmpty) ? null : preferred;
           _loading = false;
@@ -85,6 +111,15 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     final prefs = ref.read(preferencesServiceProvider);
     await prefs.setString('preferred_printer_name', _selectedPrinterName ?? '');
     await prefs.setString('kitchen_printer_name', _kitchenPrinterName ?? '');
+    for (final s in _stations) {
+      await prefs.setString(
+        KitchenTickets.stationPrinterKey(s.id),
+        _stationPrinters[s.id] ?? '',
+      );
+    }
+    if (_printStation != await PrintStation.isEnabled()) {
+      await PrintStation.setEnabled(_printStation);
+    }
     ref.invalidate(preferredPrinterNameProvider);
     if (mounted) {
       setState(() => _saving = false);
@@ -207,6 +242,46 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                       () => _kitchenPrinterName =
                           (v == null || v.isEmpty) ? null : v,
                     ),
+                  ),
+                  // A printer per kitchen station (grill, bar...).
+                  for (final s in _stations) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _stationPrinters[s.id] ?? '',
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: t
+                            .tr('stationPrinter')
+                            .replaceAll('{name}', s.name),
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text(t.tr('stationPrinterSame')),
+                        ),
+                        for (final p in _printers)
+                          DropdownMenuItem(value: p.name, child: Text(p.name)),
+                      ],
+                      onChanged: (v) => setState(
+                        () => _stationPrinters[s.id] =
+                            (v == null || v.isEmpty) ? null : v,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _printStation,
+                    title: Text(t.tr('printStation')),
+                    subtitle: Text(
+                      t.tr(
+                        _shopAutoPrint
+                            ? 'printStationHint'
+                            : 'printStationShopOff',
+                      ),
+                    ),
+                    onChanged: (v) => setState(() => _printStation = v),
                   ),
                 ],
                 const SizedBox(height: 12),

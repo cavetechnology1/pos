@@ -455,6 +455,23 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
     }
   }
 
+  /// A note for the kitchen on a line ("no onions"); empty removes it.
+  void setNote(int productId, String note) {
+    state = [
+      for (final i in state)
+        if (i.product.id == productId)
+          CartItem(
+            product: i.product,
+            qty: i.qty,
+            unitPrice: i.unitPrice,
+            discount: i.discount,
+            note: note.trim().isEmpty ? null : note.trim(),
+          )
+        else
+          i,
+    ];
+  }
+
   void clear() => state = [];
 
   /// Replaces the whole cart (e.g. loading a table's open bill).

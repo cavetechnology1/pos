@@ -618,6 +618,8 @@ class OrderEntity {
     this.updatedAt,
     this.loyaltyRedeemed = false,
     this.tableNumber,
+    this.serviceCharge = 0,
+    this.serviceChargePercent = 0,
   });
 
   final int id;
@@ -648,6 +650,10 @@ class OrderEntity {
   /// The restaurant table this sale was for, if any.
   final String? tableNumber;
 
+  /// Dine-in service charge (included in [totalAmount]) and its rate.
+  final double serviceCharge;
+  final double serviceChargePercent;
+
   factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
     receiptNumber: map['receipt_number'] as String,
@@ -672,6 +678,9 @@ class OrderEntity {
     updatedAt: map['updated_at'] as String?,
     loyaltyRedeemed: (map['loyalty_redeemed'] as int?) == 1,
     tableNumber: map['table_number'] as String?,
+    serviceCharge: (map['service_charge'] as num?)?.toDouble() ?? 0,
+    serviceChargePercent:
+        (map['service_charge_percent'] as num?)?.toDouble() ?? 0,
   );
 
   Map<String, Object?> toMap() => {
@@ -698,6 +707,8 @@ class OrderEntity {
     'updated_at': updatedAt,
     'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
     'table_number': tableNumber,
+    'service_charge': serviceCharge,
+    'service_charge_percent': serviceChargePercent,
   };
 }
 
@@ -712,6 +723,7 @@ class OrderItemEntity {
     required this.discount,
     required this.lineTotal,
     this.unitCost = 0,
+    this.note,
   });
 
   final int id;
@@ -726,6 +738,9 @@ class OrderItemEntity {
   /// What one unit cost the shop at sale time (0 = unknown).
   final double unitCost;
 
+  /// A note for the kitchen ("no onions").
+  final String? note;
+
   /// Line profit, or null when the cost isn't known.
   double? get profit => unitCost > 0 ? lineTotal - unitCost * qty : null;
 
@@ -739,6 +754,7 @@ class OrderItemEntity {
     discount: (map['discount'] as num).toDouble(),
     lineTotal: (map['line_total'] as num).toDouble(),
     unitCost: (map['unit_cost'] as num?)?.toDouble() ?? 0,
+    note: map['note'] as String?,
   );
 
   Map<String, Object?> toMap() => {
@@ -751,6 +767,7 @@ class OrderItemEntity {
     'discount': discount,
     'line_total': lineTotal,
     'unit_cost': unitCost,
+    'note': note,
   };
 }
 
@@ -914,12 +931,16 @@ class CartItem {
     required this.qty,
     required this.unitPrice,
     this.discount = 0,
+    this.note,
   });
 
   final ProductEntity product;
   final double qty;
   final double unitPrice;
   final double discount;
+
+  /// A note for the kitchen ("no onions").
+  final String? note;
 
   double get lineTotal => (unitPrice * qty) - discount;
 
@@ -928,12 +949,14 @@ class CartItem {
     double? qty,
     double? unitPrice,
     double? discount,
+    String? note,
   }) {
     return CartItem(
       product: product ?? this.product,
       qty: qty ?? this.qty,
       unitPrice: unitPrice ?? this.unitPrice,
       discount: discount ?? this.discount,
+      note: note ?? this.note,
     );
   }
 }

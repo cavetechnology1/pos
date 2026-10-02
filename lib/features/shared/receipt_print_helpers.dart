@@ -22,6 +22,7 @@ ReceiptTexts localizedReceiptTexts(BuildContext context) {
     subtotal: t.tr('subtotal'),
     discount: t.tr('discount'),
     tax: t.tr('tax'),
+    serviceCharge: t.tr('serviceCharge'),
     totalCaps: t.tr('receiptTotalCaps'),
     paid: t.tr('paid'),
     due: t.tr('due'),

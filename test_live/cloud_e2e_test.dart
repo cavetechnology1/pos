@@ -860,6 +860,57 @@ void main() {
     expect(await cloudStock(), stockBefore + 10);
     step('purchases received here add stock online exactly once');
 
+    // ── Kitchen print station: each new order is claimed by one till ──
+    final since = DateTime.now().subtract(const Duration(minutes: 1));
+    final printOrder = await http.post(
+      Uri.parse('$_docs/orders'),
+      headers: ownerHeaders,
+      body: jsonEncode({
+        'fields': encodeFirestoreFields({
+          'shopId': shopId,
+          'source': 'web-table',
+          'customerId': 'walk-in',
+          'tableNumber': '5',
+          'fulfillmentStatus': 'pending',
+          'status': 'unpaid',
+          'items': [
+            {
+              'productId': pid,
+              'productName': stocked.name,
+              'quantity': 2,
+              'note': 'No onions',
+            },
+          ],
+          'createdAt': DateTime.now(),
+        }),
+      }),
+    );
+    expect(printOrder.statusCode, 200, reason: printOrder.body);
+    final printOrderId =
+        (jsonDecode(printOrder.body)['name'] as String).split('/').last;
+    // Let the server's order triggers (costs...) finish first.
+    await Future<void>.delayed(const Duration(seconds: 8));
+    final toPrint = (await cloud.fetchOrdersToPrint(
+      since,
+    )).firstWhere((o) => o.id == printOrderId);
+    expect(toPrint.table, '5');
+    expect(toPrint.items.single.note, 'No onions');
+    expect(await cloud.claimKitchenPrint(toPrint, 'till-1'), isTrue);
+    // A second till holding the same version can't print it again.
+    expect(await cloud.claimKitchenPrint(toPrint, 'till-2'), isFalse);
+    expect(
+      (await cloud.fetchOrdersToPrint(since)).any((o) => o.id == printOrderId),
+      isFalse,
+    );
+    expect((await _getDoc('orders/$printOrderId'))?['kitchenPrintedBy'], 'till-1');
+    // A failed print gives the order back.
+    await cloud.releaseKitchenPrint(printOrderId);
+    expect(
+      (await cloud.fetchOrdersToPrint(since)).any((o) => o.id == printOrderId),
+      isTrue,
+    );
+    step('a new order is claimed and printed by one till only');
+
     // ── Payment history and invoices ──
     payments = await cloud.fetchShopPayments(shopId!);
     final paid = payments.where((p) => p.status == 'paid').toList();

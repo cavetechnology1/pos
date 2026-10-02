@@ -25,6 +25,7 @@ class ReceiptTexts {
   final String subtotal;
   final String discount;
   final String tax;
+  final String serviceCharge;
   final String totalCaps;
   final String paid;
   final String due;
@@ -49,6 +50,7 @@ class ReceiptTexts {
     this.subtotal = 'Subtotal',
     this.discount = 'Discount',
     this.tax = 'Tax',
+    this.serviceCharge = 'Service charge',
     this.totalCaps = 'TOTAL',
     this.paid = 'Paid',
     this.due = 'Due',
@@ -823,6 +825,11 @@ class PrintService {
                     ),
                   if (sale.taxAmount > 0)
                     line(texts.tax, money(sale.taxAmount, sale.currencyCode)),
+                  if (sale.serviceCharge > 0)
+                    line(
+                      '${texts.serviceCharge} (${_percentText(sale.serviceChargePercent)}%)',
+                      money(sale.serviceCharge, sale.currencyCode),
+                    ),
                   line(
                     texts.totalCaps,
                     money(sale.totalAmount, sale.currencyCode),
@@ -1069,11 +1076,15 @@ class PrintService {
   /// Hardware), else the receipt printer. Same fallback as receipts.
   Future<bool> printKitchenTicket({
     required String title,
-    required List<({double qty, String name})> lines,
+    required List<({double qty, String name, String? note})> lines,
     String? note,
     required bool rtl,
     String? kitchenPrinterName,
     String? preferredPrinterName,
+
+    /// False for unattended printing (a print station): never open the
+    /// print dialog when no printer can be reached.
+    bool dialogFallback = true,
   }) async {
     lastUsedFallback = false;
     lastFallbackPdfPath = null;
@@ -1120,7 +1131,7 @@ class PrintService {
                     text(title, 20, bold: true, center: true),
                     text(time, 11, center: true),
                     pw.Divider(),
-                    for (final l in lines)
+                    for (final l in lines) ...[
                       pw.Padding(
                         padding: const pw.EdgeInsets.symmetric(vertical: 2),
                         child: text(
@@ -1129,6 +1140,15 @@ class PrintService {
                           bold: true,
                         ),
                       ),
+                      if (l.note != null && l.note!.trim().isNotEmpty)
+                        pw.Padding(
+                          padding: const pw.EdgeInsetsDirectional.only(
+                            start: 14,
+                            bottom: 2,
+                          ),
+                          child: text('>> ${l.note!.trim()}', 12),
+                        ),
+                    ],
                     if (note != null && note.trim().isNotEmpty) ...[
                       pw.Divider(),
                       text(note.trim(), 12),
@@ -1155,6 +1175,7 @@ class PrintService {
         return true;
       } catch (_) {}
     }
+    if (!dialogFallback) return false;
     try {
       return await Printing.layoutPdf(
         onLayout: (_) async => pdfBytes,
@@ -1387,3 +1408,6 @@ class PrintService {
     }
   }
 }
+
+String _percentText(double p) =>
+    p == p.roundToDouble() ? '${p.toInt()}' : p.toStringAsFixed(1);

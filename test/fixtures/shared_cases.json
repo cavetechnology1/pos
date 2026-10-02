@@ -74,6 +74,15 @@
       ],
       "discounts": { "a": 4 },
       "expect": { "sales": 21, "cost": 9, "profit": 4, "unknownSales": 8, "orders": 2 }
+    },
+    {
+      "about": "a dine-in service charge is income with no cost",
+      "lines": [
+        { "order": "a", "product": "x", "qty": 2, "total": 20, "cost": 6 }
+      ],
+      "discounts": {},
+      "serviceCharges": { "a": 2 },
+      "expect": { "sales": 22, "cost": 12, "profit": 10, "unknownSales": 0, "orders": 1, "serviceCharges": 2 }
     }
   ],
   "expenses": [
@@ -105,6 +114,40 @@
     {
       "input": { "shopName": "فرن الزاوية", "supplierName": "", "items": [{ "name": "طحين", "qty": 3 }], "note": "", "lang": "ar" },
       "text": "طلبية من فرن الزاوية\n\n- طحين: 3\n\nشكراً!"
+    }
+  ],
+  "serviceCharge": [
+    [20, 10, 2],
+    [33.33, 12.5, 4.17],
+    [10, 0, 0],
+    [0, 10, 0],
+    [19.99, 7, 1.4]
+  ],
+  "kitchenTickets": [
+    {
+      "about": "lines go to their category's station, in the stations' order; the rest to the kitchen",
+      "stations": [
+        { "id": "grill", "name": "Grill", "categoryIds": ["meat"] },
+        { "id": "bar", "name": "Bar", "categoryIds": ["drinks", "juice"] },
+        { "id": "pastry", "name": "Pastry", "categoryIds": ["sweets"] }
+      ],
+      "lines": [
+        { "name": "Lemonade", "qty": 2, "categoryId": "juice" },
+        { "name": "Kebab", "qty": 1, "note": "Well done", "categoryId": "meat" },
+        { "name": "Fattoush", "qty": 1, "categoryId": "salads" },
+        { "name": "Pepsi", "qty": 3, "categoryId": "drinks" }
+      ],
+      "tickets": [
+        { "station": "grill", "lines": ["Kebab"] },
+        { "station": "bar", "lines": ["Lemonade", "Pepsi"] },
+        { "station": null, "lines": ["Fattoush"] }
+      ]
+    },
+    {
+      "about": "no stations: one ticket",
+      "stations": [],
+      "lines": [{ "name": "Kebab", "qty": 1, "categoryId": "meat" }],
+      "tickets": [{ "station": null, "lines": ["Kebab"] }]
     }
   ]
 }

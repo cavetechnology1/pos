@@ -16,6 +16,7 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/services/license_maintenance.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:cave_pos/core/services/print_station.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +46,8 @@ Future<void> main() async {
     unawaited(BackupService().ensureScheduledAutoBackup(prefs));
     unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
     SyncScheduler(CloudSyncService()).start();
+    // Restaurants: this till prints new orders in the kitchen when set to.
+    if (await PrintStation.isEnabled()) PrintStation.instance.start();
     TrustedClock.instance.start();
     LicenseMaintenance().start();
 

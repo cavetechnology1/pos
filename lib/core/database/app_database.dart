@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 19,
+        version: 20,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -248,6 +248,8 @@ class AppDatabase {
         updated_at      TEXT,
         loyalty_redeemed INTEGER NOT NULL DEFAULT 0,
         table_number    TEXT,
+        service_charge  REAL    NOT NULL DEFAULT 0,
+        service_charge_percent REAL NOT NULL DEFAULT 0,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (customer_id) REFERENCES customers(id),
         FOREIGN KEY (user_id)     REFERENCES users(id)
@@ -269,6 +271,7 @@ class AppDatabase {
         discount     REAL    NOT NULL DEFAULT 0,
         line_total   REAL    NOT NULL,
         unit_cost    REAL    NOT NULL DEFAULT 0,
+        note         TEXT,
         FOREIGN KEY (order_id)   REFERENCES orders(id),
         FOREIGN KEY (product_id) REFERENCES products(id)
       )
@@ -736,6 +739,20 @@ class AppDatabase {
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
       } catch (_) {}
+    }
+
+    if (oldVersion < 20) {
+      // Restaurants: a note per line ("no onions") and the dine-in
+      // service charge on a sale.
+      for (final sql in [
+        'ALTER TABLE order_items ADD COLUMN note TEXT',
+        'ALTER TABLE orders ADD COLUMN service_charge REAL NOT NULL DEFAULT 0',
+        'ALTER TABLE orders ADD COLUMN service_charge_percent REAL NOT NULL DEFAULT 0',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {}
+      }
     }
 
     if (oldVersion < 19) {

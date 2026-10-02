@@ -44,17 +44,19 @@ class ReportsService {
              CASE WHEN oi.unit_cost > 0 THEN oi.unit_cost
                   ELSE COALESCE(p.cost_price, 0) END AS unit_cost,
              p.category_id, date(o.created_at, 'localtime') AS day,
-             o.discount_amount
+             o.discount_amount, o.service_charge
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
       LEFT JOIN products p ON p.id = oi.product_id
       WHERE ${where.join(' AND ')}
     ''', args);
     final discounts = <int, double>{};
+    final serviceCharges = <int, double>{};
     final lines = <ProfitLine>[];
     for (final r in rows) {
       final orderId = r['order_id'] as int;
       discounts[orderId] = (r['discount_amount'] as num?)?.toDouble() ?? 0;
+      serviceCharges[orderId] = (r['service_charge'] as num?)?.toDouble() ?? 0;
       final productId = r['product_id'] as int? ?? 0;
       final name = r['product_name'] as String? ?? '';
       lines.add(
@@ -70,7 +72,11 @@ class ReportsService {
         ),
       );
     }
-    return computeProfit(lines, discounts);
+    return computeProfit(
+      lines,
+      discounts,
+      serviceChargeByOrder: serviceCharges,
+    );
   }
 
   /// Category id -> name, for the report's category tab.

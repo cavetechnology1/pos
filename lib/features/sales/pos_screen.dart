@@ -22,6 +22,8 @@ import 'package:cave_pos/features/sales/whish_till_dialog.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
+import 'package:cave_pos/core/services/kitchen_tickets.dart';
+import 'package:cave_pos/core/utils/restaurant.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key, this.table});
@@ -90,6 +92,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   @override
   void initState() {
     super.initState();
+    _loadRestaurant();
     _barcodeService = BarcodeService(onBarcodeScanned: _onBarcode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFieldFocus.requestFocus();
@@ -98,6 +101,322 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   final _tabs = TableTabService();
+
+  // Split bill by items: what stays on the table while a part is paid.
+  List<CartItem>? _splitRest;
+
+  // Restaurants: the service charge on a table's bill and one-tap notes.
+  double _serviceChargePercent = 0;
+  List<String> _quickNotes = const [];
+
+  Future<void> _loadRestaurant() async {
+    final percent = await RestaurantSettings.serviceChargePercent();
+    final notes = await RestaurantSettings.quickNotes();
+    if (!mounted) return;
+    setState(() {
+      _serviceChargePercent = percent;
+      _quickNotes = notes;
+    });
+  }
+
+  /// The service charge on this bill: only for a table.
+  double _serviceChargeFor(double subtotal) =>
+      widget.table == null
+          ? 0
+          : serviceChargeFor(subtotal - _discountAmount, _serviceChargePercent);
+
+  /// Back to the whole bill after starting a split.
+  void _cancelSplit() {
+    final rest = _splitRest;
+    if (rest == null) return;
+    final now = ref.read(cartProvider);
+    final merged = <CartItem>[...rest];
+    for (final i in now) {
+      final k = merged.indexWhere((x) => x.product.id == i.product.id);
+      if (k >= 0) {
+        merged[k] = merged[k].copyWith(
+          qty: merged[k].qty + i.qty,
+          discount: merged[k].discount + i.discount,
+        );
+      } else {
+        merged.add(i);
+      }
+    }
+    setState(() => _splitRest = null);
+    ref.read(cartProvider.notifier).replaceAll(merged);
+  }
+
+  /// Split a table's bill: pay some items now (the rest stays on the
+  /// table), or see each person's share when splitting equally.
+  Future<void> _splitBill() async {
+    final t = AppLocalizations.of(context);
+    final items = ref.read(cartProvider);
+    if (items.isEmpty) return;
+    final money = ref.read(moneyFormatterProvider);
+    final take = <int, double>{};
+    var people = 2;
+    var tab = 0;
+    final result = await showDialog<bool>(
+      context: context,
+      builder:
+          (c) => StatefulBuilder(
+            builder: (c, setDialog) {
+              final part = TableTabService.splitByItems(items, take).now;
+              final partSubtotal = part.fold<double>(
+                0,
+                (a, i) => a + i.lineTotal,
+              );
+              final allSubtotal = items.fold<double>(
+                0,
+                (a, i) => a + i.lineTotal,
+              );
+              final allTotal =
+                  allSubtotal - _discountAmount + _taxAmount +
+                  _serviceChargeFor(allSubtotal);
+              return AlertDialog(
+                title: Text(t.tr('splitBill')),
+                content: SizedBox(
+                  width: 460,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SegmentedButton<int>(
+                        segments: [
+                          ButtonSegment(
+                            value: 0,
+                            label: Text(t.tr('splitByItems')),
+                          ),
+                          ButtonSegment(
+                            value: 1,
+                            label: Text(t.tr('splitEqually')),
+                          ),
+                        ],
+                        selected: {tab},
+                        onSelectionChanged:
+                            (v) => setDialog(() => tab = v.first),
+                      ),
+                      const SizedBox(height: 12),
+                      if (tab == 0) ...[
+                        Text(t.tr('splitByItemsHint')),
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 320),
+                          child: ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final i in items)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(i.product.name),
+                                  subtitle: Text(
+                                    '${_formatCartQty(i)} · ${money(i.lineTotal)}',
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.remove),
+                                        onPressed:
+                                            (take[i.product.id] ?? 0) <= 0
+                                                ? null
+                                                : () => setDialog(
+                                                  () =>
+                                                      take[i.product.id] =
+                                                          ((take[i.product.id] ??
+                                                                      0) -
+                                                                  1)
+                                                              .clamp(0, i.qty)
+                                                              .toDouble(),
+                                                ),
+                                      ),
+                                      SizedBox(
+                                        width: 36,
+                                        child: Text(
+                                          _qtyText(take[i.product.id] ?? 0),
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.add),
+                                        onPressed:
+                                            (take[i.product.id] ?? 0) >= i.qty
+                                                ? null
+                                                : () => setDialog(
+                                                  () =>
+                                                      take[i.product.id] =
+                                                          ((take[i.product.id] ??
+                                                                      0) +
+                                                                  1)
+                                                              .clamp(0, i.qty)
+                                                              .toDouble(),
+                                                ),
+                                      ),
+                                      TextButton(
+                                        onPressed:
+                                            () => setDialog(
+                                              () => take[i.product.id] = i.qty,
+                                            ),
+                                        child: Text(t.tr('splitAll')),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Divider(),
+                        Text(
+                          '${t.tr('splitThisPart')}: ${money(partSubtotal + _serviceChargeFor(partSubtotal))}',
+                          style: Theme.of(c).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(child: Text(t.tr('splitPeople'))),
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed:
+                                  people <= 2
+                                      ? null
+                                      : () => setDialog(() => people--),
+                            ),
+                            Text(
+                              '$people',
+                              style: Theme.of(c).textTheme.titleLarge,
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle_outline),
+                              onPressed:
+                                  people >= 30
+                                      ? null
+                                      : () => setDialog(() => people++),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        for (final share in splitEqually(allTotal, people)
+                            .asMap()
+                            .entries)
+                          Text(
+                            '${t.tr('splitPerson').replaceAll('{n}', '${share.key + 1}')}: ${money(share.value)}',
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        const SizedBox(height: 8),
+                        Text(
+                          t.tr('splitEquallyHint'),
+                          style: Theme.of(c).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c),
+                    child: Text(t.tr(tab == 0 ? 'cancel' : 'close')),
+                  ),
+                  if (tab == 0)
+                    FilledButton(
+                      onPressed:
+                          part.isEmpty ? null : () => Navigator.pop(c, true),
+                      child: Text(t.tr('splitPayThisPart')),
+                    ),
+                ],
+              );
+            },
+          ),
+    );
+    if (result != true || !mounted) return;
+    final split = TableTabService.splitByItems(items, take);
+    // Everything chosen: an ordinary checkout.
+    if (split.rest.isEmpty) return;
+    setState(() => _splitRest = split.rest);
+    ref.read(cartProvider.notifier).replaceAll(split.now);
+  }
+
+  static String _qtyText(double q) =>
+      q == q.roundToDouble() ? '${q.toInt()}' : q.toStringAsFixed(2);
+
+  /// A note for the kitchen on a line ("no onions").
+  Future<void> _editNote(CartItem item) async {
+    final t = AppLocalizations.of(context);
+    final controller = TextEditingController(text: item.note ?? '');
+    final note = await showDialog<String>(
+      context: context,
+      builder:
+          (c) => StatefulBuilder(
+            builder:
+                (c, setDialog) => AlertDialog(
+                  title: Text(item.product.name),
+                  content: SizedBox(
+                    width: 380,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: controller,
+                          autofocus: true,
+                          maxLength: 140,
+                          decoration: InputDecoration(
+                            labelText: t.tr('itemNote'),
+                            hintText: t.tr('itemNoteHint'),
+                            border: const OutlineInputBorder(),
+                          ),
+                          onSubmitted: (v) => Navigator.pop(c, v),
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final q in _quickNotes)
+                              ActionChip(
+                                label: Text(q),
+                                onPressed: () {
+                                  final current = controller.text.trim();
+                                  if (current.toLowerCase().contains(
+                                    q.toLowerCase(),
+                                  )) {
+                                    return;
+                                  }
+                                  setDialog(
+                                    () =>
+                                        controller.text =
+                                            current.isEmpty
+                                                ? q
+                                                : '$current, $q',
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: Text(t.tr('cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(c, controller.text),
+                      child: Text(t.tr('save')),
+                    ),
+                  ],
+                ),
+          ),
+    );
+    controller.dispose();
+    if (note == null || !mounted) return;
+    ref.read(cartProvider.notifier).setNote(item.product.id, note);
+  }
 
   /// Loads the table's bill into the cart (or leaves a table's bill when
   /// opening the till normally), so bills never mix.
@@ -139,11 +458,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final l in lines)
+                  for (final l in lines) ...[
                     Text(
                       '${l.qty == l.qty.roundToDouble() ? l.qty.toInt() : l.qty}× ${l.name}',
                       style: const TextStyle(fontSize: 16),
                     ),
+                    if (l.note != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 16),
+                        child: Text(
+                          l.note!,
+                          style: TextStyle(
+                            fontStyle: FontStyle.italic,
+                            color: Colors.orange.shade800,
+                          ),
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: noteCtrl,
@@ -171,18 +502,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
     );
     if (note == null || !mounted) return;
-    final prefs = ref.read(preferencesServiceProvider);
-    await ref
-        .read(printServiceProvider)
-        .printKitchenTicket(
-          title: '${t.tr('tableLabel')} $table',
-          lines: [for (final l in lines) (qty: l.qty, name: l.name)],
-          note: note,
-          rtl: t.locale.languageCode == 'ar',
-          kitchenPrinterName: await prefs.getString('kitchen_printer_name'),
-          preferredPrinterName:
-              ref.read(preferredPrinterNameProvider).valueOrNull,
-        );
+    await KitchenTickets(
+      ref.read(printServiceProvider),
+      ref.read(preferencesServiceProvider),
+    ).printAll(
+      title: '${t.tr('tableLabel')} $table',
+      lines: lines,
+      note: note,
+      rtl: t.locale.languageCode == 'ar',
+      preferredPrinterName: ref.read(preferredPrinterNameProvider).valueOrNull,
+    );
     await _tabs.markSent(table, ref.read(cartProvider));
     messenger.showSnackBar(SnackBar(content: Text(t.tr('kitchenSent'))));
   }
@@ -210,8 +539,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               ),
             ),
           ),
+          if (_splitRest != null) ...[
+            FilledButton.tonalIcon(
+              onPressed: _cancelSplit,
+              icon: const Icon(Icons.call_merge, size: 18),
+              label: Text(t.tr('splitCancel')),
+            ),
+            const SizedBox(width: 6),
+          ] else ...[
+            FilledButton.tonalIcon(
+              onPressed: _splitBill,
+              icon: const Icon(Icons.call_split, size: 18),
+              label: Text(t.tr('splitBill')),
+            ),
+            const SizedBox(width: 6),
+          ],
           FilledButton.tonalIcon(
-            onPressed: _sendToKitchen,
+            onPressed: _splitRest != null ? null : _sendToKitchen,
             icon: const Icon(Icons.soup_kitchen, size: 18),
             label: Text(t.tr('kitchenSend')),
           ),
@@ -793,7 +1137,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
 
     final subtotal = ref.read(cartProvider.notifier).subtotal;
-    final total = subtotal - _discountAmount + _taxAmount;
+    final serviceCharge = _serviceChargeFor(subtotal);
+    final total = subtotal - _discountAmount + _taxAmount + serviceCharge;
     final currencies =
         ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final selectedDisplayCurrency =
@@ -948,6 +1293,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ),
             loyaltyRedeemed: _useReward && _rewardReady,
             tableNumber: widget.table,
+            serviceCharge: serviceCharge,
+            serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
           );
     } on ArgumentError {
       if (mounted) {
@@ -987,8 +1334,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (!mounted) return;
 
     ref.read(cartProvider.notifier).clear();
-    // The table is paid: its bill is closed.
-    if (widget.table != null) unawaited(_tabs.close(widget.table!));
+    final rest = _splitRest;
+    if (widget.table != null && rest != null && rest.isNotEmpty) {
+      // Part of the bill is paid: the rest stays on the table.
+      await _tabs.keepRest(widget.table!, rest);
+      _splitRest = null;
+      ref.read(cartProvider.notifier).replaceAll(rest);
+    } else {
+      _splitRest = null;
+      // The table is paid: its bill is closed.
+      if (widget.table != null) unawaited(_tabs.close(widget.table!));
+    }
     setState(() {
       _discountAmount = 0;
       _taxAmount = 0;
@@ -1283,17 +1639,21 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // A table's bill is saved as it changes (works offline).
+    // A table's bill is saved as it changes (works offline) - not while
+    // a split part is being paid.
     ref.listen<List<CartItem>>(cartProvider, (_, next) {
       final table = widget.table;
-      if (table != null && ref.read(activeTableProvider) == table) {
+      if (table != null &&
+          _splitRest == null &&
+          ref.read(activeTableProvider) == table) {
         _tabs.save(table, next);
       }
     });
     final cart = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
     final subtotal = cartNotifier.subtotal;
-    final total = subtotal - _discountAmount + _taxAmount;
+    final serviceCharge = _serviceChargeFor(subtotal);
+    final total = subtotal - _discountAmount + _taxAmount + serviceCharge;
     final customersAsync = ref.watch(customerListProvider);
     final productsAsync = ref.watch(productListProvider);
     final categoriesAsync = ref.watch(categoryListProvider);
@@ -1739,8 +2099,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         subtitle: Text(
-                                          '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
+                                          [
+                                            '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
+                                            if (item.note != null)
+                                              '✎ ${item.note}',
+                                          ].join('\n'),
                                         ),
+                                        // Tap a line to add a note for
+                                        // the kitchen ("no onions").
+                                        onTap: () => _editNote(item),
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -2077,6 +2444,16 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   currencies: currencies,
                                 ),
                               ),
+                              if (serviceCharge > 0)
+                                _totalRow(
+                                  '${t.tr('serviceCharge')} (${_serviceChargePercent == _serviceChargePercent.roundToDouble() ? _serviceChargePercent.toInt() : _serviceChargePercent}%)',
+                                  displayMoney(
+                                    amount: serviceCharge,
+                                    baseCode: baseCurrency,
+                                    displayCode: effectiveDisplayCurrency,
+                                    currencies: currencies,
+                                  ),
+                                ),
                               const Divider(),
                               _totalRow(
                                 t.tr('grandTotal'),
