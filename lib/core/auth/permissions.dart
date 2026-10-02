@@ -6,6 +6,10 @@
 /// the shop, or giving away a discount nobody approved, in the ordinary
 /// course of running a till.
 enum Permission {
+  /// The till: selling, customers at checkout, dues and their own orders.
+  /// Everyone except the kitchen.
+  sell,
+
   /// Products/categories/brands, including cost price and CSV import/export.
   manageCatalog,
 
@@ -38,6 +42,7 @@ enum Permission {
 const Set<Permission> _ownerPermissions = {...Permission.values};
 
 const Set<Permission> _managerPermissions = {
+  Permission.sell,
   Permission.manageCatalog,
   Permission.manageCustomers,
   Permission.viewAnalytics,
@@ -46,24 +51,37 @@ const Set<Permission> _managerPermissions = {
   Permission.manageShopSettings,
 };
 
-const Set<Permission> _cashierPermissions = {};
+const Set<Permission> _cashierPermissions = {Permission.sell};
+
+/// Kitchen staff only see the tables and what's being prepared.
+const Set<Permission> _kitchenPermissions = {};
+
+/// The roles, from most to least access (same names as the web and phone
+/// apps). Waiters sell like cashiers but start on the tables.
+const staffRoleNames = ['owner', 'manager', 'cashier', 'waiter', 'kitchen'];
 
 const Map<String, Set<Permission>> rolePermissions = {
   'owner': _ownerPermissions,
   'manager': _managerPermissions,
   'cashier': _cashierPermissions,
+  'waiter': _cashierPermissions,
+  'kitchen': _kitchenPermissions,
 };
 
-/// `null` (e.g. auth-bypass sessions with no stored role) is treated as
-/// the least-privileged role, never as implicitly trusted.
+/// `null` or an unknown role is treated as the least-privileged role,
+/// never as implicitly trusted.
 bool roleCan(String? role, Permission permission) =>
-    (rolePermissions[role] ?? _cashierPermissions).contains(permission);
+    (rolePermissions[role] ?? _kitchenPermissions).contains(permission);
 
 /// Route path -> permission required to reach it (absent/null = every
 /// role). Keyed by the literal path rather than `Routes.*` so this stays a
 /// leaf file with no dependency on app/router.dart, which itself depends on
 /// this file for [Permission]-based routing decisions.
 const Map<String, Permission?> routePermissions = {
+  '/pos': Permission.sell,
+  '/customers': Permission.sell,
+  '/orders': Permission.sell,
+  '/dues': Permission.sell,
   '/': Permission.viewAnalytics, // dashboard
   '/products': Permission.manageCatalog,
   '/categories': Permission.manageCatalog,

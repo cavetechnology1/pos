@@ -9,13 +9,27 @@ void main() {
     }
   });
 
-  test('cashier can do none of the gated things', () {
-    for (final p in Permission.values) {
-      expect(roleCan('cashier', p), isFalse, reason: '$p');
+  test('cashiers and waiters can only sell', () {
+    for (final role in ['cashier', 'waiter']) {
+      for (final p in Permission.values) {
+        expect(roleCan(role, p), p == Permission.sell, reason: '$role $p');
+      }
     }
   });
 
+  test('the kitchen has no till and no gated screens', () {
+    for (final p in Permission.values) {
+      expect(roleCan('kitchen', p), isFalse, reason: '$p');
+    }
+    expect(roleCanReachRoute('kitchen', '/pos'), isFalse);
+    expect(roleCanReachRoute('kitchen', '/orders'), isFalse);
+    expect(roleCanReachRoute('kitchen', '/tables'), isTrue);
+    expect(roleCanReachRoute('waiter', '/pos'), isTrue);
+    expect(roleCanReachRoute('waiter', '/products'), isFalse);
+  });
+
   test('manager can run the shop day to day, but not touch users/backup/account', () {
+    expect(roleCan('manager', Permission.sell), isTrue);
     expect(roleCan('manager', Permission.manageCatalog), isTrue);
     expect(roleCan('manager', Permission.manageCustomers), isTrue);
     expect(roleCan('manager', Permission.viewAnalytics), isTrue);

@@ -12,6 +12,7 @@ import 'package:cave_pos/app/router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:io';
+import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
 
 /// Persistent side navigation for the main app shell.
 class AppSidebar extends ConsumerStatefulWidget {
@@ -271,7 +272,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final allNavEntries = [
       (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
-      if (restaurant)
+      if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
       (Icons.category, t.tr('navCategories'), Routes.categories),
@@ -543,6 +544,18 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                 ),
               ),
             ),
+            // ── Switch user (PIN) ───────────────────────
+            isExtended
+                ? TextButton.icon(
+                    icon: const Icon(Icons.switch_account, size: 16),
+                    label: Text(t.tr('switchUser')),
+                    onPressed: () => showPinSwitch(context, ref),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.switch_account, size: 18),
+                    tooltip: t.tr('switchUser'),
+                    onPressed: () => showPinSwitch(context, ref),
+                  ),
             // ── Logout ──────────────────────────────────
             Padding(
               padding: const EdgeInsets.only(bottom: 4),

@@ -9,6 +9,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/recovery_key_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
+import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -548,7 +549,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           : Text(t.tr('loginButton')),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                onPressed: () => showPinSwitch(context, ref),
+                                icon: const Icon(Icons.dialpad, size: 18),
+                                label: Text(t.tr('pinSignIn')),
+                              ),
+                              const SizedBox(height: 4),
                               TextButton(
                                 onPressed: _recoverWithKey,
                                 child: Text(

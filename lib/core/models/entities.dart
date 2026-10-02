@@ -27,15 +27,19 @@ class UserEntity {
     required this.passwordHash,
     required this.isActive,
     required this.createdAt,
+    this.hasPin = false,
   });
 
   final int id;
   final String username;
   final String displayName;
-  final String role; // 'owner' | 'cashier' | 'manager'
+  final String role; // owner | manager | cashier | waiter | kitchen
   final String passwordHash;
   final bool isActive;
   final String createdAt;
+
+  /// Set up for quick switching with a PIN.
+  final bool hasPin;
 
   factory UserEntity.fromMap(Map<String, Object?> map) => UserEntity(
     id: map['id'] as int,
@@ -45,6 +49,7 @@ class UserEntity {
     passwordHash: map['password_hash'] as String,
     isActive: (map['is_active'] as int) == 1,
     createdAt: map['created_at'] as String,
+    hasPin: map['pin_hash'] != null,
   );
 
   Map<String, Object?> toMap() => {

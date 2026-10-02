@@ -44,8 +44,12 @@ class Routes {
   /// item (it leads with revenue, which is not their business), so they
   /// start on the till instead of a screen they'd immediately have to
   /// leave.
-  static String landingFor(String? role) =>
-      roleCan(role, Permission.viewAnalytics) ? dashboard : pos;
+  /// Waiters start on the tables, and the kitchen (no till) only has them.
+  static String landingFor(String? role) {
+    if (roleCan(role, Permission.viewAnalytics)) return dashboard;
+    if (role == 'waiter' || !roleCan(role, Permission.sell)) return tables;
+    return pos;
+  }
 }
 
 Route<dynamic> generateRoute(RouteSettings settings) {

@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 16,
+        version: 17,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -55,6 +55,7 @@ class AppDatabase {
         display_name  TEXT    NOT NULL,
         role          TEXT    NOT NULL DEFAULT 'cashier',
         password_hash TEXT    NOT NULL,
+        pin_hash      TEXT,
         is_active     INTEGER NOT NULL DEFAULT 1,
         created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
       )
@@ -687,6 +688,13 @@ class AppDatabase {
       } catch (_) {}
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 17) {
+      // A short PIN per person, to switch users quickly at the till.
+      try {
+        await db.execute('ALTER TABLE users ADD COLUMN pin_hash TEXT');
       } catch (_) {}
     }
 

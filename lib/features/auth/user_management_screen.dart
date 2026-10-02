@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +29,8 @@ String roleLabel(AppLocalizations t, String role) => switch (role) {
   'owner' => t.tr('adminRole'),
   'manager' => t.tr('shopAdminRole'),
   'cashier' => t.tr('cashier'),
+  'waiter' => t.tr('roleWaiter'),
+  'kitchen' => t.tr('roleKitchen'),
   _ => role,
 };
 
@@ -183,7 +186,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final role in ['owner', 'manager', 'cashier'])
+                for (final role in staffRoleNames)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -365,6 +368,8 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     text: widget.user?.username ?? '',
   );
   final _password = TextEditingController();
+  final _pin = TextEditingController();
+  late bool _removePin = false;
   late String _role = widget.user?.role ?? 'cashier';
   bool _obscure = true;
   bool _saving = false;
@@ -377,6 +382,7 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     _name.dispose();
     _username.dispose();
     _password.dispose();
+    _pin.dispose();
     super.dispose();
   }
 
@@ -402,6 +408,12 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
           role: _role,
           password: _password.text,
         );
+        if (_pin.text.isNotEmpty) {
+          final created = (await auth.listUsers()).firstWhere(
+            (u) => u.username == username,
+          );
+          await auth.setPin(created.id, _pin.text);
+        }
       } else {
         final user = widget.user!;
         await auth.updateUser(
@@ -412,6 +424,11 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
         );
         if (_password.text.isNotEmpty) {
           await auth.changePassword(user.id, _password.text);
+        }
+        if (_pin.text.isNotEmpty) {
+          await auth.setPin(user.id, _pin.text);
+        } else if (_removePin) {
+          await auth.setPin(user.id, null);
         }
         final current = ref.read(currentUserProvider);
         if (current != null && current.id == user.id) {
@@ -497,7 +514,7 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                   Icons.admin_panel_settings_outlined,
                 ),
                 items: [
-                  for (final r in ['owner', 'manager', 'cashier'])
+                  for (final r in staffRoleNames)
                     DropdownMenuItem(value: r, child: Text(roleLabel(t, r))),
                 ],
                 onChanged: (v) => setState(() => _role = v ?? _role),
@@ -530,6 +547,40 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                   return null;
                 },
               ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _pin,
+                obscureText: true,
+                enabled: !_removePin,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: deco(
+                  t.tr(
+                    widget.user?.hasPin == true ? 'pinChange' : 'pinOptional',
+                  ),
+                  Icons.dialpad,
+                  helper: t.tr('pinHelp'),
+                ).copyWith(counterText: ''),
+                validator:
+                    (v) =>
+                        (v ?? '').isEmpty || AuthService.isValidPin(v!)
+                            ? null
+                            : t.tr('pinInvalid'),
+              ),
+              if (widget.user?.hasPin == true)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _removePin,
+                  title: Text(t.tr('pinRemove')),
+                  onChanged:
+                      (v) => setState(() {
+                        _removePin = v ?? false;
+                        if (_removePin) _pin.clear();
+                      }),
+                ),
             ],
           ),
         ),

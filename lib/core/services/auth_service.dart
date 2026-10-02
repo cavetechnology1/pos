@@ -285,6 +285,56 @@ class AuthService {
     );
   }
 
+  /// A valid PIN: 4 to 6 digits.
+  static bool isValidPin(String pin) =>
+      pin.length >= 4 &&
+      pin.length <= 6 &&
+      pin.codeUnits.every((c) => c >= 0x30 && c <= 0x39);
+
+  /// Sets [userId]'s quick-switch PIN, or removes it when [pin] is null.
+  Future<void> setPin(int userId, String? pin) async {
+    if (pin != null && !isValidPin(pin)) {
+      throw ArgumentError('A PIN is 4 to 6 digits.');
+    }
+    await _db.db.update(
+      'users',
+      {'pin_hash': pin == null ? null : _hashPassword(pin)},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  /// Active people who can switch in with a PIN, in the order they were
+  /// added.
+  Future<List<UserEntity>> pinUsers() async {
+    final rows = await _db.db.query(
+      'users',
+      where: 'is_active = 1 AND pin_hash IS NOT NULL',
+      orderBy: 'id',
+    );
+    return rows.map(UserEntity.fromMap).toList();
+  }
+
+  /// Signs [userId] in with their PIN; null when it's wrong.
+  Future<UserSession?> loginWithPin(int userId, String pin) async {
+    final rows = await _db.db.query(
+      'users',
+      where: 'id = ? AND is_active = 1 AND pin_hash IS NOT NULL',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    if (!BCrypt.checkpw(pin, rows.first['pin_hash'] as String)) return null;
+    final u = UserEntity.fromMap(rows.first);
+    await _log(u.id, 'login_pin', 'User switched in with a PIN');
+    return UserSession(
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      role: u.role,
+    );
+  }
+
   Future<DeleteUserResult> deleteUser(int userId) async {
     final rows = await _db.db.query(
       'users',
