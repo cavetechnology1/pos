@@ -1,0 +1,100 @@
+// The cases the web, mobile and desktop apps must all pass
+// (test/fixtures/shared_cases.json, copied from the web repo's
+// docs/shared-cases.json by scripts/sync-shared-cases.mjs).
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:cave_pos/core/utils/profit_report.dart';
+import 'package:cave_pos/core/utils/receipt_text.dart';
+
+void main() {
+  final cases =
+      jsonDecode(File('test/fixtures/shared_cases.json').readAsStringSync())
+          as Map<String, dynamic>;
+  String money(double v) => '\$${v.toStringAsFixed(2)}';
+
+  test('phone keys', () {
+    for (final c in cases['phoneKey'] as List) {
+      expect(phoneKey(c[0] as String), c[1], reason: c[0] as String);
+    }
+  });
+
+  test('WhatsApp numbers', () {
+    for (final c in cases['whatsappNumber'] as List) {
+      expect(whatsappNumber(c[0] as String), c[1], reason: c[0] as String);
+    }
+  });
+
+  test('receipts', () {
+    for (final c in cases['receipt'] as List) {
+      final i = c['input'] as Map<String, dynamic>;
+      final loyalty = i['loyalty'] as Map<String, dynamic>?;
+      final text = receiptText(
+        arabic: i['arabic'] as bool,
+        shopName: i['shopName'] as String,
+        branchName: i['branchName'] as String? ?? '',
+        number: i['number'] as String? ?? '',
+        items: [
+          for (final it in i['items'] as List)
+            ReceiptTextLine(
+              qty: (it['qty'] as num).toDouble(),
+              name: it['name'] as String,
+              total: (it['total'] as num).toDouble(),
+            ),
+        ],
+        discount: (i['discount'] as num?)?.toDouble() ?? 0,
+        total: (i['total'] as num).toDouble(),
+        paid: (i['paid'] as num?)?.toDouble(),
+        change: (i['change'] as num?)?.toDouble() ?? 0,
+        due: (i['due'] as num?)?.toDouble() ?? 0,
+        money: money,
+        loyalty:
+            loyalty == null
+                ? null
+                : ReceiptLoyalty(
+                  stamps: loyalty['stamps'] as int,
+                  required: loyalty['required'] as int,
+                  reward: loyalty['reward'] as String? ?? '',
+                  link: loyalty['link'] as String?,
+                ),
+        reviewLink: i['reviewLink'] as String?,
+      );
+      for (final s in c['contains'] as List) {
+        expect(text, contains(s));
+      }
+      expect(text.endsWith(c['endsWith'] as String), isTrue);
+    }
+  });
+
+  test('profit', () {
+    for (final c in cases['profit'] as List) {
+      final discounts = (c['discounts'] as Map).cast<String, num>();
+      final lines = [
+        for (final l in c['lines'] as List)
+          ProfitLine(
+            orderId: (l['order'] as String).codeUnitAt(0),
+            productKey: l['product'] as String,
+            productName: l['product'] as String,
+            day: '2026-10-01',
+            qty: (l['qty'] as num).toDouble(),
+            lineTotal: (l['total'] as num).toDouble(),
+            unitCost: (l['cost'] as num).toDouble(),
+          ),
+      ];
+      final r = computeProfit(lines, {
+        for (final e in discounts.entries)
+          e.key.codeUnitAt(0): e.value.toDouble(),
+      });
+      final e = c['expect'] as Map<String, dynamic>;
+      expect(r.sales, closeTo((e['sales'] as num).toDouble(), 1e-6));
+      expect(r.cost, closeTo((e['cost'] as num).toDouble(), 1e-6));
+      expect(r.profit, closeTo((e['profit'] as num).toDouble(), 1e-6));
+      expect(
+        r.unknownSales,
+        closeTo((e['unknownSales'] as num).toDouble(), 1e-6),
+      );
+      expect(r.orders, e['orders']);
+    }
+  });
+}

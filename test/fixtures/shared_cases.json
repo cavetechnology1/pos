@@ -1,0 +1,79 @@
+{
+  "_about": "Cases the web, mobile and desktop apps must all pass, so their copies of the same rules stay the same. Edit here, then copy to pos.cave.technology/test/fixtures/shared_cases.json and mobile_app/test/fixtures/shared_cases.json (node scripts/sync-shared-cases.mjs).",
+  "phoneKey": [
+    ["+961 3 123 456", "3123456"],
+    ["00961 3123456", "3123456"],
+    ["03 123 456", "3123456"],
+    ["03-123456", "3123456"],
+    ["٠٣١٢٣٤٥٦", "3123456"],
+    ["76 123 456", "76123456"],
+    ["+961 76 123 456", "76123456"],
+    ["12", null],
+    ["", null]
+  ],
+  "whatsappNumber": [
+    ["03 123 456", "9613123456"],
+    ["+33 6 12 34 56 78", "33612345678"],
+    ["0096176123456", "96176123456"],
+    ["9613123456", "9613123456"],
+    ["", ""]
+  ],
+  "receipt": [
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Corner Bakery",
+        "branchName": "Hamra",
+        "number": "R-12",
+        "items": [
+          { "qty": 2, "name": "Manakish", "total": 3 },
+          { "qty": 0.25, "name": "Cheese", "total": 2.5 }
+        ],
+        "discount": 0.5,
+        "total": 5,
+        "paid": 10,
+        "change": 5,
+        "loyalty": { "stamps": 4, "required": 10, "reward": "a free coffee", "link": "https://x/card/1" },
+        "reviewLink": "https://x/review/abc"
+      },
+      "contains": [
+        "*Corner Bakery* - Hamra",
+        "Receipt R-12",
+        "2 × Manakish  $3.00",
+        "0.25 × Cheese  $2.50",
+        "Discount: -$0.50",
+        "*Total: $5.00*",
+        "Paid: $10.00 · Change: $5.00",
+        "⭐ Stamps: 4/10 - 6 more for a free coffee",
+        "Your card: https://x/card/1",
+        "How was it? Rate us: https://x/review/abc"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "مخبز",
+        "items": [],
+        "total": 5,
+        "paid": 2,
+        "due": 3,
+        "loyalty": { "stamps": 10, "required": 10, "reward": "قهوة مجانية" }
+      },
+      "contains": ["المدفوع: $2.00", "المتبقي للدفع: $3.00", "⭐ مكافأتك جاهزة: قهوة مجانية!"],
+      "endsWith": "شكراً لك!"
+    }
+  ],
+  "profit": [
+    {
+      "about": "line costs, a line without a cost, an order discount shared by value",
+      "lines": [
+        { "order": "a", "product": "x", "qty": 2, "total": 10, "cost": 3 },
+        { "order": "a", "product": "y", "qty": 1, "total": 10, "cost": 0 },
+        { "order": "b", "product": "x", "qty": 1, "total": 5, "cost": 3 }
+      ],
+      "discounts": { "a": 4 },
+      "expect": { "sales": 21, "cost": 9, "profit": 4, "unknownSales": 8, "orders": 2 }
+    }
+  ]
+}
