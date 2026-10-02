@@ -338,7 +338,7 @@ class BarcodeLabelService {
                 .cast<Printer?>()
                 .firstOrNull;
         if (preferred != null) {
-          return Printing.directPrintPdf(
+          return await Printing.directPrintPdf(
             printer: preferred,
             onLayout: (_) async => bytes,
             name: name,
@@ -348,7 +348,7 @@ class BarcodeLabelService {
       }
 
       // Fall back to system print dialog
-      return Printing.layoutPdf(
+      return await Printing.layoutPdf(
         onLayout: (_) async => bytes,
         name: name,
         format: format,

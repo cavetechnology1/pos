@@ -1908,7 +1908,7 @@ class CloudSyncService {
       await _prefs.setBool(_kEnabled, false);
       await _prefs.setString(_kShopId, shopId);
       await pushShopProfileToCloud();
-      return linkShop(shopId, name);
+      return await linkShop(shopId, name);
     } catch (e) {
       debugPrint('[CloudSync] createShop: error $e');
       return CloudSyncLinkResult(success: false, error: e.toString());
