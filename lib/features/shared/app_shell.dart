@@ -286,7 +286,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       (Icons.request_quote_outlined, t.tr('navExpenses'), Routes.expenses),
       (Icons.inventory, t.tr('navRestock'), Routes.restock),
       (Icons.local_shipping_outlined, t.tr('navPurchases'), Routes.purchases),
-      (Icons.menu_book, t.tr('navGuide'), Routes.featuresGuide),
+      (Icons.help_outline, t.tr('navGuide'), Routes.featuresGuide),
       (Icons.settings, t.tr('navSettings'), Routes.settings),
     ];
     final navEntries = [

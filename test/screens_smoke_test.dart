@@ -31,7 +31,7 @@ import 'package:cave_pos/features/customers/customer_form_screen.dart';
 import 'package:cave_pos/features/customers/customers_screen.dart';
 import 'package:cave_pos/features/dashboard/dashboard_screen.dart';
 import 'package:cave_pos/features/dues/due_list_screen.dart';
-import 'package:cave_pos/features/guide/features_guide_screen.dart';
+import 'package:cave_pos/features/help/help_center_screen.dart';
 import 'package:cave_pos/features/products/product_form_screen.dart';
 import 'package:cave_pos/features/products/products_screen.dart';
 import 'package:cave_pos/features/sales/order_history_screen.dart';
@@ -62,7 +62,7 @@ final _screens = <String, Widget Function()>{
   'analytics': () => const AnalyticsScreen(),
   'categories': () => const CategoriesScreen(),
   'brands': () => const BrandsScreen(),
-  'guide': () => const FeaturesGuideScreen(),
+  'help center': () => const HelpCenterScreen(),
   for (final page in [
     'account',
     'cloudSync',

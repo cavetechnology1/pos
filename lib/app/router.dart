@@ -15,7 +15,7 @@ import 'package:cave_pos/features/analytics/analytics_screen.dart';
 import 'package:cave_pos/features/settings/settings_screen.dart';
 import 'package:cave_pos/features/categories/categories_screen.dart';
 import 'package:cave_pos/features/brands/brands_screen.dart';
-import 'package:cave_pos/features/guide/features_guide_screen.dart';
+import 'package:cave_pos/features/help/help_center_screen.dart';
 import 'package:cave_pos/features/reports/profit_screen.dart';
 import 'package:cave_pos/features/reports/expenses_screen.dart';
 import 'package:cave_pos/features/reports/purchases_screen.dart';
@@ -90,7 +90,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case Routes.brands:
       return _page(const BrandsScreen());
     case Routes.featuresGuide:
-      return _page(const FeaturesGuideScreen());
+      return _page(const HelpCenterScreen());
     case Routes.profit:
       return _page(const ProfitScreen());
     case Routes.expenses:

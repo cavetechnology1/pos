@@ -438,7 +438,7 @@ const translationsAr = <String, String>{
   'navOrders': 'الطلبات',
   'navDues': 'المستحقات',
   'navAnalytics': 'التحليلات',
-  'navGuide': 'الدليل',
+  'navGuide': 'مركز المساعدة',
   'navSettings': 'الإعدادات',
 
   // ── Dashboard ──────────────────────────────
@@ -1486,4 +1486,17 @@ const translationsAr = <String, String>{
   'summaryLowStock': 'قارب على النفاد: {count}',
   'summaryNotLinked': 'اربط هذا الكمبيوتر بمتجرك على Cave (الإعدادات > المزامنة السحابية) لرؤية الملخص اليومي.',
   'summaryLoadFailed': 'تعذر التحميل. تحقق من اتصال الإنترنت.',
+  'helpCenterTitle': 'مركز المساعدة',
+  'helpCenterOnline': 'فتح على الإنترنت',
+  'helpCenterDescription': 'أدلة خطوة بخطوة لتطبيق كهف POS ومتاجر كهف - نفسها على الويب وتطبيق الهاتف. تعمل بدون إنترنت أيضاً.',
+  'helpCenterSearch': 'ابحث في مركز المساعدة',
+  'helpCenterNothing': 'لا شيء يطابق بحثك.',
+  'helpCenterOpenOnline': 'فتح على الإنترنت',
+  'helpCategory_getting-started': 'البداية',
+  'helpCategory_online-shop': 'متجرك الإلكتروني',
+  'helpCategory_orders-payments': 'الطلبات والمدفوعات',
+  'helpCategory_subscription': 'الخطط والاشتراك',
+  'helpCategory_desktop-pos': 'Cave POS للكمبيوتر',
+  'helpCategory_account': 'الحساب والفريق',
+  'helpCategory_general': 'عام',
 };

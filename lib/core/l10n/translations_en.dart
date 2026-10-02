@@ -438,7 +438,7 @@ const translationsEn = <String, String>{
   'navOrders': 'Orders',
   'navDues': 'Dues',
   'navAnalytics': 'Analytics',
-  'navGuide': 'Guide',
+  'navGuide': 'Help center',
   'navSettings': 'Settings',
 
   // ── Dashboard ──────────────────────────────
@@ -1494,4 +1494,17 @@ const translationsEn = <String, String>{
   'summaryLowStock': '{count} running low',
   'summaryNotLinked': 'Link this computer to your Cave shop (Settings > Cloud Sync) to see the daily summary.',
   'summaryLoadFailed': 'Couldn\'t load. Check your internet connection.',
+  'helpCenterTitle': 'Help center',
+  'helpCenterOnline': 'Open online',
+  'helpCenterDescription': 'Step-by-step guides for Cave POS and Cave Shops - the same as on the web and the phone app. They work offline too.',
+  'helpCenterSearch': 'Search the help center',
+  'helpCenterNothing': 'Nothing matches your search.',
+  'helpCenterOpenOnline': 'Open online',
+  'helpCategory_getting-started': 'Getting started',
+  'helpCategory_online-shop': 'Your online shop',
+  'helpCategory_orders-payments': 'Orders & payments',
+  'helpCategory_subscription': 'Plans & subscription',
+  'helpCategory_desktop-pos': 'Cave POS for desktop',
+  'helpCategory_account': 'Account & team',
+  'helpCategory_general': 'General',
 };
