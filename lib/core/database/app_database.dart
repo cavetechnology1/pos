@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 17,
+        version: 18,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -43,6 +43,26 @@ class AppDatabase {
     // Ensure default owner account exists
     await _seedDefaults();
   }
+
+  /// Shop expenses. cloud_id is the cloud document id, made here when an
+  /// expense is added offline. sync_status: pending (to push), synced, or
+  /// deleted (to delete online, then here).
+  static const expensesTableSql = '''
+      CREATE TABLE IF NOT EXISTS expenses (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        cloud_id          TEXT    NOT NULL UNIQUE,
+        date              TEXT    NOT NULL,
+        category          TEXT    NOT NULL DEFAULT 'other',
+        amount            REAL    NOT NULL,
+        note              TEXT    NOT NULL DEFAULT '',
+        branch_id         TEXT,
+        recurring         INTEGER NOT NULL DEFAULT 0,
+        recurring_of      TEXT,
+        last_copied_month TEXT,
+        sync_status       TEXT    NOT NULL DEFAULT 'pending',
+        updated_at        TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+  ''';
 
   Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
@@ -268,6 +288,9 @@ class AppDatabase {
     batch.execute(
       'CREATE INDEX idx_order_tenders_order ON order_tenders(order_id)',
     );
+
+    // ── Expenses ──
+    await db.execute(expensesTableSql);
 
     // ── Due Payments ──
     batch.execute('''
@@ -688,6 +711,13 @@ class AppDatabase {
       } catch (_) {}
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 18) {
+      // Shop expenses (rent, salaries, bills), synced with the cloud.
+      try {
+        await db.execute(expensesTableSql);
       } catch (_) {}
     }
 

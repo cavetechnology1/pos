@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 
@@ -95,6 +96,45 @@ void main() {
         closeTo((e['unknownSales'] as num).toDouble(), 1e-6),
       );
       expect(r.orders, e['orders']);
+    }
+  });
+
+  test('expenses', () {
+    DateTime day(String d) => DateTime.parse('${d}T00:00:00');
+    for (final c in cases['expenses'] as List) {
+      final expenses = <ExpenseLine>[
+        for (final e in c['expenses'] as List)
+          (
+            date: day(e['date'] as String),
+            category: e['category'] as String?,
+            amount: (e['amount'] as num).toDouble(),
+            branchId: e['branchId'] as String?,
+          ),
+      ];
+      final want = c['expect'] as Map<String, dynamic>;
+      for (final branch in want.keys) {
+        final w = want[branch] as Map<String, dynamic>;
+        final got = sumExpenses(
+          expenses,
+          from: day(c['from'] as String),
+          to: day(c['to'] as String),
+          branch: branch,
+        );
+        expect(got.total, closeTo((w['total'] as num).toDouble(), 1e-6));
+        expect(got.count, w['count'], reason: branch);
+        expect(
+          {for (final e in got.byCategory) e.key: e.value},
+          {
+            for (final e in (w['byCategory'] as Map).entries)
+              e.key: (e.value as num).toDouble(),
+          },
+          reason: branch,
+        );
+        expect(
+          netProfit((c['profit'] as num).toDouble(), got.total),
+          closeTo((w['net'] as num).toDouble(), 1e-6),
+        );
+      }
     }
   });
 }

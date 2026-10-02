@@ -282,6 +282,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       (Icons.money_off, t.tr('navDues'), Routes.dues),
       (Icons.analytics, t.tr('navAnalytics'), Routes.analytics),
       (Icons.trending_up, t.tr('navProfit'), Routes.profit),
+      (Icons.request_quote_outlined, t.tr('navExpenses'), Routes.expenses),
       (Icons.inventory, t.tr('navRestock'), Routes.restock),
       (Icons.menu_book, t.tr('navGuide'), Routes.featuresGuide),
       (Icons.settings, t.tr('navSettings'), Routes.settings),

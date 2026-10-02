@@ -18,6 +18,9 @@ import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
+import 'package:cave_pos/core/services/expense_service.dart';
+
+part 'cloud_sync_expenses.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -2298,6 +2301,11 @@ class CloudSyncService {
         );
         total += (result.first['count'] as int?) ?? 0;
       }
+      final expenses = await _db.db.rawQuery(
+        "SELECT COUNT(*) AS count FROM expenses "
+        "WHERE sync_status IN ('pending', 'deleted')",
+      );
+      total += (expenses.first['count'] as int?) ?? 0;
       return total;
     } catch (_) {
       return 0;
@@ -5750,6 +5758,10 @@ class CloudSyncService {
       totalCount += (await pushAllLocalCategoryEdits()).count;
       totalCount += (await pushAllLocalBrandEdits()).count;
       totalCount += (await pushAllLocalCurrencyEdits()).count;
+      // Expenses: this month's monthly ones, then both ways.
+      await ExpenseService().copyDueRecurring();
+      totalCount += (await syncExpensesFromCloud()).count;
+      totalCount += (await pushAllLocalExpenseEdits()).count;
 
       onStepProgress?.call(totalSteps, totalSteps, 'Done');
       debugPrint(

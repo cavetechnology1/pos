@@ -75,5 +75,26 @@
       "discounts": { "a": 4 },
       "expect": { "sales": 21, "cost": 9, "profit": 4, "unknownSales": 8, "orders": 2 }
     }
+  ],
+  "expenses": [
+    {
+      "about": "a period [from, to), shop-wide and branch expenses, an unknown category counts as other",
+      "expenses": [
+        { "date": "2026-08-31", "category": "rent", "amount": 999 },
+        { "date": "2026-09-01", "category": "rent", "amount": 500 },
+        { "date": "2026-09-15", "category": "salaries", "amount": 300, "branchId": "b1" },
+        { "date": "2026-09-20", "category": "utilities", "amount": 45.5, "branchId": "b2" },
+        { "date": "2026-09-30", "category": "parking", "amount": 4.5 },
+        { "date": "2026-10-01", "category": "rent", "amount": 999 }
+      ],
+      "from": "2026-09-01",
+      "to": "2026-10-01",
+      "profit": 1000,
+      "expect": {
+        "all": { "total": 850, "count": 4, "byCategory": { "rent": 500, "salaries": 300, "utilities": 45.5, "other": 4.5 }, "net": 150 },
+        "b1": { "total": 300, "count": 1, "byCategory": { "salaries": 300 }, "net": 700 },
+        "none": { "total": 504.5, "count": 2, "byCategory": { "rent": 500, "other": 4.5 }, "net": 495.5 }
+      }
+    }
   ]
 }

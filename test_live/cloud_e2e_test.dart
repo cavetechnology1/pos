@@ -25,6 +25,7 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
+import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
@@ -187,6 +188,7 @@ void main() {
         'productCosts',
         'stockTransfers',
         'reviews',
+        'expenses',
       ]) {
         for (final d in await _where(c, 'shopId', shopId!)) {
           await del(d.path);
@@ -697,6 +699,74 @@ void main() {
     expect(knefehDoc?['translations']?['ar']?['name'], 'كنافة');
     expect(knefehDoc?['translations']?['en']?['name'], 'Web Knefeh');
     step('a desktop edit keeps the photo and Arabic name added online');
+
+    // ── Expenses, both ways, through the rules ──
+    final expenses = ExpenseService();
+    final rentId = await expenses.save(
+      date: DateTime.now(),
+      category: 'rent',
+      amount: 500,
+      note: 'Rent',
+      recurring: true,
+    );
+    expect((await cloud.pushAllLocalExpenseEdits()).count, 1);
+    final rent = (await expenses.list()).firstWhere((e) => e.id == rentId);
+    expect(rent.syncStatus, 'synced');
+    final rentDoc = await _getDoc('expenses/${rent.cloudId}');
+    expect(rentDoc?['shopId'], shopId);
+    expect(rentDoc?['amount'], 500);
+    expect(rentDoc?['category'], 'rent');
+    expect(rentDoc?['recurring'], isTrue);
+    expect(rentDoc?['date'], isA<DateTime>());
+
+    // One added on the web (as the owner) comes down.
+    final ownerToken = await _signInToken(ownerEmail, password);
+    final ownerHeaders = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $ownerToken',
+    };
+    Future<http.Response> addOnline(num amount) => http.post(
+      Uri.parse('$_docs/expenses'),
+      headers: ownerHeaders,
+      body: jsonEncode({
+        'fields': encodeFirestoreFields({
+          'shopId': shopId,
+          'date': DateTime.now(),
+          'category': 'utilities',
+          'amount': amount,
+          'note': 'EDL',
+          'branchId': null,
+          'recurring': false,
+          'source': 'web',
+        }),
+      }),
+    );
+    final bill = await addOnline(85);
+    expect(bill.statusCode, 200, reason: bill.body);
+    final billId = (jsonDecode(bill.body)['name'] as String).split('/').last;
+    expect((await addOnline(-5)).statusCode, 403);
+    expect((await cloud.syncExpensesFromCloud()).success, isTrue);
+    final billHere = (await expenses.list()).firstWhere(
+      (e) => e.cloudId == billId,
+    );
+    expect(
+      [billHere.amount, billHere.category, billHere.syncStatus],
+      [85, 'utilities', 'synced'],
+    );
+
+    // Deleted here -> deleted online; deleted online -> gone here.
+    await expenses.delete(rentId, cloudLinked: true);
+    await cloud.pushAllLocalExpenseEdits();
+    expect(await _getDoc('expenses/${rent.cloudId}'), isNull);
+    final gone = await http.delete(
+      Uri.parse('$_docs/expenses/$billId'),
+      headers: ownerHeaders,
+    );
+    expect(gone.statusCode, 200, reason: gone.body);
+    await cloud.syncExpensesFromCloud();
+    expect(await expenses.list(), isEmpty);
+    expect(await cloud.getTotalPendingCount(), 0);
+    step('expenses go up and come down, deletes both ways, bad amounts refused');
 
     // ── Payment history and invoices ──
     payments = await cloud.fetchShopPayments(shopId!);

@@ -76,6 +76,7 @@ class SyncScheduler {
       await _cloudSync.pushAllLocalCategoryEdits();
       await _cloudSync.pushAllLocalBrandEdits();
       await _cloudSync.pushAllLocalCurrencyEdits();
+      await _cloudSync.pushAllLocalExpenseEdits();
     } catch (e) {
       debugPrint('[SyncScheduler] push sweep error: $e');
     } finally {

@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/reports_service.dart';
+import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 
@@ -24,6 +27,7 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
   ProfitReport? _report;
   Map<String, String> _categories = const {};
   int _withoutCost = 0;
+  double _expenses = 0;
 
   @override
   void initState() {
@@ -54,11 +58,20 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
     final report = await svc.profit(from: from, to: to);
     final categories = await svc.categoryNames();
     final withoutCost = await svc.productsWithoutCost();
+    // Like the sales here: this computer's branch (with the shop-wide
+    // ones), or every expense when it has no branch.
+    final branch = await ThisBranch.load();
+    final expenses = [
+      for (final e in await ExpenseService().list(from: from, to: to))
+        if (branch == null || e.branchId == null || e.branchId == branch.id)
+          e.line,
+    ];
     if (!mounted) return;
     setState(() {
       _report = report;
       _categories = categories;
       _withoutCost = withoutCost;
+      _expenses = sumExpenses(expenses).total;
     });
   }
 
@@ -94,6 +107,8 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
               const SizedBox(height: 6),
               Text(
                 value,
+                // Amounts read left to right, so -\$5.00 keeps its sign first.
+                textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: color,
@@ -149,6 +164,15 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                         color: r.profit >= 0 ? Colors.green[700] : Colors.red,
                       ),
                       stat(t.tr('profitMargin'), pct(r.margin)),
+                      stat(t.tr('profitExpenses'), money(_expenses)),
+                      stat(
+                        t.tr('profitNet'),
+                        money(netProfit(r.profit, _expenses)),
+                        color:
+                            netProfit(r.profit, _expenses) >= 0
+                                ? Colors.green[700]
+                                : Colors.red,
+                      ),
                     ],
                   ),
                   if (r.unknownSales > 0) ...[
