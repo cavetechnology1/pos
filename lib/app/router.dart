@@ -19,6 +19,7 @@ import 'package:cave_pos/features/guide/features_guide_screen.dart';
 import 'package:cave_pos/features/reports/profit_screen.dart';
 import 'package:cave_pos/features/reports/expenses_screen.dart';
 import 'package:cave_pos/features/reports/purchases_screen.dart';
+import 'package:cave_pos/features/reports/daily_summary_screen.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/reports/restock_screen.dart';
 import 'package:cave_pos/features/restaurant/tables_screen.dart';
@@ -42,6 +43,7 @@ class Routes {
   static const profit = '/profit';
   static const expenses = '/expenses';
   static const purchases = '/purchases';
+  static const dailySummary = '/summary';
   static const restock = '/restock';
   static const tables = '/tables';
 
@@ -93,6 +95,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return _page(const ProfitScreen());
     case Routes.expenses:
       return _page(const ExpensesScreen());
+    case Routes.dailySummary:
+      return _page(const DailySummaryScreen());
     case Routes.purchases:
       return _page(
         PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?),

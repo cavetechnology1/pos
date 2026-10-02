@@ -149,3 +149,37 @@ extension CloudSyncKitchen on CloudSyncService {
     );
   }
 }
+
+/// The daily summary (web/phone setting; made by the server each day).
+extension CloudSyncDailySummary on CloudSyncService {
+  /// Today so far, worked out now by the server. Needs internet.
+  Future<Map<String, dynamic>> previewDailySummary() async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) throw Exception('Not linked.');
+    return _callFunction('previewDailySummary', {'shopId': shopId});
+  }
+
+  /// The last 30 days' summaries, newest first. Needs internet.
+  Future<List<Map<String, dynamic>>> fetchDailySummaries() async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return const [];
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'dailySummaries'},
+      ],
+      'where': CloudSyncService._whereEquals('shopId', shopId),
+      'orderBy': [
+        {
+          'field': {'fieldPath': 'date'},
+          'direction': 'DESCENDING',
+        },
+      ],
+      'limit': 30,
+    }, token: token);
+    return [
+      for (final d in docs)
+        decodeFirestoreFields(d['fields'] as Map<String, dynamic>?),
+    ];
+  }
+}

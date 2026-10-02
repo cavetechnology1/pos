@@ -271,6 +271,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final restaurant = ref.watch(restaurantModeProvider).valueOrNull ?? false;
     final allNavEntries = [
       (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
+      (Icons.summarize_outlined, t.tr('navSummary'), Routes.dailySummary),
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
       if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
