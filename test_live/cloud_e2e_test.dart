@@ -26,6 +26,8 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
+import 'package:cave_pos/core/services/purchase_service.dart';
+import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
@@ -189,6 +191,9 @@ void main() {
         'stockTransfers',
         'reviews',
         'expenses',
+        'purchases',
+        'stockReceipts',
+        'suppliers',
       ]) {
         for (final d in await _where(c, 'shopId', shopId!)) {
           await del(d.path);
@@ -767,6 +772,93 @@ void main() {
     expect(await expenses.list(), isEmpty);
     expect(await cloud.getTotalPendingCount(), 0);
     step('expenses go up and come down, deletes both ways, bad amounts refused');
+
+    // ── Purchases: received here, stock added online exactly once ──
+    await AppDatabase.instance.db.update('shop_profile', {
+      'track_stock': 1,
+    }, where: 'id = 1');
+    final stocked = (await products.listProducts()).firstWhere(
+      (p) => (p.cloudId ?? '').isNotEmpty,
+    );
+    final pid = stocked.cloudId!;
+    Future<num> cloudStock() async =>
+        (await _getDoc('products/$pid'))?['stockQuantity'] as num? ?? 0;
+    final stockBefore = await cloudStock();
+    final purchases = PurchaseService();
+    final quick = await purchases.receive(
+      supplierName: 'Abu Ali',
+      items: [
+        PurchaseItem(
+          productId: '',
+          localId: stocked.id,
+          name: stocked.name,
+          qty: 7,
+          unitCost: 0.9,
+        ),
+      ],
+    );
+    expect((await cloud.pushAllLocalPurchases()).count, 1);
+    expect(await cloudStock(), stockBefore + 7);
+    expect((await _getDoc('productCosts/$pid'))?['costPrice'], 0.9);
+    final quickRow = (await purchases.byId(quick!))!;
+    expect(quickRow.syncStatus, 'synced');
+    expect(
+      (await _getDoc('purchases/${quickRow.cloudId}'))?['status'],
+      'received',
+    );
+    expect(await _getDoc('stockReceipts/${quickRow.cloudId}'), isNotNull);
+    // Pushed again (say, after a crash): nothing is added twice.
+    await AppDatabase.instance.db.update(
+      'purchases',
+      {'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [quick],
+    );
+    expect((await cloud.pushAllLocalPurchases()).count, 1);
+    expect(await cloudStock(), stockBefore + 7);
+
+    // An order made online is received here.
+    final webOrder = await http.post(
+      Uri.parse('$_docs/purchases'),
+      headers: ownerHeaders,
+      body: jsonEncode({
+        'fields': encodeFirestoreFields({
+          'shopId': shopId,
+          'status': 'ordered',
+          'supplierName': 'Web supplier',
+          'items': [
+            {'productId': pid, 'name': stocked.name, 'qty': 3, 'unitCost': 1},
+          ],
+          'total': 3,
+          'source': 'web',
+          'createdAt': DateTime.now(),
+        }),
+      }),
+    );
+    expect(webOrder.statusCode, 200, reason: webOrder.body);
+    final webId = (jsonDecode(webOrder.body)['name'] as String).split('/').last;
+    expect((await cloud.syncPurchasesFromCloud()).success, isTrue);
+    final pulledOrder = (await purchases.list()).firstWhere(
+      (p) => p.cloudId == webId,
+    );
+    expect(pulledOrder.status, 'ordered');
+    await purchases.receive(id: pulledOrder.id, items: pulledOrder.items);
+    await cloud.pushAllLocalPurchases();
+    expect(await cloudStock(), stockBefore + 10);
+    expect((await _getDoc('purchases/$webId'))?['status'], 'received');
+    // Receiving it again online is refused.
+    final again = await http.post(
+      Uri.parse(
+        'https://us-central1-cave-shops.cloudfunctions.net/receivePurchase',
+      ),
+      headers: ownerHeaders,
+      body: jsonEncode({
+        'data': {'shopId': shopId, 'purchaseId': webId},
+      }),
+    );
+    expect(again.body, contains('NOT_ORDERED'));
+    expect(await cloudStock(), stockBefore + 10);
+    step('purchases received here add stock online exactly once');
 
     // ── Payment history and invoices ──
     payments = await cloud.fetchShopPayments(shopId!);

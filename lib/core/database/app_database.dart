@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 18,
+        version: 19,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -61,6 +61,27 @@ class AppDatabase {
         last_copied_month TEXT,
         sync_status       TEXT    NOT NULL DEFAULT 'pending',
         updated_at        TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+  ''';
+
+  /// Orders to suppliers and stock received. items is JSON
+  /// [{productId (cloud), localId, name, qty, unitCost}]. status: ordered,
+  /// received or cancelled. sync_status: pending (to push) or synced.
+  static const purchasesTableSql = '''
+      CREATE TABLE IF NOT EXISTS purchases (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        cloud_id       TEXT    NOT NULL UNIQUE,
+        status         TEXT    NOT NULL DEFAULT 'ordered',
+        supplier_name  TEXT    NOT NULL DEFAULT '',
+        supplier_phone TEXT    NOT NULL DEFAULT '',
+        branch_id      TEXT,
+        items          TEXT    NOT NULL DEFAULT '[]',
+        total          REAL    NOT NULL DEFAULT 0,
+        note           TEXT    NOT NULL DEFAULT '',
+        source         TEXT    NOT NULL DEFAULT 'desktop',
+        created_at     TEXT    NOT NULL,
+        received_at    TEXT,
+        sync_status    TEXT    NOT NULL DEFAULT 'pending'
       )
   ''';
 
@@ -291,6 +312,9 @@ class AppDatabase {
 
     // ── Expenses ──
     await db.execute(expensesTableSql);
+
+    // ── Purchases (stock receiving) ──
+    await db.execute(purchasesTableSql);
 
     // ── Due Payments ──
     batch.execute('''
@@ -711,6 +735,13 @@ class AppDatabase {
       } catch (_) {}
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 19) {
+      // Orders to suppliers and stock received, synced with the cloud.
+      try {
+        await db.execute(purchasesTableSql);
       } catch (_) {}
     }
 

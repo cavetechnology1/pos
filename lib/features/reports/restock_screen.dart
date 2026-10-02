@@ -8,6 +8,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/reports_service.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/core/utils/purchases.dart';
 
 /// Restock: products that reached their low-stock level and how many to
 /// order; the list goes to a supplier on WhatsApp or the clipboard.
@@ -90,6 +91,30 @@ class _RestockScreenState extends ConsumerState<RestockScreen> {
                           ],
                         ),
                       ),
+                      FilledButton.icon(
+                        onPressed:
+                            rows.isEmpty
+                                ? null
+                                : () => Navigator.of(context).pushReplacementNamed(
+                                  Routes.purchases,
+                                  arguments: [
+                                    for (final r in rows)
+                                      if (!_skip.contains(r.productId) &&
+                                          (_qty[r.productId] ?? r.suggested) > 0)
+                                        PurchaseItem(
+                                          productId: '',
+                                          localId: r.productId,
+                                          name: r.name,
+                                          qty:
+                                              (_qty[r.productId] ?? r.suggested)
+                                                  .toDouble(),
+                                        ),
+                                  ],
+                                ),
+                        icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                        label: Text(t.tr('restockCreateOrder')),
+                      ),
+                      const SizedBox(width: 8),
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFF25D366),

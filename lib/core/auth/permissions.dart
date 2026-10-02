@@ -90,6 +90,7 @@ const Map<String, Permission?> routePermissions = {
   '/profit': Permission.viewAnalytics,
   '/expenses': Permission.viewAnalytics,
   '/restock': Permission.manageCatalog,
+  '/purchases': Permission.manageCatalog,
 };
 
 bool roleCanReachRoute(String? role, String route) {

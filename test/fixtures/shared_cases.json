@@ -96,5 +96,15 @@
         "none": { "total": 504.5, "count": 2, "byCategory": { "rent": 500, "other": 4.5 }, "net": 495.5 }
       }
     }
+  ],
+  "purchaseOrderText": [
+    {
+      "input": { "shopName": "Corner Bakery", "supplierName": "Abu Ali", "items": [{ "name": "Flour", "qty": 10 }, { "name": "Zaatar", "qty": 2.5 }], "note": "Before Friday", "lang": "en" },
+      "text": "Order from Corner Bakery\nTo: Abu Ali\n\n- Flour: 10\n- Zaatar: 2.5\n\nBefore Friday\n\nThank you!"
+    },
+    {
+      "input": { "shopName": "فرن الزاوية", "supplierName": "", "items": [{ "name": "طحين", "qty": 3 }], "note": "", "lang": "ar" },
+      "text": "طلبية من فرن الزاوية\n\n- طحين: 3\n\nشكراً!"
+    }
   ]
 }

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
+import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 
 void main() {
@@ -135,6 +136,25 @@ void main() {
           closeTo((w['net'] as num).toDouble(), 1e-6),
         );
       }
+    }
+  });
+
+  test('purchase order text', () {
+    for (final c in cases['purchaseOrderText'] as List) {
+      final i = c['input'] as Map<String, dynamic>;
+      expect(
+        purchaseOrderText(
+          shopName: i['shopName'] as String,
+          supplierName: i['supplierName'] as String?,
+          items: [
+            for (final it in i['items'] as List)
+              (name: it['name'] as String, qty: it['qty'] as num),
+          ],
+          note: i['note'] as String?,
+          lang: i['lang'] as String,
+        ),
+        c['text'],
+      );
     }
   });
 }

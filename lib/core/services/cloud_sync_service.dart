@@ -19,8 +19,11 @@ import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
+import 'package:cave_pos/core/services/purchase_service.dart';
+import 'package:cave_pos/core/utils/purchases.dart';
 
 part 'cloud_sync_expenses.dart';
+part 'cloud_sync_purchases.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -2306,6 +2309,10 @@ class CloudSyncService {
         "WHERE sync_status IN ('pending', 'deleted')",
       );
       total += (expenses.first['count'] as int?) ?? 0;
+      final purchases = await _db.db.rawQuery(
+        "SELECT COUNT(*) AS count FROM purchases WHERE sync_status = 'pending'",
+      );
+      total += (purchases.first['count'] as int?) ?? 0;
       return total;
     } catch (_) {
       return 0;
@@ -5699,6 +5706,8 @@ class CloudSyncService {
       // 2. Sync products (pull)
       step++;
       onStepProgress?.call(step, totalSteps, 'Pulling products...');
+      // Stock received here goes up first, so the pull doesn't hide it.
+      await pushAllLocalPurchases();
       final prodResult = await syncProductsFromCloud();
       totalCount += prodResult.count;
 
@@ -5762,6 +5771,7 @@ class CloudSyncService {
       await ExpenseService().copyDueRecurring();
       totalCount += (await syncExpensesFromCloud()).count;
       totalCount += (await pushAllLocalExpenseEdits()).count;
+      totalCount += (await syncPurchasesFromCloud()).count;
 
       onStepProgress?.call(totalSteps, totalSteps, 'Done');
       debugPrint(
