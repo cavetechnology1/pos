@@ -12,6 +12,14 @@
 // Every step is checked against Firestore with the admin token, and
 // everything created is deleted at the end - accounts, shop, payments,
 // subscriptions, synced records and uploaded images.
+//
+// As in a country where Google is blocked: add CAVE_VIA_PROXY with the
+// proxy's address (cloudflare/api-proxy, `npx wrangler dev`). Then every
+// request Cave POS makes to Google fails, and it must reach the cloud
+// through the proxy; the test's own checks still go to Google directly.
+//
+//   CAVE_VIA_PROXY=http://127.0.0.1:8787 CAVE_ADMIN_TOKEN=... \
+//     flutter test test_live/cloud_e2e_test.dart
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,6 +30,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
@@ -56,6 +65,25 @@ class _FakePathProvider extends PathProviderPlatform
 }
 
 final _admin = Platform.environment['CAVE_ADMIN_TOKEN'] ?? '';
+final _viaProxy = Platform.environment['CAVE_VIA_PROXY'] ?? '';
+
+/// Every Google address fails (like a blocked country).
+class _BlockGoogle extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..findProxy = (uri) =>
+            uri.host.endsWith('googleapis.com') ||
+                    uri.host.endsWith('cloudfunctions.net')
+                ? 'PROXY 127.0.0.1:9'
+                : 'DIRECT';
+}
+
+class _Direct extends HttpOverrides {}
+
+/// The test's own requests (admin checks, the "web" side, clean-up): always
+/// straight to Google, even while Cave POS's are blocked.
+final _h = HttpOverrides.runWithHttpOverrides(() => http.Client(), _Direct());
 Map<String, String> get _adminHeaders => {
   'Authorization': 'Bearer $_admin',
   'Content-Type': 'application/json',
@@ -63,7 +91,7 @@ Map<String, String> get _adminHeaders => {
 };
 
 Future<Map<String, dynamic>?> _getDoc(String path) async {
-  final r = await http.get(Uri.parse('$_docs/$path'), headers: _adminHeaders);
+  final r = await _h.get(Uri.parse('$_docs/$path'), headers: _adminHeaders);
   if (r.statusCode == 404) return null;
   expect(r.statusCode, 200, reason: r.body);
   return decodeFirestoreFields(
@@ -76,7 +104,7 @@ Future<List<({String path, Map<String, dynamic> data})>> _where(
   String field,
   String value,
 ) async {
-  final r = await http.post(
+  final r = await _h.post(
     Uri.parse('$_docs:runQuery'),
     headers: _adminHeaders,
     body: jsonEncode({
@@ -108,7 +136,7 @@ Future<List<({String path, Map<String, dynamic> data})>> _where(
 }
 
 Future<({String uid, String idToken})> _signUp(String email, String pw) async {
-  final r = await http.post(
+  final r = await _h.post(
     Uri.parse(
       'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$_apiKey',
     ),
@@ -125,7 +153,7 @@ Future<({String uid, String idToken})> _signUp(String email, String pw) async {
 }
 
 Future<String> _signInToken(String email, String pw) async {
-  final r = await http.post(
+  final r = await _h.post(
     Uri.parse(
       'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$_apiKey',
     ),
@@ -165,6 +193,15 @@ void main() {
     await AppDatabase.instance.init();
     await PreferencesService().ensureTable();
     cloud = CloudSyncService();
+    if (_viaProxy.isNotEmpty) {
+      // ignore: invalid_use_of_visible_for_testing_member
+      ApiRoute.proxyForTest = Uri.parse(_viaProxy);
+      // ignore: invalid_use_of_visible_for_testing_member
+      ApiRoute.viaProxyForTest = true;
+      HttpOverrides.global = _BlockGoogle();
+      // ignore: avoid_print
+      print('Google blocked; Cave POS goes through $_viaProxy');
+    }
   });
 
   tearDownAll(() async {
@@ -172,7 +209,7 @@ void main() {
     // ignore: avoid_print
     print('Cleaning up...');
     Future<void> del(String path) =>
-        http.delete(Uri.parse('$_docs/$path'), headers: _adminHeaders);
+        _h.delete(Uri.parse('$_docs/$path'), headers: _adminHeaders);
     if (shopId != null) {
       for (final c in [
         'payments',
@@ -201,14 +238,14 @@ void main() {
       }
       await del('shops/$shopId');
       // Uploaded logo(s)
-      final list = await http.get(
+      final list = await _h.get(
         Uri.parse(
           'https://firebasestorage.googleapis.com/v0/b/cave-shops.firebasestorage.app/o?prefix=${Uri.encodeQueryComponent('shops/$shopId/')}',
         ),
         headers: _adminHeaders,
       );
       for (final item in ((jsonDecode(list.body) as Map)['items'] as List? ?? [])) {
-        await http.delete(
+        await _h.delete(
           Uri.parse(
             'https://firebasestorage.googleapis.com/v0/b/cave-shops.firebasestorage.app/o/${Uri.encodeComponent(item['name'] as String)}',
           ),
@@ -217,14 +254,14 @@ void main() {
       }
     }
     for (final uid in [ownerUid, adminUid].whereType<String>()) {
-      final list = await http.get(
+      final list = await _h.get(
         Uri.parse(
           'https://firebasestorage.googleapis.com/v0/b/cave-shops.firebasestorage.app/o?prefix=${Uri.encodeQueryComponent('users/$uid/')}',
         ),
         headers: _adminHeaders,
       );
       for (final item in ((jsonDecode(list.body) as Map)['items'] as List? ?? [])) {
-        await http.delete(
+        await _h.delete(
           Uri.parse(
             'https://firebasestorage.googleapis.com/v0/b/cave-shops.firebasestorage.app/o/${Uri.encodeComponent(item['name'] as String)}',
           ),
@@ -232,7 +269,7 @@ void main() {
         );
       }
       await del('users/$uid');
-      await http.post(
+      await _h.post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/projects/$_project/accounts:delete',
         ),
@@ -249,7 +286,7 @@ void main() {
     }
     for (final uid in [ownerUid, adminUid].whereType<String>()) {
       expect(await _getDoc('users/$uid'), isNull);
-      final lookup = await http.post(
+      final lookup = await _h.post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/projects/$_project/accounts:lookup',
         ),
@@ -458,7 +495,7 @@ void main() {
       (p) => p.status == 'pending',
     );
     adminUid = (await _signUp(adminEmail, password)).uid;
-    final claim = await http.post(
+    final claim = await _h.post(
       Uri.parse(
         'https://identitytoolkit.googleapis.com/v1/projects/$_project/accounts:update',
       ),
@@ -470,7 +507,7 @@ void main() {
     );
     expect(claim.statusCode, 200, reason: claim.body);
     final adminToken = await _signInToken(adminEmail, password);
-    final approve = await http.post(
+    final approve = await _h.post(
       Uri.parse(
         'https://us-central1-$_project.cloudfunctions.net/approveSubscriptionPayment',
       ),
@@ -578,7 +615,7 @@ void main() {
 
     // ── Branch, table and loyalty on a sale ──
     Future<void> adminPatch(String path, Map<String, dynamic> fields) async {
-      final r = await http.patch(
+      final r = await _h.patch(
         Uri.parse(
           '$_docs/$path?${CloudSyncService.updateMaskQuery(fields.keys)}',
         ),
@@ -588,7 +625,7 @@ void main() {
       expect(r.statusCode, 200, reason: r.body);
     }
 
-    final branchRes = await http.post(
+    final branchRes = await _h.post(
       Uri.parse('$_docs/branches'),
       headers: {..._adminHeaders, 'Content-Type': 'application/json'},
       body: jsonEncode({
@@ -662,7 +699,7 @@ void main() {
     step('the loyalty card is stamped and kept on this computer');
 
     // A product added on the web/mobile arrives here.
-    final webProduct = await http.post(
+    final webProduct = await _h.post(
       Uri.parse('$_docs/products'),
       headers: _adminHeaders,
       body: jsonEncode({
@@ -730,7 +767,7 @@ void main() {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $ownerToken',
     };
-    Future<http.Response> addOnline(num amount) => http.post(
+    Future<http.Response> addOnline(num amount) => _h.post(
       Uri.parse('$_docs/expenses'),
       headers: ownerHeaders,
       body: jsonEncode({
@@ -763,7 +800,7 @@ void main() {
     await expenses.delete(rentId, cloudLinked: true);
     await cloud.pushAllLocalExpenseEdits();
     expect(await _getDoc('expenses/${rent.cloudId}'), isNull);
-    final gone = await http.delete(
+    final gone = await _h.delete(
       Uri.parse('$_docs/expenses/$billId'),
       headers: ownerHeaders,
     );
@@ -818,7 +855,7 @@ void main() {
     expect(await cloudStock(), stockBefore + 7);
 
     // An order made online is received here.
-    final webOrder = await http.post(
+    final webOrder = await _h.post(
       Uri.parse('$_docs/purchases'),
       headers: ownerHeaders,
       body: jsonEncode({
@@ -847,7 +884,7 @@ void main() {
     expect(await cloudStock(), stockBefore + 10);
     expect((await _getDoc('purchases/$webId'))?['status'], 'received');
     // Receiving it again online is refused.
-    final again = await http.post(
+    final again = await _h.post(
       Uri.parse(
         'https://us-central1-cave-shops.cloudfunctions.net/receivePurchase',
       ),
@@ -862,7 +899,7 @@ void main() {
 
     // ── Kitchen print station: each new order is claimed by one till ──
     final since = DateTime.now().subtract(const Duration(minutes: 1));
-    final printOrder = await http.post(
+    final printOrder = await _h.post(
       Uri.parse('$_docs/orders'),
       headers: ownerHeaders,
       body: jsonEncode({

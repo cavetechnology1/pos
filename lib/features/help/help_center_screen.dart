@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -228,7 +229,9 @@ class _ArticleDialog extends StatelessWidget {
                                   // Pictures need the internet; offline
                                   // the step's text is enough.
                                   child: Image.network(
-                                    article.steps[i].imageIn(lang)!,
+                                    ApiRoute.image(
+                                      article.steps[i].imageIn(lang)!,
+                                    ),
                                     fit: BoxFit.contain,
                                     errorBuilder:
                                         (_, __, ___) => const SizedBox.shrink(),

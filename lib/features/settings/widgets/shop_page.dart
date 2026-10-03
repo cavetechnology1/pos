@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -111,7 +112,7 @@ ImageProvider? _imageFor({String? localPath, String? url}) {
     final f = File(localPath);
     if (f.existsSync()) return FileImage(f);
   }
-  if (url != null && url.isNotEmpty) return NetworkImage(url);
+  if (url != null && url.isNotEmpty) return NetworkImage(ApiRoute.image(url));
   return null;
 }
 

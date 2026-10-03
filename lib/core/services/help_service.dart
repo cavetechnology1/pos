@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 
@@ -185,7 +186,7 @@ class HelpService {
     try {
       final res = await _client
           .post(
-            Uri.parse(_queryUrl),
+            ApiRoute.route(Uri.parse(_queryUrl)),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'structuredQuery': {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
@@ -313,7 +314,7 @@ class _CloudWhishPaymentSectionState
             enabled: whish['enabled'] == true,
             phone: _phone,
             link: _link,
-            qr: qrUrl.isEmpty ? null : NetworkImage(qrUrl),
+            qr: qrUrl.isEmpty ? null : NetworkImage(ApiRoute.image(qrUrl)),
             onEnabled: (v) => _set({'enabled': v}),
             onPickQr: _pickQr,
             onRemoveQr: () => _set({'qrImageUrl': ''}),

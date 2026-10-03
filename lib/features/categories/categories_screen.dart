@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -355,7 +356,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                               Theme.of(context).colorScheme.primaryContainer,
                           backgroundImage: cat.imageUrl != null &&
                                   cat.imageUrl!.isNotEmpty
-                              ? NetworkImage(cat.imageUrl!)
+                              ? NetworkImage(ApiRoute.image(cat.imageUrl!))
                               : null,
                           child: cat.imageUrl != null && cat.imageUrl!.isNotEmpty
                               ? null

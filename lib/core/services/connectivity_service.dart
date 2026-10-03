@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:cave_pos/core/services/api_route.dart';
+
 /// Real internet reachability, not just "a network interface is up."
 ///
 /// `connectivity_plus` alone only reports whether this device is attached
@@ -72,24 +74,27 @@ class ConnectivityService {
   /// Probes reachability immediately and updates [lastKnownOnline] /
   /// [onStatusChanged]. Returns the fresh result.
   Future<bool> checkNow() async {
-    bool online;
-    try {
-      // A real connection, not a DNS lookup: the operating system answers
-      // lookups from its cache, which read as "online" with the cable out.
-      final socket = await Socket.connect(
-        _probeHost,
-        443,
-        timeout: _probeTimeout,
-      );
-      socket.destroy();
-      online = true;
-    } catch (e) {
-      debugPrint('[Connectivity] probe failed: $e');
-      online = false;
-    }
+    // Google, or (where Google is blocked) Cave's proxy: either is "online".
+    final online =
+        await _connects(_probeHost) || await _connects(ApiRoute.proxyHost);
+    // Online: make sure requests take the way that works here.
+    if (online) await ApiRoute.checkIfDue();
     _checked = true;
     _updateStatus(online);
     return online;
+  }
+
+  /// A real connection, not a DNS lookup: the operating system answers
+  /// lookups from its cache, which read as "online" with the cable out.
+  Future<bool> _connects(String host) async {
+    try {
+      final socket = await Socket.connect(host, 443, timeout: _probeTimeout);
+      socket.destroy();
+      return true;
+    } catch (e) {
+      debugPrint('[Connectivity] probe $host failed: $e');
+      return false;
+    }
   }
 
   void _updateStatus(bool online) {

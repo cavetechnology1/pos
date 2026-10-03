@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/app/pos_app.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
@@ -41,6 +42,9 @@ Future<void> main() async {
     final prefs = PreferencesService();
     await prefs.ensureTable();
     final savedPrefs = await _loadSavedPreferences(prefs);
+    // Through Cave's proxy where Google is blocked (saved from last time;
+    // checked again once online).
+    await ApiRoute.load(prefs);
 
     unawaited(ProductService(CloudSyncService()).warmUpCache());
     unawaited(BackupService().ensureScheduledAutoBackup(prefs));

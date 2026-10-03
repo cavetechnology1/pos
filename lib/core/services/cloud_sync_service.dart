@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/services/review_link.dart';
@@ -271,6 +272,9 @@ class CloudSyncService {
   /// becomes one [CloudUnreachable] - whose text, NETWORK_UNAVAILABLE, the
   /// app shows as "no internet" in the owner's language instead of a raw
   /// socket error.
+  ///
+  /// Where Google is blocked, [ApiRoute.route] sends each request through
+  /// Cave's proxy instead (it's applied by the helpers below).
   Future<http.Response> _send(Future<http.Response> Function() request) async {
     try {
       return await request().timeout(_networkTimeout);
@@ -286,7 +290,7 @@ class CloudSyncService {
   }
 
   Future<http.Response> _get(Uri url, {Map<String, String>? headers}) =>
-      _send(() => http.get(url, headers: headers));
+      _send(() => http.get(ApiRoute.route(url), headers: headers));
 
   Future<http.Response> _post(
     Uri url, {
@@ -294,7 +298,12 @@ class CloudSyncService {
     Object? body,
     Encoding? encoding,
   }) => _send(
-    () => http.post(url, headers: headers, body: body, encoding: encoding),
+    () => http.post(
+      ApiRoute.route(url),
+      headers: headers,
+      body: body,
+      encoding: encoding,
+    ),
   );
 
   Future<http.Response> _patch(
@@ -303,7 +312,12 @@ class CloudSyncService {
     Object? body,
     Encoding? encoding,
   }) => _send(
-    () => http.patch(url, headers: headers, body: body, encoding: encoding),
+    () => http.patch(
+      ApiRoute.route(url),
+      headers: headers,
+      body: body,
+      encoding: encoding,
+    ),
   );
 
   Future<http.Response> _delete(
@@ -312,7 +326,12 @@ class CloudSyncService {
     Object? body,
     Encoding? encoding,
   }) => _send(
-    () => http.delete(url, headers: headers, body: body, encoding: encoding),
+    () => http.delete(
+      ApiRoute.route(url),
+      headers: headers,
+      body: body,
+      encoding: encoding,
+    ),
   );
 
   // ── SQLite preference keys ─────────────────────────────────────────────────

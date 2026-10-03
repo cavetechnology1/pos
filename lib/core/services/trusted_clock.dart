@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 
 /// What we know about the computer's clock right now.
@@ -243,7 +244,7 @@ class TrustedClock {
     final c = client ?? http.Client();
     try {
       final res = await c
-          .head(Uri.https('firestore.googleapis.com', '/'))
+          .head(ApiRoute.route(Uri.https('firestore.googleapis.com', '/')))
           .timeout(const Duration(seconds: 8));
       final serverTime = parseHttpDate(res.headers['date']);
       if (serverTime == null) return false;
