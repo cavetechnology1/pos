@@ -62,6 +62,32 @@
       },
       "contains": ["المدفوع: $2.00", "المتبقي للدفع: $3.00", "⭐ مكافأتك جاهزة: قهوة مجانية!"],
       "endsWith": "شكراً لك!"
+    },
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Grill",
+        "number": "T-3",
+        "items": [{ "qty": 2, "name": "Burger", "total": 20 }],
+        "serviceCharge": 2,
+        "serviceChargePercent": 10,
+        "total": 22,
+        "paid": 22
+      },
+      "contains": ["2 × Burger  $20.00", "Service charge (10%): $2.00", "*Total: $22.00*"],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "مشاوي",
+        "items": [{ "qty": 1, "name": "برغر", "total": 10 }],
+        "serviceCharge": 1.5,
+        "serviceChargePercent": 15,
+        "total": 11.5
+      },
+      "contains": ["رسوم الخدمة (15%): $1.50", "*المجموع: $11.50*"],
+      "endsWith": "شكراً لك!"
     }
   ],
   "profit": [
@@ -148,6 +174,284 @@
       "stations": [],
       "lines": [{ "name": "Kebab", "qty": 1, "categoryId": "meat" }],
       "tickets": [{ "station": null, "lines": ["Kebab"] }]
+    }
+  ],
+  "website": [
+    {
+      "input": {
+        "theme": "neon",
+        "sections": [
+          {
+            "type": "about",
+            "visible": true,
+            "title": {
+              "en": "  Our story  ",
+              "ar": ""
+            },
+            "text": {
+              "en": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "imageUrl": "http://not-https.example/a.jpg"
+          },
+          {
+            "type": "products",
+            "visible": false,
+            "title": {
+              "ar": "منتجاتنا"
+            }
+          },
+          {
+            "type": "about",
+            "visible": false
+          },
+          {
+            "type": "unknown"
+          },
+          null,
+          {
+            "type": "hero",
+            "title": {
+              "en": "Fresh daily"
+            },
+            "subtitle": {},
+            "buttonText": {
+              "en": "Order now"
+            },
+            "imageUrl": "https://cdn.example/hero.jpg"
+          },
+          {
+            "type": "featured",
+            "visible": true,
+            "productIds": [
+              "a",
+              "a",
+              "b",
+              "",
+              5,
+              "p0",
+              "p1",
+              "p2",
+              "p3",
+              "p4",
+              "p5",
+              "p6",
+              "p7",
+              "p8",
+              "p9",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19"
+            ]
+          },
+          {
+            "type": "reviews",
+            "visible": false
+          }
+        ]
+      },
+      "output": {
+        "theme": "classic",
+        "sections": [
+          {
+            "id": "about",
+            "type": "about",
+            "visible": true,
+            "title": {
+              "en": "Our story"
+            },
+            "text": {
+              "en": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "imageUrl": null
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {
+              "ar": "منتجاتنا"
+            }
+          },
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": true,
+            "title": {
+              "en": "Fresh daily"
+            },
+            "subtitle": {},
+            "buttonText": {
+              "en": "Order now"
+            },
+            "imageUrl": "https://cdn.example/hero.jpg"
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": true,
+            "title": {},
+            "productIds": [
+              "a",
+              "b",
+              "p0",
+              "p1",
+              "p2",
+              "p3",
+              "p4",
+              "p5",
+              "p6",
+              "p7",
+              "p8",
+              "p9"
+            ]
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "input": null,
+      "output": {
+        "theme": "classic",
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {}
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "theme": "warm"
+      },
+      "output": {
+        "theme": "warm",
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {}
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
     }
   ]
 }

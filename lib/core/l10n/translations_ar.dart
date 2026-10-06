@@ -1259,6 +1259,12 @@ const translationsAr = <String, String>{
   'quickAddLimit': 'توقفت الإضافة عند حد المنتجات في خطتك.',
 
   // Own domain
+  'websiteTitle': 'الموقع',
+  'websiteBody':
+      'صمّم صفحة متجرك: سمة، أقسام بالترتيب الذي تريده، واجهة، قصتك ومنتجات مميزة. في الباقتين الاحترافية والأعمال.',
+  'websiteStatusLive': 'تصميمك منشور',
+  'websiteStatusUsual': 'صفحة المتجر المعتادة',
+  'websiteDesign': 'صمّم على الويب',
   'ownDomainTitle': 'نطاقك الخاص',
   'ownDomainBody': 'متجرك الإلكتروني على عنوانك الخاص، مثل www.myshop.com.',
   'ownDomainNone': 'غير مربوط.',

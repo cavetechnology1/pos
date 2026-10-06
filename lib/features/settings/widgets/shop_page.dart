@@ -1079,6 +1079,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
         ),
         _OwnDomainCard(customDomain: _original!['customDomain'] as Map?),
         kSettingsSectionGap,
+        _WebsiteCard(published: _original!['website'] is Map),
+        kSettingsSectionGap,
         const _BranchCard(),
         kSettingsSectionGap,
         // ── Opening hours ──
@@ -1315,6 +1317,49 @@ class _ColorDot extends StatelessWidget {
                 : selected
                 ? const Icon(Icons.check, size: 16, color: Colors.white)
                 : null,
+      ),
+    );
+  }
+}
+
+/// The shop page's design (website builder): whether one is published,
+/// and the editor on the web (themes, sections, pictures, preview).
+class _WebsiteCard extends ConsumerWidget {
+  const _WebsiteCard({required this.published});
+  final bool published;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = AppLocalizations.of(context);
+    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull ?? '';
+    return SettingsSectionCard(
+      icon: Icons.web,
+      title: t.tr('websiteTitle'),
+      subtitle: t.tr('websiteBody'),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SettingsStatusChip(
+            label: t.tr(published ? 'websiteStatusLive' : 'websiteStatusUsual'),
+            icon: published ? Icons.check_circle_outline : Icons.web_asset,
+            positive: published,
+          ),
+          OutlinedButton.icon(
+            onPressed:
+                shopId.isEmpty
+                    ? null
+                    : () => launchUrl(
+                      Uri.https('shops.cave.technology', '/s/$shopId/website', {
+                        'lang': t.locale.languageCode,
+                      }),
+                      mode: LaunchMode.externalApplication,
+                    ),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: Text(t.tr('websiteDesign')),
+          ),
+        ],
       ),
     );
   }

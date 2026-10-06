@@ -94,6 +94,8 @@ Future<void> sendReceiptOnWhatsApp(
         ReceiptTextLine(qty: i.qty, name: i.productName, total: i.lineTotal),
     ],
     discount: sale.discountAmount,
+    serviceCharge: sale.serviceCharge,
+    serviceChargePercent: sale.serviceChargePercent,
     total: sale.totalAmount,
     paid: sale.paidAmount + change,
     change: change,

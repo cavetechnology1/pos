@@ -864,6 +864,10 @@
       {
         "text": "Your changes are saved as a draft. Press Publish when you're happy; customers see the new page right away. \"Use the usual page\" goes back to the standard layout anytime.",
         "textAr": "تُحفظ تغييراتك كمسودة. اضغط «نشر» عندما تكون راضياً؛ يرى الزبائن الصفحة الجديدة فوراً. «استخدام الصفحة المعتادة» يعيدك إلى الشكل المعتاد في أي وقت."
+      },
+      {
+        "text": "On your phone: My Shops > Website changes the theme, the order of the sections, which ones show, and their texts, and publishes. Pictures and featured products are added in the web editor. In Cave POS, Settings > Shop > Website opens it.",
+        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في Cave POS، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
       }
     ]
   }

@@ -47,6 +47,9 @@ void main() {
             ),
         ],
         discount: (i['discount'] as num?)?.toDouble() ?? 0,
+        serviceCharge: (i['serviceCharge'] as num?)?.toDouble() ?? 0,
+        serviceChargePercent:
+            (i['serviceChargePercent'] as num?)?.toDouble() ?? 0,
         total: (i['total'] as num).toDouble(),
         paid: (i['paid'] as num?)?.toDouble(),
         change: (i['change'] as num?)?.toDouble() ?? 0,
@@ -85,8 +88,8 @@ void main() {
             unitCost: (l['cost'] as num).toDouble(),
           ),
       ];
-      final charges = (c['serviceCharges'] as Map? ?? const {})
-          .cast<String, num>();
+      final charges =
+          (c['serviceCharges'] as Map? ?? const {}).cast<String, num>();
       final r = computeProfit(
         lines,
         {

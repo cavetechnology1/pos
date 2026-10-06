@@ -39,6 +39,8 @@ String receiptText({
   String date = '',
   required List<ReceiptTextLine> items,
   double discount = 0,
+  double serviceCharge = 0,
+  double serviceChargePercent = 0,
   required double total,
   double? paid,
   double change = 0,
@@ -58,6 +60,8 @@ String receiptText({
     for (final it in items) '${_qty(it.qty)} × ${it.name}  ${money(it.total)}',
     '',
     if (discount > 0) '${l['discount']}: -${money(discount)}',
+    if (serviceCharge > 0)
+      '${l['serviceCharge']}${serviceChargePercent > 0 ? ' (${_qty(serviceChargePercent)}%)' : ''}: ${money(serviceCharge)}',
     '*${l['total']}: ${money(total)}*',
     if (paid != null)
       '${l['paid']}: ${money(paid)}${change > 0 ? ' · ${l['change']}: ${money(change)}' : ''}',
@@ -101,6 +105,7 @@ String receiptText({
 const _en = {
   'receipt': 'Receipt',
   'discount': 'Discount',
+  'serviceCharge': 'Service charge',
   'total': 'Total',
   'paid': 'Paid',
   'change': 'Change',
@@ -114,6 +119,7 @@ const _en = {
 const _ar = {
   'receipt': 'إيصال',
   'discount': 'خصم',
+  'serviceCharge': 'رسوم الخدمة',
   'total': 'المجموع',
   'paid': 'المدفوع',
   'change': 'الباقي',

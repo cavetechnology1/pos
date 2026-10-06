@@ -1267,6 +1267,12 @@ const translationsEn = <String, String>{
   'quickAddLimit': 'Stopped at your plan\'s product limit.',
 
   // Own domain
+  'websiteTitle': 'Website',
+  'websiteBody':
+      'Design your shop page: a theme, sections in your order, a banner, your story and featured products. Professional and Business plans.',
+  'websiteStatusLive': 'Your design is published',
+  'websiteStatusUsual': 'The usual shop page',
+  'websiteDesign': 'Design on the web',
   'ownDomainTitle': 'Your own domain',
   'ownDomainBody': 'Your online shop on your own address, like www.myshop.com.',
   'ownDomainNone': 'Not connected.',
