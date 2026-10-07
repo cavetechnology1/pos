@@ -1404,7 +1404,8 @@ class _OwnDomainCard extends ConsumerWidget {
                 shopId.isEmpty
                     ? null
                     : () => launchUrl(
-                      Uri.https('shops.cave.technology', '/s/$shopId/settings', {
+                      Uri.https('shops.cave.technology', '/s/$shopId/website', {
+                        'tab': 'look',
                         'lang': t.locale.languageCode,
                       }),
                       mode: LaunchMode.externalApplication,

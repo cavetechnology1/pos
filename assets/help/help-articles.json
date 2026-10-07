@@ -19,8 +19,8 @@
         "imageUrlAr": "https://shops.cave.technology/help-images/create-shop-ar.jpg"
       },
       {
-        "text": "Add your logo and pick your colors in Settings. They appear at the top of your shop page.",
-        "textAr": "أضف شعارك واختر ألوانك من «الإعدادات». تظهر في أعلى صفحة متجرك."
+        "text": "Add your logo in Settings > Shop info, and pick your colour in Website > Look & address. They appear at the top of your shop page.",
+        "textAr": "أضف شعارك من «الإعدادات» > «معلومات المتجر»، واختر لونك من «الموقع» > «المظهر والعنوان». يظهران في أعلى صفحة متجرك."
       },
       {
         "text": "Open Subscription and choose a plan (or start the free trial) to put your shop online.",
@@ -461,8 +461,8 @@
         "textAr": "اشترِ نطاقاً من مزوّد مثل Namecheap أو GoDaddy (مثلاً www.myshop.com)."
       },
       {
-        "text": "Open Settings, go to \"Your own domain\", type your domain and tap Connect.",
-        "textAr": "افتح «الإعدادات»، اذهب إلى «نطاقك الخاص»، اكتب نطاقك واضغط «ربط»."
+        "text": "Open Website > Look & address (on the phone: Settings), go to \"Your own domain\", type your domain and tap Connect.",
+        "textAr": "افتح «الموقع» > «المظهر والعنوان» (على الهاتف: «الإعدادات»)، اذهب إلى «نطاقك الخاص»، اكتب نطاقك واضغط «ربط»."
       },
       {
         "text": "Cave shows two records (usually a CNAME and a TXT). Copy each one into the DNS page of your domain provider.",
