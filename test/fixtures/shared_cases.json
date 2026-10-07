@@ -258,6 +258,8 @@
       },
       "output": {
         "theme": "classic",
+        "layout": null,
+        "announcement": {},
         "sections": [
           {
             "id": "about",
@@ -290,7 +292,8 @@
             "buttonText": {
               "en": "Order now"
             },
-            "imageUrl": "https://cdn.example/hero.jpg"
+            "imageUrl": "https://cdn.example/hero.jpg",
+            "extraImages": []
           },
           {
             "id": "featured",
@@ -318,9 +321,36 @@
             "visible": false
           },
           {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
             "id": "categories",
             "type": "categories",
             "visible": false
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
           },
           {
             "id": "hours",
@@ -339,6 +369,8 @@
       "input": null,
       "output": {
         "theme": "classic",
+        "layout": null,
+        "announcement": {},
         "sections": [
           {
             "id": "hero",
@@ -347,7 +379,350 @@
             "title": {},
             "subtitle": {},
             "imageUrl": null,
-            "buttonText": {}
+            "buttonText": {},
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "theme": "warm"
+      },
+      "output": {
+        "theme": "warm",
+        "layout": null,
+        "announcement": {},
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": false,
+            "title": {},
+            "subtitle": {},
+            "imageUrl": null,
+            "buttonText": {},
+            "extraImages": []
+          },
+          {
+            "id": "featured",
+            "type": "featured",
+            "visible": false,
+            "title": {},
+            "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
+          },
+          {
+            "id": "categories",
+            "type": "categories",
+            "visible": false
+          },
+          {
+            "id": "products",
+            "type": "products",
+            "visible": true,
+            "title": {}
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
+            "id": "about",
+            "type": "about",
+            "visible": false,
+            "title": {},
+            "text": {},
+            "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "reviews",
+            "type": "reviews",
+            "visible": false
+          },
+          {
+            "id": "hours",
+            "type": "hours",
+            "visible": false
+          },
+          {
+            "id": "contact",
+            "type": "contact",
+            "visible": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "layout, top bar and new sections",
+      "input": {
+        "theme": "bold",
+        "layout": {
+          "header": "centered",
+          "nav": "tabs",
+          "cards": "row",
+          "grouped": true
+        },
+        "announcement": {
+          "en": " Free delivery over $20 ",
+          "ar": "توصيل مجاني"
+        },
+        "sections": [
+          {
+            "type": "hero",
+            "imageUrl": "https://x.com/a.jpg",
+            "extraImages": [
+              "https://x.com/b.jpg",
+              "https://x.com/b.jpg",
+              "http://x.com/c.jpg",
+              "https://x.com/d.jpg",
+              "https://x.com/e.jpg",
+              "https://x.com/f.jpg",
+              "https://x.com/g.jpg"
+            ]
+          },
+          {
+            "type": "gallery",
+            "title": {
+              "en": "Inside"
+            },
+            "images": [
+              "https://x.com/1.jpg",
+              "javascript:alert(1)",
+              "https://x.com/2.jpg"
+            ]
+          },
+          {
+            "type": "faq",
+            "items": [
+              {
+                "q": {
+                  "en": "Do you deliver?"
+                },
+                "a": {
+                  "en": "Yes",
+                  "ar": "نعم"
+                }
+              },
+              {
+                "q": {},
+                "a": {
+                  "en": "orphan"
+                }
+              },
+              null
+            ]
+          },
+          {
+            "type": "features",
+            "items": [
+              {
+                "icon": "fast",
+                "title": {
+                  "en": "Fast"
+                },
+                "text": {
+                  "en": "Ready in 10 minutes"
+                }
+              },
+              {
+                "icon": "rocket",
+                "title": {
+                  "ar": "طازج"
+                }
+              },
+              {
+                "title": {}
+              }
+            ]
+          },
+          {
+            "type": "deals",
+            "visible": true,
+            "title": {
+              "en": "Offers"
+            }
+          }
+        ]
+      },
+      "output": {
+        "theme": "bold",
+        "layout": {
+          "header": "centered",
+          "nav": "tabs",
+          "cards": "row",
+          "grouped": true
+        },
+        "announcement": {
+          "en": "Free delivery over $20",
+          "ar": "توصيل مجاني"
+        },
+        "sections": [
+          {
+            "id": "hero",
+            "type": "hero",
+            "visible": true,
+            "title": {},
+            "subtitle": {},
+            "buttonText": {},
+            "imageUrl": "https://x.com/a.jpg",
+            "extraImages": [
+              "https://x.com/b.jpg",
+              "https://x.com/d.jpg",
+              "https://x.com/e.jpg",
+              "https://x.com/f.jpg"
+            ]
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": true,
+            "title": {
+              "en": "Inside"
+            },
+            "images": [
+              "https://x.com/1.jpg",
+              "https://x.com/2.jpg"
+            ]
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": true,
+            "title": {},
+            "items": [
+              {
+                "q": {
+                  "en": "Do you deliver?"
+                },
+                "a": {
+                  "en": "Yes",
+                  "ar": "نعم"
+                }
+              }
+            ]
+          },
+          {
+            "id": "features",
+            "type": "features",
+            "visible": true,
+            "title": {},
+            "items": [
+              {
+                "icon": "fast",
+                "title": {
+                  "en": "Fast"
+                },
+                "text": {
+                  "en": "Ready in 10 minutes"
+                }
+              },
+              {
+                "icon": "fresh",
+                "title": {
+                  "ar": "طازج"
+                },
+                "text": {}
+              }
+            ]
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": true,
+            "title": {
+              "en": "Offers"
+            }
           },
           {
             "id": "featured",
@@ -394,11 +769,25 @@
       }
     },
     {
+      "name": "unknown layout values fall back",
       "input": {
-        "theme": "warm"
+        "layout": {
+          "header": "giant",
+          "nav": 7,
+          "cards": "tile",
+          "grouped": "yes"
+        },
+        "announcement": "not an object"
       },
       "output": {
-        "theme": "warm",
+        "theme": "classic",
+        "layout": {
+          "header": "bar",
+          "nav": "chips",
+          "cards": "tile",
+          "grouped": false
+        },
+        "announcement": {},
         "sections": [
           {
             "id": "hero",
@@ -407,7 +796,8 @@
             "title": {},
             "subtitle": {},
             "imageUrl": null,
-            "buttonText": {}
+            "buttonText": {},
+            "extraImages": []
           },
           {
             "id": "featured",
@@ -415,6 +805,12 @@
             "visible": false,
             "title": {},
             "productIds": []
+          },
+          {
+            "id": "deals",
+            "type": "deals",
+            "visible": false,
+            "title": {}
           },
           {
             "id": "categories",
@@ -428,12 +824,33 @@
             "title": {}
           },
           {
+            "id": "features",
+            "type": "features",
+            "visible": false,
+            "title": {},
+            "items": []
+          },
+          {
+            "id": "gallery",
+            "type": "gallery",
+            "visible": false,
+            "title": {},
+            "images": []
+          },
+          {
             "id": "about",
             "type": "about",
             "visible": false,
             "title": {},
             "text": {},
             "imageUrl": null
+          },
+          {
+            "id": "faq",
+            "type": "faq",
+            "visible": false,
+            "title": {},
+            "items": []
           },
           {
             "id": "reviews",
