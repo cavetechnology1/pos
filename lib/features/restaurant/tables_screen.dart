@@ -197,6 +197,15 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                   ),
                   Text(t.tr('tablesSubtitle')),
                   const SizedBox(height: 16),
+                  // Off the plan: open bills can still be closed.
+                  if (!(ref.watch(restaurantPlanProvider).valueOrNull ?? true))
+                    Card(
+                      color: cs.secondaryContainer,
+                      child: ListTile(
+                        leading: const Icon(Icons.lock_outline),
+                        title: Text(t.tr('restaurantLocked')),
+                      ),
+                    ),
                   if (_qrOrders.isNotEmpty || _qrLoading) ...[
                     Text(
                       t.tr('tablesQrOrders'),
@@ -237,7 +246,8 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       ),
                     const SizedBox(height: 16),
                   ],
-                  if (all.isEmpty)
+                  if (all.isEmpty &&
+                      (ref.watch(restaurantPlanProvider).valueOrNull ?? false))
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),

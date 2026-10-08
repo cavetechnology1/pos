@@ -270,18 +270,28 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _printStation,
-                    title: Text(t.tr('printStation')),
-                    subtitle: Text(
-                      t.tr(
-                        _shopAutoPrint
-                            ? 'printStationHint'
-                            : 'printStationShopOff',
-                      ),
-                    ),
-                    onChanged: (v) => setState(() => _printStation = v),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      // Kitchen printing is part of the Restaurant feature.
+                      final plan =
+                          ref.watch(restaurantPlanProvider).valueOrNull ?? false;
+                      return SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _printStation && plan,
+                        title: Text(t.tr('printStation')),
+                        subtitle: Text(
+                          t.tr(
+                            !plan
+                                ? 'restaurantLocked'
+                                : _shopAutoPrint
+                                ? 'printStationHint'
+                                : 'printStationShopOff',
+                          ),
+                        ),
+                        onChanged:
+                            plan ? (v) => setState(() => _printStation = v) : null,
+                      );
+                    },
                   ),
                 ],
                 const SizedBox(height: 12),

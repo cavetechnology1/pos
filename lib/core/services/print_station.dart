@@ -7,6 +7,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
 import 'package:cave_pos/core/services/kitchen_tickets.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/print_service.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
@@ -63,6 +64,9 @@ class PrintStation {
     try {
       if (!await isEnabled()) return 0;
       if (!await RestaurantSettings.autoPrint()) return 0;
+      // Kitchen printing is part of the Restaurant feature.
+      final license = (await LicenseService().status()).license;
+      if (!(license?.hasFeature('TABLE_ORDERING') ?? false)) return 0;
       if (!ConnectivityService.instance.lastKnownOnline) return 0;
       if (!await _cloud.isSyncEnabled()) return 0;
       final since =

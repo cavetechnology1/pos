@@ -377,9 +377,21 @@ final cloudSyncEnabledProvider = FutureProvider<bool>((ref) async {
 /// The table whose bill the till's cart is (restaurants), or null.
 final activeTableProvider = StateProvider<String?>((ref) => null);
 
-/// Whether this shop works with tables: table ordering is on in the cloud,
-/// the shop is a restaurant/café, or this computer has its own tables.
+/// The shop's plan includes Restaurant (TABLE_ORDERING): tables, the
+/// kitchen, table QR orders and kitchen printing.
+final restaurantPlanProvider = FutureProvider<bool>((ref) async {
+  final status = await LicenseService().status();
+  return status.license?.hasFeature('TABLE_ORDERING') ?? false;
+});
+
+/// Whether this shop works with tables: on a plan with Restaurant, and
+/// table ordering is on in the cloud, the shop is a restaurant/café, or
+/// this computer has its own tables. Without the plan, only while bills
+/// are still open on tables, so they can be closed.
 final restaurantModeProvider = FutureProvider<bool>((ref) async {
+  if (!await ref.watch(restaurantPlanProvider.future)) {
+    return (await TableTabService().openTabs()).isNotEmpty;
+  }
   if (await RestaurantSettings.cloudEnabled()) return true;
   if ((await RestaurantSettings.localTables()).isNotEmpty) return true;
   final type = await ref
