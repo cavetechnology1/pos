@@ -24,6 +24,7 @@ import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 import 'package:cave_pos/core/services/kitchen_tickets.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key, this.table});
@@ -77,12 +78,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (query.isNotEmpty) {
       results =
           results
-              .where(
-                (p) =>
-                    p.name.toLowerCase().contains(query) ||
-                    p.sku.toLowerCase().contains(query) ||
-                    p.barcode.toLowerCase().contains(query),
-              )
+              .where((p) => matchesSearch(query, [p.name, p.sku, p.barcode]))
               .toList();
     }
 
@@ -171,7 +167,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                 (a, i) => a + i.lineTotal,
               );
               final allTotal =
-                  allSubtotal - _discountAmount + _taxAmount +
+                  allSubtotal -
+                  _discountAmount +
+                  _taxAmount +
                   _serviceChargeFor(allSubtotal);
               return AlertDialog(
                 title: Text(t.tr('splitBill')),
@@ -301,9 +299,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        for (final share in splitEqually(allTotal, people)
-                            .asMap()
-                            .entries)
+                        for (final share
+                            in splitEqually(allTotal, people).asMap().entries)
                           Text(
                             '${t.tr('splitPerson').replaceAll('{n}', '${share.key + 1}')}: ${money(share.value)}',
                             style: const TextStyle(fontSize: 16),
@@ -865,7 +862,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         final q = query.toLowerCase();
         final candidates = products.where(
           (p) =>
-              p.name.toLowerCase().contains(q) ||
+              matchesSearch(q, [p.name]) ||
               p.sku.toLowerCase() == q ||
               p.barcode.toLowerCase() == q,
         );

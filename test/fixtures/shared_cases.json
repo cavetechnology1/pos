@@ -1,22 +1,64 @@
 {
   "_about": "Cases the web, mobile and desktop apps must all pass, so their copies of the same rules stay the same. Edit here, then copy to pos.cave.technology/test/fixtures/shared_cases.json and mobile_app/test/fixtures/shared_cases.json (node scripts/sync-shared-cases.mjs).",
   "phoneKey": [
-    ["+961 3 123 456", "3123456"],
-    ["00961 3123456", "3123456"],
-    ["03 123 456", "3123456"],
-    ["03-123456", "3123456"],
-    ["٠٣١٢٣٤٥٦", "3123456"],
-    ["76 123 456", "76123456"],
-    ["+961 76 123 456", "76123456"],
-    ["12", null],
-    ["", null]
+    [
+      "+961 3 123 456",
+      "3123456"
+    ],
+    [
+      "00961 3123456",
+      "3123456"
+    ],
+    [
+      "03 123 456",
+      "3123456"
+    ],
+    [
+      "03-123456",
+      "3123456"
+    ],
+    [
+      "٠٣١٢٣٤٥٦",
+      "3123456"
+    ],
+    [
+      "76 123 456",
+      "76123456"
+    ],
+    [
+      "+961 76 123 456",
+      "76123456"
+    ],
+    [
+      "12",
+      null
+    ],
+    [
+      "",
+      null
+    ]
   ],
   "whatsappNumber": [
-    ["03 123 456", "9613123456"],
-    ["+33 6 12 34 56 78", "33612345678"],
-    ["0096176123456", "96176123456"],
-    ["9613123456", "9613123456"],
-    ["", ""]
+    [
+      "03 123 456",
+      "9613123456"
+    ],
+    [
+      "+33 6 12 34 56 78",
+      "33612345678"
+    ],
+    [
+      "0096176123456",
+      "96176123456"
+    ],
+    [
+      "9613123456",
+      "9613123456"
+    ],
+    [
+      "",
+      ""
+    ]
   ],
   "receipt": [
     {
@@ -26,14 +68,27 @@
         "branchName": "Hamra",
         "number": "R-12",
         "items": [
-          { "qty": 2, "name": "Manakish", "total": 3 },
-          { "qty": 0.25, "name": "Cheese", "total": 2.5 }
+          {
+            "qty": 2,
+            "name": "Manakish",
+            "total": 3
+          },
+          {
+            "qty": 0.25,
+            "name": "Cheese",
+            "total": 2.5
+          }
         ],
         "discount": 0.5,
         "total": 5,
         "paid": 10,
         "change": 5,
-        "loyalty": { "stamps": 4, "required": 10, "reward": "a free coffee", "link": "https://x/card/1" },
+        "loyalty": {
+          "stamps": 4,
+          "required": 10,
+          "reward": "a free coffee",
+          "link": "https://x/card/1"
+        },
         "reviewLink": "https://x/review/abc"
       },
       "contains": [
@@ -58,9 +113,17 @@
         "total": 5,
         "paid": 2,
         "due": 3,
-        "loyalty": { "stamps": 10, "required": 10, "reward": "قهوة مجانية" }
+        "loyalty": {
+          "stamps": 10,
+          "required": 10,
+          "reward": "قهوة مجانية"
+        }
       },
-      "contains": ["المدفوع: $2.00", "المتبقي للدفع: $3.00", "⭐ مكافأتك جاهزة: قهوة مجانية!"],
+      "contains": [
+        "المدفوع: $2.00",
+        "المتبقي للدفع: $3.00",
+        "⭐ مكافأتك جاهزة: قهوة مجانية!"
+      ],
       "endsWith": "شكراً لك!"
     },
     {
@@ -68,25 +131,44 @@
         "arabic": false,
         "shopName": "Grill",
         "number": "T-3",
-        "items": [{ "qty": 2, "name": "Burger", "total": 20 }],
+        "items": [
+          {
+            "qty": 2,
+            "name": "Burger",
+            "total": 20
+          }
+        ],
         "serviceCharge": 2,
         "serviceChargePercent": 10,
         "total": 22,
         "paid": 22
       },
-      "contains": ["2 × Burger  $20.00", "Service charge (10%): $2.00", "*Total: $22.00*"],
+      "contains": [
+        "2 × Burger  $20.00",
+        "Service charge (10%): $2.00",
+        "*Total: $22.00*"
+      ],
       "endsWith": "Thank you!"
     },
     {
       "input": {
         "arabic": true,
         "shopName": "مشاوي",
-        "items": [{ "qty": 1, "name": "برغر", "total": 10 }],
+        "items": [
+          {
+            "qty": 1,
+            "name": "برغر",
+            "total": 10
+          }
+        ],
         "serviceCharge": 1.5,
         "serviceChargePercent": 15,
         "total": 11.5
       },
-      "contains": ["رسوم الخدمة (15%): $1.50", "*المجموع: $11.50*"],
+      "contains": [
+        "رسوم الخدمة (15%): $1.50",
+        "*المجموع: $11.50*"
+      ],
       "endsWith": "شكراً لك!"
     }
   ],
@@ -94,86 +176,289 @@
     {
       "about": "line costs, a line without a cost, an order discount shared by value",
       "lines": [
-        { "order": "a", "product": "x", "qty": 2, "total": 10, "cost": 3 },
-        { "order": "a", "product": "y", "qty": 1, "total": 10, "cost": 0 },
-        { "order": "b", "product": "x", "qty": 1, "total": 5, "cost": 3 }
+        {
+          "order": "a",
+          "product": "x",
+          "qty": 2,
+          "total": 10,
+          "cost": 3
+        },
+        {
+          "order": "a",
+          "product": "y",
+          "qty": 1,
+          "total": 10,
+          "cost": 0
+        },
+        {
+          "order": "b",
+          "product": "x",
+          "qty": 1,
+          "total": 5,
+          "cost": 3
+        }
       ],
-      "discounts": { "a": 4 },
-      "expect": { "sales": 21, "cost": 9, "profit": 4, "unknownSales": 8, "orders": 2 }
+      "discounts": {
+        "a": 4
+      },
+      "expect": {
+        "sales": 21,
+        "cost": 9,
+        "profit": 4,
+        "unknownSales": 8,
+        "orders": 2
+      }
     },
     {
       "about": "a dine-in service charge is income with no cost",
       "lines": [
-        { "order": "a", "product": "x", "qty": 2, "total": 20, "cost": 6 }
+        {
+          "order": "a",
+          "product": "x",
+          "qty": 2,
+          "total": 20,
+          "cost": 6
+        }
       ],
       "discounts": {},
-      "serviceCharges": { "a": 2 },
-      "expect": { "sales": 22, "cost": 12, "profit": 10, "unknownSales": 0, "orders": 1, "serviceCharges": 2 }
+      "serviceCharges": {
+        "a": 2
+      },
+      "expect": {
+        "sales": 22,
+        "cost": 12,
+        "profit": 10,
+        "unknownSales": 0,
+        "orders": 1,
+        "serviceCharges": 2
+      }
     }
   ],
   "expenses": [
     {
       "about": "a period [from, to), shop-wide and branch expenses, an unknown category counts as other",
       "expenses": [
-        { "date": "2026-08-31", "category": "rent", "amount": 999 },
-        { "date": "2026-09-01", "category": "rent", "amount": 500 },
-        { "date": "2026-09-15", "category": "salaries", "amount": 300, "branchId": "b1" },
-        { "date": "2026-09-20", "category": "utilities", "amount": 45.5, "branchId": "b2" },
-        { "date": "2026-09-30", "category": "parking", "amount": 4.5 },
-        { "date": "2026-10-01", "category": "rent", "amount": 999 }
+        {
+          "date": "2026-08-31",
+          "category": "rent",
+          "amount": 999
+        },
+        {
+          "date": "2026-09-01",
+          "category": "rent",
+          "amount": 500
+        },
+        {
+          "date": "2026-09-15",
+          "category": "salaries",
+          "amount": 300,
+          "branchId": "b1"
+        },
+        {
+          "date": "2026-09-20",
+          "category": "utilities",
+          "amount": 45.5,
+          "branchId": "b2"
+        },
+        {
+          "date": "2026-09-30",
+          "category": "parking",
+          "amount": 4.5
+        },
+        {
+          "date": "2026-10-01",
+          "category": "rent",
+          "amount": 999
+        }
       ],
       "from": "2026-09-01",
       "to": "2026-10-01",
       "profit": 1000,
       "expect": {
-        "all": { "total": 850, "count": 4, "byCategory": { "rent": 500, "salaries": 300, "utilities": 45.5, "other": 4.5 }, "net": 150 },
-        "b1": { "total": 300, "count": 1, "byCategory": { "salaries": 300 }, "net": 700 },
-        "none": { "total": 504.5, "count": 2, "byCategory": { "rent": 500, "other": 4.5 }, "net": 495.5 }
+        "all": {
+          "total": 850,
+          "count": 4,
+          "byCategory": {
+            "rent": 500,
+            "salaries": 300,
+            "utilities": 45.5,
+            "other": 4.5
+          },
+          "net": 150
+        },
+        "b1": {
+          "total": 300,
+          "count": 1,
+          "byCategory": {
+            "salaries": 300
+          },
+          "net": 700
+        },
+        "none": {
+          "total": 504.5,
+          "count": 2,
+          "byCategory": {
+            "rent": 500,
+            "other": 4.5
+          },
+          "net": 495.5
+        }
       }
     }
   ],
   "purchaseOrderText": [
     {
-      "input": { "shopName": "Corner Bakery", "supplierName": "Abu Ali", "items": [{ "name": "Flour", "qty": 10 }, { "name": "Zaatar", "qty": 2.5 }], "note": "Before Friday", "lang": "en" },
+      "input": {
+        "shopName": "Corner Bakery",
+        "supplierName": "Abu Ali",
+        "items": [
+          {
+            "name": "Flour",
+            "qty": 10
+          },
+          {
+            "name": "Zaatar",
+            "qty": 2.5
+          }
+        ],
+        "note": "Before Friday",
+        "lang": "en"
+      },
       "text": "Order from Corner Bakery\nTo: Abu Ali\n\n- Flour: 10\n- Zaatar: 2.5\n\nBefore Friday\n\nThank you!"
     },
     {
-      "input": { "shopName": "فرن الزاوية", "supplierName": "", "items": [{ "name": "طحين", "qty": 3 }], "note": "", "lang": "ar" },
+      "input": {
+        "shopName": "فرن الزاوية",
+        "supplierName": "",
+        "items": [
+          {
+            "name": "طحين",
+            "qty": 3
+          }
+        ],
+        "note": "",
+        "lang": "ar"
+      },
       "text": "طلبية من فرن الزاوية\n\n- طحين: 3\n\nشكراً!"
     }
   ],
   "serviceCharge": [
-    [20, 10, 2],
-    [33.33, 12.5, 4.17],
-    [10, 0, 0],
-    [0, 10, 0],
-    [19.99, 7, 1.4]
+    [
+      20,
+      10,
+      2
+    ],
+    [
+      33.33,
+      12.5,
+      4.17
+    ],
+    [
+      10,
+      0,
+      0
+    ],
+    [
+      0,
+      10,
+      0
+    ],
+    [
+      19.99,
+      7,
+      1.4
+    ]
   ],
   "kitchenTickets": [
     {
       "about": "lines go to their category's station, in the stations' order; the rest to the kitchen",
       "stations": [
-        { "id": "grill", "name": "Grill", "categoryIds": ["meat"] },
-        { "id": "bar", "name": "Bar", "categoryIds": ["drinks", "juice"] },
-        { "id": "pastry", "name": "Pastry", "categoryIds": ["sweets"] }
+        {
+          "id": "grill",
+          "name": "Grill",
+          "categoryIds": [
+            "meat"
+          ]
+        },
+        {
+          "id": "bar",
+          "name": "Bar",
+          "categoryIds": [
+            "drinks",
+            "juice"
+          ]
+        },
+        {
+          "id": "pastry",
+          "name": "Pastry",
+          "categoryIds": [
+            "sweets"
+          ]
+        }
       ],
       "lines": [
-        { "name": "Lemonade", "qty": 2, "categoryId": "juice" },
-        { "name": "Kebab", "qty": 1, "note": "Well done", "categoryId": "meat" },
-        { "name": "Fattoush", "qty": 1, "categoryId": "salads" },
-        { "name": "Pepsi", "qty": 3, "categoryId": "drinks" }
+        {
+          "name": "Lemonade",
+          "qty": 2,
+          "categoryId": "juice"
+        },
+        {
+          "name": "Kebab",
+          "qty": 1,
+          "note": "Well done",
+          "categoryId": "meat"
+        },
+        {
+          "name": "Fattoush",
+          "qty": 1,
+          "categoryId": "salads"
+        },
+        {
+          "name": "Pepsi",
+          "qty": 3,
+          "categoryId": "drinks"
+        }
       ],
       "tickets": [
-        { "station": "grill", "lines": ["Kebab"] },
-        { "station": "bar", "lines": ["Lemonade", "Pepsi"] },
-        { "station": null, "lines": ["Fattoush"] }
+        {
+          "station": "grill",
+          "lines": [
+            "Kebab"
+          ]
+        },
+        {
+          "station": "bar",
+          "lines": [
+            "Lemonade",
+            "Pepsi"
+          ]
+        },
+        {
+          "station": null,
+          "lines": [
+            "Fattoush"
+          ]
+        }
       ]
     },
     {
       "about": "no stations: one ticket",
       "stations": [],
-      "lines": [{ "name": "Kebab", "qty": 1, "categoryId": "meat" }],
-      "tickets": [{ "station": null, "lines": ["Kebab"] }]
+      "lines": [
+        {
+          "name": "Kebab",
+          "qty": 1,
+          "categoryId": "meat"
+        }
+      ],
+      "tickets": [
+        {
+          "station": null,
+          "lines": [
+            "Kebab"
+          ]
+        }
+      ]
     }
   ],
   "website": [
@@ -870,5 +1155,92 @@
         ]
       }
     }
+  ],
+  "search": [
+    [
+      "احمد",
+      "أحمد",
+      true
+    ],
+    [
+      "مدرسه",
+      "مدرسة",
+      true
+    ],
+    [
+      "مدرسة",
+      "مدرسه",
+      true
+    ],
+    [
+      "مستشفي",
+      "مستشفى",
+      true
+    ],
+    [
+      "كَعْك",
+      "كعك",
+      true
+    ],
+    [
+      "كعك",
+      "كَعْكٌ",
+      true
+    ],
+    [
+      "قهـــوة",
+      "قهوة",
+      true
+    ],
+    [
+      "اسلام",
+      "إسلام",
+      true
+    ],
+    [
+      "القران",
+      "القرآن",
+      true
+    ],
+    [
+      "مسؤول",
+      "مسوول",
+      true
+    ],
+    [
+      "٣٥",
+      "Size 35",
+      true
+    ],
+    [
+      "cafe",
+      "Café Latte",
+      true
+    ],
+    [
+      "CAFÉ",
+      "cafe",
+      true
+    ],
+    [
+      "  iced   latte ",
+      "Caramel Iced Latte",
+      true
+    ],
+    [
+      "latte",
+      "Espresso",
+      false
+    ],
+    [
+      "",
+      "anything",
+      true
+    ],
+    [
+      "شاي",
+      "قهوة",
+      false
+    ]
   ]
 }

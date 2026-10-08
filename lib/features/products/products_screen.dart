@@ -14,6 +14,7 @@ import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/products/label_print_dialog.dart';
 import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
 import 'quick_add_dialog.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -33,10 +34,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ? products.toList()
             : products
                 .where(
-                  (p) =>
-                      p.name.toLowerCase().contains(_search) ||
-                      p.sku.toLowerCase().contains(_search) ||
-                      p.barcode.toLowerCase().contains(_search),
+                  (p) => matchesSearch(_search, [p.name, p.sku, p.barcode]),
                 )
                 .toList();
 
@@ -159,16 +157,21 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 // wider than the window, in either language.
                 final title = Text(
                   t.tr('products'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 );
                 final actions = Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [csvMenu, bulkBarcodeButton, quickAddButton, addButton],
+                  children: [
+                    csvMenu,
+                    bulkBarcodeButton,
+                    quickAddButton,
+                    addButton,
+                  ],
                 );
                 final search = TextField(
                   decoration: InputDecoration(

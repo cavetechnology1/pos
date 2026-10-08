@@ -7,6 +7,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 class CustomersScreen extends ConsumerStatefulWidget {
   const CustomersScreen({super.key});
@@ -112,10 +113,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                         ? customers
                         : customers
                             .where(
-                              (c) =>
-                                  c.name.toLowerCase().contains(_search) ||
-                                  (c.phone?.toLowerCase().contains(_search) ??
-                                      false),
+                              (c) => matchesSearch(_search, [c.name, c.phone]),
                             )
                             .toList();
 

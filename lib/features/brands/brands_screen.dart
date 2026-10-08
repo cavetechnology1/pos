@@ -8,6 +8,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 class BrandsScreen extends ConsumerStatefulWidget {
   const BrandsScreen({super.key});
@@ -272,7 +273,7 @@ class _BrandsScreenState extends ConsumerState<BrandsScreen> {
                         ? brands
                         : brands
                             .where(
-                              (b) => b.name.toLowerCase().contains(_search),
+                              (b) => matchesSearch(_search, [b.name]),
                             )
                             .toList();
 

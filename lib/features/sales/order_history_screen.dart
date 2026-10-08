@@ -13,6 +13,7 @@ import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 class OrderHistoryScreen extends ConsumerStatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -141,8 +142,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                   s.totalAmount
                                       .toStringAsFixed(2)
                                       .contains(q) ||
-                                  (s.customerName?.toLowerCase().contains(q) ??
-                                      false);
+                                  matchesSearch(q, [s.customerName]);
                             }).toList();
 
                     if (filtered.isEmpty) {

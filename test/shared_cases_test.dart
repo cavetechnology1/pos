@@ -10,12 +10,23 @@ import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
+import 'package:cave_pos/core/utils/search_text.dart';
 
 void main() {
   final cases =
       jsonDecode(File('test/fixtures/shared_cases.json').readAsStringSync())
           as Map<String, dynamic>;
   String money(double v) => '\$${v.toStringAsFixed(2)}';
+
+  test('search', () {
+    for (final c in cases['search'] as List) {
+      expect(
+        matchesSearch(c[0] as String, [c[1]]),
+        c[2],
+        reason: '${c[0]} in ${c[1]}',
+      );
+    }
+  });
 
   test('phone keys', () {
     for (final c in cases['phoneKey'] as List) {
