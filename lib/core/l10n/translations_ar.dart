@@ -430,6 +430,13 @@ const translationsAr = <String, String>{
 
   // ── Sidebar / Navigation ───────────────────
   'navDashboard': 'الرئيسية',
+  'navSectionOverview': 'نظرة عامة',
+  'navSectionSales': 'المبيعات',
+  'navSectionCatalog': 'الكتالوج',
+  'navSectionCustomers': 'الزبائن',
+  'navSectionReports': 'التقارير',
+  'navSectionMore': 'المزيد',
+  'navAppName': 'نقطة بيع كهف',
   'navPos': 'نقطة البيع',
   'navProducts': 'المنتجات',
   'navCategories': 'الفئات',

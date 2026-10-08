@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/app/pos_app.dart';
@@ -155,7 +156,9 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
 
   final colorHex = await prefs.getString('theme_seed_color');
   if (colorHex != null) {
-    final color = Color(int.parse(colorHex));
+    final saved = Color(int.parse(colorHex));
+    // The old default teal now means Cave teal (the web's).
+    final color = saved.toARGB32() == PosTheme.legacyDefaultSeedColor.toARGB32() ? PosTheme.defaultSeedColor : saved;
     overrides.add(themeColorProvider.overrideWith((ref) => color));
   }
 

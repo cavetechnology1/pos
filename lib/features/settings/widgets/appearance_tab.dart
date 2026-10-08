@@ -10,7 +10,7 @@ class AppearanceTab extends ConsumerWidget {
   const AppearanceTab({super.key});
 
   static const _presetColors = [
-    (Color(0xFF3BACB6), 'Teal'),
+    (Color(0xFF2C7A7B), 'Teal'),
     (Color(0xFF3B82F6), 'Blue'),
     (Color(0xFF8B5CF6), 'Purple'),
     (Color(0xFF10B981), 'Green'),

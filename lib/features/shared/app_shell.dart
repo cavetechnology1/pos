@@ -9,6 +9,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/app/theme.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:io';
@@ -232,7 +233,6 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final shopAsync = ref.watch(shopProfileProvider);
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
-    final appBrandName = t.isRtl ? 'كهف' : 'Cave';
 
     String roleLabel(String? role) {
       switch (role) {
@@ -259,10 +259,6 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 
     final wideScreen = MediaQuery.of(context).size.width > 1100;
     final isExtended = wideScreen && !_collapsedManually;
-    final topLogoSize = isExtended ? 72.0 : 52.0;
-    final bottomLogoSize = isExtended ? 28.0 : 22.0;
-    final topFontSize = isExtended ? 20.0 : 14.0;
-    final bottomFontSize = isExtended ? 11.0 : 10.0;
 
     // (icon, label, route, permission) - permission null means every role
     // sees it. Filtered once here so the rendered list, the selected index,
@@ -296,300 +292,276 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final selectedIndex = navEntries.indexWhere(
       (e) => e.$3 == widget.currentRoute,
     );
-    final navItems = [for (final e in navEntries) (e.$1, e.$2)];
+    // Grouped like the web console's menu.
+    String sectionOf(String route) => switch (route) {
+          Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
+          Routes.pos || Routes.tables || Routes.orderHistory || Routes.dues => 'navSectionSales',
+          Routes.products || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
+          Routes.customers => 'navSectionCustomers',
+          Routes.analytics || Routes.profit || Routes.expenses => 'navSectionReports',
+          _ => 'navSectionMore',
+        };
+    const sectionOrder = [
+      'navSectionOverview',
+      'navSectionSales',
+      'navSectionCatalog',
+      'navSectionCustomers',
+      'navSectionReports',
+      'navSectionMore',
+    ];
+    final brightness = Theme.of(context).brightness;
+    final border = CaveTokens.border(brightness);
+    final muted = cs.onSurfaceVariant;
 
-    return SizedBox(
-      width: isExtended ? 256.0 : 72.0,
-      child: ColoredBox(
-        color: cs.surfaceContainerHighest,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Collapse/expand toggle ──────────────────
-            if (wideScreen)
-              Align(
-                alignment:
-                    t.isRtl ? Alignment.centerLeft : Alignment.centerRight,
-                child: Tooltip(
-                  message:
-                      _collapsedManually
-                          ? t.tr('expandDrawer')
-                          : t.tr('collapseDrawer'),
-                  child: IconButton(
-                    icon: Icon(
-                      _collapsedManually ? Icons.menu : Icons.menu_open,
-                      size: 20,
+    Widget sectionHeader(String key) => isExtended
+        ? Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12, 4),
+            child: Text(
+              t.tr(key).toUpperCase(),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: muted),
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 18),
+            child: Divider(height: 1, color: border),
+          );
+
+    final userName = user?.displayName ?? '';
+    final initials = userName.trim().isEmpty
+        ? '?'
+        : userName.trim().split(RegExp(r'\s+')).take(2).map((w) => w.characters.first.toUpperCase()).join();
+
+    return Container(
+      width: isExtended ? 256.0 : 76.0,
+      decoration: BoxDecoration(
+        color: cs.surface,
+        border: BorderDirectional(end: BorderSide(color: border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── Cave brand + collapse ───────────────────
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(isExtended ? 16 : 8, 14, 8, 8),
+            child: Row(
+              mainAxisAlignment: isExtended ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _showCompanyInfoDialog(context, t),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _logoWidget('assets/images/cave_logo.png', size: 28),
+                        if (isExtended) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              t.tr('navAppName'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: CaveTokens.title(brightness)),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    onPressed:
-                        () => setState(
-                          () => _collapsedManually = !_collapsedManually,
-                        ),
                   ),
                 ),
-              ),
-            // ── Shop logo + name ────────────────────────
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _showCompanyInfoDialog(context, t),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: wideScreen ? 2 : 10,
-                  bottom: 4,
-                  left: 8,
-                  right: 8,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: _logoWidget(shopLogoPath, size: topLogoSize),
-                    ),
-                    const SizedBox(height: 4),
-                    if (isExtended)
-                      Text(
-                        shopName,
-                        textAlign: TextAlign.center,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: cs.primary,
-                          fontSize: topFontSize,
-                        ),
-                      )
-                    else
-                      const SizedBox(height: 8),
-                  ],
-                ),
-              ),
+                if (wideScreen && isExtended)
+                  IconButton(
+                    tooltip: t.tr('collapseDrawer'),
+                    icon: const Icon(Icons.menu_open, size: 20),
+                    onPressed: () => setState(() => _collapsedManually = true),
+                  ),
+              ],
             ),
-            // ── User name + role ────────────────────────
-            if (isExtended)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      user?.displayName ?? '',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: cs.onSurface),
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                    ),
-                    if (user != null)
-                      Text(
-                        roleLabel(user.role),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                        textAlign: TextAlign.center,
+          ),
+          if (wideScreen && !isExtended)
+            IconButton(
+              tooltip: t.tr('expandDrawer'),
+              icon: const Icon(Icons.menu, size: 20),
+              onPressed: () => setState(() => _collapsedManually = false),
+            ),
+          // ── The shop, with its sync state ───────────
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: isExtended ? 12 : 10, vertical: 4),
+            child: Tooltip(
+              message: isExtended ? '' : shopName,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
+                onTap: () => _showCompanyInfoDialog(context, t),
+                child: Container(
+                  padding: EdgeInsets.all(isExtended ? 8 : 6),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: border),
+                    borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: _logoWidget(shopLogoPath, size: isExtended ? 34 : 36),
                       ),
-                  ],
-                ),
-              )
-            else
-              const SizedBox(height: 10),
-            // ── Cloud Sync badge ───────────────────────
-            Consumer(
-              builder: (context, ref, _) {
-                final syncEnabled = ref.watch(cloudSyncEnabledProvider);
-                final posSyncEnabled =
-                    ref.watch(cloudSyncPosSyncEnabledProvider);
-                return syncEnabled.when(
-                  data: (enabled) {
-                    if (!enabled) return const SizedBox.shrink();
-                    final hasPosKey =
-                        posSyncEnabled.valueOrNull ?? false;
-                    if (!hasPosKey) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 8,
-                      ),
-                      child:
-                          isExtended
-                              ? Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      cs.primary
-                                          .withValues(alpha: 0.12),
-                                      cs.primary
-                                          .withValues(alpha: 0.04),
-                                    ],
-                                  ),
-                                  borderRadius:
-                                      BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: cs.primary
-                                        .withValues(alpha: 0.3),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.cloud_done,
-                                      size: 14,
-                                      color: cs.primary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      AppLocalizations.of(context)
-                                          .tr('cloudSyncActive'),
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: cs.primary,
-                                        fontWeight: FontWeight.w600,
+                      if (isExtended) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                shopName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: cs.onSurface),
+                              ),
+                              Consumer(
+                                builder: (context, ref, _) {
+                                  final synced = (ref.watch(cloudSyncEnabledProvider).valueOrNull ?? false) &&
+                                      (ref.watch(cloudSyncPosSyncEnabledProvider).valueOrNull ?? false);
+                                  if (!synced) return const SizedBox.shrink();
+                                  final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
+                                  final tone = online ? CaveTone.success(brightness) : CaveTone.warning(brightness);
+                                  return Row(
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(color: tone.fg, shape: BoxShape.circle),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                              : Stack(
-                                children: [
-                                  Icon(
-                                    Icons.cloud_done,
-                                    size: 20,
-                                    color: cs.primary,
-                                  ),
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: Colors.green,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color:
-                                              cs.surfaceContainerHighest,
-                                          width: 1.5,
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          online ? t.tr('cloudSyncActive') : t.tr('syncOffline'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 11.5, color: muted),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                ],
+                                    ],
+                                  );
+                                },
                               ),
-                    );
-                  },
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
-                );
-              },
-            ),
-            Divider(height: 1, thickness: 1, color: cs.outlineVariant),
-            // ── Destinations (scrollable) ───────────────
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (int i = 0; i < navItems.length; i++)
-                      _SidebarNavItem(
-                        icon: navItems[i].$1,
-                        label: navItems[i].$2,
-                        selected: i == selectedIndex,
-                        isExtended: isExtended,
-                        cs: cs,
-                        onTap: () => _navigateToRoute(context, navEntries[i].$3),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            Divider(height: 1, thickness: 1, color: cs.outlineVariant),
-            // ── Cave brand footer ───────────────────────
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _showCompanyInfoDialog(context, t),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: _logoWidget(
-                        'assets/images/cave_logo.png',
-                        size: bottomLogoSize,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      appBrandName,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: cs.primary,
-                        fontSize: bottomFontSize,
-                      ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      _appVersion,
-                      style: TextStyle(fontSize: 9, color: cs.outline),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // ── Switch user (PIN) ───────────────────────
-            isExtended
-                ? TextButton.icon(
-                    icon: const Icon(Icons.switch_account, size: 16),
-                    label: Text(t.tr('switchUser')),
-                    onPressed: () => showPinSwitch(context, ref),
-                  )
-                : IconButton(
-                    icon: const Icon(Icons.switch_account, size: 18),
-                    tooltip: t.tr('switchUser'),
-                    onPressed: () => showPinSwitch(context, ref),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-            // ── Logout ──────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: isExtended
-                  ? TextButton.icon(
-                      icon: const Icon(Icons.logout, size: 16),
-                      label: Text(t.tr('logout')),
-                      style: TextButton.styleFrom(
-                        foregroundColor: cs.error,
-                      ),
-                      onPressed: () {
-                        ref.read(currentUserProvider.notifier).state =
-                            null;
-                        Navigator.of(context)
-                            .pushReplacementNamed(Routes.login);
-                      },
-                    )
-                  : IconButton(
-                      icon: const Icon(Icons.logout, size: 18),
-                      tooltip: t.tr('logout'),
-                      color: cs.error,
-                      onPressed: () {
-                        ref.read(currentUserProvider.notifier).state =
-                            null;
-                        Navigator.of(context)
-                            .pushReplacementNamed(Routes.login);
-                      },
-                    ),
+                ),
+              ),
             ),
-          ],
-        ),
+          ),
+          // ── Destinations, in sections ───────────────
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: isExtended ? 8 : 10, vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final section in sectionOrder)
+                    if (navEntries.any((e) => sectionOf(e.$3) == section)) ...[
+                      sectionHeader(section),
+                      for (int i = 0; i < navEntries.length; i++)
+                        if (sectionOf(navEntries[i].$3) == section)
+                          _SidebarNavItem(
+                            icon: navEntries[i].$1,
+                            label: navEntries[i].$2,
+                            selected: i == selectedIndex,
+                            isExtended: isExtended,
+                            cs: cs,
+                            onTap: () => _navigateToRoute(context, navEntries[i].$3),
+                          ),
+                    ],
+                ],
+              ),
+            ),
+          ),
+          // ── Who is signed in ────────────────────────
+          Container(
+            padding: EdgeInsets.fromLTRB(isExtended ? 12 : 6, 10, isExtended ? 6 : 6, 10),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: border))),
+            child: isExtended
+                ? Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 17,
+                        backgroundColor: cs.primaryContainer,
+                        child: Text(
+                          initials,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onPrimaryContainer),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              userName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: cs.onSurface),
+                            ),
+                            Text(
+                              '${roleLabel(user?.role)} · $_appVersion',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11.5, color: muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: t.tr('switchUser'),
+                        icon: const Icon(Icons.switch_account_outlined, size: 19),
+                        onPressed: () => showPinSwitch(context, ref),
+                      ),
+                      IconButton(
+                        tooltip: t.tr('logout'),
+                        icon: Icon(Icons.logout, size: 19, color: cs.error),
+                        onPressed: () {
+                          ref.read(currentUserProvider.notifier).state = null;
+                          Navigator.of(context).pushReplacementNamed(Routes.login);
+                        },
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Tooltip(
+                        message: '$userName · ${roleLabel(user?.role)}',
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: cs.primaryContainer,
+                          child: Text(
+                            initials,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onPrimaryContainer),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: t.tr('switchUser'),
+                        icon: const Icon(Icons.switch_account_outlined, size: 18),
+                        onPressed: () => showPinSwitch(context, ref),
+                      ),
+                      IconButton(
+                        tooltip: t.tr('logout'),
+                        icon: Icon(Icons.logout, size: 18, color: cs.error),
+                        onPressed: () {
+                          ref.read(currentUserProvider.notifier).state = null;
+                          Navigator.of(context).pushReplacementNamed(Routes.login);
+                        },
+                      ),
+                    ],
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -929,54 +901,43 @@ class _SidebarNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: isExtended ? '' : label,
-      preferBelow: false,
-      waitDuration: const Duration(milliseconds: 500),
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            mainAxisAlignment:
-                isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
-            children: [
-              if (isExtended) const SizedBox(width: 8),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 56,
-                height: 32,
-                decoration:
-                    selected
-                        ? BoxDecoration(
-                          color: cs.secondaryContainer,
-                          borderRadius: BorderRadius.circular(16),
-                        )
-                        : null,
-                alignment: Alignment.center,
-                child: Icon(
-                  icon,
-                  size: 22,
-                  color:
-                      selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
-                ),
-              ),
-              if (isExtended) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: selected ? cs.primary : cs.onSurfaceVariant,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.normal,
-                      fontSize: 14,
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Tooltip(
+        message: isExtended ? '' : label,
+        preferBelow: false,
+        waitDuration: const Duration(milliseconds: 500),
+        child: Material(
+          color: selected ? cs.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
+            onTap: onTap,
+            child: SizedBox(
+              height: 40,
+              child: Row(
+                mainAxisAlignment: isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                children: [
+                  if (isExtended) const SizedBox(width: 12),
+                  Icon(icon, size: 20, color: fg),
+                  if (isExtended) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          fontSize: 14,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ],
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

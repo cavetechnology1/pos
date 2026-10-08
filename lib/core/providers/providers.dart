@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -152,7 +153,7 @@ final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 // ── Theme seed color ─────────────────────────
 
 final themeColorProvider = StateProvider<Color>(
-  (ref) => const Color(0xFF3BACB6),
+  (ref) => PosTheme.defaultSeedColor,
 );
 
 // ── Font settings ───────────────────────────

@@ -430,6 +430,13 @@ const translationsEn = <String, String>{
 
   // ── Sidebar / Navigation ───────────────────
   'navDashboard': 'Dashboard',
+  'navSectionOverview': 'Overview',
+  'navSectionSales': 'Sales',
+  'navSectionCatalog': 'Catalog',
+  'navSectionCustomers': 'Customers',
+  'navSectionReports': 'Reports',
+  'navSectionMore': 'More',
+  'navAppName': 'Cave POS',
   'navPos': 'POS',
   'navProducts': 'Products',
   'navCategories': 'Categories',

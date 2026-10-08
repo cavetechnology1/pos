@@ -1,84 +1,115 @@
 import 'package:flutter/material.dart';
 
-/// POS app theme — colors aligned with the Cave website design system.
+/// Cave design tokens - the same values as the web console
+/// (shops.cave.technology src/shared/ui/cave/tokens.js): calm grays, Cave
+/// navy for titles, the shop's colour as the accent, thin borders instead
+/// of shadows.
+class CaveTokens {
+  CaveTokens._();
+
+  static const gray50 = Color(0xFFF7FAFC); // app background
+  static const gray100 = Color(0xFFEDF2F7);
+  static const gray200 = Color(0xFFE2E8F0); // borders
+  static const gray300 = Color(0xFFCBD5E0);
+  static const gray400 = Color(0xFFA0AEC0);
+  static const gray500 = Color(0xFF718096);
+  static const gray600 = Color(0xFF4A5568); // secondary text
+  static const gray700 = Color(0xFF2D3748);
+  static const gray800 = Color(0xFF1A202C); // primary text
+  static const gray900 = Color(0xFF171923);
+  static const navy = Color(0xFF1A365D); // page titles
+  static const teal = Color(0xFF2C7A7B); // Cave teal
+
+  static const radiusSm = 8.0;
+  static const radiusMd = 10.0;
+  static const radiusLg = 14.0;
+  static const radiusXl = 18.0;
+
+  /// Page title colour for [brightness].
+  static Color title(Brightness b) => b == Brightness.dark ? gray50 : navy;
+
+  /// Card / panel border for [brightness].
+  static Color border(Brightness b) =>
+      b == Brightness.dark ? const Color(0x1FFFFFFF) : gray200;
+}
+
+/// Soft status colours (badges, alerts): background, text, border.
+class CaveTone {
+  const CaveTone(this.bg, this.fg, this.border);
+  final Color bg;
+  final Color fg;
+  final Color border;
+
+  static CaveTone success(Brightness b) => b == Brightness.dark
+      ? const CaveTone(Color(0x2448BB78), Color(0xFF9AE6B4), Color(0x4748BB78))
+      : const CaveTone(Color(0xFFF0FFF4), Color(0xFF276749), Color(0xFFC6F6D5));
+  static CaveTone warning(Brightness b) => b == Brightness.dark
+      ? const CaveTone(Color(0x24ED8936), Color(0xFFFBD38D), Color(0x47ED8936))
+      : const CaveTone(Color(0xFFFFFAF0), Color(0xFF9C4221), Color(0xFFFEEBC8));
+  static CaveTone error(Brightness b) => b == Brightness.dark
+      ? const CaveTone(Color(0x24F56565), Color(0xFFFEB2B2), Color(0x47F56565))
+      : const CaveTone(Color(0xFFFFF5F5), Color(0xFFC53030), Color(0xFFFED7D7));
+  static CaveTone info(Brightness b) => b == Brightness.dark
+      ? const CaveTone(Color(0x244299E1), Color(0xFF90CDF4), Color(0x474299E1))
+      : const CaveTone(Color(0xFFEBF8FF), Color(0xFF2C5282), Color(0xFFBEE3F8));
+  static CaveTone neutral(Brightness b) => b == Brightness.dark
+      ? const CaveTone(Color(0x1FA0AEC0), Color(0xFFCBD5E0), Color(0x3DA0AEC0))
+      : const CaveTone(CaveTokens.gray100, CaveTokens.gray600, CaveTokens.gray200);
+}
+
+/// POS app theme, built on [CaveTokens]. The shop's colour (Settings >
+/// Appearance) is the accent; everything else stays Cave's.
 class PosTheme {
   PosTheme._();
 
-  // === Fixed design tokens (never change with seed) ===
-  // Dark palette (matches website --bg / --panel)
-  static const _bgDark    = Color(0xFF1A202C); // --bg
-  static const _panelDark = Color(0xFF2D3748); // --panel
+  /// Cave teal, as on the web.
+  static const defaultSeedColor = CaveTokens.teal;
 
-  // Text
-  static const _textOnDark = Color(0xFFF7FAFC); // --text on dark surfaces
-  static const _mutedColor  = Color(0xFFCBD5E0); // --muted
-  static const _textDark    = Color(0xFF1C2B2E); // text on light surfaces
+  /// The colour the app used to start with; saved choices of it now mean
+  /// Cave teal (main.dart).
+  static const legacyDefaultSeedColor = Color(0xFF3BACB6);
 
-  // Light palette
-  static const _lightBackground = Color(0xFFF4F8F7);
-  static const _dividerGray     = Color(0xFFD9E5E3);
-
-  // Utility
-  static const _error = Color(0xFFE0565B);
-
-  // Default brand seed
-  static const defaultSeedColor = Color(0xFF3BACB6);
-
-  // ── HSL helpers ─────────────────────────────────────────────────────────────
+  static const _error = Color(0xFFE53E3E);
 
   static Color _darken(Color c, double amount) {
     final hsl = HSLColor.fromColor(c);
-    return hsl
-        .withLightness((hsl.lightness - amount).clamp(0.0, 1.0))
-        .toColor();
+    return hsl.withLightness((hsl.lightness - amount).clamp(0.0, 1.0)).toColor();
   }
 
   static Color _lighten(Color c, double amount) {
     final hsl = HSLColor.fromColor(c);
-    return hsl
-        .withLightness((hsl.lightness + amount).clamp(0.0, 1.0))
-        .toColor();
+    return hsl.withLightness((hsl.lightness + amount).clamp(0.0, 1.0)).toColor();
   }
 
-  /// Pastel tint for selected-row / chip / selection backgrounds.
-  static Color _selectedTint(Color c) {
-    final hsl = HSLColor.fromColor(c);
-    return hsl
-        .withSaturation((hsl.saturation * 0.55).clamp(0.0, 1.0))
-        .withLightness(0.92)
-        .toColor();
-  }
+  /// A faint tint of [c] for selected rows, chips and menu items.
+  static Color _tint(Color c, Brightness b) => b == Brightness.dark
+      ? c.withValues(alpha: 0.18)
+      : Color.alphaBlend(c.withValues(alpha: 0.10), Colors.white);
 
-  static TextTheme _applyFontSettings(
-    TextTheme base, {
-    double fontSizeOffset = 0,
-    bool fontBold = false,
-  }) {
-    if (!fontBold) return base;
-
-    TextStyle adjust(TextStyle? style) {
-      if (style == null) return const TextStyle();
-      return style.copyWith(
-        fontWeight: fontBold ? FontWeight.bold : style.fontWeight,
-      );
-    }
-
-    return base.copyWith(
-      displayLarge: adjust(base.displayLarge),
-      displayMedium: adjust(base.displayMedium),
-      displaySmall: adjust(base.displaySmall),
-      headlineLarge: adjust(base.headlineLarge),
-      headlineMedium: adjust(base.headlineMedium),
-      headlineSmall: adjust(base.headlineSmall),
-      titleLarge: adjust(base.titleLarge),
-      titleMedium: adjust(base.titleMedium),
-      titleSmall: adjust(base.titleSmall),
-      bodyLarge: adjust(base.bodyLarge),
-      bodyMedium: adjust(base.bodyMedium),
-      bodySmall: adjust(base.bodySmall),
-      labelLarge: adjust(base.labelLarge),
-      labelMedium: adjust(base.labelMedium),
-      labelSmall: adjust(base.labelSmall),
+  static TextTheme _textTheme(TextTheme base, Brightness b, bool fontBold) {
+    final text = b == Brightness.dark ? CaveTokens.gray50 : CaveTokens.gray800;
+    final title = CaveTokens.title(b);
+    TextStyle? w(TextStyle? s, FontWeight weight, {Color? color, double? spacing}) => s?.copyWith(
+          fontWeight: fontBold ? FontWeight.w700 : weight,
+          color: color,
+          letterSpacing: spacing,
+        );
+    final t = base.apply(bodyColor: text, displayColor: text);
+    return t.copyWith(
+      displaySmall: w(t.displaySmall, FontWeight.w700, color: title, spacing: -0.5),
+      headlineLarge: w(t.headlineLarge, FontWeight.w700, color: title, spacing: -0.4),
+      headlineMedium: w(t.headlineMedium, FontWeight.w700, color: title, spacing: -0.3),
+      headlineSmall: w(t.headlineSmall, FontWeight.w700, color: title, spacing: -0.2),
+      titleLarge: w(t.titleLarge, FontWeight.w700, color: title),
+      titleMedium: w(t.titleMedium, FontWeight.w600),
+      titleSmall: w(t.titleSmall, FontWeight.w600),
+      bodyLarge: w(t.bodyLarge, FontWeight.w400),
+      bodyMedium: w(t.bodyMedium, FontWeight.w400),
+      bodySmall: w(t.bodySmall, FontWeight.w400,
+          color: b == Brightness.dark ? CaveTokens.gray400 : CaveTokens.gray600),
+      labelLarge: w(t.labelLarge, FontWeight.w600),
+      labelMedium: w(t.labelMedium, FontWeight.w600),
+      labelSmall: w(t.labelSmall, FontWeight.w600, spacing: 0.4),
     );
   }
 
@@ -87,330 +118,283 @@ class PosTheme {
     String? fontFamily,
     double fontSizeOffset = 0,
     bool fontBold = false,
-  }) {
-    // Derive harmonious brand variants from seed
-    final brandMain   = seedColor;
-    final brandStrong = _darken(seedColor, 0.14);
-    final selectedRow = _selectedTint(seedColor);
-    final onBrand = ThemeData.estimateBrightnessForColor(brandMain) ==
-            Brightness.dark
-        ? Colors.white
-        : Colors.black;
-
-    final colorScheme = ColorScheme(
-      brightness: Brightness.light,
-      primary: brandMain,
-      onPrimary: onBrand,
-      secondary: brandStrong,
-      onSecondary: Colors.white,
-      error: _error,
-      onError: Colors.white,
-      surface: Colors.white,
-      onSurface: _textDark,
-    );
-
-    final base = ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      fontFamily: fontFamily,
-      scaffoldBackgroundColor: _lightBackground,
-      dividerColor: _dividerGray,
-    );
-
-    final adjustedTextTheme = _applyFontSettings(
-      base.textTheme,
-      fontSizeOffset: fontSizeOffset,
-      fontBold: fontBold,
-    );
-    final coloredTextTheme = adjustedTextTheme.apply(
-      bodyColor: _textDark,
-      displayColor: _textDark,
-    );
-
-    return base.copyWith(
-      textTheme: coloredTextTheme,
-      primaryTextTheme: coloredTextTheme,
-      appBarTheme: AppBarTheme(
-        centerTitle: false,
-        elevation: 0,
-        backgroundColor: brandStrong,
-        foregroundColor: _textOnDark,
-      ),
-      navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: _panelDark,
-        selectedIconTheme: const IconThemeData(color: _textOnDark),
-        unselectedIconTheme: IconThemeData(
-          color: _textOnDark.withValues(alpha: 0.70),
-        ),
-        selectedLabelTextStyle: const TextStyle(color: _textOnDark),
-        unselectedLabelTextStyle: TextStyle(
-          color: _textOnDark.withValues(alpha: 0.70),
-        ),
-        indicatorColor: brandStrong,
-      ),
-      cardTheme: CardThemeData(
-        elevation: 1,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      chipTheme: base.chipTheme.copyWith(
-        selectedColor: selectedRow,
-        backgroundColor: Colors.white,
-        labelStyle: const TextStyle(color: _textDark),
-        secondaryLabelStyle: const TextStyle(color: _textDark),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: brandMain,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ).copyWith(
-          overlayColor: WidgetStatePropertyAll(
-            brandStrong.withValues(alpha: 0.16),
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: brandStrong,
-          side: BorderSide(color: brandStrong),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: brandStrong),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: brandStrong,
-        contentTextStyle: const TextStyle(color: _textOnDark),
-      ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: brandMain,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        filled: true,
-        fillColor: Colors.white,
-        isDense: true,
-      ),
-      dataTableTheme: DataTableThemeData(
-        headingRowColor: WidgetStatePropertyAll(selectedRow),
-        headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
-      ),
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: brandMain,
-        selectionColor: selectedRow,
-      ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return brandMain;
-          return _dividerGray;
-        }),
-      ),
-      listTileTheme: ListTileThemeData(
-        iconColor: brandStrong,
-        textColor: _textDark,
-      ),
-      tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(
-          color: _textDark,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        textStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
-        elevation: 20,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: TextStyle(
-          color: _textDark,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
-        contentTextStyle: TextStyle(
-          color: _textDark.withValues(alpha: 0.75),
-          fontSize: 14,
-        ),
-      ),
-      dividerTheme: const DividerThemeData(
-        color: _dividerGray,
-        thickness: 1,
-        space: 1,
-      ),
-    );
-  }
+  }) =>
+      _build(Brightness.light, seedColor, fontFamily, fontBold);
 
   static ThemeData dark({
     Color seedColor = defaultSeedColor,
     String? fontFamily,
     double fontSizeOffset = 0,
     bool fontBold = false,
-  }) {
-    // Derive harmonious brand variants from seed
-    final brandMain   = seedColor;
-    final brandStrong = _darken(seedColor, 0.14);
-    final brandLight  = _lighten(seedColor, 0.09);
+  }) =>
+      _build(Brightness.dark, seedColor, fontFamily, fontBold);
+
+  static ThemeData _build(Brightness b, Color seed, String? fontFamily, bool fontBold) {
+    final dark = b == Brightness.dark;
+    // In dark mode a deep shop colour is lifted so it stays readable.
+    final brand = dark && HSLColor.fromColor(seed).lightness < 0.5 ? _lighten(seed, 0.12) : seed;
+    final brandStrong = _darken(brand, 0.10);
+    final onBrand =
+        ThemeData.estimateBrightnessForColor(brand) == Brightness.dark ? Colors.white : CaveTokens.gray900;
+    final tint = _tint(brand, b);
+
+    final background = dark ? CaveTokens.gray900 : CaveTokens.gray50;
+    final surface = dark ? CaveTokens.gray800 : Colors.white;
+    final surfaceAlt = dark ? const Color(0xFF232A36) : CaveTokens.gray50;
+    final border = CaveTokens.border(b);
+    final text = dark ? CaveTokens.gray50 : CaveTokens.gray800;
+    final textMuted = dark ? CaveTokens.gray400 : CaveTokens.gray600;
 
     final colorScheme = ColorScheme(
-      brightness: Brightness.dark,
-      primary: brandMain,
-      onPrimary: Colors.white,
-      secondary: brandLight,
-      onSecondary: _textDark,
+      brightness: b,
+      primary: brand,
+      onPrimary: onBrand,
+      primaryContainer: tint,
+      onPrimaryContainer: dark ? _lighten(brand, 0.2) : brandStrong,
+      secondary: brandStrong,
+      onSecondary: Colors.white,
+      secondaryContainer: tint,
+      onSecondaryContainer: dark ? _lighten(brand, 0.2) : brandStrong,
       error: _error,
       onError: Colors.white,
-      surface: _panelDark,
-      onSurface: _textOnDark,
+      errorContainer: CaveTone.error(b).bg,
+      onErrorContainer: CaveTone.error(b).fg,
+      tertiary: CaveTokens.navy,
+      onTertiary: Colors.white,
+      surface: surface,
+      onSurface: text,
+      onSurfaceVariant: textMuted,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: surface,
+      surfaceContainer: surfaceAlt,
+      surfaceContainerHigh: surfaceAlt,
+      surfaceContainerHighest: surfaceAlt,
+      outline: dark ? CaveTokens.gray600 : CaveTokens.gray300,
+      outlineVariant: border,
+      shadow: Colors.black,
     );
 
     final base = ThemeData(
       useMaterial3: true,
+      brightness: b,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: _bgDark,
-      dividerColor: _panelDark,
+      // Arabic letters always have a font, whatever the owner picks.
+      fontFamilyFallback: const ['NotoNaskhArabic'],
+      scaffoldBackgroundColor: background,
+      canvasColor: background,
+      dividerColor: border,
+      splashFactory: InkSparkle.splashFactory,
     );
+    final textTheme = _textTheme(base.textTheme, b, fontBold);
 
-    final adjustedTextTheme = _applyFontSettings(
-      base.textTheme,
-      fontSizeOffset: fontSizeOffset,
-      fontBold: fontBold,
-    );
-    final coloredTextTheme = adjustedTextTheme.apply(
-      bodyColor: _textOnDark,
-      displayColor: _textOnDark,
-    );
+    final radiusMd = BorderRadius.circular(CaveTokens.radiusMd);
+    final buttonShape = RoundedRectangleBorder(borderRadius: radiusMd);
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
+    // From the text theme, so buttons use the app's font (and the owner's).
+    final buttonText = (textTheme.labelLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w600, fontSize: 14);
 
     return base.copyWith(
-      textTheme: coloredTextTheme,
-      primaryTextTheme: coloredTextTheme,
-      appBarTheme: const AppBarTheme(
+      textTheme: textTheme,
+      primaryTextTheme: textTheme,
+      appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
-        backgroundColor: _bgDark,
-        foregroundColor: _textOnDark,
-      ),
-      navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: _panelDark,
-        selectedIconTheme: const IconThemeData(color: _textOnDark),
-        unselectedIconTheme: IconThemeData(
-          color: _mutedColor.withValues(alpha: 0.80),
-        ),
-        selectedLabelTextStyle: const TextStyle(color: _textOnDark),
-        unselectedLabelTextStyle: TextStyle(
-          color: _mutedColor.withValues(alpha: 0.80),
-        ),
-        indicatorColor: brandStrong,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: text,
+        surfaceTintColor: Colors.transparent,
+        shape: Border(bottom: BorderSide(color: border)),
+        titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: _panelDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CaveTokens.radiusLg),
+          side: BorderSide(color: border),
+        ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        selectedColor: brandStrong,
-        backgroundColor: _panelDark,
-        labelStyle: const TextStyle(color: _textOnDark),
-        secondaryLabelStyle: const TextStyle(color: _textOnDark),
+        backgroundColor: surface,
+        selectedColor: tint,
+        side: BorderSide(color: border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        labelStyle: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 13),
+        secondaryLabelStyle: TextStyle(color: dark ? _lighten(brand, 0.2) : brandStrong, fontWeight: FontWeight.w600),
+        checkmarkColor: dark ? _lighten(brand, 0.2) : brandStrong,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: brandMain,
-          foregroundColor: _textOnDark,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ).copyWith(
-          overlayColor: WidgetStatePropertyAll(
-            brandLight.withValues(alpha: 0.12),
-          ),
+          backgroundColor: brand,
+          foregroundColor: onBrand,
+          disabledBackgroundColor: dark ? CaveTokens.gray700 : CaveTokens.gray200,
+          disabledForegroundColor: textMuted,
+          elevation: 0,
+          shape: buttonShape,
+          padding: buttonPadding,
+          textStyle: buttonText,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: brand,
+          foregroundColor: onBrand,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          shape: buttonShape,
+          padding: buttonPadding,
+          textStyle: buttonText,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: _textOnDark,
-          side: BorderSide(color: brandLight),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+          foregroundColor: text,
+          backgroundColor: surface,
+          side: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300),
+          shape: buttonShape,
+          padding: buttonPadding,
+          textStyle: buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: brandLight),
+        style: TextButton.styleFrom(
+          foregroundColor: dark ? _lighten(brand, 0.15) : brandStrong,
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
       ),
-      snackBarTheme: const SnackBarThemeData(
-        backgroundColor: _panelDark,
-        contentTextStyle: TextStyle(color: _textOnDark),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: textMuted),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: brandMain,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: brand,
+        foregroundColor: onBrand,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CaveTokens.radiusLg)),
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: dark ? CaveTokens.gray700 : CaveTokens.gray800,
+        contentTextStyle: const TextStyle(color: Colors.white),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: radiusMd),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: brand, linearTrackColor: tint),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         filled: true,
-        fillColor: _panelDark,
+        fillColor: surface,
         isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        hintStyle: TextStyle(color: dark ? CaveTokens.gray500 : CaveTokens.gray400),
+        labelStyle: TextStyle(color: textMuted),
+        border: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300)),
+        enabledBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300)),
+        focusedBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: brand, width: 1.6)),
+        errorBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: const BorderSide(color: _error)),
+        disabledBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: border)),
       ),
       dataTableTheme: DataTableThemeData(
-        headingRowColor: WidgetStatePropertyAll(
-          brandStrong.withValues(alpha: 0.40),
-        ),
-        headingTextStyle: const TextStyle(fontWeight: FontWeight.bold),
+        headingRowColor: WidgetStatePropertyAll(surfaceAlt),
+        headingTextStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textMuted),
+        dataTextStyle: TextStyle(fontSize: 14, color: text),
+        dividerThickness: 1,
+        horizontalMargin: 16,
+        headingRowHeight: 44,
+        dataRowMinHeight: 52,
+        dataRowMaxHeight: 56,
       ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: brandMain,
+        cursorColor: brand,
+        selectionColor: brand.withValues(alpha: 0.24),
+        selectionHandleColor: brand,
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return brandMain;
-          return _mutedColor;
-        }),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : (dark ? CaveTokens.gray400 : Colors.white),
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? brand : (dark ? CaveTokens.gray600 : CaveTokens.gray300),
+        ),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
-      listTileTheme: const ListTileThemeData(
-        iconColor: _textOnDark,
-        textColor: _textOnDark,
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? brand : null),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? brand : textMuted),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: textMuted,
+        textColor: text,
+        selectedColor: dark ? _lighten(brand, 0.2) : brandStrong,
+        selectedTileColor: tint,
+        shape: RoundedRectangleBorder(borderRadius: radiusMd),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: dark ? _lighten(brand, 0.15) : brandStrong,
+        unselectedLabelColor: textMuted,
+        indicatorColor: brand,
+        dividerColor: border,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: tint,
+          selectedForegroundColor: dark ? _lighten(brand, 0.2) : brandStrong,
+          side: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300),
+          shape: buttonShape,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(borderRadius: radiusMd, side: BorderSide(color: border)),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: radiusMd, side: BorderSide(color: border))),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
       ),
       tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(
-          color: _panelDark,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: _mutedColor.withValues(alpha: 0.30),
-          ),
-        ),
-        textStyle: const TextStyle(
-          color: _textOnDark,
-          fontSize: 12,
-        ),
+        decoration: BoxDecoration(color: CaveTokens.gray800, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
+        textStyle: const TextStyle(color: Colors.white, fontSize: 12),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: _bgDark,
-        elevation: 20,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: const TextStyle(
-          color: _textOnDark,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
-        contentTextStyle: TextStyle(
-          color: _mutedColor,
-          fontSize: 14,
-        ),
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 12,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CaveTokens.radiusXl)),
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: TextStyle(color: textMuted, fontSize: 14, height: 1.5),
       ),
-      dividerTheme: DividerThemeData(
-        color: _panelDark,
-        thickness: 1,
-        space: 1,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(CaveTokens.radiusXl))),
       ),
+      drawerTheme: DrawerThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surface,
+        indicatorColor: tint,
+        selectedIconTheme: IconThemeData(color: dark ? _lighten(brand, 0.2) : brandStrong),
+        unselectedIconTheme: IconThemeData(color: textMuted),
+      ),
+      badgeTheme: const BadgeThemeData(backgroundColor: _error),
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
     );
   }
 }
