@@ -1252,6 +1252,9 @@ const translationsEn = <String, String>{
   'businessType_grocery': 'Grocery',
   'businessType_beauty': 'Beauty',
   'businessType_electronics': 'Electronics',
+  'businessType_toys': 'Toys & kids',
+  'businessType_gifts': 'Accessories & gifts',
+  'businessType_plants': 'Plants & flowers',
   'businessType_other': 'Something else',
 
   // Quick add

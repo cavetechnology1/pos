@@ -1244,6 +1244,9 @@ const translationsAr = <String, String>{
   'businessType_grocery': 'بقالة',
   'businessType_beauty': 'تجميل',
   'businessType_electronics': 'إلكترونيات',
+  'businessType_toys': 'ألعاب وأطفال',
+  'businessType_gifts': 'إكسسوارات وهدايا',
+  'businessType_plants': 'نباتات وزهور',
   'businessType_other': 'شيء آخر',
 
   // Quick add

@@ -34,5 +34,20 @@ const starterTemplates = <String, List<(String, String)>>{
     ('Accessories', 'إكسسوارات'),
     ('Chargers & cables', 'شواحن وكابلات'),
   ],
+  'toys': [
+    ('Toys & games', 'ألعاب'),
+    ('Baby essentials', 'مستلزمات الأطفال'),
+    ('School & crafts', 'قرطاسية وأشغال يدوية'),
+  ],
+  'gifts': [
+    ('Jewelry & accessories', 'مجوهرات وإكسسوارات'),
+    ('Bags', 'حقائب'),
+    ('Gifts', 'هدايا'),
+  ],
+  'plants': [
+    ('Indoor plants', 'نباتات داخلية'),
+    ('Flowers & bouquets', 'زهور وباقات'),
+    ('Pots & care', 'أصص ومستلزمات العناية'),
+  ],
   'other': [],
 };
