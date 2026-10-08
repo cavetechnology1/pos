@@ -180,7 +180,9 @@ void main() {
     });
     final db = AppDatabase.instance.db;
     final cats = <int>[];
-    for (final c in ['Coffee', 'Pastries', 'Cold drinks']) {
+    // NAMES=ar: an Arabic shop's catalogue (names are typed in one language).
+    final arabic = Platform.environment['NAMES'] == 'ar';
+    for (final c in arabic ? ['قهوة', 'معجنات', 'مشروبات باردة'] : ['Coffee', 'Pastries', 'Cold drinks']) {
       cats.add(await db.insert('categories', {'name': c, 'display_order': cats.length, 'is_active': 1}));
     }
     final items = [
@@ -193,9 +195,13 @@ void main() {
       'cafe/croissant.jpg', 'cafe/zaatar-croissant.jpg', 'cafe/cinnamon-roll.jpg',
       'cafe/iced-latte.jpg', 'cafe/lemon-mint.jpg', 'cafe/iced-latte.jpg',
     ];
+    const arabicNames = [
+      'إسبريسو', 'فلات وايت', 'سبانيش لاتيه', 'كابتشينو', 'كرواسون بالزبدة', 'كرواسون بالزعتر',
+      'سينامون رول', 'آيس لاتيه', 'ليمون ونعناع', 'آيس لاتيه بالكراميل',
+    ];
     for (var i = 0; i < items.length; i++) {
       await db.insert('products', {
-        'name': items[i][0], 'sku': 'SKU$i', 'barcode': '100$i', 'sell_price': items[i][1],
+        'name': arabic ? arabicNames[i] : items[i][0], 'sku': 'SKU$i', 'barcode': '100$i', 'sell_price': items[i][1],
         'cost_price': (items[i][1] as double) * 0.4, 'stock_qty': 12 + i * 3, 'category_id': cats[items[i][2] as int],
         // Real pictures when IMAGES points at the demo shops' pictures.
         if (Platform.environment['IMAGES'] != null && pictures[i] != null)
@@ -211,7 +217,7 @@ void main() {
   });
 
   for (final page in ['dashboard', 'pos', 'products', 'orders']) {
-    for (final lang in ['en', 'ar', 'en-dark']) {
+    for (final lang in ['en', 'ar', 'en-dark', 'ar-dark']) {
       testWidgets('$page $lang', (tester) async {
         const size = Size(1440, 900);
         tester.view.devicePixelRatio = double.tryParse(Platform.environment['DPR'] ?? '') ?? 1;
