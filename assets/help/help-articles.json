@@ -19,6 +19,10 @@
         "imageUrlAr": "https://shops.cave.technology/help-images/create-shop-ar.jpg"
       },
       {
+        "text": "On your Dashboard, the setup checklist asks what you sell: restaurant, café, bakery, clothing, grocery, beauty, electronics, toys & kids, accessories & gifts, or plants & flowers. Pick one and an empty shop gets ready-made categories in both languages.",
+        "textAr": "في «لوحة التحكم» تسألك قائمة الخطوات عمّا تبيعه: مطعم، مقهى، فرن، ملابس، بقالة، تجميل، إلكترونيات، ألعاب وأطفال، إكسسوارات وهدايا، أو نباتات وزهور. اختر واحداً فيحصل المتجر الفارغ على فئات جاهزة باللغتين."
+      },
+      {
         "text": "Add your logo in Settings > Shop info, and pick your colour in Website > Look & address. They appear at the top of your shop page.",
         "textAr": "أضف شعارك من «الإعدادات» > «معلومات المتجر»، واختر لونك من «الموقع» > «المظهر والعنوان». يظهران في أعلى صفحة متجرك."
       },
@@ -842,20 +846,28 @@
     "order": 31,
     "title": "Design your shop page",
     "titleAr": "صمّم صفحة متجرك",
-    "summary": "Pick a theme, add a banner, featured products and your story, and choose the order of the sections.",
-    "summaryAr": "اختر سمة، أضف واجهة ومنتجات مميزة وقصتك، واختر ترتيب الأقسام.",
+    "summary": "Start from a demo, pick a theme and a layout, turn on the sections you want, and publish.",
+    "summaryAr": "ابدأ من متجر تجريبي، اختر سمة وتصميماً، فعّل الأقسام التي تريدها، وانشر.",
     "steps": [
       {
-        "text": "Open Website in your shop console (Professional and Business plans).",
-        "textAr": "افتح «الموقع» في لوحة متجرك (الباقتان الاحترافية والأعمال)."
+        "text": "Open Website in your shop console (plans with the website builder).",
+        "textAr": "افتح «الموقع» في لوحة متجرك (الباقات التي تشمل منشئ الموقع)."
       },
       {
-        "text": "Pick a theme: Classic, Modern or Warm. Your brand colour stays the same.",
-        "textAr": "اختر سمة: كلاسيكية أو عصرية أو دافئة. يبقى لون علامتك كما هو."
+        "text": "Quickest start: under Start from a demo, open one of our example shops (restaurant, café, phones, clothing, toys, gifts, plants). The one marked Like yours matches what you sell. Use this design copies its theme, layout and sections into your draft; your texts, pictures and products stay.",
+        "textAr": "أسرع بداية: من «ابدأ من متجر تجريبي» افتح أحد متاجرنا النموذجية (مطعم، مقهى، هواتف، ملابس، ألعاب، هدايا، نباتات). المتجر المعلَّم «مثل متجرك» يشبه ما تبيعه. «استخدم هذا التصميم» ينسخ سمته وتصميمه وأقسامه إلى مسودتك؛ تبقى نصوصك وصورك ومنتجاتك."
       },
       {
-        "text": "Switch on the sections you want: Banner, Featured products, About us, Hours & location, Contact. Open one to write its text in English and Arabic and add a picture.",
-        "textAr": "فعّل الأقسام التي تريدها: الواجهة، منتجات مميزة، من نحن، أوقات العمل والموقع، تواصل. افتح القسم لكتابة نصه بالإنجليزية والعربية وإضافة صورة."
+        "text": "Pick a theme: Classic, Modern, Warm or Bold. Your brand colour stays the same.",
+        "textAr": "اختر سمة: كلاسيكية أو عصرية أو دافئة أو جريئة. يبقى لون علامتك كما هو."
+      },
+      {
+        "text": "Pick a layout: Storefront (most shops), Menu (restaurants and cafés), Showcase (phones, fashion, retail) or Boutique (bakeries, small brands). Then adjust any part: the logo on the side or in the middle; categories as buttons, tabs or pictures; products as cards, rows or small tiles; grouped under their category or not.",
+        "textAr": "اختر تصميماً: واجهة متجر (لمعظم المتاجر)، قائمة طعام (للمطاعم والمقاهي)، عرض (للهواتف والأزياء والتجزئة) أو بوتيك (للمخابز والعلامات الصغيرة). ثم عدّل أي جزء: الشعار على الجانب أو في الوسط؛ الفئات كأزرار أو تبويبات أو صور؛ المنتجات كبطاقات أو صفوف أو مربعات صغيرة؛ مجمّعة تحت فئتها أو لا."
+      },
+      {
+        "text": "Switch on the sections you want: Banner, Featured products, Deals, Why us, Gallery, About us, Questions, Reviews, Hours & location, Contact. Open one to write its text in English and Arabic and add pictures. An announcement at the top of the page is optional.",
+        "textAr": "فعّل الأقسام التي تريدها: الواجهة، منتجات مميزة، العروض، لماذا نحن، معرض الصور، من نحن، أسئلة، التقييمات، أوقات العمل والموقع، تواصل. افتح القسم لكتابة نصه بالإنجليزية والعربية وإضافة صور. شريط إعلان أعلى الصفحة اختياري."
       },
       {
         "text": "Drag the sections, or use the arrows, to change their order. The preview shows your page on a phone and a computer as you edit.",
@@ -866,9 +878,149 @@
         "textAr": "تُحفظ تغييراتك كمسودة. اضغط «نشر» عندما تكون راضياً؛ يرى الزبائن الصفحة الجديدة فوراً. «استخدام الصفحة المعتادة» يعيدك إلى الشكل المعتاد في أي وقت."
       },
       {
-        "text": "On your phone: My Shops > Website changes the theme, the order of the sections, which ones show, and their texts, and publishes. Pictures and featured products are added in the web editor. In Cave POS, Settings > Shop > Website opens it.",
-        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في Cave POS، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
+        "text": "On your phone: My Shops > Website changes the theme, the layout, the order of the sections, which ones show, and their texts, and publishes. Pictures and featured products are added in the web editor. In Cave POS, Settings > Shop > Website opens it.",
+        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة والتصميم وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في Cave POS، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
       }
     ]
+  },
+  {
+    "slug": "time-limited-offers",
+    "category": "online-shop",
+    "title": "Time-limited offers",
+    "titleAr": "عروض محدودة الوقت",
+    "summary": "Give a discount an end date: your shop page shows a countdown, and the price goes back on its own.",
+    "summaryAr": "حدّد موعداً لانتهاء الخصم: تعرض صفحة متجرك عداً تنازلياً، ويعود السعر تلقائياً.",
+    "steps": [
+      {
+        "text": "Open Products and edit the product (plans with time-limited offers).",
+        "textAr": "افتح «المنتجات» وعدّل المنتج (الباقات التي تشمل العروض محدودة الوقت)."
+      },
+      {
+        "text": "Tick Has Discount and enter the sale price. It must be lower than the regular price.",
+        "textAr": "فعّل «يوجد تخفيض» وأدخل سعر الخصم. يجب أن يكون أقل من السعر العادي."
+      },
+      {
+        "text": "Under Offer ends, pick the date and time the offer stops, then save. Leave it empty for a discount with no end.",
+        "textAr": "في «ينتهي العرض في» اختر تاريخ ووقت انتهاء العرض، ثم احفظ. اتركه فارغاً لخصم بلا نهاية."
+      },
+      {
+        "text": "Customers see the sale price, the old price crossed out and \"Ends in 2d 4h\" on the product. It also shows in the Deals section of your page.",
+        "textAr": "يرى الزبائن سعر الخصم والسعر القديم مشطوباً و«ينتهي خلال ٢ يوم ٤ س» على المنتج. ويظهر أيضاً في قسم «العروض» في صفحتك."
+      },
+      {
+        "text": "When the time comes, the regular price comes back by itself: on your page, in the cart and in Whish Pay payments. Nothing to switch off.",
+        "textAr": "عند حلول الموعد يعود السعر العادي تلقائياً: في صفحتك وفي السلة وفي دفعات Whish Pay. لا حاجة لإيقاف أي شيء."
+      },
+      {
+        "text": "On your phone: My Shops > Products > edit a product > Offer ends.",
+        "textAr": "على هاتفك: «متاجري» > «المنتجات» > عدّل منتجاً > «ينتهي العرض»."
+      }
+    ],
+    "order": 32,
+    "isPublished": true
+  },
+  {
+    "slug": "back-in-stock-requests",
+    "category": "online-shop",
+    "title": "Tell customers when a product is back",
+    "titleAr": "أبلغ الزبائن عند عودة المنتج",
+    "summary": "Customers ask to hear when a sold-out product is back; you tell them on WhatsApp in one tap.",
+    "summaryAr": "يطلب الزبائن إبلاغهم عند عودة منتج نفد، وتبلغهم على واتساب بلمسة واحدة.",
+    "steps": [
+      {
+        "text": "On plans with back-in-stock requests, a sold-out product on your shop page shows Notify me instead of Add to cart. A product is sold out when its stock is 0 (with stock tracking on) or when you mark it unavailable.",
+        "textAr": "في الباقات التي تشمل طلبات التوفّر، يعرض المنتج النافد في صفحة متجرك زر «أبلغني» بدل «أضف إلى السلة». يكون المنتج نافداً عندما يصبح مخزونه ٠ (مع تتبّع المخزون) أو عندما تجعله غير متوفّر."
+      },
+      {
+        "text": "The customer leaves their name and WhatsApp number. Asking twice for the same product changes nothing.",
+        "textAr": "يترك الزبون اسمه ورقم واتساب. الطلب مرتين للمنتج نفسه لا يغيّر شيئاً."
+      },
+      {
+        "text": "Open Waiting customers in your shop console to see who is waiting, by product. A product that's back shows Back in stock.",
+        "textAr": "افتح «زبائن بالانتظار» في لوحة متجرك لترى من ينتظر، حسب المنتج. المنتج الذي عاد يظهر عليه «عاد متوفّراً»."
+      },
+      {
+        "text": "Restock it (raise its stock or mark it available), then press Tell next to each customer. WhatsApp opens with a ready message, in the customer's language, with a link to the product. They're marked as told.",
+        "textAr": "أعد تعبئته (ارفع مخزونه أو اجعله متوفّراً)، ثم اضغط «أبلغ» بجانب كل زبون. يفتح واتساب برسالة جاهزة بلغة الزبون مع رابط المنتج. ويُعلَّم أنه تم إبلاغه."
+      },
+      {
+        "text": "Delete a request you don't need. Show customers already told lists the ones you've messaged.",
+        "textAr": "احذف أي طلب لا تحتاجه. «إظهار الزبائن الذين تم إبلاغهم» يعرض من راسلتهم."
+      },
+      {
+        "text": "On your phone: My Shops > Waiting customers does the same.",
+        "textAr": "على هاتفك: «متاجري» > «زبائن بالانتظار» يقوم بالأمر نفسه."
+      }
+    ],
+    "order": 33,
+    "isPublished": true
+  },
+  {
+    "slug": "order-tracking",
+    "category": "orders-payments",
+    "title": "Let customers track their order",
+    "titleAr": "دع زبائنك يتتبّعون طلبهم",
+    "summary": "Each order from your shop page comes with a private link where the customer sees where their order is.",
+    "summaryAr": "كل طلب من صفحة متجرك يأتي مع رابط خاص يرى فيه الزبون أين وصل طلبه.",
+    "steps": [
+      {
+        "text": "On plans with order tracking, every order sent from your shop page ends with \"Track this order\" and a private link. It's in the customer's WhatsApp chat, so they can open it anytime. No account needed.",
+        "textAr": "في الباقات التي تشمل تتبّع الطلبات، تنتهي كل رسالة طلب من صفحة متجرك بـ«تتبّع هذا الطلب» ورابط خاص. يبقى في محادثة واتساب الزبون فيفتحه متى شاء، دون حساب."
+      },
+      {
+        "text": "The link shows the order's progress: received, confirmed, being prepared, on its way (or ready for pickup), delivered. It also lists the items and total, and a button to message you.",
+        "textAr": "يعرض الرابط تقدّم الطلب: تم الاستلام، تم التأكيد، قيد التحضير، في الطريق (أو جاهز للاستلام)، تم التوصيل. ويعرض المنتجات والمجموع وزراً لمراسلتك."
+      },
+      {
+        "text": "Move the order along as you work: in Orders, open the order's menu (⋮) and choose Confirm, Start preparing, Mark ready, then Mark delivered. Restaurants with table ordering can also use the Kitchen board.",
+        "textAr": "حرّك الطلب أثناء العمل: في «الطلبات» افتح قائمة الطلب (⋮) واختر «تأكيد» ثم «بدء التحضير» ثم «جاهز للتسليم» ثم «تم التسليم». المطاعم التي تستخدم الطلب من الطاولة يمكنها استخدام لوحة المطبخ أيضاً."
+      },
+      {
+        "text": "The customer's page updates by itself within seconds. Once delivered, it offers Rate your order.",
+        "textAr": "تتحدّث صفحة الزبون تلقائياً خلال ثوانٍ. وبعد التوصيل تعرض «قيّم طلبك»."
+      },
+      {
+        "text": "A customer who comes back to your shop within 3 days sees a Track your order button.",
+        "textAr": "الزبون الذي يعود إلى متجرك خلال ٣ أيام يرى زر «تتبّع طلبك»."
+      },
+      {
+        "text": "On your phone: My Shops > Orders, open an order and use the button at the bottom (Confirm, Start preparing, Mark ready, Mark delivered).",
+        "textAr": "على هاتفك: «متاجري» > «الطلبات الواردة»، افتح الطلب واستخدم الزر في الأسفل (تأكيد، بدء التحضير، جاهز للتسليم، تم التسليم)."
+      }
+    ],
+    "order": 34,
+    "isPublished": true
+  },
+  {
+    "slug": "sales-funnel",
+    "category": "online-shop",
+    "title": "See where visitors drop off",
+    "titleAr": "اعرف أين يتوقف الزوار",
+    "summary": "The sales funnel shows how many visitors open a product, add to the cart and send an order.",
+    "summaryAr": "يعرض مسار المبيعات كم من الزوار يفتحون منتجاً ويضيفون إلى السلة ويرسلون طلباً.",
+    "steps": [
+      {
+        "text": "Open your Dashboard. On plans with the sales funnel, the Sales funnel card shows the last 30 days.",
+        "textAr": "افتح «لوحة التحكم». في الباقات التي تشمل مسار المبيعات، تعرض بطاقة «مسار المبيعات» آخر ٣٠ يوماً."
+      },
+      {
+        "text": "It counts people, once a day each: Visitors, then those who Opened a product, Added to cart and Sent an order. Your own previews aren't counted.",
+        "textAr": "يحسب الأشخاص، مرة واحدة يومياً لكل منهم: الزوار، ثم من فتحوا منتجاً، وأضافوا إلى السلة، وأرسلوا طلباً. معايناتك أنت لا تُحسب."
+      },
+      {
+        "text": "Each step shows its share of the step before. The step that loses the most people is highlighted, with a tip on what to try.",
+        "textAr": "تعرض كل خطوة نسبتها من الخطوة السابقة. الخطوة التي يُفقد فيها أكثر الناس تُبرَز مع نصيحة لما يمكن تجربته."
+      },
+      {
+        "text": "Change one thing at a time (a clearer banner, better pictures, a lower price) and watch the funnel over the next weeks.",
+        "textAr": "غيّر شيئاً واحداً في كل مرة (واجهة أوضح، صور أفضل، سعر أقل) وراقب المسار في الأسابيع التالية."
+      },
+      {
+        "text": "On your phone: My Shops > Analytics shows the same funnel.",
+        "textAr": "على هاتفك: «متاجري» > «التحليلات» يعرض المسار نفسه."
+      }
+    ],
+    "order": 35,
+    "isPublished": true
   }
 ]
