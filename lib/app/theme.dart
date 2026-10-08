@@ -191,6 +191,10 @@ class PosTheme {
     final radiusMd = BorderRadius.circular(CaveTokens.radiusMd);
     final buttonShape = RoundedRectangleBorder(borderRadius: radiusMd);
     const buttonPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
+    // Every style below starts from the text theme, so it takes the app's
+    // font (and the one the owner picks) instead of the platform default.
+    TextStyle ts(double size, FontWeight weight, Color color, {double? height}) =>
+        (textTheme.bodyMedium ?? const TextStyle()).copyWith(fontSize: size, fontWeight: weight, color: color, height: height);
     // From the text theme, so buttons use the app's font (and the owner's).
     final buttonText = (textTheme.labelLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w600, fontSize: 14);
 
@@ -222,8 +226,8 @@ class PosTheme {
         selectedColor: tint,
         side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-        labelStyle: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 13),
-        secondaryLabelStyle: TextStyle(color: dark ? _lighten(brand, 0.2) : brandStrong, fontWeight: FontWeight.w600),
+        labelStyle: ts(13, FontWeight.w600, text),
+        secondaryLabelStyle: ts(13, FontWeight.w600, dark ? _lighten(brand, 0.2) : brandStrong),
         checkmarkColor: dark ? _lighten(brand, 0.2) : brandStrong,
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -277,7 +281,7 @@ class PosTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: dark ? CaveTokens.gray700 : CaveTokens.gray800,
-        contentTextStyle: const TextStyle(color: Colors.white),
+        contentTextStyle: ts(14, FontWeight.w400, Colors.white),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
       ),
@@ -287,8 +291,8 @@ class PosTheme {
         fillColor: surface,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        hintStyle: TextStyle(color: dark ? CaveTokens.gray500 : CaveTokens.gray400),
-        labelStyle: TextStyle(color: textMuted),
+        hintStyle: ts(14, FontWeight.w400, dark ? CaveTokens.gray500 : CaveTokens.gray400),
+        labelStyle: ts(14, FontWeight.w400, textMuted),
         border: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300)),
         enabledBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: dark ? CaveTokens.gray600 : CaveTokens.gray300)),
         focusedBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: brand, width: 1.6)),
@@ -297,8 +301,8 @@ class PosTheme {
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(surfaceAlt),
-        headingTextStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textMuted),
-        dataTextStyle: TextStyle(fontSize: 14, color: text),
+        headingTextStyle: ts(13, FontWeight.w600, textMuted),
+        dataTextStyle: ts(14, FontWeight.w400, text),
         dividerThickness: 1,
         horizontalMargin: 16,
         headingRowHeight: 44,
@@ -338,8 +342,8 @@ class PosTheme {
         unselectedLabelColor: textMuted,
         indicatorColor: brand,
         dividerColor: border,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+        labelStyle: ts(14, FontWeight.w600, text),
+        unselectedLabelStyle: ts(14, FontWeight.w500, textMuted),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
@@ -370,7 +374,7 @@ class PosTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(color: CaveTokens.gray800, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
-        textStyle: const TextStyle(color: Colors.white, fontSize: 12),
+        textStyle: ts(12, FontWeight.w400, Colors.white),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
       dialogTheme: DialogThemeData(
@@ -379,7 +383,7 @@ class PosTheme {
         elevation: 12,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CaveTokens.radiusXl)),
         titleTextStyle: textTheme.titleLarge,
-        contentTextStyle: TextStyle(color: textMuted, fontSize: 14, height: 1.5),
+        contentTextStyle: ts(14, FontWeight.w400, textMuted, height: 1.5),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,

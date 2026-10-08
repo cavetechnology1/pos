@@ -186,12 +186,20 @@ void main() {
     final items = [
       ['Espresso', 2.5, 0], ['Flat White', 3.5, 0], ['Spanish Latte', 4.0, 0], ['Cappuccino', 3.5, 0],
       ['Butter Croissant', 2.5, 1], ["Za'atar Croissant", 3.0, 1], ['Cinnamon Roll', 3.0, 1],
-      ['Iced Latte', 4.0, 2], ['Lemon & Mint', 3.5, 2], ['Fresh Orange Juice', 4.5, 2],
+      ['Iced Latte', 4.0, 2], ['Lemon & Mint', 3.5, 2], ['Caramel Iced Latte', 4.5, 2],
+    ];
+    const pictures = [
+      'cafe/espresso.jpg', 'cafe/flat-white.jpg', 'cafe/spanish-latte.jpg', 'cafe/flat-white.jpg',
+      'cafe/croissant.jpg', 'cafe/zaatar-croissant.jpg', 'cafe/cinnamon-roll.jpg',
+      'cafe/iced-latte.jpg', 'cafe/lemon-mint.jpg', 'cafe/iced-latte.jpg',
     ];
     for (var i = 0; i < items.length; i++) {
       await db.insert('products', {
         'name': items[i][0], 'sku': 'SKU$i', 'barcode': '100$i', 'sell_price': items[i][1],
         'cost_price': (items[i][1] as double) * 0.4, 'stock_qty': 12 + i * 3, 'category_id': cats[items[i][2] as int],
+        // Real pictures when IMAGES points at the demo shops' pictures.
+        if (Platform.environment['IMAGES'] != null && pictures[i] != null)
+          'image_path': '${Platform.environment['IMAGES']}/${pictures[i]}',
       });
     }
     await _loadFonts();
@@ -206,8 +214,8 @@ void main() {
     for (final lang in ['en', 'ar', 'en-dark']) {
       testWidgets('$page $lang', (tester) async {
         const size = Size(1440, 900);
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = double.tryParse(Platform.environment['DPR'] ?? '') ?? 1;
+        tester.view.physicalSize = size * tester.view.devicePixelRatio;
         addTearDown(tester.view.reset);
         final key = GlobalKey();
         final dark = lang.endsWith('dark');
@@ -316,7 +324,7 @@ void main() {
         final boundary =
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1);
+          final image = await boundary.toImage(pixelRatio: tester.view.devicePixelRatio);
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
           File(
             '$out/$page-$lang.png',
