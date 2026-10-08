@@ -30,6 +30,8 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/settings_screen.dart';
+import 'package:cave_pos/features/sales/online_orders_panel.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart' show OnlineOrder;
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -245,7 +247,43 @@ void main() {
               cloudSyncLinkedShopNameProvider.overrideWith(
                 (_) async => 'Corner Shop',
               ),
-              cloudSyncEnabledProvider.overrideWith((_) async => false),
+              // ONLINE=1: a linked shop with online orders waiting.
+              cloudSyncEnabledProvider.overrideWith(
+                (_) async => Platform.environment['ONLINE'] == '1',
+              ),
+              onlineOrdersLoaderProvider.overrideWithValue(
+                () async => [
+                  OnlineOrder(
+                    id: 'o1',
+                    number: 'INV-2026-00041',
+                    status: 'pending',
+                    orderType: 'delivery',
+                    customerName: 'Rana Haddad',
+                    createdAt: DateTime(2026, 10, 8, 12, 5),
+                    total: 12.5,
+                    currency: 'USD',
+                    note: 'Delivery • Location: Achrafieh, near the church',
+                    items: [
+                      (name: 'Caramel Iced Latte', nameAr: 'آيس لاتيه بالكراميل', qty: 2, total: 9),
+                      (name: 'Butter Croissant', nameAr: 'كرواسون بالزبدة', qty: 1, total: 2.5),
+                    ],
+                  ),
+                  OnlineOrder(
+                    id: 'o2',
+                    number: 'INV-2026-00040',
+                    status: 'preparing',
+                    orderType: 'takeaway',
+                    customerName: 'Karim',
+                    createdAt: DateTime(2026, 10, 8, 11, 50),
+                    total: 7,
+                    currency: 'USD',
+                    paid: true,
+                    items: [
+                      (name: 'Flat White', nameAr: 'فلات وايت', qty: 2, total: 7),
+                    ],
+                  ),
+                ],
+              ),
               cloudSyncPosSyncEnabledProvider.overrideWith((_) async => true),
               isOnlineProvider.overrideWith((_) => Stream.value(true)),
               silentUpdateCheckProvider.overrideWith((ref) async => null),

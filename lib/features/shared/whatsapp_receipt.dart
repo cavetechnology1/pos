@@ -10,6 +10,8 @@ import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 
+const shopsWebUrl = 'https://shops.cave.technology';
+
 /// Sends a sale's receipt on WhatsApp: asks for the number (the customer's,
 /// when the sale has one), then opens WhatsApp (app or web) with the
 /// receipt typed in - the cashier just presses send. Includes the
@@ -101,7 +103,28 @@ Future<void> sendReceiptOnWhatsApp(
     change: change,
     due: sale.dueAmount,
     money: (v) => money(v),
-    reviewLink: await ReviewLink.linkForSale(sale.id, sale.createdAt),
+    // An order from the shop page has its own code; this computer's sales
+    // get theirs from the sale.
+    reviewLink:
+        sale.reviewToken != null
+            ? '$shopsWebUrl/review/${sale.reviewToken}'
+            : await ReviewLink.linkForSale(sale.id, sale.createdAt),
+    // An online order still on its way: where to follow it (plans with
+    // order tracking).
+    trackLink:
+        sale.isOnline &&
+                sale.reviewToken != null &&
+                !const ['delivered', 'cancelled'].contains(
+                  sale.fulfillmentStatus,
+                ) &&
+                (ref
+                        .read(licenseStatusProvider)
+                        .valueOrNull
+                        ?.license
+                        ?.hasFeature('ORDER_TRACKING') ??
+                    false)
+            ? '$shopsWebUrl/track/${sale.reviewToken}'
+            : null,
     loyalty:
         settings.enabled && card != null
             ? ReceiptLoyalty(

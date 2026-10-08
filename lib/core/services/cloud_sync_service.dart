@@ -3984,6 +3984,26 @@ class CloudSyncService {
     }
   }
 
+  /// Payments taken on any order (dues) that haven't reached the cloud.
+  Future<int> retryPendingDuePayments() async {
+    if (!await isSyncEnabled()) return 0;
+    final rows = await _db.db.rawQuery(
+      "SELECT id, order_id, amount, method, user_id FROM due_payments WHERE sync_status = 'pending' ORDER BY id LIMIT 50",
+    );
+    var pushed = 0;
+    for (final r in rows) {
+      final ok = await pushDuePaymentToCloud(
+        orderId: r['order_id'] as int,
+        localPaymentId: r['id'] as int,
+        amount: (r['amount'] as num).toDouble(),
+        method: r['method'] as String? ?? 'cash',
+        userId: r['user_id'] as int? ?? 1,
+      );
+      if (ok) pushed++;
+    }
+    return pushed;
+  }
+
   /// Retries all orders with [sync_status = 'pending'].
   Future<CloudSyncResult> retryPendingOrders({
     SyncProgressCallback? onProgress,
@@ -4462,6 +4482,8 @@ class CloudSyncService {
           'due_amount',
           'total_amount',
           'status',
+          'source',
+          'cloud_id',
         ],
         where: 'id = ?',
         whereArgs: [orderId],
@@ -4470,16 +4492,36 @@ class CloudSyncService {
       if (orderRows.isEmpty) return false;
       final order = orderRows.first;
 
-      final createdAt = order['created_at'] as String? ?? '';
-      final digits =
-          createdAt.codeUnits
-              .where((c) => c >= 48 && c <= 57)
-              .map(String.fromCharCode)
-              .join();
-      final docId = 'pos_${orderId}_$digits';
+      // An order that came from the cloud (shop page, phone) is updated in
+      // its own document; this computer's sales live at pos_{id}_{date}.
+      final cloudId = order['cloud_id'] as String?;
+      final String docId;
+      if (order['source'] == 'web' && cloudId != null && cloudId.isNotEmpty) {
+        docId = cloudId;
+      } else {
+        final createdAt = order['created_at'] as String? ?? '';
+        final digits =
+            createdAt.codeUnits
+                .where((c) => c >= 48 && c <= 57)
+                .map(String.fromCharCode)
+                .join();
+        docId = 'pos_${orderId}_$digits';
+      }
 
+      Future<void> done() => _db.db.update(
+        'due_payments',
+        {'sync_status': 'synced'},
+        where: 'id = ?',
+        whereArgs: [localPaymentId],
+      );
       final existing = await _getDoc('orders/$docId', token);
-      if (existing == null) return false; // order was never pushed yet
+      if (existing == null) {
+        // A till sale not pushed yet: its push carries the payment (it
+        // sends the order's paid and due amounts as they are now). A cloud
+        // order that's gone has nothing left to update.
+        await done();
+        return true;
+      }
 
       final paidAmount = (order['paid_amount'] as num?)?.toDouble() ?? 0;
       final dueAmount = (order['due_amount'] as num?)?.toDouble() ?? 0;
@@ -4489,10 +4531,18 @@ class CloudSyncService {
 
       final existingPayments =
           (existing['payments']?['arrayValue']?['values'] as List?) ?? [];
+      // Already there (a retry after a lost answer): nothing to add.
+      final paymentKey = 'pos_$localPaymentId';
+      if (existingPayments.any(
+        (p) => (p as Map)['mapValue']?['fields']?['id']?['stringValue'] == paymentKey,
+      )) {
+        await done();
+        return true;
+      }
       final newPayment = {
         'mapValue': {
           'fields': {
-            'id': {'stringValue': 'pos_$localPaymentId'},
+            'id': {'stringValue': paymentKey},
             'amount': {'doubleValue': amount},
             'method': {'stringValue': method},
             'paidAt': {'timestampValue': now},
@@ -4636,7 +4686,12 @@ class CloudSyncService {
               .toList();
 
       int count = 0;
-      final lastSync = await getLastOrderSync();
+      // Orders copied before they kept their progress and type are read
+      // again once, in full.
+      final older = await _db.db.rawQuery(
+        "SELECT 1 FROM orders WHERE source = 'web' AND origin IS NULL LIMIT 1",
+      );
+      final lastSync = older.isEmpty ? await getLastOrderSync() : null;
 
       for (int i = 0; i < docs.length; i++) {
         final doc = docs[i];
@@ -4701,6 +4756,13 @@ class CloudSyncService {
 
         final notes = _getString(fields['notes']);
         final customerName = _getString(fields['customerName']);
+        final orderType =
+            _getString(fields['orderType']) ??
+            (RegExp(r'(^|\W)Delivery').hasMatch(notes ?? '')
+                ? 'delivery'
+                : RegExp(r'(^|\W)Pickup').hasMatch(notes ?? '')
+                ? 'takeaway'
+                : null);
 
         final orderData = <String, Object?>{
           'receipt_number': invoiceId,
@@ -4723,6 +4785,12 @@ class CloudSyncService {
           'source': 'web',
           'updated_at': updatedAtStr,
           'created_at': dateStr,
+          'fulfillment_status': _getString(fields['fulfillmentStatus']),
+          'order_type': orderType,
+          'origin': source,
+          'customer_phone': _getString(fields['customerPhone']),
+          'review_token': _getString(fields['reviewToken']),
+          'table_number': _getString(fields['tableNumber']),
         };
 
         if (existing.isEmpty) {
@@ -4732,6 +4800,20 @@ class CloudSyncService {
         } else {
           final localId = existing.first['id'] as int;
           orderData.remove('receipt_number'); // don't change the receipt number
+          // A payment taken here that hasn't reached the cloud yet: keep
+          // this computer's amounts until it has.
+          final waiting = await _db.db.query(
+            'due_payments',
+            columns: ['id'],
+            where: "order_id = ? AND sync_status = 'pending'",
+            whereArgs: [localId],
+            limit: 1,
+          );
+          if (waiting.isNotEmpty) {
+            for (final k in ['paid_amount', 'due_amount', 'status']) {
+              orderData.remove(k);
+            }
+          }
           await _db.db.update(
             'orders',
             orderData,

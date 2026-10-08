@@ -620,6 +620,11 @@ class OrderEntity {
     this.tableNumber,
     this.serviceCharge = 0,
     this.serviceChargePercent = 0,
+    this.fulfillmentStatus,
+    this.orderType,
+    this.origin,
+    this.customerPhone,
+    this.reviewToken,
   });
 
   final int id;
@@ -654,6 +659,24 @@ class OrderEntity {
   final double serviceCharge;
   final double serviceChargePercent;
 
+  /// An online order's progress: pending, confirmed, preparing, ready,
+  /// delivered or cancelled (null for till sales).
+  final String? fulfillmentStatus;
+
+  /// 'delivery' | 'takeaway' | 'dineIn' for online orders.
+  final String? orderType;
+
+  /// Where a cloud order came from: 'web-whatsapp', 'web-table',
+  /// 'mobile-pos'... (null for this computer's sales).
+  final String? origin;
+  final String? customerPhone;
+
+  /// The order's private code (review and tracking links).
+  final String? reviewToken;
+
+  /// Placed by a customer on the shop page (it has a progress to follow).
+  bool get isOnline => origin == 'web-whatsapp' || origin == 'web-table';
+
   factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
     receiptNumber: map['receipt_number'] as String,
@@ -681,6 +704,11 @@ class OrderEntity {
     serviceCharge: (map['service_charge'] as num?)?.toDouble() ?? 0,
     serviceChargePercent:
         (map['service_charge_percent'] as num?)?.toDouble() ?? 0,
+    fulfillmentStatus: map['fulfillment_status'] as String?,
+    orderType: map['order_type'] as String?,
+    origin: map['origin'] as String?,
+    customerPhone: map['customer_phone'] as String?,
+    reviewToken: map['review_token'] as String?,
   );
 
   Map<String, Object?> toMap() => {

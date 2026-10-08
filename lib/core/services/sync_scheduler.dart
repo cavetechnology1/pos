@@ -71,6 +71,7 @@ class SyncScheduler {
     _pushInFlight = true;
     try {
       await _cloudSync.retryPendingOrders();
+      await _cloudSync.retryPendingDuePayments();
       await _cloudSync.pushAllLocalProductEdits();
       await _cloudSync.pushAllLocalCustomerEdits();
       await _cloudSync.pushAllLocalCategoryEdits();

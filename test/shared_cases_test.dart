@@ -28,6 +28,25 @@ void main() {
     }
   });
 
+  test('order update messages', () {
+    for (final c in cases['orderUpdate'] as List) {
+      final i = c['input'] as Map<String, dynamic>;
+      expect(
+        orderUpdateText(
+          arabic: i['lang'] == 'ar',
+          name: i['name'] as String? ?? '',
+          number: i['number'] as String? ?? '',
+          shopName: i['shopName'] as String? ?? '',
+          status: i['status'] as String,
+          orderType: i['orderType'] as String?,
+          trackLink: i['trackLink'] as String?,
+          reviewLink: i['reviewLink'] as String?,
+        ),
+        c['text'],
+      );
+    }
+  });
+
   test('phone keys', () {
     for (final c in cases['phoneKey'] as List) {
       expect(phoneKey(c[0] as String), c[1], reason: c[0] as String);
@@ -76,6 +95,7 @@ void main() {
                   link: loyalty['link'] as String?,
                 ),
         reviewLink: i['reviewLink'] as String?,
+        trackLink: i['trackLink'] as String?,
       );
       for (final s in c['contains'] as List) {
         expect(text, contains(s));

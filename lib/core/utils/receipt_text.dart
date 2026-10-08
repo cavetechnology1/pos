@@ -48,6 +48,7 @@ String receiptText({
   required String Function(double) money,
   ReceiptLoyalty? loyalty,
   String? reviewLink,
+  String? trackLink,
 }) {
   final l = arabic ? _ar : _en;
   final lines = <String>[
@@ -91,6 +92,11 @@ String receiptText({
     }
     if (loyalty.link != null) lines.add('${l['card']}: ${loyalty.link}');
   }
+  if (trackLink != null) {
+    lines
+      ..add('')
+      ..add('${l['track']}: $trackLink');
+  }
   if (reviewLink != null) {
     lines
       ..add('')
@@ -112,6 +118,7 @@ const _en = {
   'due': 'Still to pay',
   'stamps': 'Stamps',
   'card': 'Your card',
+  'track': 'Track your order',
   'rate': 'How was it? Rate us',
   'thanks': 'Thank you!',
 };
@@ -126,6 +133,7 @@ const _ar = {
   'due': 'المتبقي للدفع',
   'stamps': 'الأختام',
   'card': 'بطاقتك',
+  'track': 'تتبّع طلبك',
   'rate': 'كيف كانت تجربتك؟ قيّمنا',
   'thanks': 'شكراً لك!',
 };
@@ -157,3 +165,74 @@ String whatsappNumber(String? phone) {
 }
 
 const loyaltyCardBaseUrl = 'https://shops.cave.technology/card/';
+
+const _update = {
+  'en': {
+    'confirmed': '{shop} confirmed your order {n}.',
+    'preparing': 'your order {n} from {shop} is being prepared.',
+    'onTheWay': 'your order {n} from {shop} is on its way.',
+    'readyPickup': 'your order {n} from {shop} is ready for pickup.',
+    'ready': 'your order {n} from {shop} is ready.',
+    'delivered': 'thank you for your order {n} from {shop}!',
+    'cancelled':
+        'your order {n} from {shop} was cancelled. Reply here if you have a question.',
+    'follow': 'Follow it here',
+    'rate': 'How was it? Rate us',
+  },
+  'ar': {
+    'confirmed': 'أكّد {shop} طلبك {n}.',
+    'preparing': 'طلبك {n} من {shop} قيد التحضير.',
+    'onTheWay': 'طلبك {n} من {shop} في الطريق إليك.',
+    'readyPickup': 'طلبك {n} من {shop} جاهز للاستلام.',
+    'ready': 'طلبك {n} من {shop} جاهز.',
+    'delivered': 'شكراً لطلبك {n} من {shop}!',
+    'cancelled': 'تم إلغاء طلبك {n} من {shop}. أجبنا هنا إن كان لديك سؤال.',
+    'follow': 'تابعه من هنا',
+    'rate': 'كيف كانت تجربتك؟ قيّمنا',
+  },
+};
+
+/// The message to a customer when their online order moves along (or is
+/// cancelled) - the same as the web's orderUpdateText. Empty for a status
+/// with nothing to tell.
+String orderUpdateText({
+  required bool arabic,
+  String name = '',
+  String number = '',
+  String shopName = '',
+  required String status,
+  String? orderType,
+  String? trackLink,
+  String? reviewLink,
+}) {
+  final l = _update[arabic ? 'ar' : 'en']!;
+  final key =
+      status == 'ready'
+          ? (orderType == 'delivery'
+              ? 'onTheWay'
+              : orderType == 'takeaway'
+              ? 'readyPickup'
+              : 'ready')
+          : status;
+  final say = l[key];
+  if (say == null || key == 'follow' || key == 'rate') return '';
+  var first = name.trim().split(RegExp(r'\s+')).first;
+  if (RegExp(r'^walk-?in', caseSensitive: false).hasMatch(first)) first = '';
+  final hi =
+      arabic
+          ? (first.isEmpty ? 'مرحباً،' : 'مرحباً $first،')
+          : (first.isEmpty ? 'Hello,' : 'Hi $first,');
+  final lines = [
+    '$hi ${say.replaceAll('{n}', number).replaceAll('{shop}', shopName)}'
+        .replaceAll(RegExp(' +'), ' ')
+        .trim(),
+  ];
+  if (status == 'delivered' && reviewLink != null) {
+    lines.add('${l['rate']}: $reviewLink');
+  } else if (status != 'cancelled' &&
+      status != 'delivered' &&
+      trackLink != null) {
+    lines.add('${l['follow']}: $trackLink');
+  }
+  return lines.join('\n');
+}

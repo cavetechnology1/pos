@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 20,
+        version: 21,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -250,6 +250,11 @@ class AppDatabase {
         table_number    TEXT,
         service_charge  REAL    NOT NULL DEFAULT 0,
         service_charge_percent REAL NOT NULL DEFAULT 0,
+        fulfillment_status TEXT,
+        order_type      TEXT,
+        origin          TEXT,
+        customer_phone  TEXT,
+        review_token    TEXT,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (customer_id) REFERENCES customers(id),
         FOREIGN KEY (user_id)     REFERENCES users(id)
@@ -328,6 +333,7 @@ class AppDatabase {
         method   TEXT    NOT NULL DEFAULT 'cash',
         paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
         user_id  INTEGER NOT NULL,
+        sync_status TEXT NOT NULL DEFAULT 'pending',
         FOREIGN KEY (order_id) REFERENCES orders(id),
         FOREIGN KEY (user_id)  REFERENCES users(id)
       )
@@ -739,6 +745,25 @@ class AppDatabase {
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
       } catch (_) {}
+    }
+
+    if (oldVersion < 21) {
+      // Online orders kept with their progress (received -> delivered),
+      // type, where they came from, the customer's phone and tracking
+      // code; and payments on any order retried until they reach the
+      // cloud (they used to be tried once).
+      for (final sql in [
+        'ALTER TABLE orders ADD COLUMN fulfillment_status TEXT',
+        'ALTER TABLE orders ADD COLUMN order_type TEXT',
+        'ALTER TABLE orders ADD COLUMN origin TEXT',
+        'ALTER TABLE orders ADD COLUMN customer_phone TEXT',
+        'ALTER TABLE orders ADD COLUMN review_token TEXT',
+        "ALTER TABLE due_payments ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'",
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {}
+      }
     }
 
     if (oldVersion < 20) {

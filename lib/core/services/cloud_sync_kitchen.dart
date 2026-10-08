@@ -27,11 +27,171 @@ class KitchenOrderToPrint {
   final String? note;
 }
 
+
+/// An open order placed online (shop page, table QR code, a waiter's
+/// phone): what the Orders screen's Online tab shows and moves along.
+class OnlineOrder {
+  const OnlineOrder({
+    required this.id,
+    required this.status,
+    required this.createdAt,
+    required this.items,
+    required this.total,
+    required this.currency,
+    this.number,
+    this.source,
+    this.orderType,
+    this.customerName,
+    this.customerPhone,
+    this.lang,
+    this.reviewToken,
+    this.table,
+    this.note,
+    this.paid = false,
+  });
+  final String id;
+  final String status;
+  final DateTime createdAt;
+  final List<({String name, String nameAr, double qty, double total})> items;
+  final double total;
+  final String currency;
+  final String? number;
+  final String? source;
+  final String? orderType;
+  final String? customerName;
+  final String? customerPhone;
+  final String? lang;
+  final String? reviewToken;
+  final String? table;
+  final String? note;
+  final bool paid;
+}
+
+/// The step after [current] in an online order's progress, or null.
+String? nextOnlineStatus(String current) {
+  const flow = ['pending', 'confirmed', 'preparing', 'ready', 'delivered'];
+  final i = flow.indexOf(current);
+  return i == -1 || i == flow.length - 1 ? null : flow[i + 1];
+}
+
 /// Kitchen printing for print-station tills: new orders (table QR,
 /// waiters' phones, online) are claimed with kitchenPrintedAt - a write
 /// that only succeeds on the version just read - so each prints once even
 /// with several print stations.
 extension CloudSyncKitchen on CloudSyncService {
+  /// Every open online order (received to ready), oldest first. Needs
+  /// internet; null when it can't be reached.
+  Future<List<OnlineOrder>?> fetchOpenOnlineOrders() async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return null;
+    final List<Map<String, dynamic>> docs;
+    try {
+      docs = await _runQuery({
+        'from': [
+          {'collectionId': 'orders'},
+        ],
+        'where': {
+          'compositeFilter': {
+            'op': 'AND',
+            'filters': [
+              CloudSyncService._whereEquals('shopId', shopId),
+              {
+                'fieldFilter': {
+                  'field': {'fieldPath': 'fulfillmentStatus'},
+                  'op': 'IN',
+                  'value': {
+                    'arrayValue': {
+                      'values': [
+                        for (final s in [
+                          'pending',
+                          'confirmed',
+                          'preparing',
+                          'ready',
+                        ])
+                          {'stringValue': s},
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      }, token: token);
+    } catch (_) {
+      return null;
+    }
+    final out = <OnlineOrder>[];
+    for (final d in docs) {
+      final f = decodeFirestoreFields(d['fields'] as Map<String, dynamic>?);
+      out.add(
+        OnlineOrder(
+          id: (d['name'] as String).split('/').last,
+          status: f['fulfillmentStatus'] as String? ?? 'pending',
+          createdAt:
+              ((f['createdAt'] as DateTime?) ??
+                      (f['saleDate'] as DateTime?) ??
+                      DateTime.now())
+                  .toLocal(),
+          number: f['invoiceId'] as String?,
+          source: f['source'] as String?,
+          orderType: f['orderType'] as String?,
+          customerName: f['customerName'] as String?,
+          customerPhone: f['customerPhone'] as String?,
+          lang: f['lang'] as String?,
+          reviewToken: f['reviewToken'] as String?,
+          table: f['tableNumber'] as String?,
+          note: f['notes'] as String?,
+          total: (f['totalAmount'] as num?)?.toDouble() ?? 0,
+          currency: f['currency'] as String? ?? 'USD',
+          paid: f['status'] == 'paid',
+          items: [
+            for (final raw in (f['items'] as List? ?? const []))
+              () {
+                final it = Map<String, dynamic>.from(raw as Map);
+                return (
+                  name: it['productName'] as String? ?? '',
+                  nameAr: it['productNameAr'] as String? ?? '',
+                  qty: (it['quantity'] as num?)?.toDouble() ?? 0,
+                  total: (it['total'] as num?)?.toDouble() ?? 0,
+                );
+              }(),
+          ],
+        ),
+      );
+    }
+    out.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return out;
+  }
+
+  /// Moves an online order along here and in the cloud, and keeps this
+  /// computer's copy (in the order history) in step.
+  Future<bool> moveOnlineOrder(String orderId, String status) async {
+    final ok = await setOrderFulfillment(orderId, status);
+    if (ok) {
+      await _db.db.update(
+        'orders',
+        {'fulfillment_status': status},
+        where: 'cloud_id = ?',
+        whereArgs: [orderId],
+      );
+    }
+    return ok;
+  }
+
+  /// A customer's phone from their cloud record (older orders don't carry it).
+  Future<String?> customerPhoneOf(String orderId) async {
+    final token = await _getValidToken();
+    if (token == null) return null;
+    final order = await _getDoc('orders/$orderId', token);
+    final customerId = _getString(order?['customerId']);
+    if (customerId == null || customerId.isEmpty) return null;
+    final c = await _getDoc('customers/$customerId', token);
+    if (c?['isWalkIn']?['booleanValue'] == true) return null;
+    return _getString(c?['phoneNumber']);
+  }
+
   /// Open orders placed since [since] that no till has printed yet.
   Future<List<KitchenOrderToPrint>> fetchOrdersToPrint(DateTime since) async {
     final token = await _getValidToken();
