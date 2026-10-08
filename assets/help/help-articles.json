@@ -622,6 +622,10 @@
     "summaryAr": "يمسح الزبائن رمز QR على طاولتهم ويطلبون من هاتفهم. تصل الطلبات إلى شاشة مطبخ مباشرة.",
     "steps": [
       {
+        "text": "Tables, the kitchen board and table QR orders come with plans that include Restaurant (see Subscription).",
+        "textAr": "الطاولات ولوحة المطبخ والطلب عبر رمز QR على الطاولة متوفّرة في الباقات التي تشمل «مطعم» (راجع «الاشتراك»)."
+      },
+      {
         "text": "Open Tables, turn on \"Ordering from the table\", add your tables (for example 1-12) and save. Then print the QR codes and put one on each table.",
         "textAr": "افتح «الطاولات»، شغّل «الطلب من الطاولة»، أضف طاولاتك (مثلاً 1-12) واحفظ. ثم اطبع رموز QR وضع واحداً على كل طاولة.",
         "imageUrl": "https://shops.cave.technology/help-images/tables-en.jpg",
@@ -655,10 +659,8 @@
     "summaryAr": "احتفظ بفاتورة مفتوحة لكل طاولة، اطبع تذاكر المطبخ، وادفع عند مغادرة الطاولة. يعمل بدون إنترنت.",
     "steps": [
       {
-        "text": "Open Tables in Cave POS (it appears for restaurants and cafés, or when table ordering is on). Tap a table to open its bill at the till.",
-        "textAr": "افتح «الطاولات» في Cave POS (تظهر للمطاعم والمقاهي، أو عند تشغيل الطلب من الطاولة). اضغط على طاولة لفتح فاتورتها على الصندوق.",
-        "imageUrl": "https://shops.cave.technology/help-images/desktop-tables-en.jpg",
-        "imageUrlAr": "https://shops.cave.technology/help-images/desktop-tables-ar.jpg"
+        "text": "Open Tables in Cave POS. It appears on plans that include Restaurant, for restaurants and cafés or when table ordering is on. Tap a table to open its bill at the till.",
+        "textAr": "افتح «الطاولات» في Cave POS. تظهر في الباقات التي تشمل «مطعم»، للمطاعم والمقاهي أو عند تشغيل الطلب من الطاولة. اضغط على طاولة لفتح فاتورتها على الصندوق."
       },
       {
         "text": "Add dishes as usual. Tap \"Kitchen\" to print a ticket with only the new items and a note (for example \"no onions\"). Choose the kitchen printer in Settings > Hardware.",
@@ -671,6 +673,10 @@
       {
         "text": "Orders customers send from a table's QR code appear at the top of Tables. Tap \"Add to bill & print\" to add them to that table's bill and print the ticket.",
         "textAr": "تظهر الطلبات التي يرسلها الزبائن من رمز QR على الطاولة في أعلى «الطاولات». اضغط «إضافة إلى الفاتورة وطباعة» لإضافتها إلى فاتورة الطاولة وطباعة التذكرة."
+      },
+      {
+        "text": "Without the Restaurant plan, bills already open on tables can still be closed; new tables and kitchen printing need the plan.",
+        "textAr": "دون باقة «مطعم» يمكن إغلاق الفواتير المفتوحة على الطاولات؛ الطاولات الجديدة وطباعة المطبخ تحتاج الباقة."
       }
     ]
   },
@@ -795,6 +801,10 @@
     "summary": "Notes on items, a service charge on table bills, tickets per kitchen station, automatic kitchen printing and split bills.",
     "summaryAr": "ملاحظات على الأصناف، رسم خدمة على فواتير الطاولات، بطاقات لكل قسم مطبخ، طباعة تلقائية في المطبخ وتقسيم الفاتورة.",
     "steps": [
+      {
+        "text": "Kitchen stations, service charge and kitchen printing are part of plans that include Restaurant.",
+        "textAr": "محطات المطبخ ورسوم الخدمة وطباعة المطبخ جزء من الباقات التي تشمل «مطعم»."
+      },
       {
         "text": "Tables (web or phone): set the service charge, quick notes like \"No onions\", and kitchen stations (for example Grill and Bar, each with its categories).",
         "textAr": "الطاولات (الويب أو الهاتف): حدّد رسم الخدمة، والملاحظات السريعة مثل «بدون بصل»، وأقسام المطبخ (مثلاً المشاوي والبار، ولكل منها فئاته)."
@@ -976,6 +986,10 @@
         "textAr": "حرّك الطلب أثناء العمل: في «الطلبات» افتح قائمة الطلب (⋮) واختر «تأكيد» ثم «بدء التحضير» ثم «جاهز للتسليم» ثم «تم التسليم». المطاعم التي تستخدم الطلب من الطاولة يمكنها استخدام لوحة المطبخ أيضاً."
       },
       {
+        "text": "After each step, press Tell the customer: WhatsApp opens with a message in the customer's language (\"your order is on its way\") and their tracking link. The order menu (⋮) has Tell the customer too.",
+        "textAr": "بعد كل خطوة اضغط «أبلغ الزبون»: يفتح واتساب برسالة بلغة الزبون («طلبك في الطريق إليك») مع رابط التتبّع. وتجده أيضاً في قائمة الطلب (⋮)."
+      },
+      {
         "text": "The customer's page updates by itself within seconds. Once delivered, it offers Rate your order.",
         "textAr": "تتحدّث صفحة الزبون تلقائياً خلال ثوانٍ. وبعد التوصيل تعرض «قيّم طلبك»."
       },
@@ -986,6 +1000,10 @@
       {
         "text": "On your phone: My Shops > Orders, open an order and use the button at the bottom (Confirm, Start preparing, Mark ready, Mark delivered).",
         "textAr": "على هاتفك: «متاجري» > «الطلبات الواردة»، افتح الطلب واستخدم الزر في الأسفل (تأكيد، بدء التحضير، جاهز للتسليم، تم التسليم)."
+      },
+      {
+        "text": "In Cave POS: Orders > Online shows every open online order with the same buttons, including Tell the customer.",
+        "textAr": "في Cave POS: «الطلبات» > «أونلاين» يعرض كل الطلبات الأونلاين المفتوحة بالأزرار نفسها، ومنها «أبلغ الزبون»."
       }
     ],
     "order": 34,
@@ -1021,6 +1039,102 @@
       }
     ],
     "order": 35,
+    "isPublished": true
+  },
+  {
+    "slug": "delivery-areas",
+    "category": "orders-payments",
+    "title": "Delivery areas and fees",
+    "titleAr": "مناطق التوصيل ورسومها",
+    "summary": "Set the areas you deliver to, each with its fee and a minimum order; customers pick their area in the cart.",
+    "summaryAr": "حدّد المناطق التي توصل إليها، لكل منها رسم وحد أدنى؛ يختار الزبون منطقته في السلة.",
+    "steps": [
+      {
+        "text": "Open Settings > Ordering and scroll to Delivery areas (plans with delivery areas).",
+        "textAr": "افتح «الإعدادات» > «الطلبات» وانزل إلى «مناطق التوصيل» (الباقات التي تشملها)."
+      },
+      {
+        "text": "Tap Add an area. Write its name in English and Arabic, the delivery fee (0 for free delivery) and, if you like, a minimum order. Add as many as you need, then Save.",
+        "textAr": "اضغط «إضافة منطقة». اكتب اسمها بالإنجليزية والعربية، ورسم التوصيل (٠ لتوصيل مجاني)، وإن أردت حداً أدنى للطلب. أضف ما تحتاج ثم «حفظ»."
+      },
+      {
+        "text": "In the cart, a delivery order now asks for the area. Its fee shows on its own line and is added to the total and the WhatsApp message.",
+        "textAr": "في السلة، يطلب طلب التوصيل الآن اختيار المنطقة. يظهر رسمها في سطر خاص ويُضاف إلى المجموع ورسالة واتساب."
+      },
+      {
+        "text": "An order below the area's minimum can't be sent; the cart says how much more is needed.",
+        "textAr": "لا يمكن إرسال طلب أقل من الحد الأدنى للمنطقة؛ تُظهر السلة كم يلزم بعد."
+      },
+      {
+        "text": "Whish Pay charges the fee too. The area and fee show in the order, on receipts and in Cave POS's Online orders.",
+        "textAr": "يحصّل Whish Pay الرسم أيضاً. تظهر المنطقة والرسم في الطلب وعلى الإيصالات وفي الطلبات الأونلاين في Cave POS."
+      },
+      {
+        "text": "On your phone: My Shops > Settings > Delivery areas.",
+        "textAr": "على هاتفك: «متاجري» > «الإعدادات» > «مناطق التوصيل»."
+      }
+    ],
+    "order": 36,
+    "isPublished": true
+  },
+  {
+    "slug": "more-pictures",
+    "category": "online-shop",
+    "title": "More pictures per product",
+    "titleAr": "صور أكثر لكل منتج",
+    "summary": "Show up to 5 pictures of a product; customers switch between them on your shop page.",
+    "summaryAr": "اعرض حتى ٥ صور للمنتج؛ يتنقّل الزبائن بينها في صفحة متجرك.",
+    "steps": [
+      {
+        "text": "Open Products and edit a product (plans with more pictures per product).",
+        "textAr": "افتح «المنتجات» وعدّل منتجاً (الباقات التي تشمل صوراً أكثر لكل منتج)."
+      },
+      {
+        "text": "Keep the main picture as it is. Under More pictures, tap + and pick up to 4 more; tap × on one to remove it. Save.",
+        "textAr": "أبقِ الصورة الرئيسية كما هي. في «صور إضافية» اضغط + واختر حتى ٤ صور أخرى؛ اضغط × لإزالة صورة. ثم احفظ."
+      },
+      {
+        "text": "On your shop page, the product shows small pictures over its main one; customers tap them to switch.",
+        "textAr": "في صفحة متجرك يعرض المنتج صوراً صغيرة فوق الصورة الرئيسية؛ يضغط الزبائن عليها للتنقّل."
+      },
+      {
+        "text": "On your phone: My Shops > Products > edit a product > Upload image, up to 5.",
+        "textAr": "على هاتفك: «متاجري» > «المنتجات» > عدّل منتجاً > «رفع صورة»، حتى ٥."
+      }
+    ],
+    "order": 37,
+    "isPublished": true
+  },
+  {
+    "slug": "pos-online-orders",
+    "category": "desktop-pos",
+    "title": "Online orders in Cave POS",
+    "titleAr": "الطلبات الأونلاين في Cave POS",
+    "summary": "See and move along every order from your shop page, tables and waiters, next to your till sales.",
+    "summaryAr": "اعرض وحرّك كل الطلبات من صفحة متجرك والطاولات والنُدُل، بجانب مبيعات الصندوق.",
+    "steps": [
+      {
+        "text": "Link Cave POS to your online shop (Settings > Cloud sync). Orders then has two tabs: Online and All orders.",
+        "textAr": "اربط Cave POS بمتجرك الإلكتروني («الإعدادات» > «المزامنة السحابية»). يصبح في «الطلبات» تبويبان: «أونلاين» و«كل الطلبات»."
+      },
+      {
+        "text": "Online lists every open order from your shop page, table QR codes and waiters' phones, oldest first, and checks for new ones every 30 seconds. It needs the internet.",
+        "textAr": "يعرض «أونلاين» كل طلب مفتوح من صفحة متجرك ورموز QR على الطاولات وهواتف النُدُل، الأقدم أولاً، ويتحقق من الجديد كل ٣٠ ثانية. يحتاج إلى الإنترنت."
+      },
+      {
+        "text": "Press the button on an order to move it along: Confirm, Start preparing, Mark ready, Mark delivered. The web, the phone app and the customer's tracking page follow.",
+        "textAr": "اضغط الزر على الطلب لتحريكه: تأكيد، بدء التحضير، جاهز للتسليم، تم التسليم. يتبعه الويب وتطبيق الهاتف وصفحة تتبّع الزبون."
+      },
+      {
+        "text": "Tell the customer (WhatsApp icon) sends them a message about where their order is. Cancel order asks first.",
+        "textAr": "«أبلغ الزبون» (أيقونة واتساب) يرسل له رسالة عن حالة طلبه. «إلغاء الطلب» يسأل أولاً."
+      },
+      {
+        "text": "All orders keeps your till sales and online orders together; online ones show where they are. A payment you take here on an online order is sent to the cloud as soon as there's internet.",
+        "textAr": "«كل الطلبات» يجمع مبيعات الصندوق والطلبات الأونلاين؛ تظهر حالة الأونلاين منها. أي دفعة تأخذها هنا على طلب أونلاين تُرسل إلى السحابة فور توفّر الإنترنت."
+      }
+    ],
+    "order": 38,
     "isPublished": true
   }
 ]
