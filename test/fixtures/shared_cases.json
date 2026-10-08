@@ -212,6 +212,49 @@
         "تتبّع طلبك: https://x/track/abc"
       ],
       "endsWith": "شكراً لك!"
+    },
+    {
+      "input": {
+        "arabic": false,
+        "shopName": "Green Corner",
+        "number": "INV-11",
+        "items": [
+          {
+            "qty": 1,
+            "name": "Monstera",
+            "total": 45
+          }
+        ],
+        "deliveryFee": 3,
+        "deliveryArea": "Achrafieh",
+        "total": 48
+      },
+      "contains": [
+        "Delivery (Achrafieh): $3.00",
+        "*Total: $48.00*"
+      ],
+      "endsWith": "Thank you!"
+    },
+    {
+      "input": {
+        "arabic": true,
+        "shopName": "الركن الأخضر",
+        "number": "INV-11",
+        "items": [
+          {
+            "qty": 1,
+            "name": "مونستيرا",
+            "total": 45
+          }
+        ],
+        "deliveryFee": 3,
+        "deliveryArea": "الأشرفية",
+        "total": 48
+      },
+      "contains": [
+        "التوصيل (الأشرفية): $3.00"
+      ],
+      "endsWith": "شكراً لك!"
     }
   ],
   "profit": [

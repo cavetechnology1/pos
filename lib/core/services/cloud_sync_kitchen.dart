@@ -48,6 +48,9 @@ class OnlineOrder {
     this.table,
     this.note,
     this.paid = false,
+    this.deliveryFee = 0,
+    this.deliveryArea,
+    this.deliveryAreaAr,
   });
   final String id;
   final String status;
@@ -65,6 +68,11 @@ class OnlineOrder {
   final String? table;
   final String? note;
   final bool paid;
+
+  /// Delivery: the area's fee (in [total]) and its name.
+  final double deliveryFee;
+  final String? deliveryArea;
+  final String? deliveryAreaAr;
 }
 
 /// The step after [current] in an online order's progress, or null.
@@ -146,6 +154,9 @@ extension CloudSyncKitchen on CloudSyncService {
           total: (f['totalAmount'] as num?)?.toDouble() ?? 0,
           currency: f['currency'] as String? ?? 'USD',
           paid: f['status'] == 'paid',
+          deliveryFee: (f['deliveryFee'] as num?)?.toDouble() ?? 0,
+          deliveryArea: (f['deliveryZone'] as Map?)?['name']?['en'] as String?,
+          deliveryAreaAr: (f['deliveryZone'] as Map?)?['name']?['ar'] as String?,
           items: [
             for (final raw in (f['items'] as List? ?? const []))
               () {

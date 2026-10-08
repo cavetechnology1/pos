@@ -268,6 +268,10 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
                       Text(
                         '${it.qty == it.qty.roundToDouble() ? it.qty.toInt() : it.qty} × ${t.isRtl && it.nameAr.isNotEmpty ? it.nameAr : it.name}',
                       ),
+                    if (o.deliveryArea != null || o.deliveryAreaAr != null)
+                      Text(
+                        '${t.tr('onlineDelivery')} (${t.isRtl && (o.deliveryAreaAr ?? '').isNotEmpty ? o.deliveryAreaAr : (o.deliveryArea ?? o.deliveryAreaAr)}): ${money(o.deliveryFee, code: o.currency)}',
+                      ),
                     if (o.note?.isNotEmpty == true)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

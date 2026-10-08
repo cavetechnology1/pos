@@ -80,6 +80,8 @@ void main() {
         serviceCharge: (i['serviceCharge'] as num?)?.toDouble() ?? 0,
         serviceChargePercent:
             (i['serviceChargePercent'] as num?)?.toDouble() ?? 0,
+        deliveryFee: (i['deliveryFee'] as num?)?.toDouble() ?? 0,
+        deliveryArea: i['deliveryArea'] as String? ?? '',
         total: (i['total'] as num).toDouble(),
         paid: (i['paid'] as num?)?.toDouble(),
         change: (i['change'] as num?)?.toDouble() ?? 0,

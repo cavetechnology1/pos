@@ -41,6 +41,8 @@ String receiptText({
   double discount = 0,
   double serviceCharge = 0,
   double serviceChargePercent = 0,
+  double deliveryFee = 0,
+  String deliveryArea = '',
   required double total,
   double? paid,
   double change = 0,
@@ -63,6 +65,8 @@ String receiptText({
     if (discount > 0) '${l['discount']}: -${money(discount)}',
     if (serviceCharge > 0)
       '${l['serviceCharge']}${serviceChargePercent > 0 ? ' (${_qty(serviceChargePercent)}%)' : ''}: ${money(serviceCharge)}',
+    if (deliveryFee > 0)
+      '${l['delivery']}${deliveryArea.isNotEmpty ? ' ($deliveryArea)' : ''}: ${money(deliveryFee)}',
     '*${l['total']}: ${money(total)}*',
     if (paid != null)
       '${l['paid']}: ${money(paid)}${change > 0 ? ' · ${l['change']}: ${money(change)}' : ''}',
@@ -112,6 +116,7 @@ const _en = {
   'receipt': 'Receipt',
   'discount': 'Discount',
   'serviceCharge': 'Service charge',
+  'delivery': 'Delivery',
   'total': 'Total',
   'paid': 'Paid',
   'change': 'Change',
@@ -127,6 +132,7 @@ const _ar = {
   'receipt': 'إيصال',
   'discount': 'خصم',
   'serviceCharge': 'رسوم الخدمة',
+  'delivery': 'التوصيل',
   'total': 'المجموع',
   'paid': 'المدفوع',
   'change': 'الباقي',

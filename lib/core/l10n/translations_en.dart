@@ -1553,4 +1553,5 @@ const translationsEn = <String, String>{
   'onlineCancelBody': 'The customer sees it as cancelled on their tracking page. You can tell them on WhatsApp next.',
   'restaurantLocked':
       'Tables, the kitchen and table QR orders come with plans that include Restaurant. Bills already open can still be closed.',
+  'onlineDelivery': 'Delivery',
 };
