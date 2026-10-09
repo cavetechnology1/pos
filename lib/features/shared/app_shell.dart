@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/notification_bell.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
@@ -516,6 +517,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                           ],
                         ),
                       ),
+                      if ((user?.role == 'owner' || user?.role == 'manager')) const NotificationBell(),
                       IconButton(
                         tooltip: t.tr('switchUser'),
                         icon: const Icon(Icons.switch_account_outlined, size: 19),
@@ -545,6 +547,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                           ),
                         ),
                       ),
+                      if ((user?.role == 'owner' || user?.role == 'manager')) const NotificationBell(size: 18),
                       IconButton(
                         tooltip: t.tr('switchUser'),
                         icon: const Icon(Icons.switch_account_outlined, size: 18),

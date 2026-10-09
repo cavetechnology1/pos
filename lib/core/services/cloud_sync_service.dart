@@ -17,6 +17,7 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
+import 'package:cave_pos/core/utils/shop_notifications.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
@@ -26,6 +27,7 @@ import 'package:cave_pos/core/utils/purchases.dart';
 part 'cloud_sync_expenses.dart';
 part 'cloud_sync_purchases.dart';
 part 'cloud_sync_kitchen.dart';
+part 'cloud_sync_notifications.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 

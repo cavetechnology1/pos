@@ -3,6 +3,7 @@ import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/utils/shop_notifications.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
@@ -370,6 +371,28 @@ final licenseStatusProvider = StreamProvider<LicenseStatus>((ref) async* {
 /// Whether cloud sync is enabled (linked to a shop).
 final cloudSyncEnabledProvider = FutureProvider<bool>((ref) async {
   return ref.read(cloudSyncServiceProvider).isSyncEnabled();
+});
+
+/// The shop's notifications behind the bell, checked again every 90
+/// seconds while the till is online and linked to a shop (and when asked:
+/// `ref.invalidate`). Empty when not linked or offline.
+final shopNotificationsProvider = StreamProvider<List<ShopNotification>>((
+  ref,
+) async* {
+  final service = ref.read(cloudSyncServiceProvider);
+  if (!await service.isSyncEnabled()) {
+    yield const [];
+    return;
+  }
+  var last = const <ShopNotification>[];
+  while (true) {
+    final online = ref.read(isOnlineProvider).valueOrNull ?? true;
+    if (online) {
+      last = await service.fetchNotifications() ?? last;
+      yield last;
+    }
+    await Future<void>.delayed(const Duration(seconds: 90));
+  }
 });
 
 // ── Cart (in-memory) ────────────────────────
