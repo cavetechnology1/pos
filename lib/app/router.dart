@@ -22,6 +22,7 @@ import 'package:cave_pos/features/reports/purchases_screen.dart';
 import 'package:cave_pos/features/reports/daily_summary_screen.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/reports/restock_screen.dart';
+import 'package:cave_pos/features/restaurant/kitchen_board_screen.dart';
 import 'package:cave_pos/features/restaurant/tables_screen.dart';
 
 /// Named route constants.
@@ -46,6 +47,7 @@ class Routes {
   static const dailySummary = '/summary';
   static const restock = '/restock';
   static const tables = '/tables';
+  static const kitchen = '/kitchen';
 
   /// Where a fresh sign-in should land. A cashier's nav has no Dashboard
   /// item (it leads with revenue, which is not their business), so they
@@ -54,6 +56,7 @@ class Routes {
   /// Waiters start on the tables, and the kitchen (no till) only has them.
   static String landingFor(String? role) {
     if (roleCan(role, Permission.viewAnalytics)) return dashboard;
+    if (role == 'kitchen') return kitchen;
     if (role == 'waiter' || !roleCan(role, Permission.sell)) return tables;
     return pos;
   }
@@ -105,6 +108,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       return _page(const RestockScreen());
     case Routes.tables:
       return _page(const TablesScreen());
+    case Routes.kitchen:
+      return _page(const KitchenBoardScreen());
     default:
       return _page(const DashboardScreen());
   }

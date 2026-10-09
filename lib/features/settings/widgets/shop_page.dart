@@ -1099,6 +1099,22 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
                   )
                   : Column(
                     children: [
+                      // Same hours every day: Monday's to the rest (as the web).
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.content_copy, size: 16),
+                          label: Text(t.tr('hoursCopyMonday')),
+                          onPressed:
+                              () => setState(() {
+                                final monday = _schedule['monday'];
+                                if (monday == null) return;
+                                for (final d in _days) {
+                                  if (d != 'monday') _schedule[d] = {...monday};
+                                }
+                              }),
+                        ),
+                      ),
                       for (final day in _days)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),

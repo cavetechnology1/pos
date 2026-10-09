@@ -55,7 +55,17 @@ class OnlineOrder {
   final String id;
   final String status;
   final DateTime createdAt;
-  final List<({String name, String nameAr, double qty, double total})> items;
+  final List<
+    ({
+      String productId,
+      String name,
+      String nameAr,
+      double qty,
+      double total,
+      String? note,
+    })
+  >
+  items;
   final double total;
   final String currency;
   final String? number;
@@ -162,10 +172,12 @@ extension CloudSyncKitchen on CloudSyncService {
               () {
                 final it = Map<String, dynamic>.from(raw as Map);
                 return (
+                  productId: it['productId'] as String? ?? '',
                   name: it['productName'] as String? ?? '',
                   nameAr: it['productNameAr'] as String? ?? '',
                   qty: (it['quantity'] as num?)?.toDouble() ?? 0,
                   total: (it['total'] as num?)?.toDouble() ?? 0,
+                  note: it['note'] as String?,
                 );
               }(),
           ],

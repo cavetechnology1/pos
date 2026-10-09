@@ -376,6 +376,12 @@ class _DailyRevenueChart extends StatelessWidget {
               show: true,
               drawVerticalLine: false,
               horizontalInterval: maxY > 0 ? maxY / 4 : 1,
+              getDrawingHorizontalLine:
+                  (_) => FlLine(
+                    color: cs.outlineVariant,
+                    strokeWidth: 1,
+                    dashArray: [3, 4],
+                  ),
             ),
             titlesData: FlTitlesData(
               topTitles: const AxisTitles(
@@ -419,24 +425,41 @@ class _DailyRevenueChart extends StatelessWidget {
             ),
             borderData: FlBorderData(show: false),
             lineBarsData: [
+              // As the web and phone: a teal line over an area that fades
+              // to nothing, the latest day marked.
               LineChartBarData(
                 spots: spots,
                 isCurved: true,
+                preventCurveOverShooting: true,
                 color: cs.primary,
-                barWidth: 3,
+                barWidth: 2.6,
+                isStrokeCapRound: true,
                 dotData: FlDotData(
                   show: true,
+                  checkToShowDot: (spot, _) => spot.x == spots.last.x,
                   getDotPainter:
                       (spot, percent, barData, index) => FlDotCirclePainter(
-                        radius: 4,
-                        color: cs.primary,
-                        strokeWidth: 2,
-                        strokeColor: cs.surface,
+                        radius: 5,
+                        color: cs.surface,
+                        strokeWidth: 2.6,
+                        strokeColor: cs.primary,
                       ),
                 ),
                 belowBarData: BarAreaData(
                   show: true,
-                  color: cs.primary.withValues(alpha: 0.1),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      cs.primary.withValues(
+                        alpha:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? 0.4
+                                : 0.3,
+                      ),
+                      cs.primary.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
             ],

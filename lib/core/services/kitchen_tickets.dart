@@ -29,6 +29,19 @@ class KitchenTickets {
     return rows.isEmpty ? null : rows.first['cloud_id'] as String?;
   }
 
+  /// Cloud product id -> its cloud category id, for every product on this
+  /// computer (the kitchen board's stations).
+  static Future<Map<String, String>> cloudCategoriesByProduct() async {
+    final rows = await AppDatabase.instance.db.rawQuery(
+      'SELECT p.cloud_id AS product, c.cloud_id AS category FROM products p '
+      'JOIN categories c ON c.id = p.category_id '
+      'WHERE p.cloud_id IS NOT NULL AND c.cloud_id IS NOT NULL',
+    );
+    return {
+      for (final r in rows) '${r['product']}': '${r['category']}',
+    };
+  }
+
   /// Prints [lines] for [title] ("Table 4"), split by station. True when
   /// every ticket printed.
   Future<bool> printAll({

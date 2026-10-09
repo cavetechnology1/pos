@@ -264,8 +264,8 @@ void main() {
                     currency: 'USD',
                     note: 'Delivery • Location: Achrafieh, near the church',
                     items: [
-                      (name: 'Caramel Iced Latte', nameAr: 'آيس لاتيه بالكراميل', qty: 2, total: 9),
-                      (name: 'Butter Croissant', nameAr: 'كرواسون بالزبدة', qty: 1, total: 2.5),
+                      (productId: '', name: 'Caramel Iced Latte', nameAr: 'آيس لاتيه بالكراميل', qty: 2, total: 9, note: null),
+                      (productId: '', name: 'Butter Croissant', nameAr: 'كرواسون بالزبدة', qty: 1, total: 2.5, note: null),
                     ],
                   ),
                   OnlineOrder(
@@ -279,7 +279,7 @@ void main() {
                     currency: 'USD',
                     paid: true,
                     items: [
-                      (name: 'Flat White', nameAr: 'فلات وايت', qty: 2, total: 7),
+                      (productId: '', name: 'Flat White', nameAr: 'فلات وايت', qty: 2, total: 7, note: null),
                     ],
                   ),
                 ],

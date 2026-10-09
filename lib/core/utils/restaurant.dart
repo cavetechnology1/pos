@@ -57,6 +57,28 @@ List<({KitchenStation? station, List<KitchenItem> lines})> ticketsByStation(
   ];
 }
 
+/// The lines a kitchen screen set to [station] shows ('all', a station's
+/// id, or 'other' for what no station makes) - as the web and the phone.
+List<KitchenItem> kitchenLinesFor(
+  List<KitchenItem> lines,
+  List<KitchenStation> stations,
+  String station,
+) {
+  if (station == 'all' || stations.isEmpty) return lines;
+  for (final ticket in ticketsByStation(lines, stations)) {
+    if ((ticket.station?.id ?? 'other') == station) return ticket.lines;
+  }
+  return const [];
+}
+
+/// The next step of an order on the kitchen board (as the web's).
+String? nextKitchenStatus(String? status) => switch (status) {
+  'pending' || 'confirmed' => 'preparing',
+  'preparing' => 'ready',
+  'ready' => 'delivered',
+  _ => null,
+};
+
 /// [total] split between [people], to the cent: the first shares are
 /// equal and the last one takes what's left from rounding.
 List<double> splitEqually(double total, int people) {

@@ -9,15 +9,18 @@ import 'settings_shared.dart';
 class AppearanceTab extends ConsumerWidget {
   const AppearanceTab({super.key});
 
+  // The same swatches as the web's shop colours and the phone app.
   static const _presetColors = [
-    (Color(0xFF2C7A7B), 'Teal'),
-    (Color(0xFF3B82F6), 'Blue'),
-    (Color(0xFF8B5CF6), 'Purple'),
-    (Color(0xFF10B981), 'Green'),
-    (Color(0xFFF59E0B), 'Amber'),
-    (Color(0xFFEF4444), 'Red'),
-    (Color(0xFFEC4899), 'Pink'),
-    (Color(0xFF6366F1), 'Indigo'),
+    (Color(0xFF2C7A7B), 'Cave'),
+    (Color(0xFFD97757), 'Coral'),
+    (Color(0xFFDD6B20), 'Orange'),
+    (Color(0xFFE53E3E), 'Red'),
+    (Color(0xFFD53F8C), 'Pink'),
+    (Color(0xFF805AD5), 'Purple'),
+    (Color(0xFF5A67D8), 'Indigo'),
+    (Color(0xFF3182CE), 'Blue'),
+    (Color(0xFF38A169), 'Green'),
+    (Color(0xFF2D3748), 'Dark'),
   ];
 
   @override

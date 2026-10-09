@@ -272,6 +272,8 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
       if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
+      if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
+        (Icons.soup_kitchen_outlined, t.tr('navKitchen'), Routes.kitchen),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
       (Icons.category, t.tr('navCategories'), Routes.categories),
       (Icons.branding_watermark, t.tr('navBrands'), Routes.brands),
@@ -296,7 +298,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     // Grouped like the web console's menu.
     String sectionOf(String route) => switch (route) {
           Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
-          Routes.pos || Routes.tables || Routes.orderHistory || Routes.dues => 'navSectionSales',
+          Routes.pos || Routes.tables || Routes.kitchen || Routes.orderHistory || Routes.dues => 'navSectionSales',
           Routes.products || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
           Routes.customers => 'navSectionCustomers',
           Routes.analytics || Routes.profit || Routes.expenses => 'navSectionReports',

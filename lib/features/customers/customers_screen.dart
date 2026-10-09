@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/table_pager.dart';
 import 'package:cave_pos/features/shared/table_scroll_view.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
@@ -18,6 +19,8 @@ class CustomersScreen extends ConsumerStatefulWidget {
 
 class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   String _search = '';
+  int _page = 0;
+  int _size = tablePageSizes.first;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +73,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           prefixIcon: const Icon(Icons.search),
                         ),
                         onChanged:
-                            (v) => setState(() => _search = v.toLowerCase()),
+                            (v) => setState(() {
+                              _search = v.toLowerCase();
+                              _page = 0;
+                            }),
                       ),
                     ],
                   );
@@ -92,7 +98,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           prefixIcon: const Icon(Icons.search),
                         ),
                         onChanged:
-                            (v) => setState(() => _search = v.toLowerCase()),
+                            (v) => setState(() {
+                              _search = v.toLowerCase();
+                              _page = 0;
+                            }),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -121,69 +130,99 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                   return Center(child: Text(t.tr('noCustomers')));
                 }
 
-                return TableScrollView(
-                  child: DataTable(
-                    columns: [
-                      const DataColumn(label: Text('#')),
-                      DataColumn(label: Text(t.tr('name'))),
-                      DataColumn(label: Text(t.tr('phone'))),
-                      DataColumn(label: Text(t.tr('email'))),
-                      DataColumn(
-                        label: Text(t.tr('creditLimit')),
-                        numeric: true,
-                      ),
-                      DataColumn(label: Text(t.tr('actions'))),
-                    ],
-                    rows: List.generate(filtered.length, (i) {
-                      final c = filtered[i];
-                      return DataRow(
-                        cells: [
-                          DataCell(Text('${i + 1}')),
-                          DataCell(Text(c.name)),
-                          DataCell(LtrText(c.phone ?? '–')),
-                          DataCell(LtrText(c.email ?? '–')),
-                          DataCell(
-                            Text(
-                              (c.creditLimit == null
-                                      ? null
-                                      : ref.watch(moneyFormatterProvider)(
-                                        c.creditLimit!,
-                                      )) ??
-                                  '–',
+                final page = pageOf(filtered, _page, _size);
+                return Column(
+                  children: [
+                    Expanded(
+                      child: TableScrollView(
+                        child: DataTable(
+                          columns: [
+                            const DataColumn(label: Text('#')),
+                            DataColumn(label: Text(t.tr('name'))),
+                            DataColumn(label: Text(t.tr('phone'))),
+                            DataColumn(label: Text(t.tr('email'))),
+                            DataColumn(
+                              label: Text(t.tr('creditLimit')),
+                              numeric: true,
                             ),
-                          ),
-                          DataCell(
-                            canManage
-                                ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit, size: 18),
-                                      onPressed: () async {
-                                        await Navigator.of(context).pushNamed(
-                                          Routes.customerForm,
-                                          arguments: c.id,
-                                        );
-                                        ref.invalidate(customerListProvider);
-                                      },
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete, size: 18),
-                                      onPressed: () async {
-                                        await ref
-                                            .read(customerServiceProvider)
-                                            .delete(c.id);
-                                        ref.invalidate(customerListProvider);
-                                      },
-                                    ),
-                                  ],
-                                )
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      );
-                    }),
-                  ),
+                            DataColumn(label: Text(t.tr('actions'))),
+                          ],
+                          rows: List.generate(page.rows.length, (i) {
+                            final c = page.rows[i];
+                            return DataRow(
+                              cells: [
+                                DataCell(Text('${page.page * _size + i + 1}')),
+                                DataCell(Text(c.name)),
+                                DataCell(LtrText(c.phone ?? '–')),
+                                DataCell(LtrText(c.email ?? '–')),
+                                DataCell(
+                                  Text(
+                                    (c.creditLimit == null
+                                            ? null
+                                            : ref.watch(moneyFormatterProvider)(
+                                              c.creditLimit!,
+                                            )) ??
+                                        '–',
+                                  ),
+                                ),
+                                DataCell(
+                                  canManage
+                                      ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.edit,
+                                              size: 18,
+                                            ),
+                                            onPressed: () async {
+                                              await Navigator.of(
+                                                context,
+                                              ).pushNamed(
+                                                Routes.customerForm,
+                                                arguments: c.id,
+                                              );
+                                              ref.invalidate(
+                                                customerListProvider,
+                                              );
+                                            },
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete,
+                                              size: 18,
+                                            ),
+                                            onPressed: () async {
+                                              await ref
+                                                  .read(customerServiceProvider)
+                                                  .delete(c.id);
+                                              ref.invalidate(
+                                                customerListProvider,
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                    TablePager(
+                      count: filtered.length,
+                      page: page.page,
+                      size: _size,
+                      onPage: (p) => setState(() => _page = p),
+                      onSize:
+                          (n) => setState(() {
+                            _size = n;
+                            _page = 0;
+                          }),
+                    ),
+                  ],
                 );
               },
             ),

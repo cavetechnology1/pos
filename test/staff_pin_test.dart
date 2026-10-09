@@ -96,7 +96,8 @@ void main() {
     expect(Routes.landingFor('owner'), Routes.dashboard);
     expect(Routes.landingFor('manager'), Routes.dashboard);
     expect(Routes.landingFor('cashier'), Routes.pos);
-    expect(Routes.landingFor('kitchen'), Routes.tables);
+    // The kitchen starts on its board (as on the web).
+    expect(Routes.landingFor('kitchen'), Routes.kitchen);
   });
 
   test('v17 adds pin_hash to an older database', () async {

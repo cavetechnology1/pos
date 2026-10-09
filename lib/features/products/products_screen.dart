@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/features/shared/table_pager.dart';
 import 'package:cave_pos/features/shared/table_scroll_view.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
@@ -25,6 +26,8 @@ class ProductsScreen extends ConsumerStatefulWidget {
 
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   String _search = '';
+  int _page = 0;
+  int _size = tablePageSizes.first;
   String _sortBy = 'name_asc';
   bool _gridView = false;
 
@@ -178,7 +181,11 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     hintText: t.tr('searchProducts'),
                     prefixIcon: const Icon(Icons.search),
                   ),
-                  onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                  onChanged:
+                      (v) => setState(() {
+                        _search = v.toLowerCase();
+                        _page = 0;
+                      }),
                 );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,23 +224,43 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 if (filtered.isEmpty) {
                   return Center(child: Text(t.tr('noProducts')));
                 }
+                // A page at a time (25 / 50 / 100), as on the web.
+                final page = pageOf(filtered, _page, _size);
 
-                return _gridView
-                    ? _buildGridView(
-                      context,
-                      filtered,
-                      showImages,
-                      currencies,
-                      effectiveDisplayCurrency,
-                    )
-                    : _buildTableView(
-                      context,
-                      filtered,
-                      t,
-                      showImages,
-                      currencies,
-                      effectiveDisplayCurrency,
-                    );
+                return Column(
+                  children: [
+                    Expanded(
+                      child:
+                          _gridView
+                              ? _buildGridView(
+                                context,
+                                page.rows,
+                                showImages,
+                                currencies,
+                                effectiveDisplayCurrency,
+                              )
+                              : _buildTableView(
+                                context,
+                                page.rows,
+                                t,
+                                showImages,
+                                currencies,
+                                effectiveDisplayCurrency,
+                              ),
+                    ),
+                    TablePager(
+                      count: filtered.length,
+                      page: page.page,
+                      size: _size,
+                      onPage: (p) => setState(() => _page = p),
+                      onSize:
+                          (n) => setState(() {
+                            _size = n;
+                            _page = 0;
+                          }),
+                    ),
+                  ],
+                );
               },
             ),
           ),
