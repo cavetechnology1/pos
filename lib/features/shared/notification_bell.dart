@@ -28,7 +28,8 @@ class NotificationBell extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final t = AppLocalizations.of(context);
-    final unread = (list.valueOrNull ?? const []).where((n) => n.isUnread).length;
+    final unread =
+        (list.valueOrNull ?? const []).where((n) => n.isUnread).length;
     return IconButton(
       tooltip: t.tr('notificationsTitle'),
       onPressed:
@@ -50,8 +51,57 @@ class NotificationBell extends ConsumerWidget {
   }
 }
 
-class NotificationsDialog extends ConsumerWidget {
+class NotificationsDialog extends ConsumerStatefulWidget {
   const NotificationsDialog({super.key});
+
+  @override
+  ConsumerState<NotificationsDialog> createState() =>
+      _NotificationsDialogState();
+}
+
+class _NotificationsDialogState extends ConsumerState<NotificationsDialog> {
+  /// null: the list; else the settings, with the kinds turned off.
+  Map<String, bool>? _mutes;
+  bool _loadingSettings = false;
+
+  Future<void> _openSettings() async {
+    setState(() => _loadingSettings = true);
+    final mutes =
+        await ref.read(cloudSyncServiceProvider).fetchNotificationMutes();
+    if (!mounted) return;
+    setState(() {
+      _loadingSettings = false;
+      _mutes = mutes ?? {};
+    });
+  }
+
+  Future<void> _toggle(String type, bool on) async {
+    setState(() => _mutes = {...?_mutes, type: !on});
+    final ok = await ref
+        .read(cloudSyncServiceProvider)
+        .setNotificationMuted(type, !on);
+    if (!ok && mounted) setState(() => _mutes = {...?_mutes, type: on});
+  }
+
+  Widget _settings(AppLocalizations t, ColorScheme cs) => ListView(
+    shrinkWrap: true,
+    padding: const EdgeInsets.fromLTRB(20, 12, 12, 16),
+    children: [
+      Text(
+        t.tr('notificationsSettingsHint'),
+        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+      ),
+      const SizedBox(height: 8),
+      for (final type in shopNotificationTypes)
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: Icon(_iconOf(notificationKind(type)), color: cs.primary),
+          title: Text(t.tr('notificationType_$type')),
+          value: _mutes?[type] != true,
+          onChanged: (on) => _toggle(type, on),
+        ),
+    ],
+  );
 
   Future<void> _run(WidgetRef ref, Future<void> Function() action) async {
     await action();
@@ -59,10 +109,11 @@ class NotificationsDialog extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final arabic = t.isRtl;
+    final settings = _mutes != null;
     final service = ref.read(cloudSyncServiceProvider);
     final async = ref.watch(shopNotificationsProvider);
     final items = async.valueOrNull ?? const <ShopNotification>[];
@@ -79,27 +130,52 @@ class NotificationsDialog extends ConsumerWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 8, 8),
               child: Row(
                 children: [
+                  if (settings)
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back, size: 20),
+                      onPressed: () => setState(() => _mutes = null),
+                    ),
                   Expanded(
                     child: Text(
-                      t.tr('notificationsTitle'),
+                      t.tr(
+                        settings
+                            ? 'notificationsSettings'
+                            : 'notificationsTitle',
+                      ),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  TextButton(
-                    onPressed:
-                        unread.isEmpty
-                            ? null
-                            : () => _run(
-                              ref,
-                              () => service.markNotificationsRead(
-                                unread.map((n) => n.id),
+                  if (!settings)
+                    IconButton(
+                      tooltip: t.tr('notificationsSettings'),
+                      icon:
+                          _loadingSettings
+                              ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : const Icon(Icons.settings_outlined, size: 20),
+                      onPressed: _loadingSettings ? null : _openSettings,
+                    ),
+                  if (!settings)
+                    TextButton(
+                      onPressed:
+                          unread.isEmpty
+                              ? null
+                              : () => _run(
+                                ref,
+                                () => service.markNotificationsRead(
+                                  unread.map((n) => n.id),
+                                ),
                               ),
-                            ),
-                    child: Text(t.tr('notificationsMarkAll')),
-                  ),
+                      child: Text(t.tr('notificationsMarkAll')),
+                    ),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20),
                     onPressed: () => Navigator.of(context).pop(),
@@ -110,7 +186,9 @@ class NotificationsDialog extends ConsumerWidget {
             const Divider(height: 1),
             Flexible(
               child:
-                  async.isLoading && items.isEmpty
+                  settings
+                      ? _settings(t, cs)
+                      : async.isLoading && items.isEmpty
                       ? const Padding(
                         padding: EdgeInsets.all(32),
                         child: CircularProgressIndicator(),
@@ -204,7 +282,7 @@ class NotificationsDialog extends ConsumerWidget {
                         },
                       ),
             ),
-            if (items.isNotEmpty) ...[
+            if (!settings && items.isNotEmpty) ...[
               const Divider(height: 1),
               TextButton(
                 onPressed:

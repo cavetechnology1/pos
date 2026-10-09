@@ -69,3 +69,14 @@ String timeAgoLabel(DateTime? when, {required bool arabic, DateTime? now}) {
   }
   return arabic ? 'قبل ${diff.inDays} يوم' : '${diff.inDays}d ago';
 }
+
+/// The kinds a shop's owner can turn on or off, in the order shown.
+const shopNotificationTypes = [
+  'new_order',
+  'low_stock',
+  'new_review',
+  'daily_summary',
+  'subscription_reminder',
+  'referral_reward',
+  'winback_offer',
+];

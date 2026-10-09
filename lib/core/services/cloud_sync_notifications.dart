@@ -82,4 +82,42 @@ extension CloudSyncNotifications on CloudSyncService {
       );
     }
   }
+
+  /// The kinds of notification the owner turned off (shop.notificationsMuted).
+  Future<Map<String, bool>?> fetchNotificationMutes() async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return null;
+    final shop = await _getDoc('shops/$shopId', token);
+    if (shop == null) return null;
+    final raw = decodeFirestoreValue(shop['notificationsMuted']);
+    return {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.value is bool) '${e.key}': e.value as bool,
+    };
+  }
+
+  /// Turns one kind of notification on or off for the shop.
+  Future<bool> setNotificationMuted(String type, bool muted) async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return false;
+    final res = await _patch(
+      Uri.parse(
+        '${CloudSyncService._firestoreBase}/shops/$shopId?'
+        '${firestoreUpdateMask(['notificationsMuted.$type'])}',
+      ),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'fields': encodeFirestoreFields({
+          'notificationsMuted': {type: muted},
+        }),
+      }),
+    );
+    return res.statusCode == 200;
+  }
 }
