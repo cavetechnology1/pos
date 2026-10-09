@@ -499,6 +499,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
   final _email = TextEditingController();
   final _facebook = TextEditingController();
   final _instagram = TextEditingController();
+  final _area = TextEditingController();
+  final _maps = TextEditingController();
   final _taxId = TextEditingController();
   final _scalePrefixes = TextEditingController();
   final _scaleNumbers = <String, TextEditingController>{
@@ -545,6 +547,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
       _email,
       _facebook,
       _instagram,
+      _area,
+      _maps,
       _taxId,
       _scalePrefixes,
     ]) {
@@ -581,6 +585,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
     _email.text = str(shop['email']);
     _facebook.text = str(shop['facebookUrl']);
     _instagram.text = str(shop['instagramUrl']);
+    _area.text = str(shop['area']);
+    _maps.text = str(shop['mapsUrl']);
     _taxId.text = str(shop['taxId']);
     _imageUrl = shop['imageUrl'] as String?;
 
@@ -685,6 +691,8 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
       'email': _email.text.trim(),
       'facebookUrl': _facebook.text.trim(),
       'instagramUrl': _instagram.text.trim(),
+      'area': _area.text.trim(),
+      'mapsUrl': _maps.text.trim(),
       'taxId': _taxId.text.trim(),
       'languageConfig': {
         ...map(original['languageConfig']),
@@ -924,6 +932,24 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
                   _instagram,
                   t.tr('shopInstagram'),
                   Icons.camera_alt_outlined,
+                  type: TextInputType.url,
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Where it is: the shops directory and the Directions button.
+              SettingsFieldPair(
+                first: TextField(
+                  controller: _area,
+                  decoration: InputDecoration(
+                    labelText: t.tr('shopArea'),
+                    helperText: t.tr('shopAreaHint'),
+                    prefixIcon: const Icon(Icons.place_outlined),
+                  ),
+                ),
+                second: _ltrField(
+                  _maps,
+                  t.tr('shopMapsUrl'),
+                  Icons.map_outlined,
                   type: TextInputType.url,
                 ),
               ),

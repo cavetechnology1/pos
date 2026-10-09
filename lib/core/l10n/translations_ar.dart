@@ -1087,6 +1087,9 @@ const translationsAr = <String, String>{
   'kitchenNeedsCloud': 'اربط هذا الجهاز بمتجرك (الإعدادات > المزامنة السحابية) لترى هنا طلبات الطاولات والنُدُل وصفحة متجرك.',
   'kitchenOffline': 'غير متصل: تظهر آخر الطلبات المعروفة.',
   'kitchenMoveFailed': 'تعذّر تحديث الطلب. تحقّق من الاتصال.',
+  'shopArea': 'المنطقة',
+  'shopAreaHint': 'أين يقع متجرك (الحمرا، جونية...): يجدك دليل المتاجر بها.',
+  'shopMapsUrl': 'رابط خرائط Google',
   'notificationsTitle': 'الإشعارات',
   'notificationsMarkAll': 'تعيين الكل كمقروء',
   'notificationsClear': 'مسح الكل',
@@ -1287,6 +1290,7 @@ const translationsAr = <String, String>{
   'businessType_electronics': 'إلكترونيات',
   'businessType_toys': 'ألعاب وأطفال',
   'businessType_gifts': 'إكسسوارات وهدايا',
+  'businessType_pharmacy': 'صيدلية',
   'businessType_plants': 'نباتات وزهور',
   'businessType_other': 'شيء آخر',
 

@@ -1092,6 +1092,9 @@ const translationsEn = <String, String>{
   'kitchenNeedsCloud': 'Link this till to your shop (Settings > Cloud Sync) to see orders from tables, waiters and your shop page here.',
   'kitchenOffline': 'Offline: showing the last orders seen.',
   'kitchenMoveFailed': "Couldn't update the order. Check the connection.",
+  'shopArea': 'Area',
+  'shopAreaHint': 'Where your shop is (Hamra, Jounieh...): the shops directory finds you by it.',
+  'shopMapsUrl': 'Google Maps link',
   'notificationsTitle': 'Notifications',
   'notificationsMarkAll': 'Mark all as read',
   'notificationsClear': 'Clear all',
@@ -1295,6 +1298,7 @@ const translationsEn = <String, String>{
   'businessType_electronics': 'Electronics',
   'businessType_toys': 'Toys & kids',
   'businessType_gifts': 'Accessories & gifts',
+  'businessType_pharmacy': 'Pharmacy',
   'businessType_plants': 'Plants & flowers',
   'businessType_other': 'Something else',
 

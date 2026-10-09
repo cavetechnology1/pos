@@ -49,5 +49,10 @@ const starterTemplates = <String, List<(String, String)>>{
     ('Flowers & bouquets', 'زهور وباقات'),
     ('Pots & care', 'أصص ومستلزمات العناية'),
   ],
+  'pharmacy': [
+    ('Medicines', 'أدوية'),
+    ('Vitamins & personal care', 'فيتامينات وعناية شخصية'),
+    ('Baby care', 'مستلزمات الأطفال'),
+  ],
   'other': [],
 };
