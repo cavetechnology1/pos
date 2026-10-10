@@ -72,12 +72,13 @@ List<KitchenItem> kitchenLinesFor(
 }
 
 /// The next step of an order on the kitchen board (as the web's).
-String? nextKitchenStatus(String? status) => switch (status) {
-  'pending' || 'confirmed' => 'preparing',
-  'preparing' => 'ready',
-  'ready' => 'delivered',
-  _ => null,
-};
+String? nextKitchenStatus(String? status, {String? orderType}) =>
+    switch (status) {
+      'pending' || 'confirmed' => 'preparing',
+      'preparing' => 'ready',
+      'ready' => orderType == 'delivery' ? 'on_the_way' : 'delivered',
+      _ => null,
+    };
 
 /// [total] split between [people], to the cent: the first shares are
 /// equal and the last one takes what's left from rounding.

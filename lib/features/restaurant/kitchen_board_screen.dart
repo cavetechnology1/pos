@@ -97,7 +97,7 @@ class _KitchenBoardScreenState extends ConsumerState<KitchenBoardScreen> {
   }
 
   Future<void> _advance(OnlineOrder o) async {
-    final next = nextKitchenStatus(o.status);
+    final next = nextKitchenStatus(o.status, orderType: o.orderType);
     if (next == null) return;
     setState(() => _busy.add(o.id));
     final ok = await ref

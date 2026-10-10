@@ -27,7 +27,6 @@ class KitchenOrderToPrint {
   final String? note;
 }
 
-
 /// An open order placed online (shop page, table QR code, a waiter's
 /// phone): what the Orders screen's Online tab shows and moves along.
 class OnlineOrder {
@@ -86,11 +85,34 @@ class OnlineOrder {
 }
 
 /// The step after [current] in an online order's progress, or null.
-String? nextOnlineStatus(String current) {
-  const flow = ['pending', 'confirmed', 'preparing', 'ready', 'delivered'];
+/// Delivery orders go ready (for delivery), on the way, delivered. With
+/// [customerConfirms] (order tracking on), an order on its way has no next
+/// step for the shop: the customer taps "I received my order".
+String? nextOnlineStatus(
+  String current, {
+  String? orderType,
+  bool customerConfirms = false,
+}) {
+  final flow = [
+    'pending',
+    'confirmed',
+    'preparing',
+    'ready',
+    if (orderType == 'delivery') 'on_the_way',
+    'delivered',
+  ];
   final i = flow.indexOf(current);
-  return i == -1 || i == flow.length - 1 ? null : flow[i + 1];
+  if (i == -1 || i == flow.length - 1) return null;
+  if (customerConfirms && flow[i] == 'on_the_way') return null;
+  return flow[i + 1];
 }
+
+/// An order out for delivery that waits for the customer to confirm.
+bool awaitsCustomer(
+  String status,
+  String? orderType, {
+  required bool customerConfirms,
+}) => customerConfirms && orderType == 'delivery' && status == 'on_the_way';
 
 /// Kitchen printing for print-station tills: new orders (table QR,
 /// waiters' phones, online) are claimed with kitchenPrintedAt - a write
@@ -126,6 +148,7 @@ extension CloudSyncKitchen on CloudSyncService {
                           'confirmed',
                           'preparing',
                           'ready',
+                          'on_the_way',
                         ])
                           {'stringValue': s},
                       ],
@@ -166,7 +189,8 @@ extension CloudSyncKitchen on CloudSyncService {
           paid: f['status'] == 'paid',
           deliveryFee: (f['deliveryFee'] as num?)?.toDouble() ?? 0,
           deliveryArea: (f['deliveryZone'] as Map?)?['name']?['en'] as String?,
-          deliveryAreaAr: (f['deliveryZone'] as Map?)?['name']?['ar'] as String?,
+          deliveryAreaAr:
+              (f['deliveryZone'] as Map?)?['name']?['ar'] as String?,
           items: [
             for (final raw in (f['items'] as List? ?? const []))
               () {
@@ -201,6 +225,38 @@ extension CloudSyncKitchen on CloudSyncService {
       );
     }
     return ok;
+  }
+
+  /// Whether customers can track orders: the plan has ORDER_TRACKING (the
+  /// caller checks) and the owner hasn't turned it off. True when unknown.
+  Future<bool> fetchOrderTrackingEnabled() async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return true;
+    final shop = await _getDoc('shops/$shopId', token);
+    return shop?['orderTrackingEnabled']?['booleanValue'] != false;
+  }
+
+  /// Turns customer order tracking on or off for the shop.
+  Future<bool> setOrderTrackingEnabled(bool enabled) async {
+    final token = await _getValidToken();
+    final shopId = await getLinkedShopId();
+    if (token == null || shopId == null) return false;
+    final fields = <String, dynamic>{
+      'orderTrackingEnabled': {'booleanValue': enabled},
+      'updatedAt': {'timestampValue': DateTime.now().toUtc().toIso8601String()},
+    };
+    final res = await _patch(
+      Uri.parse(
+        '${CloudSyncService._firestoreBase}/shops/$shopId?${firestoreUpdateMask(fields.keys.toList())}',
+      ),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'fields': fields}),
+    );
+    return res.statusCode == 200;
   }
 
   /// A customer's phone from their cloud record (older orders don't carry it).

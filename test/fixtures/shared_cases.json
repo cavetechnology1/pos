@@ -1339,7 +1339,7 @@
         "orderType": "delivery",
         "trackLink": "https://x/track/abc"
       },
-      "text": "Hi Rana, your order INV-7 from Little Wonders is on its way.\nFollow it here: https://x/track/abc"
+      "text": "Hi Rana, your order INV-7 from Little Wonders is ready and will be on its way soon.\nFollow it here: https://x/track/abc"
     },
     {
       "input": {
@@ -1405,6 +1405,29 @@
         "status": "pending"
       },
       "text": ""
+    },
+    {
+      "input": {
+        "lang": "en",
+        "name": "Rana Haddad",
+        "number": "INV-7",
+        "shopName": "Little Wonders",
+        "status": "on_the_way",
+        "orderType": "delivery",
+        "trackLink": "https://x/track/abc"
+      },
+      "text": "Hi Rana, your order INV-7 from Little Wonders is on its way.\nFollow it here: https://x/track/abc"
+    },
+    {
+      "input": {
+        "lang": "ar",
+        "name": "رنا",
+        "number": "INV-7",
+        "shopName": "ليتل ووندرز",
+        "status": "on_the_way",
+        "orderType": "delivery"
+      },
+      "text": "مرحباً رنا، طلبك INV-7 من ليتل ووندرز في الطريق إليك."
     }
   ]
 }

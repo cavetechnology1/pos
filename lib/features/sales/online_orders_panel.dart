@@ -39,11 +39,17 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
   bool _offline = false;
   String? _busy;
   Timer? _timer;
+  // The plan has order tracking and the owner hasn't turned it off: then
+  // the customer confirms a delivery arrived.
+  bool _trackingAllowed = false;
+  bool _trackingOn = true;
+  bool get _customerConfirms => _trackingAllowed && _trackingOn;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadTracking();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
   }
 
@@ -51,6 +57,37 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadTracking() async {
+    final cloud = ref.read(cloudSyncServiceProvider);
+    final on = await cloud.fetchOrderTrackingEnabled();
+    if (!mounted) return;
+    final allowed =
+        ref
+            .read(licenseStatusProvider)
+            .valueOrNull
+            ?.license
+            ?.hasFeature('ORDER_TRACKING') ??
+        false;
+    setState(() {
+      _trackingOn = on;
+      _trackingAllowed = allowed;
+    });
+  }
+
+  Future<void> _setTracking(bool value) async {
+    final t = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _trackingOn = value);
+    final ok = await ref
+        .read(cloudSyncServiceProvider)
+        .setOrderTrackingEnabled(value);
+    if (ok || !mounted) return;
+    setState(() => _trackingOn = !value);
+    messenger.showSnackBar(
+      SnackBar(content: Text(t.tr('onlineTrackingSaveFailed'))),
+    );
   }
 
   Future<void> _load() async {
@@ -67,7 +104,7 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
     if (status == 'ready') {
       return t.tr(
         o.orderType == 'delivery'
-            ? 'onlineStatus_onTheWay'
+            ? 'onlineStatus_readyDelivery'
             : o.orderType == 'takeaway'
             ? 'onlineStatus_readyPickup'
             : 'onlineStatus_ready',
@@ -76,19 +113,19 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
     return t.tr('onlineStatus_$status');
   }
 
+  String? _nextOf(OnlineOrder o) => nextOnlineStatus(
+    o.status,
+    orderType: o.orderType,
+    customerConfirms: _customerConfirms,
+  );
+
   Future<void> _tell(OnlineOrder o, String status) async {
     final cloud = ref.read(cloudSyncServiceProvider);
     final phone = o.customerPhone ?? await cloud.customerPhoneOf(o.id);
     final shop = await ref.read(shopProfileProvider.future);
     final t = mounted ? AppLocalizations.of(context) : null;
     final arabic = o.lang == null ? (t?.isRtl ?? false) : o.lang == 'ar';
-    final tracking =
-        ref
-            .read(licenseStatusProvider)
-            .valueOrNull
-            ?.license
-            ?.hasFeature('ORDER_TRACKING') ??
-        false;
+    final tracking = _customerConfirms;
     final token = o.reviewToken;
     final text = orderUpdateText(
       arabic: arabic,
@@ -186,6 +223,15 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
         children: [
+          if (_trackingAllowed)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _trackingOn,
+              onChanged: _setTracking,
+              title: Text(t.tr('onlineTrackingToggle')),
+              subtitle:
+                  _trackingOn ? Text(t.tr('onlineTrackingToggleHint')) : null,
+            ),
           if (_offline)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -308,18 +354,30 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
                           child: Text(t.tr('onlineCancelOrder')),
                         ),
                         const SizedBox(width: 8),
-                        if (nextOnlineStatus(o.status) != null)
+                        if (awaitsCustomer(
+                          o.status,
+                          o.orderType,
+                          customerConfirms: _customerConfirms,
+                        )) ...[
+                          Text(
+                            t.tr('onlineWaitingCustomer'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          TextButton(
+                            onPressed:
+                                _busy == o.id
+                                    ? null
+                                    : () => _move(o, 'delivered'),
+                            child: Text(t.tr('onlineAdvance_delivered')),
+                          ),
+                        ],
+                        if (_nextOf(o) != null)
                           FilledButton(
                             onPressed:
                                 _busy == o.id
                                     ? null
-                                    : () =>
-                                        _move(o, nextOnlineStatus(o.status)!),
-                            child: Text(
-                              t.tr(
-                                'onlineAdvance_${nextOnlineStatus(o.status)}',
-                              ),
-                            ),
+                                    : () => _move(o, _nextOf(o)!),
+                            child: Text(t.tr('onlineAdvance_${_nextOf(o)}')),
                           ),
                       ],
                     ),

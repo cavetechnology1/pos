@@ -176,6 +176,8 @@ const _update = {
   'en': {
     'confirmed': '{shop} confirmed your order {n}.',
     'preparing': 'your order {n} from {shop} is being prepared.',
+    'readyDelivery':
+        'your order {n} from {shop} is ready and will be on its way soon.',
     'onTheWay': 'your order {n} from {shop} is on its way.',
     'readyPickup': 'your order {n} from {shop} is ready for pickup.',
     'ready': 'your order {n} from {shop} is ready.',
@@ -188,6 +190,7 @@ const _update = {
   'ar': {
     'confirmed': 'أكّد {shop} طلبك {n}.',
     'preparing': 'طلبك {n} من {shop} قيد التحضير.',
+    'readyDelivery': 'طلبك {n} من {shop} جاهز وسيكون في الطريق إليك قريباً.',
     'onTheWay': 'طلبك {n} من {shop} في الطريق إليك.',
     'readyPickup': 'طلبك {n} من {shop} جاهز للاستلام.',
     'ready': 'طلبك {n} من {shop} جاهز.',
@@ -213,9 +216,11 @@ String orderUpdateText({
 }) {
   final l = _update[arabic ? 'ar' : 'en']!;
   final key =
-      status == 'ready'
+      status == 'on_the_way'
+          ? 'onTheWay'
+          : status == 'ready'
           ? (orderType == 'delivery'
-              ? 'onTheWay'
+              ? 'readyDelivery'
               : orderType == 'takeaway'
               ? 'readyPickup'
               : 'ready')
