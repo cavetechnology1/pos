@@ -282,6 +282,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       (Icons.money_off, t.tr('navDues'), Routes.dues),
       (Icons.analytics, t.tr('navAnalytics'), Routes.analytics),
       (Icons.trending_up, t.tr('navProfit'), Routes.profit),
+      (Icons.receipt_long_outlined, t.tr('navAccounting'), Routes.accounting),
       (Icons.request_quote_outlined, t.tr('navExpenses'), Routes.expenses),
       (Icons.inventory, t.tr('navRestock'), Routes.restock),
       (Icons.local_shipping_outlined, t.tr('navPurchases'), Routes.purchases),
@@ -301,7 +302,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
           Routes.pos || Routes.tables || Routes.kitchen || Routes.orderHistory || Routes.dues => 'navSectionSales',
           Routes.products || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
           Routes.customers => 'navSectionCustomers',
-          Routes.analytics || Routes.profit || Routes.expenses => 'navSectionReports',
+          Routes.analytics || Routes.profit || Routes.accounting || Routes.expenses => 'navSectionReports',
           _ => 'navSectionMore',
         };
     const sectionOrder = [
