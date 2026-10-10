@@ -120,4 +120,41 @@ extension CloudSyncNotifications on CloudSyncService {
     );
     return res.statusCode == 200;
   }
+
+  /// Records this till (shops/{id}/tills/{tillId}): its name, branch and when
+  /// it last synced and what is still waiting, so the owner sees on the web
+  /// and the phone how fresh the in-store sales are. Best effort.
+  Future<void> reportTillSync({
+    required String tillId,
+    required String name,
+    String? branchId,
+    String? branchName,
+    required int pendingCount,
+    required String appVersion,
+  }) async {
+    try {
+      final token = await _getValidToken();
+      final shopId = await getLinkedShopId();
+      if (token == null || shopId == null) return;
+      final fields = {
+        'name': name,
+        'branchId': branchId ?? '',
+        'branchName': branchName ?? '',
+        'platform': 'desktop',
+        'lastSyncAt': DateTime.now(),
+        'pendingCount': pendingCount,
+        'appVersion': appVersion,
+      };
+      await _patch(
+        Uri.parse(
+          '${CloudSyncService._firestoreBase}/shops/$shopId/tills/$tillId',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'fields': encodeFirestoreFields(fields)}),
+      );
+    } catch (_) {}
+  }
 }

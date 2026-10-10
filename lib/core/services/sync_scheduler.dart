@@ -1,3 +1,7 @@
+import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -79,11 +83,32 @@ class SyncScheduler {
       await _cloudSync.pushAllLocalCurrencyEdits();
       await _cloudSync.pushAllLocalExpenseEdits();
       await _cloudSync.pushAllLocalPurchases();
+      // Tell the cloud this till just synced (the owner sees it on the web).
+      await _reportTill();
     } catch (e) {
       debugPrint('[SyncScheduler] push sweep error: $e');
     } finally {
       _pushInFlight = false;
     }
+  }
+
+  Future<void> _reportTill() async {
+    final branch = await ThisBranch.load();
+    final prefs = PreferencesService();
+    var id = await prefs.getString('till_id');
+    if (id == null || id.isEmpty) {
+      id = 'till-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+      await prefs.setString('till_id', id);
+    }
+    final info = await PackageInfo.fromPlatform();
+    await _cloudSync.reportTillSync(
+      tillId: id,
+      name: branch?.localizedName(arabic: false) ?? Platform.localHostname,
+      branchId: branch?.id,
+      branchName: branch?.localizedName(arabic: false),
+      pendingCount: await _cloudSync.getTotalPendingCount(),
+      appVersion: '${info.version}+${info.buildNumber}',
+    );
   }
 
   Future<void> runPullSweep() async {
