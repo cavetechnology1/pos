@@ -92,6 +92,7 @@ const Map<String, Permission?> routePermissions = {
   '/expenses': Permission.viewAnalytics,
   '/summary': Permission.viewAnalytics,
   '/restock': Permission.manageCatalog,
+  '/expiry': Permission.manageCatalog,
   '/purchases': Permission.manageCatalog,
 };
 

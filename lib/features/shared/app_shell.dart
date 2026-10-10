@@ -275,6 +275,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.soup_kitchen_outlined, t.tr('navKitchen'), Routes.kitchen),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
+      (Icons.event_busy_outlined, t.tr('navExpiry'), Routes.expiry),
       (Icons.category, t.tr('navCategories'), Routes.categories),
       (Icons.branding_watermark, t.tr('navBrands'), Routes.brands),
       (Icons.people, t.tr('navCustomers'), Routes.customers),
@@ -300,7 +301,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     String sectionOf(String route) => switch (route) {
           Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
           Routes.pos || Routes.tables || Routes.kitchen || Routes.orderHistory || Routes.dues => 'navSectionSales',
-          Routes.products || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
+          Routes.products || Routes.expiry || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
           Routes.customers => 'navSectionCustomers',
           Routes.analytics || Routes.profit || Routes.accounting || Routes.expenses => 'navSectionReports',
           _ => 'navSectionMore',
