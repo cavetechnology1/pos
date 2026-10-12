@@ -2798,6 +2798,7 @@ class CloudSyncService {
       // Costs are private (productCosts), not on the public product.
       final costs = await _productCosts(shopId, token);
 
+      final pendingStock = await pendingStockQuantities();
       int count = 0;
       for (final item in docs) {
         final doc = item['document'] as Map<String, dynamic>;
@@ -2916,7 +2917,8 @@ class CloudSyncService {
           'sell_price': sellPrice,
           'discount_price': discountPrice,
           'description': description,
-          'stock_qty': stockQty,
+          if (existingRows.isEmpty || !pendingStock.containsKey(existingRows.first['id']))
+            'stock_qty': stockQty,
           'low_stock_threshold': lowStock,
           'currency_code': currency,
           'is_active': isActive ? 1 : 0,
@@ -4000,6 +4002,7 @@ class CloudSyncService {
                 )
                 .toList(),
         tenderRows: tenders.map((r) => r.toMap()).toList(),
+        stockApplied: order.stockApplied,
         loyaltyRedeemed: order.loyaltyRedeemed,
         tableNumber: order.tableNumber,
         serviceCharge: order.serviceCharge,
@@ -4110,6 +4113,7 @@ class CloudSyncService {
           itemRows: itemRows.map((r) => Map<String, dynamic>.from(r)).toList(),
           tenderRows:
               tenderRows.map((r) => Map<String, dynamic>.from(r)).toList(),
+          stockApplied: row['stock_applied'] == 1,
           loyaltyRedeemed: (row['loyalty_redeemed'] as int?) == 1,
           tableNumber: row['table_number'] as String?,
           serviceCharge: (row['service_charge'] as num?)?.toDouble() ?? 0,
@@ -4125,13 +4129,7 @@ class CloudSyncService {
             whereArgs: [orderId],
           );
           successCount++;
-          // This order's stock decrement never got pushed while offline -
-          // catch it up now alongside the order itself.
-          unawaited(
-            pushStockDecrements(
-              itemRows.map((r) => OrderItemEntity.fromMap(r)).toList(),
-            ),
-          );
+          // Cloud stock was updated in the server's order transaction.
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
           if (await _prefs.getString('cloud_order_quota_error') == 'CLOUD_ORDER_LIMIT') break;
@@ -4298,6 +4296,7 @@ class CloudSyncService {
     required String status,
     required List<Map<String, dynamic>> itemRows,
     List<Map<String, dynamic>> tenderRows = const [],
+    bool stockApplied = false,
     bool loyaltyRedeemed = false,
     String? tableNumber,
     double serviceCharge = 0,
@@ -4383,6 +4382,8 @@ class CloudSyncService {
       for (final r in itemRows) {
         final productLocalId = r['product_id'] as int? ?? 0;
         final productCloudId = await _resolveProductCloudId(productLocalId);
+        // Create the catalog before its sales so stock is applied exactly once.
+        if (productCloudId == null || productCloudId.isEmpty) return false;
 
         itemValues.add({
           'mapValue': {
@@ -4454,6 +4455,7 @@ class CloudSyncService {
         'customerId': {'stringValue': customerCloudId ?? ''},
         'customerName': {'stringValue': customerName},
         'source': {'stringValue': 'pos'},
+        'stockTrackingAppliedLocally': {'booleanValue': stockApplied},
         if (customerPhone != null)
           'customerPhone': {'stringValue': customerPhone},
         if (loyaltyRedeemed) 'loyaltyRedeemed': {'booleanValue': true},
@@ -5126,6 +5128,11 @@ class CloudSyncService {
     return data['fields'] as Map<String, dynamic>?;
   }
 
+  Future<Map<int, double>> pendingStockQuantities() async {
+    final rows = await _db.db.rawQuery("SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.source = 'pos' AND o.stock_applied = 1 GROUP BY i.product_id");
+    return { for (final row in rows) row['product_id'] as int: (row['qty'] as num).toDouble() };
+  }
+
   Future<CloudPushResult> pushProductToCloud(int localProductId) async {
     try {
       final token = await _getValidToken();
@@ -5143,6 +5150,9 @@ class CloudSyncService {
       final p = rows.first;
 
       final cloudId = p['cloud_id'] as String?;
+      final pendingQuantity = (await pendingStockQuantities())[localProductId] ?? 0;
+      final preserveStock = cloudId != null && cloudId.isNotEmpty && pendingQuantity != 0;
+      final uploadStock = ((p['stock_qty'] as num?)?.toDouble() ?? 0) + (cloudId == null || cloudId.isEmpty ? pendingQuantity : 0);
       final now = DateTime.now().toUtc().toIso8601String();
       final stockBranchId = await StockPerBranch.activeBranchId();
 
@@ -5215,16 +5225,16 @@ class CloudSyncService {
         // is decimal-capable (fractional kg on hand).
         // Stock per branch: an edit here sets this branch's count (the
         // server keeps the total in line); a new product starts with it.
-        if (stockBranchId == null || cloudId == null || cloudId.isEmpty)
+        if (!preserveStock && (stockBranchId == null || cloudId == null || cloudId.isEmpty))
           'stockQuantity': {
-            'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
+            'doubleValue': uploadStock,
           },
-        if (stockBranchId != null)
+        if (stockBranchId != null && !preserveStock)
           'branchStock': {
             'mapValue': {
               'fields': {
                 stockBranchId: {
-                  'doubleValue': (p['stock_qty'] as num?)?.toDouble() ?? 0,
+                  'doubleValue': uploadStock,
                 },
               },
             },
@@ -5271,7 +5281,7 @@ class CloudSyncService {
           ...fields.keys.where(
             (k) => k != 'translations' && k != 'branchStock',
           ),
-          if (stockBranchId != null) 'branchStock.$stockBranchId',
+          if (stockBranchId != null && !preserveStock) 'branchStock.$stockBranchId',
           // Listed even when absent so a removed discount is cleared.
           if (!fields.containsKey('discountPrice')) 'discountPrice',
           'translations.en.name',
@@ -5965,14 +5975,15 @@ class CloudSyncService {
       onStepProgress?.call(step, totalSteps, 'Pulling products...');
       // Stock received here goes up first, so the pull doesn't hide it.
       await pushAllLocalPurchases();
+      final prodPush = await pushAllLocalProductEdits();
+      totalCount += prodPush.count;
       final prodResult = await syncProductsFromCloud();
       totalCount += prodResult.count;
 
       // 3. Push local product edits
       step++;
       onStepProgress?.call(step, totalSteps, 'Pushing product edits...');
-      final prodPush = await pushAllLocalProductEdits();
-      totalCount += prodPush.count;
+      // Product edits were sent before pulling.
 
       // 4. Sync customers (pull)
       step++;
@@ -6015,6 +6026,8 @@ class CloudSyncService {
       onStepProgress?.call(step, totalSteps, 'Pushing pending orders...');
       final orderPush = await retryPendingOrders();
       totalCount += orderPush.count;
+      // Stock held with pending sales can now finish syncing.
+      if (orderPush.success) totalCount += (await pushAllLocalProductEdits()).count;
 
       // Categories, brands and currencies edited here while offline (e.g.
       // a new shop's base currency) - the background sync pushes these

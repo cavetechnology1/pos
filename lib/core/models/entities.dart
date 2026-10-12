@@ -613,6 +613,7 @@ class OrderEntity {
     required this.createdAt,
     this.notes,
     this.syncStatus = 'pending',
+    this.stockApplied = false,
     this.cloudId,
     this.source = 'pos',
     this.updatedAt,
@@ -644,6 +645,7 @@ class OrderEntity {
   final String status; // completed | due | refunded
   final String createdAt;
   final String? notes;
+  final bool stockApplied;
   final String syncStatus; // 'synced' | 'pending'
   final String? cloudId;
   final String source; // 'pos' | 'web'
@@ -696,6 +698,7 @@ class OrderEntity {
     createdAt: map['created_at'] as String,
     notes: map['notes'] as String?,
     syncStatus: map['sync_status'] as String? ?? 'pending',
+    stockApplied: map['stock_applied'] == 1,
     cloudId: map['cloud_id'] as String?,
     source: map['source'] as String? ?? 'pos',
     updatedAt: map['updated_at'] as String?,
@@ -730,6 +733,7 @@ class OrderEntity {
     'created_at': createdAt,
     'notes': notes,
     'sync_status': syncStatus,
+    'stock_applied': stockApplied ? 1 : 0,
     'cloud_id': cloudId,
     'source': source,
     'updated_at': updatedAt,

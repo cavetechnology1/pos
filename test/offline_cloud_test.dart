@@ -116,7 +116,8 @@ void main() {
     );
   });
 
-  test('selling keeps working offline and waits to sync', () async {
+  test('selling keeps working offline and journals its pending stock', () async {
+    await AppDatabase.instance.db.update('shop_profile', {'track_stock': 1}, where: 'id = 1');
     final products = ProductService(cloud);
     final p = await products.create(
       const ProductEntity(
@@ -154,5 +155,10 @@ void main() {
       whereArgs: [sale.id],
     );
     expect(rows.single['sync_status'], 'pending');
+    expect(sale.stockApplied, isTrue);
+    expect((await cloud.pendingStockQuantities())[product.id], 2);
+    expect((await products.listProducts()).firstWhere((p) => p.id == product.id).stockQty, 8);
+    await AppDatabase.instance.db.update('orders', {'sync_status': 'synced'}, where: 'id = ?', whereArgs: [sale.id]);
+    expect(await cloud.pendingStockQuantities(), isEmpty);
   });
 }

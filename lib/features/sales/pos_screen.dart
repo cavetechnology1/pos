@@ -1402,11 +1402,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ref.invalidate(cloudSyncPendingCountProvider);
           }),
     );
-    // Also push this sale's stock decrement to Firestore right away, rather
-    // than waiting for the next full sync - otherwise a manual/full sync
-    // between now and then would pull the pre-sale stock value back in and
-    // silently undo this sale's local deduction.
-    unawaited(ref.read(cloudSyncServiceProvider).pushStockDecrements(items));
+    // The server commits cloud stock together with the order.
 
     if (mounted) {
       final t = AppLocalizations.of(context);

@@ -24,7 +24,7 @@ class AppDatabase {
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 21,
+        version: 22,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -243,6 +243,7 @@ class AppDatabase {
         notes           TEXT,
         customer_name   TEXT,
         sync_status     TEXT    NOT NULL DEFAULT 'pending',
+        stock_applied   INTEGER NOT NULL DEFAULT 0,
         cloud_id        TEXT,
         source          TEXT    NOT NULL DEFAULT 'pos',
         updated_at      TEXT,
@@ -745,6 +746,13 @@ class AppDatabase {
       try {
         await db.execute('ALTER TABLE orders ADD COLUMN table_number TEXT');
       } catch (_) {}
+    }
+
+    if (oldVersion < 22) {
+      await db.execute('ALTER TABLE orders ADD COLUMN stock_applied INTEGER NOT NULL DEFAULT 0');
+      // Older versions did not record this per sale. Preserve the previous
+      // tracked shop's pending local deductions when upgrading.
+      await db.execute("UPDATE orders SET stock_applied = 1 WHERE source = 'pos' AND sync_status = 'pending' AND (SELECT track_stock FROM shop_profile WHERE id = 1) = 1");
     }
 
     if (oldVersion < 21) {
