@@ -895,6 +895,24 @@ class CloudSyncService {
     }
   }
 
+  /// Last verified cloud usage is available while offline, clearly dated.
+  Future<Map<String, dynamic>?> fetchCapacity() async {
+    final shopId = await getLinkedShopId();
+    if (shopId == null) return null;
+    try {
+      final result = await _callFunction('getShopCapacity', {'shopId': shopId});
+      result['checkedAt'] = DateTime.now().toUtc().toIso8601String();
+      result['shopId'] = shopId;
+      await _prefs.setString('cloud_capacity_cached', jsonEncode(result));
+      return result;
+    } catch (_) {
+      final cached = await _prefs.getString('cloud_capacity_cached');
+      if (cached == null || cached.isEmpty) return null;
+      final result = jsonDecode(cached) as Map<String, dynamic>;
+      return result['shopId'] == shopId ? result : null;
+    }
+  }
+
   /// Registers this installation without linking, syncing or publishing a shop.
   Future<bool> refreshRegistration() async {
     try {
@@ -4114,6 +4132,7 @@ class CloudSyncService {
           );
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
+          if (await _prefs.getString('cloud_order_quota_error') == 'CLOUD_ORDER_LIMIT') break;
         }
         onProgress?.call(successCount, pendingOrders.length);
       }
@@ -4128,7 +4147,9 @@ class CloudSyncService {
       debugPrint(
         '[CloudSync] retryPendingOrders: pushed $successCount/${pendingOrders.length}',
       );
-      return CloudSyncResult(success: true, count: successCount);
+      return CloudSyncResult(success: successCount == pendingOrders.length, count: successCount,
+          error: successCount == pendingOrders.length ? null :
+              (await _prefs.getString('cloud_order_quota_error') == 'CLOUD_ORDER_LIMIT' ? 'CLOUD_ORDER_LIMIT' : 'Some orders are still pending sync.'));
     } catch (e, st) {
       debugPrint('[CloudSync] retryPendingOrders: error $e\n$st');
       return CloudSyncResult(success: false, error: e.toString());
@@ -4483,25 +4504,23 @@ class CloudSyncService {
         },
       };
 
-      final res = await _patch(
-        Uri.parse('$_firestoreBase/orders/$docId'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'fields': fields}),
-      );
-
-      debugPrint(
-        '[CloudSync] _pushRawOrderToCloud: status=${res.statusCode} docId=$docId',
-      );
-
-      if (res.statusCode != 200) {
-        debugPrint('[CloudSync] _pushRawOrderToCloud: error body=${res.body}');
-        return false;
+      // The server creates the order and increments the UTC monthly counter
+      // in one transaction. A retry returns the existing order unchanged.
+      dynamic serialize(dynamic value) {
+        if (value is DateTime) return value.toUtc().toIso8601String();
+        if (value is List) return value.map(serialize).toList();
+        if (value is Map) return value.map((key, value) => MapEntry(key, serialize(value)));
+        return value;
       }
+      await _callFunction('createCapacityOrder', {
+        'orderId': docId, 'order': serialize(decodeFirestoreFields(fields)),
+      });
+      await _prefs.setString('cloud_order_quota_error', '');
       return true;
     } catch (e) {
+      if (e.toString().contains('CLOUD_ORDER_LIMIT')) {
+        await _prefs.setString('cloud_order_quota_error', 'CLOUD_ORDER_LIMIT');
+      }
       debugPrint('[CloudSync] _pushRawOrderToCloud: error $e');
       return false;
     }
@@ -6004,7 +6023,7 @@ class CloudSyncService {
       debugPrint(
         '[CloudSync] fullSync: completed, total items synced: $totalCount',
       );
-      return CloudSyncResult(success: true, count: totalCount);
+      return CloudSyncResult(success: orderPush.success, count: totalCount, error: orderPush.error);
     } catch (e, st) {
       debugPrint('[CloudSync] fullSync: error at step $step: $e\n$st');
       return CloudSyncResult(success: false, error: 'Failed at step $step: $e');

@@ -522,3 +522,8 @@ final localCapacityProvider = FutureProvider<Map<String, int?>>((ref) async {
   ref.watch(posLicenseProvider);
   return LicenseService().localLimits();
 });
+
+final cloudCapacityProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+  ref.watch(cloudSyncLinkedShopIdProvider);
+  return ref.read(cloudSyncServiceProvider).fetchCapacity();
+});

@@ -53,6 +53,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ProductService.invalidateGlobalCache();
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(cloudSyncPendingCountProvider);
+    ref.invalidate(cloudCapacityProvider);
     ref.invalidate(productListProvider);
     ref.invalidate(customerListProvider);
     ref.invalidate(currencyListProvider);
@@ -90,6 +91,11 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     final pending = ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
     final status = ref.watch(cloudSyncSyncStatusProvider).valueOrNull;
     final signedIn = email != null && email.isNotEmpty;
+    final capacity =
+        widget.showSettings
+            ? ref.watch(cloudCapacityProvider).valueOrNull
+            : null;
+    final quota = capacity?['orders'] as Map?;
 
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
@@ -118,6 +124,40 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 syncTotal: _syncTotal,
                 onSyncNow: () => _syncNow(t),
               ),
+              if (quota != null && quota['limit'] != null) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t
+                              .tr('cloudOrderUsage')
+                              .replaceAll('{used}', '${quota['used']}')
+                              .replaceAll('{limit}', '${quota['limit']}'),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          quota['blocked'] == true || quota['warning'] == true
+                              ? t.tr('cloudOrderLimitWarning')
+                              : t.tr('cloudOrderReset'),
+                        ),
+                        if (!online)
+                          Text(
+                            t
+                                .tr('cloudUsageCached')
+                                .replaceAll(
+                                  '{date}',
+                                  '${capacity?['checkedAt'] ?? ''}',
+                                ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               if (!signedIn)
                 const SignInFirstCard()

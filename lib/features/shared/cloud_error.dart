@@ -18,6 +18,7 @@ String cloudErrorText(AppLocalizations t, Object? error) {
             has('Failed host lookup') ||
             has('Connection') && has('refused') =>
       'errNoInternet',
+    _ when has('CLOUD_ORDER_LIMIT') => 'cloudOrderLimitWarning',
     _ when has('PENDING_PAYMENT') => 'subPendingBlocks',
     _ when has('TRIAL_USED') => 'subTrialUsed',
     _ when has('CASH_REQUEST_DENIED') => 'subCashDenied',
