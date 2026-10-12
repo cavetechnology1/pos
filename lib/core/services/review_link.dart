@@ -14,7 +14,8 @@ class ReviewLink {
   static const base = 'https://shops.cave.technology/review/';
 
   /// The sale's id in the cloud (same as when it's pushed).
-  static String cloudOrderId(int orderId, String createdAt) {
+  static String cloudOrderId(int orderId, String createdAt, {String? savedId}) {
+    if (savedId != null && savedId.isNotEmpty) return savedId;
     final digits =
         createdAt.codeUnits
             .where((c) => c >= 48 && c <= 57)
@@ -43,6 +44,10 @@ class ReviewLink {
   static Future<String> token(String cloudOrderId) async =>
       tokenFor(cloudOrderId, await _secret());
 
-  static Future<String> linkForSale(int orderId, String createdAt) async =>
-      '$base${await token(cloudOrderId(orderId, createdAt))}';
+  static Future<String> linkForSale(
+    int orderId,
+    String createdAt, {
+    String? savedId,
+  }) async =>
+      '$base${await token(cloudOrderId(orderId, createdAt, savedId: savedId))}';
 }

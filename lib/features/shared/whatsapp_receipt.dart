@@ -108,15 +108,20 @@ Future<void> sendReceiptOnWhatsApp(
     reviewLink:
         sale.reviewToken != null
             ? '$shopsWebUrl/review/${sale.reviewToken}'
-            : await ReviewLink.linkForSale(sale.id, sale.createdAt),
+            : await ReviewLink.linkForSale(
+              sale.id,
+              sale.createdAt,
+              savedId: sale.cloudId,
+            ),
     // An online order still on its way: where to follow it (plans with
     // order tracking).
     trackLink:
         sale.isOnline &&
                 sale.reviewToken != null &&
-                !const ['delivered', 'cancelled'].contains(
-                  sale.fulfillmentStatus,
-                ) &&
+                !const [
+                  'delivered',
+                  'cancelled',
+                ].contains(sale.fulfillmentStatus) &&
                 (ref
                         .read(licenseStatusProvider)
                         .valueOrNull

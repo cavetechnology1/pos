@@ -749,10 +749,21 @@ class AppDatabase {
     }
 
     if (oldVersion < 22) {
-      await db.execute('ALTER TABLE orders ADD COLUMN stock_applied INTEGER NOT NULL DEFAULT 0');
-      // Older versions did not record this per sale. Preserve the previous
-      // tracked shop's pending local deductions when upgrading.
-      await db.execute("UPDATE orders SET stock_applied = 1 WHERE source = 'pos' AND sync_status = 'pending' AND (SELECT track_stock FROM shop_profile WHERE id = 1) = 1");
+      final columns = await db.rawQuery('PRAGMA table_info(orders)');
+      if (columns.isNotEmpty &&
+          !columns.any((column) => column['name'] == 'stock_applied')) {
+        await db.execute(
+          'ALTER TABLE orders ADD COLUMN stock_applied INTEGER NOT NULL DEFAULT 0',
+        );
+        // Older versions did not record this per sale. Preserve the previous
+        // tracked shop's pending local deductions when upgrading.
+        if (columns.any((column) => column['name'] == 'source') &&
+            columns.any((column) => column['name'] == 'sync_status')) {
+          await db.execute(
+            "UPDATE orders SET stock_applied = 1 WHERE source = 'pos' AND sync_status = 'pending' AND (SELECT track_stock FROM shop_profile WHERE id = 1) = 1",
+          );
+        }
+      }
     }
 
     if (oldVersion < 21) {

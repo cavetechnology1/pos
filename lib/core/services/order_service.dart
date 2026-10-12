@@ -64,6 +64,7 @@ class OrderService {
 
     final orderId = await _db.db.transaction<int>((txn) async {
       final id = await txn.insert('orders', {
+        'cloud_id': 'pos_${_uuid.v4()}',
         'stock_applied': trackStock ? 1 : 0,
         'receipt_number': receiptNumber,
         'customer_id': customerId,

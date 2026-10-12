@@ -922,8 +922,11 @@ class CloudSyncService {
       final result = await _callFunction('getPosRegistrationToken', {
         'installationId': await service.installationId(),
       });
-      return result['token'] is String && await service.cacheRegistration(result['token'] as String);
-    } catch (_) { return false; } // Keep the cached activation offline.
+      return result['token'] is String &&
+          await service.cacheRegistration(result['token'] as String);
+    } catch (_) {
+      return false;
+    } // Keep the cached activation offline.
   }
 
   /// The linked shop's desktop license (getShopLicenseToken): a signed
@@ -2917,7 +2920,8 @@ class CloudSyncService {
           'sell_price': sellPrice,
           'discount_price': discountPrice,
           'description': description,
-          if (existingRows.isEmpty || !pendingStock.containsKey(existingRows.first['id']))
+          if (existingRows.isEmpty ||
+              !pendingStock.containsKey(existingRows.first['id']))
             'stock_qty': stockQty,
           'low_stock_threshold': lowStock,
           'currency_code': currency,
@@ -3973,6 +3977,8 @@ class CloudSyncService {
         token: token,
         shopId: shopId,
         orderId: order.id,
+        savedCloudId: order.cloudId,
+        receiptNumber: order.receiptNumber,
         createdAt: order.createdAt,
         customerId: order.customerId,
         notes: order.notes,
@@ -4097,6 +4103,8 @@ class CloudSyncService {
           token: token,
           shopId: shopId,
           orderId: orderId,
+          savedCloudId: row['cloud_id'] as String?,
+          receiptNumber: row['receipt_number'] as String?,
           createdAt: row['created_at'] as String? ?? '',
           customerId: row['customer_id'] as int?,
           notes: row['notes'] as String?,
@@ -4132,7 +4140,10 @@ class CloudSyncService {
           // Cloud stock was updated in the server's order transaction.
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
-          if (await _prefs.getString('cloud_order_quota_error') == 'CLOUD_ORDER_LIMIT') break;
+          if (await _prefs.getString('cloud_order_quota_error') ==
+              'CLOUD_ORDER_LIMIT') {
+            break;
+          }
         }
         onProgress?.call(successCount, pendingOrders.length);
       }
@@ -4147,9 +4158,17 @@ class CloudSyncService {
       debugPrint(
         '[CloudSync] retryPendingOrders: pushed $successCount/${pendingOrders.length}',
       );
-      return CloudSyncResult(success: successCount == pendingOrders.length, count: successCount,
-          error: successCount == pendingOrders.length ? null :
-              (await _prefs.getString('cloud_order_quota_error') == 'CLOUD_ORDER_LIMIT' ? 'CLOUD_ORDER_LIMIT' : 'Some orders are still pending sync.'));
+      return CloudSyncResult(
+        success: successCount == pendingOrders.length,
+        count: successCount,
+        error:
+            successCount == pendingOrders.length
+                ? null
+                : (await _prefs.getString('cloud_order_quota_error') ==
+                        'CLOUD_ORDER_LIMIT'
+                    ? 'CLOUD_ORDER_LIMIT'
+                    : 'Some orders are still pending sync.'),
+      );
     } catch (e, st) {
       debugPrint('[CloudSync] retryPendingOrders: error $e\n$st');
       return CloudSyncResult(success: false, error: e.toString());
@@ -4281,6 +4300,8 @@ class CloudSyncService {
     required String token,
     required String shopId,
     required int orderId,
+    String? savedCloudId,
+    String? receiptNumber,
     required String createdAt,
     int? customerId,
     String? notes,
@@ -4319,7 +4340,11 @@ class CloudSyncService {
         final phone = rows.isEmpty ? null : rows.first['phone'] as String?;
         if (phone != null && phone.trim().isNotEmpty) customerPhone = phone;
       }
-      final docId = ReviewLink.cloudOrderId(orderId, createdAt);
+      final docId = ReviewLink.cloudOrderId(
+        orderId,
+        createdAt,
+        savedId: savedCloudId,
+      );
       if (await _getDoc('deletedOrders/$docId', token) != null) return true;
       // The customer's review link code (same one the receipt carries).
       final reviewToken = await ReviewLink.token(docId);
@@ -4332,6 +4357,7 @@ class CloudSyncService {
       String? customerCloudId = await _resolveCustomerCloudId(customerId);
       String customerName = 'Walk-in Customer';
       if (customerCloudId == null) {
+        if (customerId != null && dueAmount > 0) return false;
         customerCloudId = await _getOrCreateWalkInCustomerId(token, shopId);
       } else {
         // Look up name from local DB
@@ -4351,7 +4377,9 @@ class CloudSyncService {
 
       // Generate invoice ID: INV-YYYY-POS-{orderId}
       final year = createdAtDt.year;
-      final invoiceId = 'INV-$year-POS-${orderId.toString().padLeft(5, '0')}';
+      final invoiceId =
+          receiptNumber ??
+          'INV-$year-POS-${orderId.toString().padLeft(5, '0')}';
 
       // Map status
       final webStatus = _mapOrderStatus(status, paidAmount, totalAmount);
@@ -4388,7 +4416,7 @@ class CloudSyncService {
         itemValues.add({
           'mapValue': {
             'fields': {
-              'productId': {'stringValue': productCloudId ?? '$productLocalId'},
+              'productId': {'stringValue': productCloudId},
               'productName': {'stringValue': '${r['product_name'] ?? ''}'},
               'productNameAr': {'stringValue': ''},
               'sku': {'stringValue': ''},
@@ -4513,11 +4541,15 @@ class CloudSyncService {
       dynamic serialize(dynamic value) {
         if (value is DateTime) return value.toUtc().toIso8601String();
         if (value is List) return value.map(serialize).toList();
-        if (value is Map) return value.map((key, value) => MapEntry(key, serialize(value)));
+        if (value is Map) {
+          return value.map((key, value) => MapEntry(key, serialize(value)));
+        }
         return value;
       }
+
       await _callFunction('createCapacityOrder', {
-        'orderId': docId, 'order': serialize(decodeFirestoreFields(fields)),
+        'orderId': docId,
+        'order': serialize(decodeFirestoreFields(fields)),
       });
       await _prefs.setString('cloud_order_quota_error', '');
       return true;
@@ -4579,7 +4611,7 @@ class CloudSyncService {
       // its own document; this computer's sales live at pos_{id}_{date}.
       final cloudId = order['cloud_id'] as String?;
       final String docId;
-      if (order['source'] == 'web' && cloudId != null && cloudId.isNotEmpty) {
+      if (cloudId != null && cloudId.isNotEmpty) {
         docId = cloudId;
       } else {
         final createdAt = order['created_at'] as String? ?? '';
@@ -5129,8 +5161,13 @@ class CloudSyncService {
   }
 
   Future<Map<int, double>> pendingStockQuantities() async {
-    final rows = await _db.db.rawQuery("SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.source = 'pos' AND o.stock_applied = 1 GROUP BY i.product_id");
-    return { for (final row in rows) row['product_id'] as int: (row['qty'] as num).toDouble() };
+    final rows = await _db.db.rawQuery(
+      "SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.source = 'pos' AND o.stock_applied = 1 AND o.status NOT IN ('refunded', 'cancelled') GROUP BY i.product_id",
+    );
+    return {
+      for (final row in rows)
+        row['product_id'] as int: (row['qty'] as num).toDouble(),
+    };
   }
 
   Future<CloudPushResult> pushProductToCloud(int localProductId) async {
@@ -5150,9 +5187,13 @@ class CloudSyncService {
       final p = rows.first;
 
       final cloudId = p['cloud_id'] as String?;
-      final pendingQuantity = (await pendingStockQuantities())[localProductId] ?? 0;
-      final preserveStock = cloudId != null && cloudId.isNotEmpty && pendingQuantity != 0;
-      final uploadStock = ((p['stock_qty'] as num?)?.toDouble() ?? 0) + (cloudId == null || cloudId.isEmpty ? pendingQuantity : 0);
+      final pendingQuantity =
+          (await pendingStockQuantities())[localProductId] ?? 0;
+      final preserveStock =
+          cloudId != null && cloudId.isNotEmpty && pendingQuantity != 0;
+      final uploadStock =
+          ((p['stock_qty'] as num?)?.toDouble() ?? 0) +
+          (cloudId == null || cloudId.isEmpty ? pendingQuantity : 0);
       final now = DateTime.now().toUtc().toIso8601String();
       final stockBranchId = await StockPerBranch.activeBranchId();
 
@@ -5167,8 +5208,9 @@ class CloudSyncService {
           whereArgs: [catId],
           limit: 1,
         );
-        if (catRows.isNotEmpty)
+        if (catRows.isNotEmpty) {
           categoryCloudId = catRows.first['cloud_id'] as String?;
+        }
       }
 
       // Resolve brand cloud_id
@@ -5225,17 +5267,14 @@ class CloudSyncService {
         // is decimal-capable (fractional kg on hand).
         // Stock per branch: an edit here sets this branch's count (the
         // server keeps the total in line); a new product starts with it.
-        if (!preserveStock && (stockBranchId == null || cloudId == null || cloudId.isEmpty))
-          'stockQuantity': {
-            'doubleValue': uploadStock,
-          },
+        if (!preserveStock &&
+            (stockBranchId == null || cloudId == null || cloudId.isEmpty))
+          'stockQuantity': {'doubleValue': uploadStock},
         if (stockBranchId != null && !preserveStock)
           'branchStock': {
             'mapValue': {
               'fields': {
-                stockBranchId: {
-                  'doubleValue': uploadStock,
-                },
+                stockBranchId: {'doubleValue': uploadStock},
               },
             },
           },
@@ -5281,7 +5320,8 @@ class CloudSyncService {
           ...fields.keys.where(
             (k) => k != 'translations' && k != 'branchStock',
           ),
-          if (stockBranchId != null && !preserveStock) 'branchStock.$stockBranchId',
+          if (stockBranchId != null && !preserveStock)
+            'branchStock.$stockBranchId',
           // Listed even when absent so a removed discount is cleared.
           if (!fields.containsKey('discountPrice')) 'discountPrice',
           'translations.en.name',
@@ -5780,12 +5820,21 @@ class CloudSyncService {
     try {
       final file = File(localPath);
       if (!await file.exists()) return null;
-      final shopMatch = RegExp(r'^(shops|products|categories)/([^/]+)/').firstMatch(objectPath);
+      final shopMatch = RegExp(
+        r'^(shops|products|categories)/([^/]+)/',
+      ).firstMatch(objectPath);
       if (shopMatch != null) {
-        if (await file.length() > 16 * 1024 * 1024) throw ArgumentError('Choose a smaller image.');
-        final prepared = await compute(prepareCloudImage, await file.readAsBytes());
+        if (await file.length() > 16 * 1024 * 1024) {
+          throw ArgumentError('Choose a smaller image.');
+        }
+        final prepared = await compute(
+          prepareCloudImage,
+          await file.readAsBytes(),
+        );
         final result = await _callFunction('uploadShopImage', {
-          'shopId': shopMatch.group(2), 'uploadId': const Uuid().v4(), 'base64': base64Encode(prepared),
+          'shopId': shopMatch.group(2),
+          'uploadId': const Uuid().v4(),
+          'base64': base64Encode(prepared),
         });
         return result['url'] as String?;
       }
@@ -5956,8 +6005,9 @@ class CloudSyncService {
     void Function(int current, int total, String stepName)? onStepProgress,
   }) async {
     final enabled = await isSyncEnabled();
-    if (!enabled)
+    if (!enabled) {
       return const CloudSyncResult(success: false, error: 'Not linked.');
+    }
 
     const totalSteps = 11;
     int step = 0;
@@ -6027,7 +6077,9 @@ class CloudSyncService {
       final orderPush = await retryPendingOrders();
       totalCount += orderPush.count;
       // Stock held with pending sales can now finish syncing.
-      if (orderPush.success) totalCount += (await pushAllLocalProductEdits()).count;
+      if (orderPush.success) {
+        totalCount += (await pushAllLocalProductEdits()).count;
+      }
 
       // Categories, brands and currencies edited here while offline (e.g.
       // a new shop's base currency) - the background sync pushes these
@@ -6047,7 +6099,11 @@ class CloudSyncService {
       debugPrint(
         '[CloudSync] fullSync: completed, total items synced: $totalCount',
       );
-      return CloudSyncResult(success: orderPush.success, count: totalCount, error: orderPush.error);
+      return CloudSyncResult(
+        success: orderPush.success,
+        count: totalCount,
+        error: orderPush.error,
+      );
     } catch (e, st) {
       debugPrint('[CloudSync] fullSync: error at step $step: $e\n$st');
       return CloudSyncResult(success: false, error: 'Failed at step $step: $e');

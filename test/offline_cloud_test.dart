@@ -149,6 +149,8 @@ void main() {
       exchangeRate: 1,
     );
     expect(sale.id, greaterThan(0));
+    expect(sale.cloudId, startsWith('pos_'));
+    expect(sale.cloudId, isNotNull);
     final rows = await AppDatabase.instance.db.query(
       'orders',
       where: 'id = ?',
