@@ -1392,10 +1392,14 @@ class CloudSyncService {
   Future<void> activateFreePlan({
     required String shopId,
     required String planId,
+    String? discountCodeId,
+    String? requestId,
   }) async {
     await _callFunction('activateFreePlan', {
       'shopId': shopId,
       'planId': planId,
+      if (discountCodeId != null) 'discountCodeId': discountCodeId,
+      if (requestId != null) 'requestId': requestId,
     });
   }
 

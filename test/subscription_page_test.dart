@@ -14,6 +14,7 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/widgets/subscription_page.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
+import 'package:cave_pos/core/models/discount_code.dart';
 
 LicenseStatus _status(LicensePayload? license) => evaluateLicense(
   license,
@@ -38,6 +39,23 @@ final _license = LicensePayload(
 );
 
 class _FakeCloud extends CloudSyncService {
+  final activationCalls = <({String? code, String? request})>[];
+
+  @override
+  Future<({bool found, DiscountCode? code, String? error})>
+  fetchGlobalDiscountCode(String rawCode) async => (
+    found: true,
+    code: const DiscountCode(id: 'full', code: 'WELCOME', value: 100),
+    error: null,
+  );
+
+  @override
+  Future<void> activateFreePlan({required String shopId, required String planId,
+    String? discountCodeId, String? requestId}) async {
+    activationCalls.add((code: discountCodeId, request: requestId));
+    throw StateError('Temporarily unavailable');
+  }
+
   @override
   Future<ShopSubscription?> fetchShopSubscription(String shopId) async =>
       const ShopSubscription(
@@ -67,6 +85,7 @@ Widget _host({
   bool online = true,
   LicensePayload? license,
   List<ShopPayment> payments = const [],
+  _FakeCloud? cloud,
 }) {
   return ProviderScope(
     overrides: [
@@ -75,7 +94,7 @@ Widget _host({
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
       licenseStatusProvider.overrideWith((_) => Stream.value(_status(license))),
       shopPaymentsProvider.overrideWith((_) async => payments),
-      cloudSyncServiceProvider.overrideWithValue(_FakeCloud()),
+      cloudSyncServiceProvider.overrideWithValue(cloud ?? _FakeCloud()),
       supportContactProvider.overrideWith(
         (_) async => const SupportContact(whatsapp: '+96181804403'),
       ),
@@ -290,4 +309,30 @@ void main() {
       findsOneWidget,
     );
   });
+  testWidgets('full coverage removes payment instructions and retries activation safely', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cloud = _FakeCloud();
+    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license, cloud: cloud));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renew or change plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('POS Pro').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'WELCOME');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('Whish Pay'), findsNothing);
+    expect(find.text('Need help paying?'), findsNothing);
+    expect(find.text('Your discount covers the full price. No payment is required.'), findsOneWidget);
+    await tester.tap(find.text('Activate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activate'));
+    await tester.pumpAndSettle();
+    expect(cloud.activationCalls.length, 2);
+    expect(cloud.activationCalls.first.code, 'full');
+    expect(cloud.activationCalls.first.request, isNotNull);
+    expect(cloud.activationCalls.last.request, cloud.activationCalls.first.request);
+  });
+
 }

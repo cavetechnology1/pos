@@ -574,6 +574,8 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   final _codeCtrl = TextEditingController();
   ShopPlanOption? _selected;
   DiscountCode? _discount;
+  String? _activationRequestId;
+  String? _activationKey;
   String _method = 'whish';
   bool _busy = false;
   String? _externalId;
@@ -633,6 +635,12 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           ? 0
           : _discount!.calculateDiscount(_selected!.price).toDouble();
 
+  bool get _noPaymentRequired =>
+      _selected != null &&
+      ((_selected!.price - _discountAmount).clamp(0, double.infinity) * 100)
+              .round() ==
+          0;
+
   Future<void> _confirm() async {
     final plan = _selected;
     if (plan == null) return;
@@ -643,13 +651,26 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     });
     final service = ref.read(cloudSyncServiceProvider);
     try {
-      if (plan.isFree) {
-        await service.activateFreePlan(shopId: widget.shopId, planId: plan.id);
+      if (plan.isFree || _noPaymentRequired) {
+        final key = '${plan.id}:${_discount?.id ?? ''}';
+        if (_activationKey != key) {
+          _activationKey = key;
+          _activationRequestId =
+              'activate_${DateTime.now().microsecondsSinceEpoch}';
+        }
+        await service.activateFreePlan(
+          shopId: widget.shopId,
+          planId: plan.id,
+          discountCodeId: _discountAmount > 0 ? _discount?.id : null,
+          requestId: _activationRequestId,
+        );
         if (!mounted) return;
         Navigator.of(context).pop(true);
         _snack(
           context,
-          t.tr(plan.isTrial ? 'subTrialActivated' : 'subFreeActivated'),
+          t.tr(
+            plan.isTrial ? 'subTrialActivated' : 'subActivatedWithoutPayment',
+          ),
         );
         return;
       }
@@ -860,49 +881,51 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                   ),
                 if (plan != null && !plan.isFree) ...[
                   const Divider(),
-                  Text(
-                    t.tr('subPayWith'),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  RadioGroup<String>(
-                    groupValue: _method,
-                    onChanged: (v) => setState(() => _method = v ?? 'whish'),
-                    child: Column(
-                      children: [
-                        RadioListTile<String>(
-                          value: 'whish',
-                          contentPadding: EdgeInsets.zero,
-                          title: Wrap(
-                            spacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Image.asset(
-                                'assets/images/whishpay.png',
-                                height: 22,
-                              ),
-                              const Text('Whish Pay'),
-                              Text(
-                                t.tr('supportRecommended'),
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.labelSmall?.copyWith(
-                                  color: Colors.green.shade700,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                          subtitle: Text(t.tr('subWhishHint')),
-                        ),
-                        RadioListTile<String>(
-                          value: 'cash',
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(t.tr('supportCashFallbackTitle')),
-                          subtitle: Text(t.tr('subCashHint')),
-                        ),
-                      ],
+                  if (!_noPaymentRequired) ...[
+                    Text(
+                      t.tr('subPayWith'),
+                      style: Theme.of(context).textTheme.labelLarge,
                     ),
-                  ),
+                    RadioGroup<String>(
+                      groupValue: _method,
+                      onChanged: (v) => setState(() => _method = v ?? 'whish'),
+                      child: Column(
+                        children: [
+                          RadioListTile<String>(
+                            value: 'whish',
+                            contentPadding: EdgeInsets.zero,
+                            title: Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Image.asset(
+                                  'assets/images/whishpay.png',
+                                  height: 22,
+                                ),
+                                const Text('Whish Pay'),
+                                Text(
+                                  t.tr('supportRecommended'),
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.labelSmall?.copyWith(
+                                    color: Colors.green.shade700,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: Text(t.tr('subWhishHint')),
+                          ),
+                          RadioListTile<String>(
+                            value: 'cash',
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(t.tr('supportCashFallbackTitle')),
+                            subtitle: Text(t.tr('subCashHint')),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -947,7 +970,12 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                     value: formatMoney(total, null, code: plan.currency),
                     strong: true,
                   ),
-                  if (_method == 'cash')
+                  if (_noPaymentRequired)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(t.tr('subNoPaymentRequired')),
+                    ),
+                  if (!_noPaymentRequired && _method == 'cash')
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -955,13 +983,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
-                  PaymentHelpCard(
-                    shopName:
-                        ref.watch(shopProfileProvider).valueOrNull?.name ?? '',
-                    planName: _planTitle(context, plan),
-                    amount: formatMoney(total, null, code: plan.currency),
-                    discountCode: _discount?.code,
-                  ),
+                  if (!_noPaymentRequired)
+                    PaymentHelpCard(
+                      shopName:
+                          ref.watch(shopProfileProvider).valueOrNull?.name ??
+                          '',
+                      planName: _planTitle(context, plan),
+                      amount: formatMoney(total, null, code: plan.currency),
+                      discountCode: _discount?.code,
+                    ),
                 ],
                 if (errorText != null) errorText,
               ],
@@ -972,7 +1002,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     }
 
     final confirmLabel =
-        plan == null || plan.isFree
+        plan == null || plan.isFree || _noPaymentRequired
             ? t.tr('subActivate')
             : _method == 'cash'
             ? t.tr('subSendCashRequest')
@@ -1000,7 +1030,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                     : Icon(
-                      plan != null && !plan.isFree && _method == 'whish'
+                      plan != null && !_noPaymentRequired && _method == 'whish'
                           ? Icons.open_in_new
                           : Icons.check,
                     ),
@@ -1258,8 +1288,7 @@ class _OffersList extends ConsumerWidget {
     final offers = ref.watch(personalOffersProvider(shopId)).valueOrNull;
     if (offers == null || offers.isEmpty) return const SizedBox.shrink();
     final green = Colors.green.shade700;
-    String date(DateTime d) =>
-        '${d.day}/${d.month}/${d.year}';
+    String date(DateTime d) => '${d.day}/${d.month}/${d.year}';
     return Column(
       children: [
         for (final o in offers)
@@ -1296,7 +1325,10 @@ class _OffersList extends ConsumerWidget {
                                 )
                             : t
                                 .tr('offersDiscountTitle')
-                                .replaceAll('{percent}', '${o.percent.round()}'),
+                                .replaceAll(
+                                  '{percent}',
+                                  '${o.percent.round()}',
+                                ),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(
@@ -1394,4 +1426,3 @@ class _InviteSection extends ConsumerWidget {
     );
   }
 }
-

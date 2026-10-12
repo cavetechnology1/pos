@@ -238,6 +238,8 @@ const translationsAr = <String, String>{
   'accountShopNone': 'لم يتم الربط بمتجر بعد.',
   'accountOpenShop': 'فتح إعدادات المتجر',
   'subChooseShopFirst': 'اربط متجرك بحساب كهف أولاً (الإعدادات > المتجر) - اشتراكك ودفعاتك مرتبطة به.',
+  'subNoPaymentRequired': 'يغطي الخصم كامل السعر. لا يلزم أي دفع.',
+  'subActivatedWithoutPayment': 'تم تفعيل الاشتراك دون الحاجة إلى الدفع.',
   'subActivate': 'تفعيل',
   'subBrowserFailed': 'تعذّر فتح صفحة الدفع. تحقق من المتصفح الافتراضي وحاول مجدداً.',
   'subCancelRequest': 'إلغاء الطلب',

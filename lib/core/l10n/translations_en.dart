@@ -238,6 +238,8 @@ const translationsEn = <String, String>{
   'accountShopNone': 'Not connected to a shop yet.',
   'accountOpenShop': 'Open shop settings',
   'subChooseShopFirst': 'Connect your shop to your Cave account first (Settings > Shop) - your subscription and payments belong to it.',
+  'subNoPaymentRequired': 'Your discount covers the full price. No payment is required.',
+  'subActivatedWithoutPayment': 'Subscription activated. No payment was required.',
   'subActivate': 'Activate',
   'subBrowserFailed': 'The payment page could not be opened. Check your default browser and try again.',
   'subCancelRequest': 'Cancel request',
