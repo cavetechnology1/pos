@@ -53,24 +53,21 @@ class CustomerService {
   Future<CustomerCreateResult> create(CustomerEntity c) async {
     final online = await _cloudSync.isSyncEnabled();
 
-    // See ProductService.create's matching comment - the desktop POS
-    // license's own local, offline-verifiable limit for offline-mode
-    // shops, checked before inserting since there's nothing to roll back
-    // to check against here.
-    if (!online) {
-      final countRows = await _db.db.rawQuery(
-        'SELECT COUNT(*) as cnt FROM customers',
-      );
-      final currentCount = (countRows.first['cnt'] as int?) ?? 0;
-      if (!await _licenseService.canCreateLocally('customers', currentCount)) {
-        return const CustomerCreateResult.limitReached();
-      }
-    }
-
+    final limit =
+        online ? null : (await _licenseService.localLimits())['customers'];
     final map = c.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    final id = await _db.db.insert('customers', map);
+    final id = await _db.db.transaction<int?>((txn) async {
+      final count =
+          (await txn.rawQuery(
+                'SELECT COUNT(*) AS cnt FROM customers',
+              )).first['cnt']
+              as int;
+      if (!online && !limitAllowsCreation(limit, count)) return null;
+      return txn.insert('customers', map);
+    });
+    if (id == null) return const CustomerCreateResult.limitReached();
 
     if (online) {
       final result = await _cloudSync.pushCustomerToCloud(id);

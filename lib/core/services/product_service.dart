@@ -352,25 +352,23 @@ class ProductService {
   Future<ProductCreateResult> create(ProductEntity p) async {
     final online = await _cloudSync.isSyncEnabled();
 
-    // Offline-mode shops have no shopCounters/plan-limit path to check
-    // against (no shop online at all in some cases) - this is the desktop
-    // POS license's own local, offline-verifiable limit instead. Checked
-    // *before* inserting, unlike the online path below, since there's
-    // nothing to roll back to check against here.
-    if (!online) {
-      final countRows = await _db.db.rawQuery(
-        'SELECT COUNT(*) as cnt FROM products',
-      );
-      final currentCount = (countRows.first['cnt'] as int?) ?? 0;
-      if (!await _licenseService.canCreateLocally('products', currentCount)) {
-        return const ProductCreateResult.limitReached();
-      }
-    }
-
+    final limit =
+        online ? null : (await _licenseService.localLimits())['products'];
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    final id = await _db.db.insert('products', map);
+    final id = await _db.db.transaction<int?>((txn) async {
+      final rows = await txn.rawQuery(
+        'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
+      );
+      if (!online &&
+          p.isActive &&
+          !limitAllowsCreation(limit, rows.first['cnt'] as int)) {
+        return null;
+      }
+      return txn.insert('products', map);
+    });
+    if (id == null) return const ProductCreateResult.limitReached();
     _invalidateCache();
 
     if (online) {
@@ -388,7 +386,31 @@ class ProductService {
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
-    await _db.db.update('products', map, where: 'id = ?', whereArgs: [p.id]);
+    final online = await _cloudSync.isSyncEnabled();
+    final limit =
+        online ? null : (await _licenseService.localLimits())['products'];
+    await _db.db.transaction((txn) async {
+      final existing = await txn.query(
+        'products',
+        where: 'id = ?',
+        whereArgs: [p.id],
+        limit: 1,
+      );
+      if (!online &&
+          p.isActive &&
+          existing.isNotEmpty &&
+          existing.first['is_active'] != 1) {
+        final count =
+            (await txn.rawQuery(
+                  'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
+                )).first['cnt']
+                as int;
+        if (!limitAllowsCreation(limit, count)) {
+          throw StateError('PRODUCT_LIMIT_REACHED');
+        }
+      }
+      await txn.update('products', map, where: 'id = ?', whereArgs: [p.id]);
+    });
     _invalidateCache();
 
     if (await _cloudSync.isSyncEnabled()) {

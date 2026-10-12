@@ -32,6 +32,7 @@ class _FakePathProvider extends PathProviderPlatform
 Widget _host(String role) {
   return ProviderScope(
     overrides: [
+      localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
       currentUserProvider.overrideWith(
         (ref) => UserSession(id: 1, username: role, displayName: role, role: role),
       ),

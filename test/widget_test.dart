@@ -34,6 +34,7 @@ class _FakeAuth extends AuthService {
 Widget _host(_FakeAuth auth, void Function(UserSession) onDone) {
   return ProviderScope(
     overrides: [
+      localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
       authServiceProvider.overrideWithValue(auth),
       ownerRecoveryKeyProvider.overrideWith((_) async => 'CAVE-TEST-KEY1-ABCD'),
     ],

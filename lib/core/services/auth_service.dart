@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:crypto/crypto.dart';
@@ -253,14 +254,11 @@ class AuthService {
     return rows.map(UserEntity.fromMap).toList();
   }
 
-  Future<void> _checkCashierCapacity() async {
-    final rows = await _db.db.rawQuery(
+  Future<void> _checkCashierCapacity(DatabaseExecutor db, int? limit) async {
+    final rows = await db.rawQuery(
       "SELECT COUNT(*) AS c FROM users WHERE is_active = 1 AND role != 'owner'",
     );
-    if (!await LicenseService().canCreateLocally(
-      'cashiers',
-      rows.first['c'] as int,
-    )) {
+    if (!limitAllowsCreation(limit, rows.first['c'] as int)) {
       throw StateError('CASHIER_LIMIT_REACHED');
     }
   }
@@ -271,13 +269,17 @@ class AuthService {
     required String role,
     required String password,
   }) async {
-    if (role != 'owner') await _checkCashierCapacity();
-    await _db.db.insert('users', {
-      'username': username,
-      'display_name': displayName,
-      'role': role,
-      'password_hash': _hashPassword(password),
-      'is_active': 1,
+    final limit = (await LicenseService().localLimits())['cashiers'];
+    final passwordHash = _hashPassword(password);
+    await _db.db.transaction((txn) async {
+      if (role != 'owner') await _checkCashierCapacity(txn, limit);
+      await txn.insert('users', {
+        'username': username,
+        'display_name': displayName,
+        'role': role,
+        'password_hash': passwordHash,
+        'is_active': 1,
+      });
     });
   }
 
@@ -288,28 +290,32 @@ class AuthService {
     String? role,
     bool? isActive,
   }) async {
-    final existing = await _db.db.query(
-      'users',
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    if (existing.isNotEmpty) {
-      final before = existing.first;
-      final willBeActive = isActive ?? before['is_active'] == 1;
-      final wasCashier = before['is_active'] == 1 && before['role'] != 'owner';
-      if (willBeActive && (role ?? before['role']) != 'owner' && !wasCashier) {
-        await _checkCashierCapacity();
+    final limit = (await LicenseService().localLimits())['cashiers'];
+    await _db.db.transaction((txn) async {
+      final existing = await txn.query(
+        'users',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        final before = existing.first;
+        final willBeActive = isActive ?? before['is_active'] == 1;
+        final wasStaff = before['is_active'] == 1 && before['role'] != 'owner';
+        if (willBeActive && (role ?? before['role']) != 'owner' && !wasStaff) {
+          await _checkCashierCapacity(txn, limit);
+        }
       }
-    }
-    final map = <String, Object?>{};
-    if (username != null) map['username'] = username;
-    if (displayName != null) map['display_name'] = displayName;
-    if (role != null) map['role'] = role;
-    if (isActive != null) map['is_active'] = isActive ? 1 : 0;
-    if (map.isNotEmpty) {
-      await _db.db.update('users', map, where: 'id = ?', whereArgs: [id]);
-    }
+      final map = <String, Object?>{
+        if (username != null) 'username': username,
+        if (displayName != null) 'display_name': displayName,
+        if (role != null) 'role': role,
+        if (isActive != null) 'is_active': isActive ? 1 : 0,
+      };
+      if (map.isNotEmpty) {
+        await txn.update('users', map, where: 'id = ?', whereArgs: [id]);
+      }
+    });
   }
 
   Future<void> changePassword(int userId, String newPassword) async {

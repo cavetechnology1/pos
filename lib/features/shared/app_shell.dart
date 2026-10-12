@@ -761,6 +761,16 @@ class AppShell extends ConsumerWidget {
   /// offline or not, so nobody first finds out by being unable to add a
   /// product. Never blocks anything itself - selling always keeps working.
   Widget? _buildLicenseBanner(BuildContext context, WidgetRef ref) {
+    final storage = ref.watch(localStorageHealthProvider).valueOrNull;
+    if (storage?.lowSpace == true) {
+      return MaterialBanner(
+        content: Text(AppLocalizations.of(context).tr('localDiskLow')),
+        actions: [TextButton(
+          onPressed: () => Navigator.of(context).pushNamed(Routes.settings, arguments: 'backup'),
+          child: Text(AppLocalizations.of(context).tr('backup')),
+        )],
+      );
+    }
     final status = ref.watch(licenseStatusProvider).valueOrNull;
     if (status == null || !status.needsAttention) return null;
 

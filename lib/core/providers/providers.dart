@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
@@ -405,7 +407,8 @@ final activeTableProvider = StateProvider<String?>((ref) => null);
 /// kitchen, table QR orders and kitchen printing.
 final restaurantPlanProvider = FutureProvider<bool>((ref) async {
   final status = await LicenseService().status();
-  return status.license?.hasFeature('TABLE_ORDERING') ?? false;
+  return !status.softLocked &&
+      (status.license?.hasFeature('TABLE_ORDERING') ?? false);
 });
 
 /// Whether this shop works with tables: on a plan with Restaurant, and
@@ -523,7 +526,38 @@ final localCapacityProvider = FutureProvider<Map<String, int?>>((ref) async {
   return LicenseService().localLimits();
 });
 
-final cloudCapacityProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+final cloudCapacityProvider = FutureProvider<Map<String, dynamic>?>((
+  ref,
+) async {
   ref.watch(cloudSyncLinkedShopIdProvider);
   return ref.read(cloudSyncServiceProvider).fetchCapacity();
 });
+
+final localStorageHealthProvider =
+    StreamProvider.autoDispose<LocalStorageHealth?>((ref) {
+      final controller = StreamController<LocalStorageHealth?>();
+      final service = LocalStorageHealthService();
+      var disposed = false;
+      Future<void> inspect() async {
+        LocalStorageHealth? health;
+        try {
+          health = await service.inspect();
+        } catch (_) {
+          /* Unknown health. */
+        }
+        if (!disposed) controller.add(health);
+      }
+
+      final timer = Timer.periodic(
+        const Duration(minutes: 10),
+        (_) => unawaited(inspect()),
+      );
+      ref.onDispose(() {
+        disposed = true;
+        timer.cancel();
+        service.dispose();
+        unawaited(controller.close());
+      });
+      unawaited(inspect());
+      return controller.stream;
+    });

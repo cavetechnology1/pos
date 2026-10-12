@@ -20,6 +20,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
@@ -81,8 +82,13 @@ final _screens = <String, Widget Function()>{
     'settings/$page': () => SettingsScreen(initialPage: page),
 };
 
-Widget _host(Widget screen, Locale locale) => ProviderScope(
+Widget _host(
+  Widget screen,
+  Locale locale, {
+  LocalStorageHealth? storageHealth,
+}) => ProviderScope(
   overrides: [
+    localStorageHealthProvider.overrideWith((_) => Stream.value(storageHealth)),
     currentUserProvider.overrideWith(
       (ref) => const UserSession(
         id: 1,
@@ -221,6 +227,31 @@ void main() {
   tearDown(() async {
     await AppDatabase.instance.close();
     if (await temp.exists()) await temp.delete(recursive: true);
+  });
+
+  testWidgets('low disk space warns without obstructing checkout', (
+    tester,
+  ) async {
+    await _window(tester, const Size(1000, 680));
+    await tester.pumpWidget(
+      _host(
+        const PosScreen(),
+        const Locale('en'),
+        storageHealth: const LocalStorageHealth(
+          databaseBytes: 1,
+          imageBytes: 0,
+          products: 3,
+          customers: 1,
+          orders: 1,
+          freeBytes: 100,
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.textContaining('Disk space is low'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await _settle(tester);
   });
 
   for (final locale in const [Locale('en'), Locale('ar')]) {

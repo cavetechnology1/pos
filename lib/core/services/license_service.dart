@@ -233,8 +233,9 @@ bQIDAQAB
           (payload['purpose'] != 'subscription' ||
               payload['issuer'] != 'cave-shops' ||
               payload['audience'] != 'cave-pos' ||
-              payload['schemaVersion'] != 1))
+              payload['schemaVersion'] != 1)) {
         return null;
+      }
       final rawLimits = payload['limits'] as Map<String, dynamic>? ?? {};
 
       return LicensePayload(
@@ -299,8 +300,9 @@ bQIDAQAB
         Uint8List.fromList(utf8.encode(parts[0])),
         base64Url.decode(base64Url.normalize(parts[1])),
         algorithm: 'SHA-256/RSA',
-      ))
+      )) {
         return null;
+      }
       final data =
           jsonDecode(
                 utf8.decode(base64Url.decode(base64Url.normalize(parts[0]))),
@@ -314,8 +316,9 @@ bQIDAQAB
           data['edition'] != 'registeredFree' ||
           data['accountId'] is! String ||
           (data['accountId'] as String).isEmpty ||
-          data.containsKey('expiresAt'))
+          data.containsKey('expiresAt')) {
         return null;
+      }
       return data;
     } catch (_) {
       return null;

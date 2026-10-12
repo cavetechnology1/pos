@@ -312,6 +312,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
 
   @override
   Widget build(BuildContext context) {
+    final storageHealth = ref.watch(localStorageHealthProvider).valueOrNull;
     final t = AppLocalizations.of(context);
     final todayDone = _lastAutoBackupDate == _todayKey();
     final cs = Theme.of(context).colorScheme;
@@ -322,6 +323,60 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (storageHealth != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.tr('localStorageTitle'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      t
+                          .tr('localRecordCounts')
+                          .replaceAll('{products}', '${storageHealth.products}')
+                          .replaceAll(
+                            '{customers}',
+                            '${storageHealth.customers}',
+                          )
+                          .replaceAll('{orders}', '${storageHealth.orders}'),
+                    ),
+                    Text(
+                      t
+                          .tr('localStorageSize')
+                          .replaceAll(
+                            '{size}',
+                            ((storageHealth.databaseBytes +
+                                        storageHealth.imageBytes) /
+                                    1048576)
+                                .toStringAsFixed(1),
+                          ),
+                    ),
+                    if (storageHealth.freeBytes != null)
+                      Text(
+                        t
+                            .tr('localDiskFree')
+                            .replaceAll(
+                              '{size}',
+                              (storageHealth.freeBytes! / 1073741824)
+                                  .toStringAsFixed(1),
+                            ),
+                      ),
+                    if (storageHealth.lowSpace)
+                      Text(
+                        t.tr('localDiskLow'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           SettingsSectionCard(
             title: t.tr('autoBackupEnabled'),
             subtitle: t.tr('autoBackupEnabledDesc'),

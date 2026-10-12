@@ -88,13 +88,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
       await ref.read(authServiceProvider).updateUser(user.id, isActive: active);
       await _load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         _snack(
           e.toString().contains('CASHIER_LIMIT_REACHED')
               ? AppLocalizations.of(context).tr('cashierLimitReached')
               : '$e',
           error: true,
         );
+      }
     }
   }
 
