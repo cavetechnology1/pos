@@ -32,28 +32,35 @@ python3 -m http.server 8080
 
 Open: `http://localhost:8080`
 
-## Production deployment options
+## Current hosting and rollout
 
-### Option A: Cloudflare Pages
+Firebase Hosting serves `website/` through the existing `cave-pos` site and
+project configured in `firebase.json` and `.firebaserc`. Deploy from the repository
+root with `firebase deploy --only hosting`. The deferred Cloudflare configuration
+is not part of this website change.
 
-1. Create a new Pages project linked to this repository.
-2. Configure **build command** as empty.
-3. Configure **output directory** as `website`.
-4. Add custom domain: `pos.cave.technology`.
-5. Ensure DNS `CNAME` points to your Pages hostname.
+The landing and support pages explain the next desktop release’s Guest,
+Registered Free, Starter and Growth capacities. Existing subscription prices and
+allowances remain unchanged until an administrator explicitly updates a plan.
 
-### Option B: Netlify
+Deploy the shared Cave Shops registration, capacity, media and archive functions,
+Firestore indexes and rules **before** publishing web/mobile/desktop clients that
+call them. Test and publish the new desktop installers before changing the update
+feed. The existing `updates/latest.json` and download URLs are intentionally kept.
 
-1. New site from Git.
-2. Build command: empty.
-3. Publish directory: `website`.
-4. Configure custom domain `pos.cave.technology`.
+## Browser verification
 
-### Option C: GitHub Pages
+With Node 22+ and Chrome installed, run from the repository root:
 
-1. Publish from branch/folder containing `website` content.
-2. Configure `pos.cave.technology` domain.
-3. Verify `CNAME` file is included.
+```bash
+node tool/check-pos-website.cjs /tmp/cave-pos-website-preview
+```
+
+Set `CHROME_BIN` if Chrome is installed elsewhere. The checker serves the static
+site on localhost using Firebase-style clean URLs and uses an isolated temporary
+browser profile. It checks all pages, English/Arabic, LTR/RTL, light/dark themes,
+phone/desktop widths, navigation, persisted preferences and blocked localStorage.
+Screenshots are written outside the repository; the browser profile is removed.
 
 ## Update manifest schema
 

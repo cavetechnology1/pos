@@ -33,6 +33,7 @@
     <meta name="twitter:description" content="Privacy policy for Cave POS Desktop. Your data stays local." />
     <meta name="twitter:image" content="https://pos.cave.technology/assets/Cave-Logo.png" />
 
+    <script src="assets/bootstrap.js"></script>
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
   <body>
@@ -43,12 +44,14 @@
           <span data-i18n="brand.name">Cave POS</span>
         </a>
         <div class="nav-end">
-          <nav>
+          <nav aria-label="Main navigation">
+            <a href="/#editions" data-i18n="nav.editions">Editions</a>
             <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
             <a href="/support"   data-i18n="nav.support">Support</a>
             <a href="/privacy" aria-current="page" data-i18n="nav.privacy">Privacy</a>
             <a href="/terms"   data-i18n="nav.terms">Terms</a>
           </nav>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark theme" aria-pressed="false">Dark</button>
           <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / تغيير اللغة">العربية</button>
         </div>
       </div>

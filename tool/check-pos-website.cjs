@@ -1,0 +1,122 @@
+// Standalone browser verification: Node 22+, an installed Chrome, no npm packages.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { spawn } = require('node:child_process');
+const root = path.resolve(__dirname, '../website');
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.json': 'application/json' };
+(async () => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cave-pos-browser-'));
+  const output = process.argv[2] || path.join(os.tmpdir(), 'cave-pos-website-preview');
+  await fs.mkdir(output, { recursive: true });
+  const server = http.createServer(async (req, res) => {
+    try {
+      const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      let file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
+      if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+      if (!path.extname(file)) file += '.html';
+      const data = await fs.readFile(file);
+      res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }).end(data);
+    } catch (_) { res.writeHead(404).end(); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const executable = process.env.CHROME_BIN || (process.platform === 'darwin'
+    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    : process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
+  const chrome = spawn(executable, ['--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--disable-component-update', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', 'about:blank']);
+  let ws;
+  try {
+    const debuggerURL = await new Promise((resolve, reject) => {
+      let stderr = '';
+      const timer = setTimeout(() => reject(new Error('Chrome did not start')), 15000);
+      chrome.on('error', reject);
+      chrome.on('exit', code => reject(new Error(`Chrome exited: ${code}`)));
+      chrome.stderr.on('data', data => {
+        stderr += data;
+        const match = /DevTools listening on (ws:\/\/127\.0\.0\.1:[^\s]+)/.exec(stderr);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+    });
+    ws = new WebSocket(debuggerURL);
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    let sequence = 0;
+    const pending = new Map();
+    const exceptions = [];
+    ws.onmessage = event => {
+      const message = JSON.parse(event.data);
+      if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
+      if (pending.has(message.id)) {
+        const { resolve, reject, timer } = pending.get(message.id); clearTimeout(timer); pending.delete(message.id);
+        message.error ? reject(new Error(JSON.stringify(message.error))) : resolve(message.result);
+      }
+    };
+    const command = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Timed out: ${method}`)); }, 10000);
+      pending.set(id, { resolve, reject, timer });
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+    const { targetId } = await command('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await command('Target.attachToTarget', { targetId, flatten: true });
+    const send = (method, params) => command(method, params, sessionId);
+    const evaluate = async expression => {
+      const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+      return result.result.value;
+    };
+    await send('Page.enable'); await send('Runtime.enable');
+    const navigate = async page => {
+      await send('Page.navigate', { url: origin + page });
+      await evaluate(`new Promise(resolve => { if (document.readyState === 'complete') resolve(); else window.addEventListener('load', resolve, { once: true }); }).then(() => document.fonts.ready).then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
+    };
+    await navigate('/');
+    const check = async (language, theme, width) => {
+      const result = await evaluate(`({language: document.documentElement.lang, direction: document.documentElement.dir, theme: document.documentElement.dataset.theme, width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), heading: document.querySelector('h1').textContent, missing: [...document.querySelectorAll('[data-i18n]')].filter(el => !el.textContent.trim()).length})`);
+      assert.equal(result.language, language); assert.equal(result.direction, language === 'ar' ? 'rtl' : 'ltr'); assert.equal(result.theme, theme);
+      assert.ok(result.width <= width + 1, `Page overflow: ${result.width} > ${width}`); assert.equal(result.missing, 0);
+      if (language === 'ar') assert.match(result.heading, /[\u0600-\u06FF]/);
+      if (language === 'en') {
+        const guest = await evaluate(`document.querySelector('[data-i18n="index.guest_title"]')?.textContent || null`);
+        if (guest) assert.equal(guest, 'Guest');
+      }
+    };
+    let scenarios = 0;
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 375]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
+      await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
+      await navigate('/'); await check(language, theme, width);
+      const name = `${language}-${theme}-${width}`;
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      await fs.writeFile(path.join(output, `${name}.png`), Buffer.from(shot.data, 'base64'));
+      await evaluate(`document.getElementById('editions').scrollIntoView();`);
+      const editions = await send('Page.captureScreenshot', { format: 'png' });
+      await fs.writeFile(path.join(output, `${name}-editions.png`), Buffer.from(editions.data, 'base64'));
+      scenarios++;
+    }
+    for (const page of ['/downloads', '/support', '/privacy', '/terms']) {
+      await navigate(page); await check('ar', 'dark', 375); scenarios++;
+    }
+    await navigate('/');
+    await evaluate(`document.getElementById('lang-toggle').click(); document.getElementById('theme-toggle').click();`);
+    await check('en', 'light', 375);
+    await navigate('/support'); await check('en', 'light', 375); scenarios++;
+    // Stored locale variants must not flip Arabic back to LTR on navigation.
+    await evaluate(`localStorage.setItem('cave-pos-lang', 'ar-LB');`);
+    await navigate('/'); await check('ar', 'light', 375); scenarios++;
+    // A blocked storage API must not prevent rendering or toggling language.
+    const script = await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'localStorage', {get() {throw new DOMException('Storage blocked', 'SecurityError')}});` });
+    await navigate('/'); await check('en', 'light', 375);
+    await evaluate(`document.getElementById('lang-toggle').click();`); await check('ar', 'light', 375);
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier }); scenarios++;
+    assert.deepEqual(exceptions, [], 'Uncaught website errors');
+    console.log(JSON.stringify({ passed: scenarios, screenshots: output, checked: ['English/Arabic', 'LTR/RTL', 'light/dark', 'mobile/desktop', 'all website pages', 'persisted preferences', 'blocked localStorage'] }));
+  } finally {
+    if (ws) ws.close();
+    chrome.kill('SIGTERM');
+    await new Promise(resolve => server.close(resolve));
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

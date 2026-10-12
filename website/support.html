@@ -33,6 +33,7 @@
     <meta name="twitter:description" content="Get technical support for Cave POS Desktop." />
     <meta name="twitter:image" content="https://pos.cave.technology/assets/Cave-Logo.png" />
 
+    <script src="assets/bootstrap.js"></script>
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
   <body>
@@ -43,12 +44,14 @@
           <span data-i18n="brand.name">Cave POS</span>
         </a>
         <div class="nav-end">
-          <nav>
+          <nav aria-label="Main navigation">
+            <a href="/#editions" data-i18n="nav.editions">Editions</a>
             <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
             <a href="/support" aria-current="page" data-i18n="nav.support">Support</a>
             <a href="/privacy" data-i18n="nav.privacy">Privacy</a>
             <a href="/terms"   data-i18n="nav.terms">Terms</a>
           </nav>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark theme" aria-pressed="false">Dark</button>
           <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / تغيير اللغة">العربية</button>
         </div>
       </div>
@@ -78,6 +81,7 @@
         GitHub release page.
       </p>
       <p><a href="updates/latest.json" data-i18n="sup.open_manifest">Open latest.json</a></p>
+      <section class="container section prose"><h2 data-i18n="sup.capacity_title">The new edition model</h2><p data-i18n="index.rollout_note">New capacity model for the next desktop release. Existing plans keep their current prices and allowances until explicitly updated.</p><h3 data-i18n="sup.register_title">Will registration upload my shop?</h3><p data-i18n="index.data_registration">Registration does not upload your local catalog or sales, and it does not publish a storefront. You choose when to link a shop and enable synchronization.</p><h3 data-i18n="sup.quota_title">What happens when my cloud allowance is used?</h3><p data-i18n="index.data_sync_body">When your cloud allowance is used, new desktop sales wait locally. Remote orders, stock and reports may be out of date until synchronization resumes.</p><h3 data-i18n="sup.expiry_title">What happens when a paid license expires?</h3><p data-i18n="index.data_expiry_body">When a paid desktop license ends, registered Free allowances take over. Your existing data stays available, even when it is above the Free limits.</p></section>
     </main>
 
     <footer class="site-footer">

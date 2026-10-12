@@ -287,6 +287,174 @@
     },
   };
 
+  Object.assign(T.en, {
+  "index.meta_title": "Cave POS — Offline Desktop Point of Sale",
+  "nav.editions": "Editions",
+  "index.eyebrow": "Offline Desktop Point of Sale",
+  "index.beta_tag": "Public Beta",
+  "index.h1": "Keep your shop moving, even offline.",
+  "index.lead": "Fast checkout, clear customer balances and familiar shop management. Work locally, then connect your shop when you want cloud services.",
+  "index.btn_download": "Download Beta",
+  "index.btn_support": "Support & Docs",
+  "index.version_loading": "Latest release: Loading…",
+  "index.preview_title": "At the counter",
+  "index.preview_saved": "Saved on your computer",
+  "index.preview_bread": "Bread · 2 items",
+  "index.preview_milk": "Milk · 1 item",
+  "index.preview_water": "Water · 1 item",
+  "index.preview_total": "Total",
+  "index.preview_offline": "Checkout and receipts work offline.",
+  "index.tools_eyebrow": "Everyday essentials",
+  "index.tools_title": "Everything you need at the till.",
+  "index.tools_checkout": "Keep selling offline",
+  "index.tools_checkout_body": "Scan barcodes, take payments and print receipts with your data stored on your computer.",
+  "index.tools_inventory": "Know your shop",
+  "index.tools_inventory_body": "Manage products, stock, customer balances and sales history from one familiar workspace.",
+  "index.tools_backup": "Keep a backup",
+  "index.tools_backup_body": "Use local backups, restore and exports, with configurable backup retention. Your sales history stays yours.",
+  "index.editions_eyebrow": "Start small. Grow when you need to.",
+  "index.editions_title": "Choose how you run your shop.",
+  "index.editions_lead": "Try Guest, sign in once for permanent Free activation, or connect through your shop’s subscription.",
+  "index.rollout_note": "New capacity model for the next desktop release. Existing plans keep their current prices and allowances until explicitly updated.",
+  "index.guest_badge": "No account needed",
+  "index.guest_title": "Guest",
+  "index.guest_desc": "Get familiar with the till and keep your work locally.",
+  "index.guest_products": "100 active products",
+  "index.guest_customers": "100 customers",
+  "index.guest_cashiers": "1 cashier account",
+  "index.local_history": "Local sales history, receipts and backups",
+  "index.guest_cta": "Try Cave POS",
+  "index.free_badge": "Permanent offline activation",
+  "index.free_title": "Registered Free",
+  "index.free_desc": "Sign in once for more room. Your local shop stays on your computer.",
+  "index.free_products": "500 active products",
+  "index.free_customers": "500 customers",
+  "index.free_cashiers": "3 cashier accounts",
+  "index.free_expiry": "Free activation has no expiry",
+  "index.free_cta": "Create a Cave account",
+  "index.connected_badge": "One shop subscription",
+  "index.connected_title": "Connected",
+  "index.connected_desc": "Bring your web, mobile and desktop operations together with an eligible Cave Shops plan.",
+  "index.connected_sync": "Monthly cloud order allowances",
+  "index.connected_usage": "Clear storage and usage warnings",
+  "index.connected_archive": "Private history archives with download and restore",
+  "index.connected_local": "Local selling continues when cloud sync pauses",
+  "index.connected_cta": "Explore shop plans",
+  "index.capacity_caption": "Edition allowances",
+  "index.capacity_label": "Capacity",
+  "index.starter_title": "Connected Starter",
+  "index.growth_title": "Connected Growth",
+  "index.products_label": "Products",
+  "index.customers_label": "Customers",
+  "index.cashiers_label": "Cashier / team accounts",
+  "index.cloud_orders_label": "Cloud orders per month",
+  "index.not_included": "Not included",
+  "index.history_label": "Detailed cloud history",
+  "index.history_12": "12 months",
+  "index.history_24": "24 months",
+  "index.storage_label": "Cloud media storage",
+  "index.capacity_note": "The owner account is separate. Categories and brands have no local count limit. Cloud catalog limits include saved records; availability and features depend on your shop’s plan. Monthly allowances reset at the start of each UTC calendar month.",
+  "index.data_eyebrow": "Your data stays usable",
+  "index.data_title": "Room to grow, without losing your history.",
+  "index.data_limits": "Limits that respect your shop",
+  "index.data_limits_body": "Catalog limits prevent new additions. Existing records stay usable, and local checkout, receipts, export, restore and backups keep working.",
+  "index.data_sync": "Know what has synced",
+  "index.data_sync_body": "When your cloud allowance is used, new desktop sales wait locally. Remote orders, stock and reports may be out of date until synchronization resumes.",
+  "index.data_expiry": "A dependable Free fallback",
+  "index.data_expiry_body": "When a paid desktop license ends, registered Free allowances take over. Your existing data stays available, even when it is above the Free limits.",
+  "index.data_registration": "Registration does not upload your local catalog or sales, and it does not publish a storefront. You choose when to link a shop and enable synchronization.",
+  "index.platforms_title": "Platforms",
+  "index.macos": "macOS",
+  "index.macos_desc": "Optimized desktop build for Apple Silicon and Intel hardware.",
+  "index.windows": "Windows",
+  "index.windows_desc": "Installer-based distribution for store PCs and workstations.",
+  "index.linux": "Linux",
+  "index.linux_desc": "Bundle-friendly packaging for Linux desktop environments.",
+  "index.linux_soon": "Coming Soon",
+  "index.connected_work_title": "One shop, across your devices.",
+  "index.connected_work_body": "Use the same Cave Shops subscription for web, mobile and eligible desktop features. Choose your plan on Cave Shops and manage your shop where it suits you.",
+  "index.connected_work_cta": "Open Cave Shops",
+  "brand.name": "Cave POS"
+});
+  Object.assign(T.ar, {
+  "brand.name": "Cave POS",
+  "nav.editions": "الإصدارات",
+  "index.h1": "استمر في إدارة متجرك، حتى دون إنترنت.",
+  "index.lead": "دفع سريع وأرصدة عملاء واضحة وإدارة متجر مألوفة. اعمل محلياً، ثم اربط متجرك عندما تحتاج الخدمات السحابية.",
+  "index.preview_title": "عند الكاشير",
+  "index.preview_saved": "محفوظ على جهازك",
+  "index.preview_bread": "خبز · قطعتان",
+  "index.preview_milk": "حليب · قطعة واحدة",
+  "index.preview_water": "ماء · قطعة واحدة",
+  "index.preview_total": "الإجمالي",
+  "index.preview_offline": "البيع والإيصالات يعملان دون إنترنت.",
+  "index.tools_eyebrow": "أساسيات العمل اليومي",
+  "index.tools_title": "كل ما تحتاجه عند الكاشير.",
+  "index.tools_checkout": "استمر بالبيع دون إنترنت",
+  "index.tools_checkout_body": "امسح الباركود وسجّل المدفوعات واطبع الإيصالات، مع حفظ البيانات على جهازك.",
+  "index.tools_inventory": "اعرف تفاصيل متجرك",
+  "index.tools_inventory_body": "أدر المنتجات والمخزون وأرصدة العملاء وسجل المبيعات من مكان واحد مألوف.",
+  "index.tools_backup": "احتفظ بنسخة احتياطية",
+  "index.tools_backup_body": "استخدم النسخ المحلية والاستعادة والتصدير، وحدّد مدة الاحتفاظ بالنسخ التلقائية. سجل المبيعات يبقى ملكك.",
+  "index.editions_eyebrow": "ابدأ بحجم صغير، وتوسّع عندما تحتاج.",
+  "index.editions_title": "اختر طريقة تشغيل متجرك.",
+  "index.editions_lead": "جرّب إصدار الضيف، أو سجّل الدخول مرة واحدة للتفعيل المجاني الدائم، أو اربط المتجر من خلال اشتراكه.",
+  "index.rollout_note": "نموذج السعة الجديد للإصدار المكتبي القادم. تحتفظ الاشتراكات الحالية بأسعارها وحدودها حتى تحديثها بشكل صريح.",
+  "index.guest_badge": "دون حساب",
+  "index.guest_title": "الضيف",
+  "index.guest_desc": "تعرّف على نقطة البيع واحتفظ بعملك محلياً.",
+  "index.guest_products": "100 منتج نشط",
+  "index.guest_customers": "100 عميل",
+  "index.guest_cashiers": "حساب كاشير واحد",
+  "index.local_history": "سجل مبيعات وإيصالات ونسخ احتياطية محلية",
+  "index.guest_cta": "جرّب Cave POS",
+  "index.free_badge": "تفعيل دائم دون إنترنت",
+  "index.free_title": "المجاني المسجّل",
+  "index.free_desc": "سجّل الدخول مرة واحدة لسعة أكبر. يبقى متجرك المحلي على جهازك.",
+  "index.free_products": "500 منتج نشط",
+  "index.free_customers": "500 عميل",
+  "index.free_cashiers": "3 حسابات كاشير",
+  "index.free_expiry": "التفعيل المجاني لا تنتهي صلاحيته",
+  "index.free_cta": "أنشئ حساب Cave",
+  "index.connected_badge": "اشتراك واحد للمتجر",
+  "index.connected_title": "المتصل",
+  "index.connected_desc": "اجمع إدارة الويب والموبايل والكمبيوتر باشتراك Cave Shops يدعم المزايا المطلوبة.",
+  "index.connected_sync": "حصة شهرية للطلبات السحابية",
+  "index.connected_usage": "تنبيهات واضحة للاستخدام والمساحة",
+  "index.connected_archive": "أرشيف خاص للسجل مع التنزيل والاستعادة",
+  "index.connected_local": "يستمر البيع المحلي عند توقف المزامنة",
+  "index.connected_cta": "استعرض اشتراكات المتجر",
+  "index.capacity_caption": "السعة المتاحة لكل إصدار",
+  "index.capacity_label": "السعة",
+  "index.starter_title": "المتصل Starter",
+  "index.growth_title": "المتصل Growth",
+  "index.products_label": "المنتجات",
+  "index.customers_label": "العملاء",
+  "index.cashiers_label": "حسابات الكاشير والفريق",
+  "index.cloud_orders_label": "الطلبات السحابية شهرياً",
+  "index.not_included": "غير مشمول",
+  "index.history_label": "سجل السحابة التفصيلي",
+  "index.history_12": "12 شهراً",
+  "index.history_24": "24 شهراً",
+  "index.storage_label": "مساحة الصور السحابية",
+  "index.capacity_note": "حساب المالك مستقل. لا يوجد حد عددي محلي للفئات والعلامات. تشمل حدود الكتالوج السحابي السجلات المحفوظة؛ المزايا والتوفر بحسب اشتراك المتجر. تتجدد الحصص الشهرية في بداية الشهر بتوقيت UTC.",
+  "index.data_eyebrow": "تبقى بياناتك قابلة للاستخدام",
+  "index.data_title": "توسّع دون فقدان سجلك.",
+  "index.data_limits": "حدود تراعي عمل متجرك",
+  "index.data_limits_body": "تمنع حدود الكتالوج الإضافات الجديدة. تبقى السجلات الحالية متاحة، ويستمر البيع المحلي والإيصالات والتصدير والاستعادة والنسخ الاحتياطي.",
+  "index.data_sync": "اعرف ما تمت مزامنته",
+  "index.data_sync_body": "عند اكتمال حصة السحابة، تنتظر المبيعات المكتبية الجديدة محلياً. قد تكون الطلبات والمخزون والتقارير البعيدة غير محدّثة حتى استئناف المزامنة.",
+  "index.data_expiry": "العودة إلى المجاني بثقة",
+  "index.data_expiry_body": "عند انتهاء الترخيص المكتبي المدفوع، تطبّق السعة المجانية المسجّلة. تبقى بياناتك الحالية متاحة حتى لو تجاوزت الحدود المجانية.",
+  "index.data_registration": "التسجيل لا يرفع الكتالوج أو المبيعات المحلية ولا ينشر واجهة متجر. أنت تختار ربط المتجر وتفعيل المزامنة.",
+  "index.connected_work_title": "متجر واحد على أجهزتك.",
+  "index.connected_work_body": "استخدم اشتراك Cave Shops نفسه للويب والموبايل والمزايا المكتبية المشمولة. اختر اشتراكك على Cave Shops وأدر المتجر من الجهاز الذي يناسبك.",
+  "index.connected_work_cta": "افتح Cave Shops"
+});
+
+  Object.assign(T.en, {'sup.capacity_title': 'The new edition model', 'sup.register_title': 'Will registration upload my shop?', 'sup.quota_title': 'What happens when my cloud allowance is used?', 'sup.expiry_title': 'What happens when a paid license expires?'});
+  Object.assign(T.ar, {'sup.capacity_title': 'نموذج الإصدارات الجديد', 'sup.register_title': 'هل يرفع التسجيل بيانات المتجر؟', 'sup.quota_title': 'ماذا يحدث عند اكتمال حصة السحابة؟', 'sup.expiry_title': 'ماذا يحدث عند انتهاء الترخيص المدفوع؟'});
+
   /* ─────────────────────────────────────────────────────
      State
   ───────────────────────────────────────────────────── */
@@ -338,6 +506,7 @@
      Apply language
   ───────────────────────────────────────────────────── */
   function applyLang(lang) {
+    lang = /^ar(?:[-_]|$)/i.test(lang || '') ? 'ar' : 'en';
     const t = T[lang] || T.en;
     const isRTL = lang === 'ar';
 
@@ -375,14 +544,32 @@
     const btn = document.getElementById('lang-toggle');
     if (btn) btn.textContent = isRTL ? 'English' : 'العربية';
 
-    localStorage.setItem('cave-pos-lang', lang);
+    try { localStorage.setItem('cave-pos-lang', lang); } catch (_) { /* Private mode. */ }
+    renderThemeButton();
   }
+
+  function renderThemeButton() {
+    const button = document.getElementById('theme-toggle');
+    if (!button) return;
+    const ar = document.documentElement.lang === 'ar';
+    const dark = document.documentElement.dataset.theme === 'dark';
+    button.textContent = dark ? (ar ? 'فاتح' : 'Light') : (ar ? 'داكن' : 'Dark');
+    button.setAttribute('aria-label', dark ? (ar ? 'التبديل إلى المظهر الفاتح' : 'Switch to light theme') : (ar ? 'التبديل إلى المظهر الداكن' : 'Switch to dark theme'));
+    button.removeAttribute('aria-pressed');
+  }
+  const themeButton = document.getElementById('theme-toggle');
+  if (themeButton) themeButton.addEventListener('click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('cave-pos-theme', theme); } catch (_) { /* Private mode. */ }
+    renderThemeButton();
+  });
 
   /* ─────────────────────────────────────────────────────
      Boot
   ───────────────────────────────────────────────────── */
-  const saved = localStorage.getItem('cave-pos-lang') || 'en';
-  applyLang(saved);
+  applyLang(document.documentElement.lang);
+  renderThemeButton();
 
   /* ─────────────────────────────────────────────────────
      Toggle
