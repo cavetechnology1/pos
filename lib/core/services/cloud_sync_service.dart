@@ -17,6 +17,7 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/utils/expiry.dart';
+import 'package:cave_pos/core/utils/deleted_orders.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
@@ -4282,6 +4283,7 @@ class CloudSyncService {
         if (phone != null && phone.trim().isNotEmpty) customerPhone = phone;
       }
       final docId = ReviewLink.cloudOrderId(orderId, createdAt);
+      if (await _getDoc('deletedOrders/$docId', token) != null) return true;
       // The customer's review link code (same one the receipt carries).
       final reviewToken = await ReviewLink.token(docId);
 
@@ -4375,6 +4377,38 @@ class CloudSyncService {
         });
       }
 
+      final existingOrder = await _getDoc('orders/$docId', token);
+      final savedPayments =
+          (existingOrder?['payments']?['arrayValue']?['values'] as List?) ?? [];
+      if (savedPayments.isEmpty && paidAmount > 0) {
+        final cashier = await _db.db.rawQuery(
+          'SELECT u.id, u.display_name FROM users u JOIN orders o ON o.user_id = u.id WHERE o.id = ?',
+          [orderId],
+        );
+        savedPayments.add({
+          'mapValue': {
+            'fields': {
+              'id': {'stringValue': '${docId}_initial'},
+              'amount': {'doubleValue': paidAmount},
+              'method': {'stringValue': paymentMethod},
+              'paidAt': {'timestampValue': createdAtDt.toIso8601String()},
+              'recordedBy':
+                  uidFromIdToken(token) == null
+                      ? {'nullValue': null}
+                      : {'stringValue': uidFromIdToken(token)!},
+              if (cashier.isNotEmpty)
+                'cashierLocalId': {
+                  'integerValue': cashier.first['id'].toString(),
+                },
+              if (cashier.isNotEmpty)
+                'cashierName': {
+                  'stringValue': cashier.first['display_name'].toString(),
+                },
+            },
+          },
+        });
+      }
+
       // Build full OrderRecord-compatible document
       final fields = <String, dynamic>{
         'shopId': {'stringValue': shopId},
@@ -4409,7 +4443,7 @@ class CloudSyncService {
         'paymentMethod': {'stringValue': paymentMethod},
         'status': {'stringValue': webStatus},
         'payments': {
-          'arrayValue': {'values': []},
+          'arrayValue': {'values': savedPayments},
         },
         'currency': {'stringValue': currencyCode},
         'secondaryCurrency': {'nullValue': null},
@@ -4420,7 +4454,10 @@ class CloudSyncService {
             notes != null && notes.isNotEmpty
                 ? {'stringValue': notes}
                 : {'nullValue': null},
-        'createdBy': {'nullValue': null},
+        'createdBy':
+            uidFromIdToken(token) == null
+                ? {'nullValue': null}
+                : {'stringValue': uidFromIdToken(token)!},
         'createdAt': {'timestampValue': createdAtDt.toIso8601String()},
         'updatedAt': {'timestampValue': now.toIso8601String()},
         'items': {
@@ -4542,7 +4579,9 @@ class CloudSyncService {
       // Already there (a retry after a lost answer): nothing to add.
       final paymentKey = 'pos_$localPaymentId';
       if (existingPayments.any(
-        (p) => (p as Map)['mapValue']?['fields']?['id']?['stringValue'] == paymentKey,
+        (p) =>
+            (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
+            paymentKey,
       )) {
         await done();
         return true;
@@ -4554,7 +4593,11 @@ class CloudSyncService {
             'amount': {'doubleValue': amount},
             'method': {'stringValue': method},
             'paidAt': {'timestampValue': now},
-            'recordedBy': {'stringValue': 'pos_user_$userId'},
+            'recordedBy':
+                uidFromIdToken(token) == null
+                    ? {'nullValue': null}
+                    : {'stringValue': uidFromIdToken(token)!},
+            'cashierLocalId': {'integerValue': userId.toString()},
             'notes': {'nullValue': null},
           },
         },
@@ -4643,6 +4686,36 @@ class CloudSyncService {
 
   // ── Order pull (Firestore → POS) ──────────────────────────────────────────
 
+  Future<void> _removeDeletedLocalOrders(String token, String shopId) async {
+    final documents = await _runQuery({
+      'from': [
+        {'collectionId': 'deletedOrders'},
+      ],
+      'where': {
+        'fieldFilter': {
+          'field': {'fieldPath': 'shopId'},
+          'op': 'EQUAL',
+          'value': {'stringValue': shopId},
+        },
+      },
+    }, token: token);
+    final deletedIds =
+        documents.map((doc) => (doc['name'] as String).split('/').last).toSet();
+    if (deletedIds.isEmpty) return;
+    final localOrders = await _db.db.query(
+      'orders',
+      columns: ['id', 'cloud_id', 'created_at'],
+    );
+    for (final id in deletedLocalOrderIds(localOrders, deletedIds)) {
+      await _db.db.transaction((tx) async {
+        for (final table in ['order_items', 'order_tenders', 'due_payments']) {
+          await tx.delete(table, where: 'order_id = ?', whereArgs: [id]);
+        }
+        await tx.delete('orders', where: 'id = ?', whereArgs: [id]);
+      });
+    }
+  }
+
   /// Pulls orders from Firestore that are newer than the last sync timestamp.
   Future<CloudSyncResult> syncOrdersFromCloud({
     SyncProgressCallback? onProgress,
@@ -4652,6 +4725,8 @@ class CloudSyncService {
       if (token == null) return const CloudSyncResult(success: false);
       final shopId = await getLinkedShopId();
       if (shopId == null) return const CloudSyncResult(success: false);
+
+      await _removeDeletedLocalOrders(token, shopId);
 
       // Query orders for this shop
       final res = await _post(
@@ -6093,7 +6168,13 @@ class TableOrder {
   final String status;
   final DateTime createdAt;
   final List<
-    ({String productId, String name, double qty, double unitPrice, String? note})
+    ({
+      String productId,
+      String name,
+      double qty,
+      double unitPrice,
+      String? note,
+    })
   >
   items;
   final String? note;
