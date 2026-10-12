@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:uuid/uuid.dart';
+import 'package:cave_pos/core/utils/cloud_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -5768,6 +5770,15 @@ class CloudSyncService {
     try {
       final file = File(localPath);
       if (!await file.exists()) return null;
+      final shopMatch = RegExp(r'^(shops|products|categories)/([^/]+)/').firstMatch(objectPath);
+      if (shopMatch != null) {
+        if (await file.length() > 16 * 1024 * 1024) throw ArgumentError('Choose a smaller image.');
+        final prepared = await compute(prepareCloudImage, await file.readAsBytes());
+        final result = await _callFunction('uploadShopImage', {
+          'shopId': shopMatch.group(2), 'uploadId': const Uuid().v4(), 'base64': base64Encode(prepared),
+        });
+        return result['url'] as String?;
+      }
       final bytes = await file.readAsBytes();
       final ext = p.extension(localPath).toLowerCase();
       final contentType = switch (ext) {

@@ -16,6 +16,7 @@ import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/subscription_invoice.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'cloud_sync_page.dart';
 import 'payment_help_card.dart';
@@ -126,7 +127,7 @@ class _LicenseSummary extends ConsumerWidget {
     final registered = capacity?['products'] == 500;
     final cs = Theme.of(context).colorScheme;
     String limit(String key) {
-      final v = (capacity ?? const {})[key];
+      final v = (capacity ?? license?.limits ?? LicenseService.freeTierLimits)[key];
       return v == null ? t.tr('subUnlimited') : '$v';
     }
 
