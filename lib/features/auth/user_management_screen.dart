@@ -84,8 +84,18 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   Future<void> _setActive(UserEntity user, bool active) async {
-    await ref.read(authServiceProvider).updateUser(user.id, isActive: active);
-    await _load();
+    try {
+      await ref.read(authServiceProvider).updateUser(user.id, isActive: active);
+      await _load();
+    } catch (e) {
+      if (mounted)
+        _snack(
+          e.toString().contains('CASHIER_LIMIT_REACHED')
+              ? AppLocalizations.of(context).tr('cashierLimitReached')
+              : '$e',
+          error: true,
+        );
+    }
   }
 
   Future<void> _delete(UserEntity user) async {
@@ -446,7 +456,11 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${t.tr('error')}: $e'),
+          content: Text(
+            e.toString().contains('CASHIER_LIMIT_REACHED')
+                ? t.tr('cashierLimitReached')
+                : '${t.tr('error')}: $e',
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

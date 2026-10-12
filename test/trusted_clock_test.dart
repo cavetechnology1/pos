@@ -140,7 +140,7 @@ void main() {
     );
 
     test(
-      'it warns first, then blocks only after 72h of use, and only new creates',
+      'clock verification disables paid allowances but keeps the Free fallback',
       () async {
         now = day0.add(const Duration(days: 40));
         await clock.observe();
@@ -162,7 +162,8 @@ void main() {
         expect(h.verifyRequired, isTrue);
         s = evaluateLicense(_license(expires), h);
         expect(s.state, LicenseState.clockVerifyRequired);
-        expect(await service.canCreateLocally('products', 0), isFalse);
+        expect(await service.canCreateLocally('products', 0), isTrue);
+        expect(await service.canCreateLocally('products', 500), isFalse);
       },
     );
 

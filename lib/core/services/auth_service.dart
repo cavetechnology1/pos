@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:crypto/crypto.dart';
 import 'package:cave_pos/core/database/app_database.dart';
@@ -23,7 +24,11 @@ class AuthService {
   }
 
   /// Upgrades a legacy SHA256 hash to bcrypt after successful login.
-  Future<void> _upgradeHashIfNeeded(int userId, String password, String storedHash) async {
+  Future<void> _upgradeHashIfNeeded(
+    int userId,
+    String password,
+    String storedHash,
+  ) async {
     if (!storedHash.startsWith(r'$2')) {
       await _db.db.update(
         'users',
@@ -68,7 +73,9 @@ class AuthService {
     final name = displayName.trim();
     final user = username.trim();
     if (name.isEmpty || user.length < 3) {
-      throw ArgumentError('Name and a username of at least 3 characters are required.');
+      throw ArgumentError(
+        'Name and a username of at least 3 characters are required.',
+      );
     }
     if (password.length < 8) {
       throw ArgumentError('Password must be at least 8 characters.');
@@ -114,11 +121,7 @@ class AuthService {
     // placeholder, and never keeps the placeholder's phone number.
     final shop = shopName?.trim() ?? '';
     if (shop.isNotEmpty) {
-      await _db.db.update(
-        'shop_profile',
-        {'name': shop},
-        where: 'id = 1',
-      );
+      await _db.db.update('shop_profile', {'name': shop}, where: 'id = 1');
     }
     await _db.db.update(
       'shop_profile',
@@ -127,7 +130,12 @@ class AuthService {
       whereArgs: [AppDatabase.seedPlaceholderPhone],
     );
     await _log(id, 'first_run_setup', 'Owner account created');
-    return UserSession(id: id, username: user, displayName: name, role: 'owner');
+    return UserSession(
+      id: id,
+      username: user,
+      displayName: name,
+      role: 'owner',
+    );
   }
 
   Future<UserSession?> login(String username, String password) async {
@@ -230,9 +238,10 @@ class AuthService {
   Future<bool> usernameTaken(String username, {int? exceptId}) async {
     final rows = await _db.db.query(
       'users',
-      where: exceptId == null
-          ? 'LOWER(username) = LOWER(?)'
-          : 'LOWER(username) = LOWER(?) AND id != ?',
+      where:
+          exceptId == null
+              ? 'LOWER(username) = LOWER(?)'
+              : 'LOWER(username) = LOWER(?) AND id != ?',
       whereArgs: [username, if (exceptId != null) exceptId],
       limit: 1,
     );
@@ -244,12 +253,25 @@ class AuthService {
     return rows.map(UserEntity.fromMap).toList();
   }
 
+  Future<void> _checkCashierCapacity() async {
+    final rows = await _db.db.rawQuery(
+      "SELECT COUNT(*) AS c FROM users WHERE is_active = 1 AND role != 'owner'",
+    );
+    if (!await LicenseService().canCreateLocally(
+      'cashiers',
+      rows.first['c'] as int,
+    )) {
+      throw StateError('CASHIER_LIMIT_REACHED');
+    }
+  }
+
   Future<void> createUser({
     required String username,
     required String displayName,
     required String role,
     required String password,
   }) async {
+    if (role != 'owner') await _checkCashierCapacity();
     await _db.db.insert('users', {
       'username': username,
       'display_name': displayName,
@@ -266,6 +288,20 @@ class AuthService {
     String? role,
     bool? isActive,
   }) async {
+    final existing = await _db.db.query(
+      'users',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final before = existing.first;
+      final willBeActive = isActive ?? before['is_active'] == 1;
+      final wasCashier = before['is_active'] == 1 && before['role'] != 'owner';
+      if (willBeActive && (role ?? before['role']) != 'owner' && !wasCashier) {
+        await _checkCashierCapacity();
+      }
+    }
     final map = <String, Object?>{};
     if (username != null) map['username'] = username;
     if (displayName != null) map['display_name'] = displayName;

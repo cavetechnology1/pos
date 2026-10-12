@@ -11,11 +11,9 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 /// internet happens to be there. Being offline is normal and never an
 /// error, and a computer with no linked shop (free tier) is never contacted.
 class LicenseMaintenance {
-  LicenseMaintenance({
-    TrustedClock? clock,
-    CloudSyncService? cloud,
-  }) : _clock = clock ?? TrustedClock.instance,
-       _cloud = cloud ?? CloudSyncService();
+  LicenseMaintenance({TrustedClock? clock, CloudSyncService? cloud})
+    : _clock = clock ?? TrustedClock.instance,
+      _cloud = cloud ?? CloudSyncService();
 
   static const interval = Duration(hours: 6);
 
@@ -40,6 +38,9 @@ class LicenseMaintenance {
     if (_running) return false;
     _running = true;
     try {
+      final email = await _cloud.getLinkedEmail();
+      if (email == null || email.isEmpty) return false;
+      await _cloud.refreshRegistration();
       if (await _cloud.getLinkedShopId() == null) return false;
       final reachable = await _clock.verifyOnline();
       if (!reachable) return false;

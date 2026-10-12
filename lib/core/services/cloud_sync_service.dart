@@ -419,7 +419,10 @@ class CloudSyncService {
     String password,
   ) async {
     final result = await _authenticateAndStoreTokens(email, password);
-    if (result.success) await ensureUserProfile();
+    if (result.success) {
+      await ensureUserProfile();
+      await refreshRegistration();
+    }
     return (success: result.success, error: result.error);
   }
 
@@ -824,6 +827,7 @@ class CloudSyncService {
         return (status: 'error', error: 'Could not complete sign-in.');
       }
       await ensureUserProfile();
+      await refreshRegistration();
       return (status: 'completed', error: null);
     } catch (e) {
       debugPrint('[CloudSync] pollDevicePairing: error $e');
@@ -889,6 +893,17 @@ class CloudSyncService {
       debugPrint('[CloudSync] _redeemCustomToken: error $e');
       return false;
     }
+  }
+
+  /// Registers this installation without linking, syncing or publishing a shop.
+  Future<bool> refreshRegistration() async {
+    try {
+      final service = LicenseService();
+      final result = await _callFunction('getPosRegistrationToken', {
+        'installationId': await service.installationId(),
+      });
+      return result['token'] is String && await service.cacheRegistration(result['token'] as String);
+    } catch (_) { return false; } // Keep the cached activation offline.
   }
 
   /// The linked shop's desktop license (getShopLicenseToken): a signed

@@ -120,10 +120,13 @@ class _LicenseSummary extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     final status = ref.watch(licenseStatusProvider).valueOrNull;
-    final license = status?.license;
+    final license =
+        status != null && !status.softLocked ? status.license : null;
+    final capacity = ref.watch(localCapacityProvider).valueOrNull;
+    final registered = capacity?['products'] == 500;
     final cs = Theme.of(context).colorScheme;
     String limit(String key) {
-      final v = (license?.limits ?? const {})[key];
+      final v = (capacity ?? const {})[key];
       return v == null ? t.tr('subUnlimited') : '$v';
     }
 
@@ -140,7 +143,7 @@ class _LicenseSummary extends ConsumerWidget {
           children: [
             Text(
               license == null
-                  ? t.tr('subFreeTier')
+                  ? t.tr(registered ? 'subRegisteredFree' : 'subGuest')
                   : t
                       .tr('subLicenseLine')
                       .replaceAll('{plan}', license.planName)
@@ -152,7 +155,9 @@ class _LicenseSummary extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               license == null
-                  ? t.tr('subFreeTierBody')
+                  ? t.tr(
+                    registered ? 'subRegisteredFreeBody' : 'subFreeTierBody',
+                  )
                   : '${t.tr('products')}: ${limit('products')}   •   '
                       '${t.tr('customers')}: ${limit('customers')}   •   '
                       '${t.tr('cloudSync')}: ${t.tr(syncIncluded ? 'subIncluded' : 'subNotIncluded')}',

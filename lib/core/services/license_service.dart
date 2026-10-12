@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:uuid/uuid.dart';
 import 'package:basic_utils/basic_utils.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
@@ -52,12 +53,11 @@ enum LicenseState {
   /// Ended, still inside the grace period (everything keeps working).
   inGrace,
 
-  /// Ended and past grace: new products/customers are blocked. Selling,
-  /// reports and backups are never blocked.
+  /// Ended and past grace: paid features stop; local Free limits apply.
   expired,
 
   /// The computer's date could not be trusted for too long without one
-  /// online check. Same soft lock as [expired].
+  /// online check. Paid features stop; local Free limits still apply.
   clockVerifyRequired,
 }
 
@@ -81,7 +81,8 @@ class LicenseStatus {
   final int? graceDaysLeft;
 
   bool get softLocked =>
-      state == LicenseState.expired || state == LicenseState.clockVerifyRequired;
+      state == LicenseState.expired ||
+      state == LicenseState.clockVerifyRequired;
 
   /// Clock looks wrong but the owner still has time to fix it with one
   /// online check.
@@ -154,12 +155,8 @@ LicenseStatus evaluateLicense(
 /// CloudSyncService.fetchPosLicenseToken for how a fresh token is fetched
 /// (needs connectivity, but only occasionally - not for every check).
 ///
-/// This is only consulted for OFFLINE-mode shops. A linked (online-mode)
-/// shop keeps using the existing shopCounters/plan-limit enforcement
-/// (CloudSyncService._canCreateResource) - the two are separate
-/// subscriptions (a shop's online storefront plan vs. the owner's own
-/// desktop POS license) that happen to draw from the same `plans`
-/// catalog, not the same entitlement.
+/// Offline catalog limits are distinct from cloud plan limits. A shop's
+/// one subscription enables its paid features on web, mobile and desktop.
 class LicenseService {
   // Public half of the RSA-2048 key pair generated for POS license
   // signing (private key lives only in Firebase Secret Manager as
@@ -175,20 +172,33 @@ TTPRBEzT+ZK4qrEXv4u8ULGmF+VovREtmDV3eZRTrLGeYo3KUopLpKdqNfNlsiCr
 bQIDAQAB
 -----END PUBLIC KEY-----''';
 
-  /// Generous default so a brand-new install works immediately with no
-  /// activation friction - mirrors web's DEFAULT_ENTITLEMENTS free tier.
+  /// Guest works immediately; registration is permanently verified offline.
   static const Map<String, int?> freeTierLimits = {
-    'products': 5,
-    'categories': 2,
+    'products': 100,
+    'customers': 100,
+    'cashiers': 1,
+    'categories': 0,
     'brands': 0,
-    'customers': 0,
   };
+  static const Map<String, int?> registeredFreeLimits = {
+    'products': 500,
+    'customers': 500,
+    'cashiers': 3,
+    'categories': 0,
+    'brands': 0,
+  };
+  static const _kRegistrationToken = 'pos_registration_token';
+  static const _kInstallationId = 'pos_installation_id';
 
   static const _kCachedToken = 'pos_license_cached_token';
   static const graceDays = 7;
   static const soonDays = 14;
 
-  LicenseService({TrustedClock? clock}) : _clock = clock ?? TrustedClock.instance;
+  LicenseService({TrustedClock? clock, String? verificationKey})
+    : _clock = clock ?? TrustedClock.instance,
+      _verificationKey = verificationKey ?? _publicKeyPem;
+
+  final String _verificationKey;
 
   final TrustedClock _clock;
   final _prefs = PreferencesService();
@@ -204,7 +214,7 @@ bQIDAQAB
       final payloadB64 = parts[0];
       final signatureB64 = parts[1];
 
-      final publicKey = CryptoUtils.rsaPublicKeyFromPem(_publicKeyPem);
+      final publicKey = CryptoUtils.rsaPublicKeyFromPem(_verificationKey);
       final signedData = Uint8List.fromList(utf8.encode(payloadB64));
       final signature = base64Url.decode(base64Url.normalize(signatureB64));
       final valid = CryptoUtils.rsaVerify(
@@ -219,6 +229,12 @@ bQIDAQAB
         base64Url.decode(base64Url.normalize(payloadB64)),
       );
       final payload = jsonDecode(payloadJson) as Map<String, dynamic>;
+      if (payload.containsKey('purpose') &&
+          (payload['purpose'] != 'subscription' ||
+              payload['issuer'] != 'cave-shops' ||
+              payload['audience'] != 'cave-pos' ||
+              payload['schemaVersion'] != 1))
+        return null;
       final rawLimits = payload['limits'] as Map<String, dynamic>? ?? {};
 
       return LicensePayload(
@@ -265,19 +281,96 @@ bQIDAQAB
     return evaluateLicense(license, clock);
   }
 
-  /// Whether one more [resourceType] can be created locally right now.
-  /// Only meaningful for offline-mode shops - see the class doc comment.
-  /// A lapsed license past its grace period, or a clock that stayed
-  /// unverifiable too long, blocks *all* new creates (soft lock: existing
-  /// sales/POS/reports are untouched by this check, only product/customer
-  /// creation goes through it) until renewed or reconnected; otherwise
-  /// falls back to the free tier when there's no license at all.
-  Future<bool> canCreateLocally(String resourceType, int currentLocalCount) async {
-    final s = await status();
-    if (s.softLocked) return false;
-    final limits = s.license?.limits ?? freeTierLimits;
-    final limit = limits[resourceType];
-    if (limit == null || limit == 0 || limit == -1) return true;
-    return currentLocalCount < limit;
+  /// A permanent activation is stored separately from a paid shop license.
+  Future<String> installationId() async {
+    final existing = await _prefs.getString(_kInstallationId);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final id = const Uuid().v4();
+    await _prefs.setString(_kInstallationId, id);
+    return id;
   }
+
+  Map<String, dynamic>? verifyRegistration(String token, String installation) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 2) return null;
+      if (!CryptoUtils.rsaVerify(
+        CryptoUtils.rsaPublicKeyFromPem(_verificationKey),
+        Uint8List.fromList(utf8.encode(parts[0])),
+        base64Url.decode(base64Url.normalize(parts[1])),
+        algorithm: 'SHA-256/RSA',
+      ))
+        return null;
+      final data =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[0]))),
+              )
+              as Map<String, dynamic>;
+      if (data['schemaVersion'] != 1 ||
+          data['issuer'] != 'cave-shops' ||
+          data['audience'] != 'cave-pos' ||
+          data['purpose'] != 'registration' ||
+          data['installationId'] != installation ||
+          data['edition'] != 'registeredFree' ||
+          data['accountId'] is! String ||
+          (data['accountId'] as String).isEmpty ||
+          data.containsKey('expiresAt'))
+        return null;
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> cacheRegistration(String token) async {
+    if (verifyRegistration(token, await installationId()) == null) return false;
+    await _prefs.setString(_kRegistrationToken, token);
+    return true;
+  }
+
+  Future<bool> isRegistered() async {
+    final token = await _prefs.getString(_kRegistrationToken);
+    return token != null &&
+        verifyRegistration(token, await installationId()) != null;
+  }
+
+  /// Expired paid features fall back to Free; selling is never limited.
+  Future<Map<String, int?>> localLimits() async {
+    final current = await status();
+    return effectiveLocalLimits(current, registered: await isRegistered());
+  }
+
+  Future<bool> canCreateLocally(
+    String resourceType,
+    int currentLocalCount,
+  ) async {
+    final limits = await localLimits();
+    return limitAllowsCreation(limits[resourceType], currentLocalCount);
+  }
+}
+
+bool limitAllowsCreation(int? limit, int count) =>
+    limit == null || limit == 0 || limit == -1 || count < limit;
+
+Map<String, int?> effectiveLocalLimits(
+  LicenseStatus status, {
+  required bool registered,
+}) {
+  // A signed paid token also proves a previous registered purchase.
+  final baseline =
+      registered || status.license != null
+          ? LicenseService.registeredFreeLimits
+          : LicenseService.freeTierLimits;
+  if (status.license == null || status.softLocked) return baseline;
+  final paid = status.license!.limits;
+  return {
+    ...baseline,
+    for (final entry in paid.entries)
+      entry.key:
+          entry.value == null || entry.value == 0 || entry.value == -1
+              ? null
+              : ((baseline[entry.key] ?? 0) > entry.value!
+                  ? baseline[entry.key]
+                  : entry.value),
+  };
 }

@@ -363,6 +363,7 @@ final posLicenseProvider = FutureProvider<LicensePayload?>((ref) async {
 final licenseStatusProvider = StreamProvider<LicenseStatus>((ref) async* {
   final service = LicenseService();
   while (true) {
+    ref.invalidate(localCapacityProvider);
     yield await service.status();
     await Future<void>.delayed(const Duration(minutes: 1));
   }
@@ -515,3 +516,9 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
 
   double get subtotal => state.fold(0, (s, i) => s + i.lineTotal);
 }
+
+/// Signed local allowances, including the permanent Free fallback.
+final localCapacityProvider = FutureProvider<Map<String, int?>>((ref) async {
+  ref.watch(posLicenseProvider);
+  return LicenseService().localLimits();
+});
