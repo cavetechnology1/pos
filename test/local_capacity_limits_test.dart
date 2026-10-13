@@ -9,6 +9,25 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
+import 'package:cave_pos/core/services/customer_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
+
+class _FullCloud extends CloudSyncService {
+  @override
+  Future<bool> isSyncEnabled() async => true;
+  @override
+  Future<CloudPushResult> pushProductToCloud(int id) async =>
+      const CloudPushResult.limitReached();
+  @override
+  Future<CloudPushResult> pushCustomerToCloud(int id) async =>
+      const CloudPushResult.limitReached();
+}
+
+class _RegisteredLicense extends LicenseService {
+  @override
+  Future<Map<String, int?>> localLimits() async =>
+      LicenseService.registeredFreeLimits;
+}
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.path);
@@ -40,6 +59,35 @@ void main() {
     stockQty: 10,
     lowStockThreshold: 1,
     currencyCode: 'USD',
+  );
+
+  test(
+    'cloud catalog limits keep registered products and customers saved locally',
+    () async {
+      final cloud = _FullCloud(), license = _RegisteredLicense();
+      final created = await ProductService(
+        cloud,
+        license,
+      ).create(product('local-only'));
+      final customer = await CustomerService(
+        cloud,
+        license,
+      ).create(const CustomerEntity(id: 0, name: 'Local customer'));
+      expect(created.limitReached, isFalse);
+      expect(created.cloudPending, isTrue);
+      expect(customer.limitReached, isFalse);
+      expect(customer.cloudPending, isTrue);
+      expect(
+        (await AppDatabase.instance.db.query('products')).single['sync_status'],
+        'pending',
+      );
+      expect(
+        (await AppDatabase.instance.db.query(
+          'customers',
+        )).single['sync_status'],
+        'pending',
+      );
+    },
   );
 
   test(

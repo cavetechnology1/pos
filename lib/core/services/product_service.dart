@@ -8,15 +8,15 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/scale_barcode_parser.dart';
 import 'package:cave_pos/core/utils/product_csv.dart';
 
-/// Result of creating a product: [id] is always the local row id (even when
-/// [limitReached] is true a local id would briefly have existed, but it's
-/// rolled back before this returns - see [ProductService.create]).
+/// A successful local save remains available when cloud synchronization is full.
 class ProductCreateResult {
-  const ProductCreateResult._(this.id, this.limitReached);
-  const ProductCreateResult.ok(int id) : this._(id, false);
-  const ProductCreateResult.limitReached() : this._(null, true);
+  const ProductCreateResult._(this.id, this.limitReached, this.cloudPending);
+  const ProductCreateResult.ok(int id, {bool cloudPending = false})
+    : this._(id, false, cloudPending);
+  const ProductCreateResult.limitReached() : this._(null, true, false);
   final int? id;
   final bool limitReached;
+  final bool cloudPending;
 }
 
 /// Result of [ProductService.findByScannedCode]: a matched product, plus
@@ -337,23 +337,12 @@ class ProductService {
     return rows.map(ProductEntity.fromMap).toList();
   }
 
-  /// Creates a product locally, then - if this shop is linked (online mode)
-  /// - immediately pushes it to Firestore before returning, so plan-limit
-  /// feedback ("you're at your product limit") happens right here at
-  /// creation time, the same moment web/mobile check it, instead of
-  /// surfacing later during a background sync. If the shop is over its
-  /// limit, the local row is rolled back entirely (nothing is created,
-  /// locally or remotely) and [ProductCreateResult.limitReached] is
-  /// returned. Any other push failure (e.g. temporarily offline even
-  /// though linked) leaves the product locally as 'pending' - it'll be
-  /// picked up by the next [CloudSyncService.pushAllLocalProductEdits],
-  /// same as it always has been. An unlinked (offline-mode) shop is
-  /// unaffected: this never talks to the network at all for it.
+  /// Local allowances and cloud allowances are independent. Remote quota or
+  /// network failures leave the local product pending without deleting it.
   Future<ProductCreateResult> create(ProductEntity p) async {
     final online = await _cloudSync.isSyncEnabled();
 
-    final limit =
-        online ? null : (await _licenseService.localLimits())['products'];
+    final limit = (await _licenseService.localLimits())['products'];
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -361,9 +350,7 @@ class ProductService {
       final rows = await txn.rawQuery(
         'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
       );
-      if (!online &&
-          p.isActive &&
-          !limitAllowsCreation(limit, rows.first['cnt'] as int)) {
+      if (p.isActive && !limitAllowsCreation(limit, rows.first['cnt'] as int)) {
         return null;
       }
       return txn.insert('products', map);
@@ -373,11 +360,7 @@ class ProductService {
 
     if (online) {
       final result = await _cloudSync.pushProductToCloud(id);
-      if (result.limitReached) {
-        await _db.db.delete('products', where: 'id = ?', whereArgs: [id]);
-        _invalidateCache();
-        return const ProductCreateResult.limitReached();
-      }
+      return ProductCreateResult.ok(id, cloudPending: !result.success);
     }
     return ProductCreateResult.ok(id);
   }
@@ -387,8 +370,7 @@ class ProductService {
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final online = await _cloudSync.isSyncEnabled();
-    final limit =
-        online ? null : (await _licenseService.localLimits())['products'];
+    final limit = (await _licenseService.localLimits())['products'];
     await _db.db.transaction((txn) async {
       final existing = await txn.query(
         'products',
@@ -396,8 +378,7 @@ class ProductService {
         whereArgs: [p.id],
         limit: 1,
       );
-      if (!online &&
-          p.isActive &&
+      if (p.isActive &&
           existing.isNotEmpty &&
           existing.first['is_active'] != 1) {
         final count =
@@ -413,7 +394,7 @@ class ProductService {
     });
     _invalidateCache();
 
-    if (await _cloudSync.isSyncEnabled()) {
+    if (online) {
       await _cloudSync.pushProductToCloud(p.id);
     }
   }

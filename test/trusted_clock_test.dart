@@ -163,7 +163,7 @@ void main() {
         s = evaluateLicense(_license(expires), h);
         expect(s.state, LicenseState.clockVerifyRequired);
         expect(await service.canCreateLocally('products', 0), isTrue);
-        expect(await service.canCreateLocally('products', 500), isFalse);
+        expect(await service.canCreateLocally('products', 500), isTrue);
       },
     );
 

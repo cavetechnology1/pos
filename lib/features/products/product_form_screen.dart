@@ -146,6 +146,15 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       await svc.update(product);
     } else {
       final result = await svc.create(product);
+      if (result.cloudPending && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).tr('localSavedPendingCloud'),
+            ),
+          ),
+        );
+      }
       if (result.limitReached) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

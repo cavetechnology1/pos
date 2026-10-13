@@ -181,9 +181,9 @@ bQIDAQAB
     'brands': 0,
   };
   static const Map<String, int?> registeredFreeLimits = {
-    'products': 500,
-    'customers': 500,
-    'cashiers': 3,
+    'products': 0,
+    'customers': 0,
+    'cashiers': 0,
     'categories': 0,
     'brands': 0,
   };
@@ -364,16 +364,5 @@ Map<String, int?> effectiveLocalLimits(
       registered || status.license != null
           ? LicenseService.registeredFreeLimits
           : LicenseService.freeTierLimits;
-  if (status.license == null || status.softLocked) return baseline;
-  final paid = status.license!.limits;
-  return {
-    ...baseline,
-    for (final entry in paid.entries)
-      entry.key:
-          entry.value == null || entry.value == 0 || entry.value == -1
-              ? null
-              : ((baseline[entry.key] ?? 0) > entry.value!
-                  ? baseline[entry.key]
-                  : entry.value),
-  };
+  return baseline;
 }

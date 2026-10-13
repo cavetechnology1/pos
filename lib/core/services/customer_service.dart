@@ -6,11 +6,13 @@ import 'package:cave_pos/core/services/license_service.dart';
 /// Result of creating a customer - see [ProductCreateResult] in
 /// product_service.dart for the same shape/reasoning.
 class CustomerCreateResult {
-  const CustomerCreateResult._(this.id, this.limitReached);
-  const CustomerCreateResult.ok(int id) : this._(id, false);
-  const CustomerCreateResult.limitReached() : this._(null, true);
+  const CustomerCreateResult._(this.id, this.limitReached, this.cloudPending);
+  const CustomerCreateResult.ok(int id, {bool cloudPending = false})
+    : this._(id, false, cloudPending);
+  const CustomerCreateResult.limitReached() : this._(null, true, false);
   final int? id;
   final bool limitReached;
+  final bool cloudPending;
 }
 
 class CustomerService {
@@ -44,17 +46,11 @@ class CustomerService {
     return rows.map(CustomerEntity.fromMap).toList();
   }
 
-  /// Creates a customer locally, then - if this shop is linked (online
-  /// mode) - immediately pushes it to Firestore before returning. See
-  /// ProductService.create's doc comment for the full reasoning (same
-  /// pattern): a plan-limit block rolls the local row back entirely and
-  /// creates nothing anywhere; any other push failure leaves it locally
-  /// pending for the next background sync.
+  /// Local customers remain saved and pending when cloud synchronization is full.
   Future<CustomerCreateResult> create(CustomerEntity c) async {
     final online = await _cloudSync.isSyncEnabled();
 
-    final limit =
-        online ? null : (await _licenseService.localLimits())['customers'];
+    final limit = (await _licenseService.localLimits())['customers'];
     final map = c.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -64,17 +60,14 @@ class CustomerService {
                 'SELECT COUNT(*) AS cnt FROM customers',
               )).first['cnt']
               as int;
-      if (!online && !limitAllowsCreation(limit, count)) return null;
+      if (!limitAllowsCreation(limit, count)) return null;
       return txn.insert('customers', map);
     });
     if (id == null) return const CustomerCreateResult.limitReached();
 
     if (online) {
       final result = await _cloudSync.pushCustomerToCloud(id);
-      if (result.limitReached) {
-        await _db.db.delete('customers', where: 'id = ?', whereArgs: [id]);
-        return const CustomerCreateResult.limitReached();
-      }
+      return CustomerCreateResult.ok(id, cloudPending: !result.success);
     }
     return CustomerCreateResult.ok(id);
   }

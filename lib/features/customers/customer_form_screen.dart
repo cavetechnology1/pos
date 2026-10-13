@@ -72,6 +72,15 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     } else {
       final result = await svc.create(customer);
       createdId = result.id;
+      if (result.cloudPending && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).tr('localSavedPendingCloud'),
+            ),
+          ),
+        );
+      }
       if (result.limitReached) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

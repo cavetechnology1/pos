@@ -124,11 +124,12 @@ class _LicenseSummary extends ConsumerWidget {
     final license =
         status != null && !status.softLocked ? status.license : null;
     final capacity = ref.watch(localCapacityProvider).valueOrNull;
-    final registered = capacity?['products'] == 500;
+    final registered = capacity != null && capacity['products'] == 0;
     final cs = Theme.of(context).colorScheme;
     String limit(String key) {
-      final v = (capacity ?? license?.limits ?? LicenseService.freeTierLimits)[key];
-      return v == null ? t.tr('subUnlimited') : '$v';
+      final v =
+          (capacity ?? license?.limits ?? LicenseService.freeTierLimits)[key];
+      return v == null || v == 0 || v == -1 ? t.tr('subUnlimited') : '$v';
     }
 
     final syncIncluded =

@@ -52,19 +52,19 @@ void main() {
       ClockHealth.ok(DateTime.utc(2026)),
     );
     final limits = effectiveLocalLimits(status, registered: true);
-    expect(limits['products'], 500);
+    expect(limits['products'], 0);
     expect(limitAllowsCreation(limits['products'], 499), isTrue);
-    expect(limitAllowsCreation(limits['products'], 500), isFalse);
-    expect(limitAllowsCreation(limits['products'], 2000), isFalse);
+    expect(limitAllowsCreation(limits['products'], 500), isTrue);
+    expect(limitAllowsCreation(limits['products'], 2000), isTrue);
   });
   test(
-    'guest and registered allowances have distinct cashier and customer caps',
+    'Guest has caps while registration unlocks unlimited local customers and cashiers',
     () {
       final status = evaluateLicense(null, ClockHealth.ok(DateTime.utc(2026)));
       expect(effectiveLocalLimits(status, registered: false)['customers'], 100);
-      expect(effectiveLocalLimits(status, registered: true)['customers'], 500);
+      expect(effectiveLocalLimits(status, registered: true)['customers'], 0);
       expect(effectiveLocalLimits(status, registered: false)['cashiers'], 1);
-      expect(effectiveLocalLimits(status, registered: true)['cashiers'], 3);
+      expect(effectiveLocalLimits(status, registered: true)['cashiers'], 0);
     },
   );
 }
