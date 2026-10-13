@@ -50,6 +50,39 @@ void main() {
     expect(await auth.isFirstRunSetupRequired(), isTrue);
   });
 
+  test('Open local setup needs no password and cannot log in with an empty password', () async {
+    final owner = await auth.completeFirstRunSetup(displayName: 'Owner', username: 'owner', password: '', signInMode: 'open');
+    expect(await auth.localSignInMode(), 'open');
+    expect(await auth.isFirstRunSetupRequired(), isFalse);
+    expect((await auth.loginWithoutAuthentication())?.id, owner.id);
+    expect(await auth.login('owner', ''), isNull);
+    await expectLater(auth.configureLocalSignIn(ownerId: owner.id, mode: 'password'), throwsArgumentError);
+    expect(await auth.localSignInMode(), 'open');
+    await auth.configureLocalSignIn(ownerId: owner.id, mode: 'password', password: 'new-password-1');
+    expect(await auth.localSignInMode(), 'password');
+    expect(await auth.loginWithoutAuthentication(), isNull);
+    expect((await auth.login('owner', 'new-password-1'))?.id, owner.id);
+  });
+
+  test('PIN local setup works without a password and rejects invalid PIN configuration', () async {
+    final owner = await auth.completeFirstRunSetup(displayName: 'Owner', username: 'owner', password: '', signInMode: 'pin', pin: '1234');
+    expect(await auth.localSignInMode(), 'pin');
+    expect((await auth.loginWithPin(owner.id, '1234'))?.id, owner.id);
+    expect(await auth.loginWithPin(owner.id, '0000'), isNull);
+    await expectLater(auth.configureLocalSignIn(ownerId: owner.id, mode: 'pin', pin: 'abc'), throwsArgumentError);
+    expect((await auth.loginWithPin(owner.id, '1234'))?.id, owner.id);
+  });
+
+  test('Open mode permits named local users without giving them blank-password access', () async {
+    final owner = await auth.completeFirstRunSetup(displayName: 'Owner', username: 'owner', password: '', signInMode: 'open');
+    await auth.createUser(username: 'cashier', displayName: 'Cashier', role: 'cashier', password: '');
+    final cashier = (await auth.listUsers()).firstWhere((user) => user.username == 'cashier');
+    expect((await auth.loginWithoutAuthentication(userId: cashier.id))?.role, 'cashier');
+    expect(await auth.login('cashier', ''), isNull);
+    await expectLater(auth.configureLocalSignIn(ownerId: cashier.id, mode: 'open'), throwsStateError);
+    expect(owner.role, 'owner');
+  });
+
   test('setup replaces the factory account and signs the owner in', () async {
     final session = await auth.completeFirstRunSetup(
       displayName: 'Rita Khoury',

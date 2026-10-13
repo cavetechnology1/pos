@@ -82,10 +82,28 @@ final stockValidationEnabledProvider = FutureProvider<bool>((ref) async {
 });
 
 final authBypassEnabledProvider = FutureProvider<bool>((ref) async {
-  final enabled = await ref
-      .read(preferencesServiceProvider)
-      .getBool('auth_bypass_enabled');
-  return enabled ?? false;
+  return await ref.read(authServiceProvider).localSignInMode() == 'open';
+});
+final localSignInModeProvider = FutureProvider<String>(
+  (ref) => ref.read(authServiceProvider).localSignInMode(),
+);
+final showPremiumFeaturesProvider = FutureProvider<bool>(
+  (ref) async =>
+      await ref
+          .read(preferencesServiceProvider)
+          .getBool('show_premium_features') ??
+      true,
+);
+final premiumFeatureAvailableProvider = Provider.family<bool, String>((
+  ref,
+  feature,
+) {
+  final status = ref.watch(licenseStatusProvider).valueOrNull;
+  return status != null &&
+      !status.softLocked &&
+      (status.license?.hasFeature(feature) == true ||
+          (feature == 'DESKTOP_SYNC' &&
+              status.license?.hasFeature('POS') == true));
 });
 
 /// Values: 'required' | 'optional' | 'hidden'

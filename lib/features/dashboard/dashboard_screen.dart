@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cave_pos/features/shared/registration_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:cave_pos/app/router.dart';
@@ -76,6 +77,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const RegistrationCard(),
             // Header with logo
             Row(
               children: [

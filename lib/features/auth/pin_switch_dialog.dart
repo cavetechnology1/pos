@@ -38,17 +38,25 @@ class _PinSwitchDialogState extends ConsumerState<PinSwitchDialog> {
   final _focus = FocusNode();
   String? _error;
   bool _checking = false;
+  bool _open = false;
 
   @override
   void initState() {
     super.initState();
-    ref.read(authServiceProvider).pinUsers().then((u) {
+    () async {
+      final auth = ref.read(authServiceProvider);
+      final open = await auth.localSignInMode() == 'open';
+      final u =
+          open
+              ? (await auth.listUsers()).where((user) => user.isActive).toList()
+              : await auth.pinUsers();
       if (!mounted) return;
       setState(() {
+        _open = open;
         _users = u;
         if (u.length == 1) _selected = u.first;
       });
-    });
+    }();
   }
 
   @override
@@ -61,7 +69,20 @@ class _PinSwitchDialogState extends ConsumerState<PinSwitchDialog> {
   Future<void> _submit() async {
     final t = AppLocalizations.of(context);
     final user = _selected;
-    if (user == null || _checking || _pin.text.length < 4) return;
+    if (user == null || _checking || (!_open && _pin.text.length < 4)) return;
+    if (_open) {
+      setState(() => _checking = true);
+      final session = await ref
+          .read(authServiceProvider)
+          .loginWithoutAuthentication(userId: user.id);
+      if (!mounted) return;
+      if (session != null) {
+        Navigator.pop(context, session);
+      } else {
+        setState(() => _checking = false);
+      }
+      return;
+    }
     final lock = _lockedUntil;
     if (lock != null && DateTime.now().isBefore(lock)) {
       setState(() => _error = t.tr('pinLocked'));
@@ -155,7 +176,16 @@ class _PinSwitchDialogState extends ConsumerState<PinSwitchDialog> {
                           ),
                       ],
                     ),
-                    if (_selected != null) ...[
+                    if (_open) ...[
+                      const SizedBox(height: 12),
+                      Text(t.tr('localOpenSelectionBody')),
+                      FilledButton(
+                        onPressed:
+                            _selected == null || _checking ? null : _submit,
+                        child: Text(t.tr('localSelectUser')),
+                      ),
+                    ],
+                    if (_selected != null && !_open) ...[
                       const SizedBox(height: 16),
                       TextField(
                         controller: _pin,

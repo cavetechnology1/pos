@@ -471,6 +471,7 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    ref.watch(localSignInModeProvider);
     final minLength = AuthService.minPasswordLength(_role);
     InputDecoration deco(
       String label,
@@ -539,7 +540,9 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                 controller: _password,
                 obscureText: _obscure,
                 decoration: deco(
-                  t.tr(_isNew ? 'password' : 'newPasswordOptional'),
+                  t.tr(
+                    _isNew ? 'localPasswordOptional' : 'newPasswordOptional',
+                  ),
                   Icons.lock_outline,
                   helper: t
                       .tr('passwordMinChars')
@@ -553,7 +556,12 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                 ),
                 validator: (v) {
                   final value = v ?? '';
-                  if (value.isEmpty && !_isNew) return null;
+                  if (value.isEmpty &&
+                      (!_isNew ||
+                          ref.read(localSignInModeProvider).valueOrNull !=
+                              'password')) {
+                    return null;
+                  }
                   if (value.length < minLength) {
                     return t
                         .tr('passwordMinChars')
@@ -578,11 +586,18 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                   Icons.dialpad,
                   helper: t.tr('pinHelp'),
                 ).copyWith(counterText: ''),
-                validator:
-                    (v) =>
-                        (v ?? '').isEmpty || AuthService.isValidPin(v!)
-                            ? null
-                            : t.tr('pinInvalid'),
+                validator: (v) {
+                  final value = v ?? '';
+                  if (_isNew &&
+                      ref.read(localSignInModeProvider).valueOrNull == 'pin' &&
+                      value.isEmpty &&
+                      _password.text.isEmpty) {
+                    return t.tr('localPinRequired');
+                  }
+                  return value.isEmpty || AuthService.isValidPin(value)
+                      ? null
+                      : t.tr('pinInvalid');
+                },
               ),
               if (widget.user?.hasPin == true)
                 CheckboxListTile(

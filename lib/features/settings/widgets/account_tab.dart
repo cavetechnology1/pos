@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:cave_pos/features/shared/registration_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
@@ -445,6 +446,7 @@ class _AccountTabState extends ConsumerState<AccountTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+              const RegistrationCard(),
           SettingsSectionCard(
             icon: Icons.cloud_outlined,
             title: t.tr('accountTitle'),

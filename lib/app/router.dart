@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cave_pos/features/shared/premium_feature.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
@@ -117,7 +118,13 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case Routes.tables:
       return _page(const TablesScreen());
     case Routes.kitchen:
-      return _page(const KitchenBoardScreen());
+      return _page(
+        const PremiumFeature(
+          feature: 'TABLE_ORDERING',
+          route: Routes.kitchen,
+          child: KitchenBoardScreen(),
+        ),
+      );
     default:
       return _page(const DashboardScreen());
   }

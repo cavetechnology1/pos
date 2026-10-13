@@ -99,12 +99,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    final prefs = ref.read(preferencesServiceProvider);
-    final bypass = await prefs.getBool('auth_bypass_enabled') ?? false;
+    final mode = await ref.read(authServiceProvider).localSignInMode();
+    final bypass = mode == 'open';
     if (!mounted) return;
 
     if (!bypass) {
       setState(() => _checkingBypass = false);
+      if (mode == 'pin') {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) showPinSwitch(context, ref);
+        });
+      }
       return;
     }
 
@@ -130,7 +135,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// generateSupportUnlockToken, and the owner pastes it into the same
   /// field the recovery key goes in - see RecoveryKeyService.
   /// resetOwnerPasswordWithSupportToken's doc comment for the full flow.
-  Future<void> _showInstallId(BuildContext dialogContext, AppLocalizations t) async {
+  Future<void> _showInstallId(
+    BuildContext dialogContext,
+    AppLocalizations t,
+  ) async {
     final id = await TrustedClock.instance.installId();
     if (!dialogContext.mounted) return;
     await showDialog<void>(
@@ -312,14 +320,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         } else {
                           setDialogState(() {
                             inlineError = switch (outcome) {
-                              SupportUnlockOutcome.wrongDevice =>
-                                t.tr('supportUnlockWrongDevice'),
-                              SupportUnlockOutcome.expired =>
-                                t.tr('supportUnlockExpired'),
-                              SupportUnlockOutcome.alreadyUsed =>
-                                t.tr('supportUnlockAlreadyUsed'),
-                              SupportUnlockOutcome.noOwnerAccount =>
-                                t.tr('recoveryKeyInvalid'),
+                              SupportUnlockOutcome.wrongDevice => t.tr(
+                                'supportUnlockWrongDevice',
+                              ),
+                              SupportUnlockOutcome.expired => t.tr(
+                                'supportUnlockExpired',
+                              ),
+                              SupportUnlockOutcome.alreadyUsed => t.tr(
+                                'supportUnlockAlreadyUsed',
+                              ),
+                              SupportUnlockOutcome.noOwnerAccount => t.tr(
+                                'recoveryKeyInvalid',
+                              ),
                               _ => t.tr('recoveryKeyInvalid'),
                             };
                           });
@@ -456,7 +468,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Center(
             child:
                 _setupRequired
-                    ? FirstRunSetupCard(onDone: _onSetupDone)
+                    ? SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 60,
+                        horizontal: 16,
+                      ),
+                      child: FirstRunSetupCard(onDone: _onSetupDone),
+                    )
                     : Card(
                       elevation: 4,
                       child: Container(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:cave_pos/features/shared/premium_feature.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:cave_pos/app/router.dart';
@@ -73,8 +74,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     }
   }
 
-  void _openTable(String table) =>
-      Navigator.pushReplacementNamed(context, Routes.pos, arguments: table);
+  void _openTable(String table) {
+    if (!ref.read(premiumFeatureAvailableProvider('TABLE_ORDERING')) &&
+        !_open.containsKey(table)) {
+      return;
+    }
+    Navigator.pushReplacementNamed(context, Routes.pos, arguments: table);
+  }
 
   Future<bool> _printTicket(
     String title,
@@ -165,11 +171,23 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final money = ref.watch(moneyFormatterProvider);
     final tables = _tables;
     final cs = Theme.of(context).colorScheme;
+    final unlocked = ref.watch(
+      premiumFeatureAvailableProvider('TABLE_ORDERING'),
+    );
+    if (_tables != null && !unlocked && _open.isEmpty) {
+      return const AppShell(
+        currentRoute: Routes.tables,
+        body: PremiumFeature(
+          feature: 'TABLE_ORDERING',
+          child: SizedBox.shrink(),
+        ),
+      );
+    }
     // Bills on tables no longer in the list still show.
     final all = [
-      ...?tables,
+      if (unlocked) ...?tables,
       for (final k in _open.keys)
-        if (!(tables ?? const []).contains(k)) k,
+        if (!unlocked || !(tables ?? const []).contains(k)) k,
     ];
     return AppShell(
       currentRoute: Routes.tables,
@@ -238,7 +256,9 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           ),
                           trailing: FilledButton.icon(
                             onPressed:
-                                _busyOrder == o.id ? null : () => _addToBill(o),
+                                _busyOrder == o.id || !unlocked
+                                    ? null
+                                    : () => _addToBill(o),
                             icon: const Icon(Icons.restaurant, size: 18),
                             label: Text(t.tr('tablesAddToBill')),
                           ),

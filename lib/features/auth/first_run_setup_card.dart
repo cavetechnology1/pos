@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/auth_service.dart';
 
 /// Shown instead of the login form on a fresh install: the owner creates
 /// their own credentials rather than signing in with a factory password.
@@ -24,12 +25,15 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
+  String _signInMode = 'password';
+  final _pinCtrl = TextEditingController();
   bool _saving = false;
   bool _obscure = true;
   String? _error;
 
   @override
   void dispose() {
+    _pinCtrl.dispose();
     _nameCtrl.dispose();
     _shopCtrl.dispose();
     _usernameCtrl.dispose();
@@ -53,6 +57,8 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
             username: _usernameCtrl.text,
             password: _passwordCtrl.text,
             shopName: _shopCtrl.text,
+            signInMode: _signInMode,
+            pin: _signInMode == 'pin' ? _pinCtrl.text : null,
           );
       if (!mounted) return;
       await _showRecoveryKey(t);
@@ -157,6 +163,39 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 24),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _signInMode,
+                decoration: InputDecoration(labelText: t.tr('localSignInMode')),
+                items: [
+                  for (final mode in ['open', 'pin', 'password'])
+                    DropdownMenuItem(
+                      value: mode,
+                      child: Text(
+                        t.tr(
+                          {
+                            'open': 'localOpenMode',
+                            'pin': 'localPinMode',
+                            'password': 'localPasswordMode',
+                          }[mode]!,
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged:
+                    (mode) => setState(() {
+                      _signInMode = mode!;
+                      _passwordCtrl.clear();
+                      _confirmCtrl.clear();
+                      _pinCtrl.clear();
+                    }),
+              ),
+              const SizedBox(height: 14),
+              if (_signInMode == 'open')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(t.tr('localOpenModeBody')),
+                ),
               TextFormField(
                 controller: _nameCtrl,
                 decoration: InputDecoration(
@@ -199,42 +238,62 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                             : null,
               ),
               const SizedBox(height: 14),
-              TextFormField(
-                controller: _passwordCtrl,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: t.tr('password'),
-                  prefixIcon: const Icon(Icons.lock),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscure ? Icons.visibility_off : Icons.visibility,
+              if (_signInMode == 'password') ...[
+                TextFormField(
+                  controller: _passwordCtrl,
+                  obscureText: _obscure,
+                  decoration: InputDecoration(
+                    labelText: t.tr('password'),
+                    prefixIcon: const Icon(Icons.lock),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscure ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
                     ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
                   ),
+                  textInputAction: TextInputAction.next,
+                  validator:
+                      (v) =>
+                          v == null || v.length < 8
+                              ? t.tr('passwordMinLength')
+                              : null,
                 ),
-                textInputAction: TextInputAction.next,
-                validator:
-                    (v) =>
-                        v == null || v.length < 8
-                            ? t.tr('passwordMinLength')
-                            : null,
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _confirmCtrl,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: t.tr('confirmPassword'),
-                  prefixIcon: const Icon(Icons.lock_outline),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _confirmCtrl,
+                  obscureText: _obscure,
+                  decoration: InputDecoration(
+                    labelText: t.tr('confirmPassword'),
+                    prefixIcon: const Icon(Icons.lock_outline),
+                  ),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(t),
+                  validator:
+                      (v) =>
+                          v != _passwordCtrl.text
+                              ? t.tr('passwordsDoNotMatch')
+                              : null,
                 ),
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(t),
-                validator:
-                    (v) =>
-                        v != _passwordCtrl.text
-                            ? t.tr('passwordsDoNotMatch')
-                            : null,
-              ),
+              ],
+              if (_signInMode == 'pin') ...[
+                TextFormField(
+                  controller: _pinCtrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  decoration: InputDecoration(labelText: t.tr('localPin')),
+                  validator:
+                      (value) =>
+                          AuthService.isValidPin(value ?? '')
+                              ? null
+                              : t.tr('localPinRequired'),
+                ),
+                const SizedBox(height: 14),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Text(_error!, style: TextStyle(color: cs.error)),

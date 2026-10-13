@@ -266,13 +266,15 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     // and taps all agree on the same positions - there is no separate
     // index table to drift out of sync with this one.
     final restaurant = ref.watch(restaurantModeProvider).valueOrNull ?? false;
+    final restaurantUnlocked = ref.watch(premiumFeatureAvailableProvider('TABLE_ORDERING'));
+    final showPremium = ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
     final allNavEntries = [
       (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
       (Icons.summarize_outlined, t.tr('navSummary'), Routes.dailySummary),
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
-      if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
+      if (restaurant || (showPremium && user?.role == 'owner') || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
-      if (restaurant || user?.role == 'waiter' || user?.role == 'kitchen')
+      if (restaurant || (showPremium && user?.role == 'owner') || user?.role == 'waiter' || user?.role == 'kitchen')
         (Icons.soup_kitchen_outlined, t.tr('navKitchen'), Routes.kitchen),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
       (Icons.event_busy_outlined, t.tr('navExpiry'), Routes.expiry),
@@ -473,8 +475,8 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                       for (int i = 0; i < navEntries.length; i++)
                         if (sectionOf(navEntries[i].$3) == section)
                           _SidebarNavItem(
-                            icon: navEntries[i].$1,
-                            label: navEntries[i].$2,
+                            icon: !restaurantUnlocked && [Routes.tables, Routes.kitchen].contains(navEntries[i].$3) ? Icons.lock_outline : navEntries[i].$1,
+                            label: !restaurantUnlocked && [Routes.tables, Routes.kitchen].contains(navEntries[i].$3) ? '${navEntries[i].$2} · ${t.tr('premiumLabel')}' : navEntries[i].$2,
                             selected: i == selectedIndex,
                             isExtended: isExtended,
                             cs: cs,
@@ -527,7 +529,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                         icon: const Icon(Icons.switch_account_outlined, size: 19),
                         onPressed: () => showPinSwitch(context, ref),
                       ),
-                      IconButton(
+                      if (ref.watch(authBypassEnabledProvider).valueOrNull == false) IconButton(
                         tooltip: t.tr('logout'),
                         icon: Icon(Icons.logout, size: 19, color: cs.error),
                         onPressed: () {
@@ -557,7 +559,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                         icon: const Icon(Icons.switch_account_outlined, size: 18),
                         onPressed: () => showPinSwitch(context, ref),
                       ),
-                      IconButton(
+                      if (ref.watch(authBypassEnabledProvider).valueOrNull == false) IconButton(
                         tooltip: t.tr('logout'),
                         icon: Icon(Icons.logout, size: 18, color: cs.error),
                         onPressed: () {

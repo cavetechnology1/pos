@@ -32,6 +32,8 @@ class AppearanceTab extends ConsumerWidget {
     final posImageOnlyAsync = ref.watch(posImageOnlyModeProvider);
     final posImageOnlyMode = posImageOnlyAsync.value ?? false;
     final t = AppLocalizations.of(context);
+    final showPremium =
+        ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
 
     final modes = [
       (ThemeMode.light, t.tr('lightMode'), Icons.light_mode),
@@ -49,6 +51,21 @@ class AppearanceTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (ref.watch(currentUserProvider)?.role == 'owner')
+                SettingsSectionCard(
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(t.tr('showPremiumFeatures')),
+                    subtitle: Text(t.tr('showPremiumFeaturesBody')),
+                    value: showPremium,
+                    onChanged: (value) async {
+                      await ref
+                          .read(preferencesServiceProvider)
+                          .setBool('show_premium_features', value);
+                      ref.invalidate(showPremiumFeaturesProvider);
+                    },
+                  ),
+                ),
               SettingsSectionCard(
                 title: t.tr('appearance'),
                 child: Column(
@@ -114,7 +131,8 @@ class AppearanceTab extends ConsumerWidget {
                   children: [
                     ..._presetColors.map((entry) {
                       final (color, label) = entry;
-                      final isSelected = currentColor.toARGB32() == color.toARGB32();
+                      final isSelected =
+                          currentColor.toARGB32() == color.toARGB32();
                       return Tooltip(
                         message: label,
                         child: InkWell(
@@ -131,10 +149,7 @@ class AppearanceTab extends ConsumerWidget {
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundColor: color,
-                              ),
+                              CircleAvatar(radius: 20, backgroundColor: color),
                               if (isSelected)
                                 const Icon(
                                   Icons.check,
@@ -149,9 +164,10 @@ class AppearanceTab extends ConsumerWidget {
                     // Custom color picker
                     _CustomColorCircle(
                       currentColor: currentColor,
-                      isSelected: !_presetColors.any(
-                        (e) => e.$1.toARGB32() == currentColor.toARGB32(),
-                      ),
+                      isSelected:
+                          !_presetColors.any(
+                            (e) => e.$1.toARGB32() == currentColor.toARGB32(),
+                          ),
                       onColorSelected: (color) async {
                         ref.read(themeColorProvider.notifier).state = color;
                         await ref
@@ -170,15 +186,18 @@ class AppearanceTab extends ConsumerWidget {
                 title: t.tr('productDisplayMode'),
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
-                  initialValue: !productImagesEnabled
-                      ? 'text'
-                      : posImageOnlyMode
+                  initialValue:
+                      !productImagesEnabled
+                          ? 'text'
+                          : posImageOnlyMode
                           ? 'image'
                           : 'imageAndText',
                   decoration: const InputDecoration(
                     border: OutlineInputBorder(),
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                   items: [
                     DropdownMenuItem(
@@ -268,9 +287,10 @@ class _CustomColorCircle extends StatelessWidget {
             CircleAvatar(
               radius: 20,
               backgroundColor: isSelected ? currentColor : null,
-              child: isSelected
-                  ? const Icon(Icons.check, color: Colors.white, size: 18)
-                  : const Icon(Icons.colorize, size: 18),
+              child:
+                  isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 18)
+                      : const Icon(Icons.colorize, size: 18),
             ),
           ],
         ),
@@ -294,18 +314,42 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   late TextEditingController _hexCtrl;
 
   static const _swatchColors = [
-    Color(0xFFD32F2F), Color(0xFFC2185B), Color(0xFF7B1FA2),
-    Color(0xFF512DA8), Color(0xFF303F9F), Color(0xFF1976D2),
-    Color(0xFF0288D1), Color(0xFF0097A7), Color(0xFF00796B),
-    Color(0xFF388E3C), Color(0xFF689F38), Color(0xFFAFB42B),
-    Color(0xFFFFA000), Color(0xFFF57C00), Color(0xFFE64A19),
-    Color(0xFF5D4037), Color(0xFF616161), Color(0xFF455A64),
-    Color(0xFFE91E63), Color(0xFF9C27B0), Color(0xFF673AB7),
-    Color(0xFF3F51B5), Color(0xFF2196F3), Color(0xFF03A9F4),
-    Color(0xFF00BCD4), Color(0xFF009688), Color(0xFF4CAF50),
-    Color(0xFF8BC34A), Color(0xFFCDDC39), Color(0xFFFFEB3B),
-    Color(0xFFFFC107), Color(0xFFFF9800), Color(0xFFFF5722),
-    Color(0xFF795548), Color(0xFF9E9E9E), Color(0xFF607D8B),
+    Color(0xFFD32F2F),
+    Color(0xFFC2185B),
+    Color(0xFF7B1FA2),
+    Color(0xFF512DA8),
+    Color(0xFF303F9F),
+    Color(0xFF1976D2),
+    Color(0xFF0288D1),
+    Color(0xFF0097A7),
+    Color(0xFF00796B),
+    Color(0xFF388E3C),
+    Color(0xFF689F38),
+    Color(0xFFAFB42B),
+    Color(0xFFFFA000),
+    Color(0xFFF57C00),
+    Color(0xFFE64A19),
+    Color(0xFF5D4037),
+    Color(0xFF616161),
+    Color(0xFF455A64),
+    Color(0xFFE91E63),
+    Color(0xFF9C27B0),
+    Color(0xFF673AB7),
+    Color(0xFF3F51B5),
+    Color(0xFF2196F3),
+    Color(0xFF03A9F4),
+    Color(0xFF00BCD4),
+    Color(0xFF009688),
+    Color(0xFF4CAF50),
+    Color(0xFF8BC34A),
+    Color(0xFFCDDC39),
+    Color(0xFFFFEB3B),
+    Color(0xFFFFC107),
+    Color(0xFFFF9800),
+    Color(0xFFFF5722),
+    Color(0xFF795548),
+    Color(0xFF9E9E9E),
+    Color(0xFF607D8B),
   ];
 
   @override
@@ -407,17 +451,20 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                   child: SliderTheme(
                     data: SliderThemeData(
                       trackHeight: 10,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 8,
+                      ),
                       trackShape: _HueTrackShape(),
                     ),
                     child: Slider(
                       value: _hue,
                       min: 0,
                       max: 360,
-                      onChanged: (v) => setState(() {
-                        _hue = v;
-                        _hexCtrl.text = _colorToHex(_currentColor);
-                      }),
+                      onChanged:
+                          (v) => setState(() {
+                            _hue = v;
+                            _hexCtrl.text = _colorToHex(_currentColor);
+                          }),
                     ),
                   ),
                 ),
@@ -434,10 +481,11 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                     min: 0,
                     max: 1,
                     activeColor: _currentColor,
-                    onChanged: (v) => setState(() {
-                      _saturation = v;
-                      _hexCtrl.text = _colorToHex(_currentColor);
-                    }),
+                    onChanged:
+                        (v) => setState(() {
+                          _saturation = v;
+                          _hexCtrl.text = _colorToHex(_currentColor);
+                        }),
                   ),
                 ),
               ],
@@ -453,10 +501,11 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                     min: 0.1,
                     max: 0.9,
                     activeColor: _currentColor,
-                    onChanged: (v) => setState(() {
-                      _lightness = v;
-                      _hexCtrl.text = _colorToHex(_currentColor);
-                    }),
+                    onChanged:
+                        (v) => setState(() {
+                          _lightness = v;
+                          _hexCtrl.text = _colorToHex(_currentColor);
+                        }),
                   ),
                 ),
               ],
@@ -467,23 +516,25 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: _swatchColors.map((c) {
-                return InkWell(
-                  borderRadius: BorderRadius.circular(4),
-                  onTap: () => _setFromColor(c),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: c,
+              children:
+                  _swatchColors.map((c) {
+                    return InkWell(
                       borderRadius: BorderRadius.circular(4),
-                      border: c.toARGB32() == _currentColor.toARGB32()
-                          ? Border.all(color: cs.onSurface, width: 2)
-                          : null,
-                    ),
-                  ),
-                );
-              }).toList(),
+                      onTap: () => _setFromColor(c),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: c,
+                          borderRadius: BorderRadius.circular(4),
+                          border:
+                              c.toARGB32() == _currentColor.toARGB32()
+                                  ? Border.all(color: cs.onSurface, width: 2)
+                                  : null,
+                        ),
+                      ),
+                    );
+                  }).toList(),
             ),
           ],
         ),

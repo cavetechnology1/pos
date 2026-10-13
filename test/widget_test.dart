@@ -20,6 +20,8 @@ class _FakeAuth extends AuthService {
     required String username,
     required String password,
     String? shopName,
+    String signInMode = 'password',
+    String? pin,
   }) async {
     received = {
       'name': displayName,
@@ -52,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Cave POS'), findsOneWidget);
-    expect(find.text('Create account & continue'), findsOneWidget);
+    expect(find.text('Create your local account'), findsOneWidget);
     expect(find.textContaining('P@'), findsNothing);
     expect(find.textContaining('Default:'), findsNothing);
   });
@@ -69,7 +71,7 @@ void main() {
     await tester.enterText(fields.at(2), 'rita');
     await tester.enterText(fields.at(3), 'correct-horse-1');
     await tester.enterText(fields.at(4), 'different-horse-2');
-    await tester.tap(find.text('Create account & continue'));
+    await tester.tap(find.text('Create your local account'));
     await tester.pumpAndSettle();
 
     expect(find.text('Passwords do not match.'), findsOneWidget);
@@ -89,7 +91,7 @@ void main() {
     await tester.enterText(fields.at(2), 'rita');
     await tester.enterText(fields.at(3), 'correct-horse-1');
     await tester.enterText(fields.at(4), 'correct-horse-1');
-    await tester.tap(find.text('Create account & continue'));
+    await tester.tap(find.text('Create your local account'));
     // The button spinner animates forever behind the dialog, so no settle.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

@@ -90,11 +90,8 @@ class OthersTab extends ConsumerWidget {
     final shiftEnabled = shiftEnabledAsync.value ?? false;
     final stockValidationAsync = ref.watch(stockValidationEnabledProvider);
     final stockValidationEnabled = stockValidationAsync.value ?? true;
-    final authBypassEnabledAsync = ref.watch(authBypassEnabledProvider);
-    final authBypassEnabled = authBypassEnabledAsync.value ?? false;
     final productCodeModeAsync = ref.watch(productCodeModeProvider);
     final productCodeMode = productCodeModeAsync.value ?? 'required';
-    final recoveryKeyAsync = ref.watch(ownerRecoveryKeyProvider);
     final t = AppLocalizations.of(context);
 
     return SingleChildScrollView(
@@ -170,108 +167,6 @@ class OthersTab extends ConsumerWidget {
               ),
               kSettingsSectionGap,
               const BarcodeGeneratorSection(),
-              kSettingsSectionGap,
-              SettingsSectionCard(
-                title: t.tr('securityAccess'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(t.tr('disableAuthentication')),
-                      subtitle: Text(t.tr('disableAuthenticationDesc')),
-                      value: authBypassEnabled,
-                      onChanged: (v) async {
-                        await ref
-                            .read(preferencesServiceProvider)
-                            .setBool('auth_bypass_enabled', v);
-                        ref.invalidate(authBypassEnabledProvider);
-                      },
-                    ),
-                    const Divider(height: 1),
-                    const SizedBox(height: 12),
-                    Text(
-                      t.tr('ownerRecoveryKey'),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      t.tr('ownerRecoveryKeyDesc'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    recoveryKeyAsync.when(
-                      loading: () => const LinearProgressIndicator(),
-                      error: (e, _) => Text('${t.tr('error')}: $e'),
-                      data:
-                          (key) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SelectableText(
-                                key,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () async {
-                                      await Clipboard.setData(
-                                        ClipboardData(text: key),
-                                      );
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(t.tr('copied')),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    icon: const Icon(Icons.copy),
-                                    label: Text(t.tr('copy')),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () async {
-                                      final next = await ref
-                                          .read(recoveryKeyServiceProvider)
-                                          .regenerateRecoveryKey(
-                                            ref.read(
-                                              preferencesServiceProvider,
-                                            ),
-                                          );
-                                      ref.invalidate(ownerRecoveryKeyProvider);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              '${t.tr('recoveryKeyRegenerated')}: $next',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    icon: const Icon(Icons.refresh),
-                                    label: Text(t.tr('regenerateRecoveryKey')),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                    ),
-                  ],
-                ),
-              ),
               kSettingsSectionGap,
               SettingsSectionCard(
                 title: t.tr('appUpdates'),

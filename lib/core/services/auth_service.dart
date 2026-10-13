@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:bcrypt/bcrypt.dart';
@@ -8,6 +10,85 @@ import 'package:cave_pos/core/models/entities.dart';
 
 class AuthService {
   final _db = AppDatabase.instance;
+
+  String _privateCredential() =>
+      base64UrlEncode(List.generate(32, (_) => Random.secure().nextInt(256)));
+
+  Future<String> localSignInMode() async {
+    final prefs = PreferencesService();
+    await prefs.ensureTable();
+    final mode = await prefs.getString('local_sign_in_mode');
+    if (['open', 'pin', 'password'].contains(mode)) return mode!;
+    return await prefs.getBool('auth_bypass_enabled') == true
+        ? 'open'
+        : 'password';
+  }
+
+  Future<void> configureLocalSignIn({
+    required int ownerId,
+    required String mode,
+    String? password,
+    String? pin,
+  }) async {
+    if (!['open', 'pin', 'password'].contains(mode)) {
+      throw ArgumentError('Choose a local sign-in mode.');
+    }
+    final owner =
+        (await _db.db.query(
+          'users',
+          where: "id = ? AND role = 'owner' AND is_active = 1",
+          whereArgs: [ownerId],
+        )).firstOrNull;
+    if (owner == null) {
+      throw StateError('Only the local owner can change security.');
+    }
+    final prefs = PreferencesService();
+    final hasPassword = await prefs.getBool('local_owner_password_set') ?? true;
+    if (mode == 'password' &&
+        (password?.isNotEmpty == true ? password!.length < 8 : !hasPassword)) {
+      throw ArgumentError('Enter a local password of at least 8 characters.');
+    }
+    if (mode == 'pin' &&
+        (pin?.isNotEmpty == true
+            ? !isValidPin(pin!)
+            : owner['pin_hash'] == null)) {
+      throw ArgumentError('Enter a local PIN of 4 to 6 digits.');
+    }
+    if (password?.isNotEmpty == true && password!.length < 8) {
+      throw ArgumentError('Enter a local password of at least 8 characters.');
+    }
+    if (pin?.isNotEmpty == true && !isValidPin(pin!)) {
+      throw ArgumentError('Enter a local PIN of 4 to 6 digits.');
+    }
+    final changes = <String, Object?>{};
+    if (password?.isNotEmpty == true) {
+      changes['password_hash'] = _hashPassword(password!);
+    }
+    if (pin?.isNotEmpty == true) changes['pin_hash'] = _hashPassword(pin!);
+    await _db.db.transaction((txn) async {
+      if (changes.isNotEmpty) {
+        await txn.update(
+          'users',
+          changes,
+          where: 'id = ?',
+          whereArgs: [ownerId],
+        );
+      }
+      for (final entry
+          in {
+            'local_sign_in_mode': mode,
+            'auth_bypass_enabled': mode == 'open' ? 'true' : 'false',
+            if (password?.isNotEmpty == true)
+              'local_owner_password_set': 'true',
+          }.entries) {
+        await txn.insert('app_settings', {
+          'key': entry.key,
+          'value': entry.value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+    await _log(ownerId, 'local_security_changed', 'Local sign-in mode: $mode');
+  }
 
   /// Hashes a password with bcrypt (salted, 10 rounds).
   String _hashPassword(String password) =>
@@ -70,6 +151,8 @@ class AuthService {
     required String username,
     required String password,
     String? shopName,
+    String signInMode = 'password',
+    String? pin,
   }) async {
     final name = displayName.trim();
     final user = username.trim();
@@ -78,7 +161,13 @@ class AuthService {
         'Name and a username of at least 3 characters are required.',
       );
     }
-    if (password.length < 8) {
+    if (!['open', 'pin', 'password'].contains(signInMode)) {
+      throw ArgumentError('Choose a local sign-in mode.');
+    }
+    if (signInMode == 'pin' && !isValidPin(pin ?? '')) {
+      throw ArgumentError('A PIN is 4 to 6 digits.');
+    }
+    if (signInMode == 'password' && password.length < 8) {
       throw ArgumentError('Password must be at least 8 characters.');
     }
     if (password == _factoryAdminPassword) {
@@ -106,31 +195,57 @@ class AuthService {
       throw ArgumentError('That username is already taken.');
     }
 
-    await _db.db.update(
-      'users',
-      {
-        'username': user,
-        'display_name': name,
-        'role': 'owner',
-        'password_hash': _hashPassword(password),
-        'is_active': 1,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
+    final passwordHash = _hashPassword(
+      signInMode == 'password' ? password : _privateCredential(),
     );
-    // The new install's shop gets the owner's own name instead of the
-    // placeholder, and never keeps the placeholder's phone number.
-    final shop = shopName?.trim() ?? '';
-    if (shop.isNotEmpty) {
-      await _db.db.update('shop_profile', {'name': shop}, where: 'id = 1');
-    }
-    await _db.db.update(
-      'shop_profile',
-      {'phone': null},
-      where: 'id = 1 AND phone = ?',
-      whereArgs: [AppDatabase.seedPlaceholderPhone],
-    );
-    await _log(id, 'first_run_setup', 'Owner account created');
+    final pinHash = signInMode == 'pin' ? _hashPassword(pin!) : null;
+    await PreferencesService().ensureTable();
+    await _db.db.transaction((txn) async {
+      final current =
+          (await txn.query('users', where: 'id = ?', whereArgs: [id])).first;
+      if (current['password_hash'] != adminRows.first['password_hash']) {
+        throw StateError('First-run setup is already complete.');
+      }
+      await txn.update(
+        'users',
+        {
+          'username': user,
+          'display_name': name,
+          'role': 'owner',
+          'password_hash': passwordHash,
+          'pin_hash': pinHash,
+          'is_active': 1,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      for (final entry
+          in {
+            'local_sign_in_mode': signInMode,
+            'auth_bypass_enabled': '${signInMode == 'open'}',
+            'local_owner_password_set': '${signInMode == 'password'}',
+          }.entries) {
+        await txn.insert('app_settings', {
+          'key': entry.key,
+          'value': entry.value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      final shop = shopName?.trim() ?? '';
+      if (shop.isNotEmpty) {
+        await txn.update('shop_profile', {'name': shop}, where: 'id = 1');
+      }
+      await txn.update(
+        'shop_profile',
+        {'phone': null},
+        where: 'id = 1 AND phone = ?',
+        whereArgs: [AppDatabase.seedPlaceholderPhone],
+      );
+      await txn.insert('audit_log', {
+        'user_id': id,
+        'action': 'first_run_setup',
+        'detail': 'Local owner account created; sign-in mode: $signInMode',
+      });
+    });
     return UserSession(
       id: id,
       username: user,
@@ -184,7 +299,29 @@ class AuthService {
     return activeUsers.first['id'] as int;
   }
 
-  Future<UserSession?> loginWithoutAuthentication() async {
+  Future<UserSession?> loginWithoutAuthentication({int? userId}) async {
+    if (await localSignInMode() != 'open') return null;
+    if (userId != null) {
+      final selected =
+          (await _db.db.query(
+            'users',
+            where: 'id = ? AND is_active = 1',
+            whereArgs: [userId],
+          )).firstOrNull;
+      if (selected == null) return null;
+      final user = UserEntity.fromMap(selected);
+      await _log(
+        user.id,
+        'local_user_selected_open',
+        'Local user selected without authentication in Open mode',
+      );
+      return UserSession(
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        role: user.role,
+      );
+    }
     final ownerRows = await _db.db.query(
       'users',
       where: 'role = ? AND is_active = 1',
@@ -270,7 +407,12 @@ class AuthService {
     required String password,
   }) async {
     final limit = (await LicenseService().localLimits())['cashiers'];
-    final passwordHash = _hashPassword(password);
+    if (password.isEmpty && await localSignInMode() == 'password') {
+      throw ArgumentError('A local password is required in Password mode.');
+    }
+    final passwordHash = _hashPassword(
+      password.isEmpty ? _privateCredential() : password,
+    );
     await _db.db.transaction((txn) async {
       if (role != 'owner') await _checkCashierCapacity(txn, limit);
       await txn.insert('users', {
@@ -325,6 +467,15 @@ class AuthService {
       where: 'id = ?',
       whereArgs: [userId],
     );
+    final user =
+        (await _db.db.query(
+          'users',
+          where: 'id = ?',
+          whereArgs: [userId],
+        )).firstOrNull;
+    if (user?['role'] == 'owner') {
+      await PreferencesService().setBool('local_owner_password_set', true);
+    }
   }
 
   /// A valid PIN: 4 to 6 digits.

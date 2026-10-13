@@ -17,6 +17,8 @@ import 'widgets/font_settings_tab.dart';
 import 'widgets/hardware_tab.dart';
 import 'widgets/language_tab.dart';
 import 'widgets/others_tab.dart';
+import 'widgets/security_tab.dart';
+import 'package:cave_pos/features/shared/premium_feature.dart';
 import 'widgets/receipt_customization_tab.dart';
 import 'widgets/shop_page.dart';
 
@@ -29,6 +31,7 @@ abstract final class SettingsPages {
 
   /// The former combined Account & Cloud page; old links land on Account.
   static const legacyAccountCloud = 'accountCloud';
+
   /// The one shop page (details, and its Cave account connection).
   static const shop = 'shop';
 
@@ -43,10 +46,17 @@ abstract final class SettingsPages {
   static const fonts = 'fonts';
   static const backup = 'backup';
   static const others = 'others';
+  static const security = 'security';
 }
 
 class _PageDef {
-  const _PageDef(this.id, this.labelKey, this.icon, this.build, [this.permission]);
+  const _PageDef(
+    this.id,
+    this.labelKey,
+    this.icon,
+    this.build, [
+    this.permission,
+  ]);
   final String id;
   final String labelKey;
   final IconData icon;
@@ -75,7 +85,8 @@ final _groups = <_GroupDef>[
       SettingsPages.cloudSync,
       'cloudSync',
       Icons.cloud_sync_outlined,
-      () => const CloudSyncPage(),
+      () =>
+          const PremiumFeature(feature: 'DESKTOP_SYNC', child: CloudSyncPage()),
       Permission.manageAccountAndCloud,
     ),
   ]),
@@ -147,6 +158,13 @@ final _groups = <_GroupDef>[
   ]),
   _GroupDef('settingsGroupData', [
     _PageDef(
+      SettingsPages.security,
+      'securityAccess',
+      Icons.security_outlined,
+      () => const SecurityTab(),
+      Permission.manageUsers,
+    ),
+    _PageDef(
       SettingsPages.backup,
       'backupRestore',
       Icons.backup_outlined,
@@ -165,12 +183,18 @@ final _groups = <_GroupDef>[
 
 final _allPages = [for (final g in _groups) ...g.pages];
 
-List<_GroupDef> _visibleGroups(String? role) => [
+List<_GroupDef> _visibleGroups(String? role, {bool hideCloud = false}) => [
   for (final g in _groups)
-    if (g.pages.any((p) => p.permission == null || roleCan(role, p.permission!)))
+    if (g.pages.any(
+      (p) =>
+          (!hideCloud || p.id != SettingsPages.cloudSync) &&
+          (p.permission == null || roleCan(role, p.permission!)),
+    ))
       _GroupDef(g.labelKey, [
         for (final p in g.pages)
-          if (p.permission == null || roleCan(role, p.permission!)) p,
+          if ((!hideCloud || p.id != SettingsPages.cloudSync) &&
+              (p.permission == null || roleCan(role, p.permission!)))
+            p,
       ]),
 ];
 
@@ -293,7 +317,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final t = AppLocalizations.of(context);
     final pendingCount = ref.watch(cloudSyncPendingCountProvider).value ?? 0;
     final role = ref.watch(currentUserProvider)?.role;
-    final groups = _visibleGroups(role);
+    final groups = _visibleGroups(
+      role,
+      hideCloud:
+          ref.watch(showPremiumFeaturesProvider).valueOrNull == false &&
+          !ref.watch(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
+    );
     final pages = [for (final g in groups) ...g.pages];
     if (pages.isNotEmpty && !pages.any((p) => p.id == _selected)) {
       _selected = pages.first.id;
