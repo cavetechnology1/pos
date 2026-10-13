@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class BackupSettings {
@@ -34,6 +35,7 @@ class BackupDbPreview {
 }
 
 class BackupService {
+  static int _snapshotSequence = 0;
   static const lastAutoBackupDateKey = 'last_auto_backup_date';
   static const autoBackupEnabledKey = 'backup_auto_enabled';
   static const autoBackupTimeKey = 'backup_auto_time';
@@ -148,39 +150,39 @@ class BackupService {
     );
   }
 
-  /// Creates a compressed backup of the database + product images.
+  /// Creates a compressed backup of the database, product images and shop assets.
   /// Returns the path of the created .zip file.
   Future<String> createBackup({String? destinationPath}) async {
-    final dbPath = await AppDatabase.instance.databasePath;
     final supportDir = await getApplicationSupportDirectory();
-    final imagesDir = Directory(p.join(supportDir.path, 'product_images'));
 
     final archive = Archive();
 
-    // The database runs in WAL mode: recent writes (sometimes including
-    // schema-creation DDL on a freshly-seeded db) can sit in the -wal
-    // sidecar file for a while before SQLite flushes them into the main
-    // file on its own schedule. Reading the main file's raw bytes without
-    // checkpointing first can silently produce a backup missing recent
-    // data - or, on a lightly-used database, missing whole tables that
-    // were never checkpointed at all. ensureScheduledAutoBackup already
-    // did this; the manual "Create Backup" button didn't.
-    if (AppDatabase.instance.db.isOpen) {
-      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-    }
-
-    // Add database file
-    final dbFile = File(dbPath);
-    if (await dbFile.exists()) {
-      final bytes = await dbFile.readAsBytes();
+    // SQLite writes a consistent snapshot, including committed WAL records.
+    // Copying the live main file after a checkpoint could race another writer.
+    final snapshotDir = await Directory.systemTemp.createTemp(
+      'cave_pos_snapshot_',
+    );
+    try {
+      final snapshot = File(p.join(snapshotDir.path, 'pos_desktop.db'));
+      await _snapshotDatabase(snapshot.path);
+      final bytes = await snapshot.readAsBytes();
       archive.addFile(ArchiveFile('pos_desktop.db', bytes.length, bytes));
+    } finally {
+      await snapshotDir.delete(recursive: true);
     }
 
-    // Add product images
-    if (await imagesDir.exists()) {
-      await for (final entity in imagesDir.list(recursive: true)) {
+    // Shop logos and payment QR images live in logos/, separately from products.
+    for (final folder in ['product_images', 'logos']) {
+      final imagesDir = Directory(p.join(supportDir.path, folder));
+      if (!await imagesDir.exists()) continue;
+      await for (final entity in imagesDir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (entity is File) {
-          final relPath = p.relative(entity.path, from: supportDir.path);
+          final relPath = p
+              .relative(entity.path, from: supportDir.path)
+              .replaceAll('\\', '/');
           final bytes = await entity.readAsBytes();
           archive.addFile(ArchiveFile(relPath, bytes.length, bytes));
         }
@@ -192,12 +194,29 @@ class BackupService {
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     final zipPath = p.join(backupDir.path, 'backup_$stamp.zip');
     final encoded = ZipEncoder().encode(archive);
-    await File(zipPath).writeAsBytes(encoded);
+    final temporaryZip = File('$zipPath.tmp');
+    try {
+      await temporaryZip.writeAsBytes(encoded, flush: true);
+      await temporaryZip.rename(zipPath);
+    } finally {
+      if (await temporaryZip.exists()) await temporaryZip.delete();
+    }
 
     // Prune old backups (keep last 10)
     await _pruneBackups(backupDir);
 
     return zipPath;
+  }
+
+  Future<void> _snapshotDatabase(String destination) async {
+    final db = AppDatabase.instance.db;
+    if (db.isOpen) {
+      // Parameters keep chosen disk paths out of SQL text. VACUUM INTO creates
+      // a consistent, compact standalone database on the SQLite worker.
+      await db.execute('VACUUM INTO ?', [destination]);
+    } else {
+      await File(await AppDatabase.instance.databasePath).copy(destination);
+    }
   }
 
   Future<void> ensureDailyAutoBackup(PreferencesService preferences) async {
@@ -269,8 +288,8 @@ class BackupService {
     }
   }
 
-  /// Checkpoints the WAL (so the main file holds every committed write),
-  /// copies it into the auto-backup folder under [fileName], then prunes.
+  /// Takes a consistent SQLite snapshot into the auto-backup folder under
+  /// [fileName], including committed WAL records, then prunes.
   /// Copies to a temp name first and renames, so a process killed mid-copy
   /// leaves at worst a stray .tmp - never a truncated .db sitting where
   /// the day's good backup used to be.
@@ -286,15 +305,20 @@ class BackupService {
       await autoDir.create(recursive: true);
     }
 
-    await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-
-    final dbPath = await AppDatabase.instance.databasePath;
     final backupPath = p.join(autoDir.path, fileName);
-    final tempPath = '$backupPath.tmp';
-    await File(dbPath).copy(tempPath);
-    await File(tempPath).rename(backupPath);
+    final tempPath =
+        '$backupPath.${DateTime.now().microsecondsSinceEpoch}.${++_snapshotSequence}.tmp';
+    try {
+      await _snapshotDatabase(tempPath);
+      await File(tempPath).rename(backupPath);
+    } finally {
+      if (await File(tempPath).exists()) await File(tempPath).delete();
+    }
 
-    await _pruneAutoDbBackups(autoDir, keepDays: settings.autoBackupRetentionDays);
+    await _pruneAutoDbBackups(
+      autoDir,
+      keepDays: settings.autoBackupRetentionDays,
+    );
     return backupPath;
   }
 
@@ -451,7 +475,10 @@ class BackupService {
       );
       if (dbEntry.isEmpty ||
           !_looksLikeSqlite(dbEntry.first.content as List<int>)) {
-        throw FileSystemException('No valid pos_desktop.db in backup', backupPath);
+        throw FileSystemException(
+          'No valid pos_desktop.db in backup',
+          backupPath,
+        );
       }
     } else {
       dbBytes = await File(backupPath).readAsBytes();
@@ -480,7 +507,9 @@ class BackupService {
       if (archive != null) {
         for (final file in archive) {
           if (!file.isFile) continue;
-          final outPath = p.normalize(p.join(supportDir.path, file.name));
+          final outPath = p.normalize(
+            p.join(supportDir.path, file.name.replaceAll('\\', '/')),
+          );
           // An imported zip is untrusted input: an entry named with
           // "../" must never write outside the app's own data folder.
           if (!p.isWithin(supportDir.path, outPath)) {
@@ -497,6 +526,56 @@ class BackupService {
     } finally {
       await AppDatabase.instance.init();
     }
+    if (isZip) await _rebaseRestoredImagePaths(supportDir.path);
+  }
+
+  /// A backup can be restored under another account or on another computer.
+  /// Rebase only packaged local assets that actually exist in the destination.
+  Future<void> _rebaseRestoredImagePaths(String directory) async {
+    Future<String?> rebase(String? original) async {
+      if (original == null ||
+          RegExp(
+            r'^(https?:|data:)',
+            caseSensitive: false,
+          ).hasMatch(original)) {
+        return null;
+      }
+      final match = RegExp(
+        r'(?:^|/)(product_images|logos)/(.+)$',
+      ).firstMatch(original.replaceAll('\\', '/'));
+      if (match == null) return null;
+      final folder = p.join(directory, match.group(1)!);
+      final path = p.normalize(p.join(folder, match.group(2)!));
+      if (!p.isWithin(folder, path) || !await File(path).exists()) return null;
+      return path == original ? null : path;
+    }
+
+    final db = AppDatabase.instance.db;
+    for (final config in [
+      ('products', 'image_path'),
+      ('shop_profile', 'logo_path'),
+    ]) {
+      final rows = await db.query(
+        config.$1,
+        columns: ['id', config.$2],
+        where: '${config.$2} IS NOT NULL',
+      );
+      for (final row in rows) {
+        final path = await rebase(row[config.$2] as String?);
+        if (path != null) {
+          await db.update(
+            config.$1,
+            {config.$2: path},
+            where: 'id = ?',
+            whereArgs: [row['id']],
+          );
+        }
+      }
+    }
+    final prefs = PreferencesService();
+    final whish = await WhishSettings.load(prefs);
+    final qr = await rebase(whish.qrLocalPath);
+    if (qr != null) await whish.copyWith(qrLocalPath: qr).save(prefs);
   }
 
   /// Manual `.zip` backups and auto/close-time `.db` snapshots, newest
@@ -523,9 +602,7 @@ class BackupService {
               .toList(),
         );
       }
-      final modified = {
-        for (final f in files) f.path: await f.lastModified(),
-      };
+      final modified = {for (final f in files) f.path: await f.lastModified()};
       files.sort((a, b) => modified[b.path]!.compareTo(modified[a.path]!));
       return files;
     } catch (e) {

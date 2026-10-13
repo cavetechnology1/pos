@@ -22,6 +22,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/whish_settings.dart';
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -96,8 +97,66 @@ void main() {
     expect(await _dbFileContainsCurrency(extractedPath, 'EUR'), isTrue);
   });
 
+  test('full restore preserves orders, payments, pending stock and portable shop images', () async {
+    final db = AppDatabase.instance.db;
+    final bytes = await File('assets/images/cave_logo.png').readAsBytes();
+    final files = ['product_images/item.png', 'logos/shop.png', 'logos/qr.png'];
+    for (final relative in files) {
+      final file = File(p.join(tempDir.path, relative));
+      await file.create(recursive: true);
+      await file.writeAsBytes(bytes);
+    }
+    final customer = await db.insert('customers', {'name': 'Backup customer', 'total_orders': 1, 'total_spent': 10});
+    final product = await db.insert('products', {
+      'name': 'Backup product', 'sku': 'backup-sku', 'barcode': 'backup-code',
+      'sell_price': 10, 'stock_qty': 9, 'image_path': r'C:\Old POS\product_images\item.png',
+    });
+    final order = await db.insert('orders', {
+      'receipt_number': 'BACKUP-1', 'customer_id': customer, 'user_id': 1,
+      'subtotal': 10, 'total_amount': 10, 'paid_amount': 4, 'due_amount': 6,
+      'status': 'partially_paid', 'sync_status': 'pending', 'stock_applied': 1, 'cloud_id': 'pos_backup_unique',
+    });
+    await db.insert('order_items', {'order_id': order, 'product_id': product, 'product_name': 'Backup product', 'qty': 1, 'unit_price': 10, 'line_total': 10});
+    await db.insert('due_payments', {'order_id': order, 'amount': 2, 'user_id': 1, 'sync_status': 'pending'});
+    await db.update('shop_profile', {'logo_path': '/old-computer/logos/shop.png'}, where: 'id = 1');
+    await const WhishSettings(enabled: true, qrLocalPath: '/old-computer/logos/qr.png').save(prefs);
+    final backup = await backups.createBackup();
+    final archive = ZipDecoder().decodeBytes(await File(backup).readAsBytes());
+    for (final relative in files) {
+      expect(archive.files.any((file) => file.name.replaceAll('\\', '/') == relative), isTrue);
+      await File(p.join(tempDir.path, relative)).delete();
+    }
+    // Also accept older Windows ZIPs when restoring on a different platform.
+    final windowsArchive = Archive();
+    for (final file in archive.files) {
+      if (file.isFile) windowsArchive.addFile(ArchiveFile(file.name.replaceAll('/', '\\'), file.size, file.content));
+    }
+    await File(backup).writeAsBytes(ZipEncoder().encode(windowsArchive));
+    await db.update('products', {'stock_qty': 0}, where: 'id = ?', whereArgs: [product]);
+    await db.update('orders', {'due_amount': 0, 'sync_status': 'synced'}, where: 'id = ?', whereArgs: [order]);
+    await db.delete('due_payments');
+    await backups.restoreBackup(backup);
+    final restored = AppDatabase.instance.db;
+    final sale = (await restored.query('orders', where: 'id = ?', whereArgs: [order])).single;
+    expect(sale['due_amount'], 6);
+    expect(sale['paid_amount'], 4);
+    expect(sale['sync_status'], 'pending');
+    expect(sale['stock_applied'], 1);
+    expect(sale['cloud_id'], 'pos_backup_unique');
+    final item = (await restored.query('products', where: 'id = ?', whereArgs: [product])).single;
+    expect(item['stock_qty'], 9);
+    expect(item['image_path'], p.join(tempDir.path, 'product_images/item.png'));
+    expect((await restored.query('order_items')).single['order_id'], order);
+    expect((await restored.query('due_payments')).single['amount'], 2);
+    expect((await restored.query('shop_profile')).single['logo_path'], p.join(tempDir.path, 'logos/shop.png'));
+    expect((await WhishSettings.load(prefs)).qrLocalPath, p.join(tempDir.path, 'logos/qr.png'));
+    for (final relative in files) expect(await File(p.join(tempDir.path, relative)).readAsBytes(), bytes);
+    expect(await restored.rawQuery('PRAGMA integrity_check'), [{'integrity_check': 'ok'}]);
+    expect(await restored.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
   test(
-    'a write never explicitly checkpointed is still in createBackup() - proves it checkpoints itself',
+    'a committed WAL write is included in a consistent manual backup snapshot',
     () async {
       // No checkpoint anywhere in this test before or around the insert -
       // on a fresh temp database, even the CREATE TABLE statements from
@@ -141,7 +200,7 @@ void main() {
     },
   );
 
-  test('the scheduled auto backup checkpoints first, so its .db copy is always current', () async {
+  test('the scheduled auto backup snapshot includes the latest committed data', () async {
     await AppDatabase.instance.db.insert('currencies', {
       'code': 'JPY',
       'name': 'Japanese Yen',

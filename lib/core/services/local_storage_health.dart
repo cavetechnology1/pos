@@ -92,7 +92,7 @@ class LocalStorageHealthService {
       final file = File(p.join(directory.path, 'pos_desktop.db$suffix'));
       if (await file.exists()) databaseBytes += await file.length();
     }
-    for (final folder in ['product_images', 'shop_images']) {
+    for (final folder in ['product_images', 'logos', 'shop_images']) {
       final dir = Directory(p.join(directory.path, folder));
       if (await dir.exists()) {
         await for (final file in dir.list(
