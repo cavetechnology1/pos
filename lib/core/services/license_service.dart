@@ -17,6 +17,7 @@ class LicensePayload {
     required this.expiresAt,
     required this.issuedAt,
     this.shopId,
+    this.entitlementVersion = 1,
     this.features = const [],
   });
 
@@ -24,6 +25,7 @@ class LicensePayload {
 
   /// The shop whose subscription this license came from. null only for
   /// tokens issued before licenses moved from accounts to shops.
+  final int entitlementVersion;
   final String? shopId;
 
   /// The plan's features, e.g. DESKTOP_POS, DESKTOP_SYNC.
@@ -247,6 +249,7 @@ bQIDAQAB
         expiresAt: DateTime.parse(payload['expiresAt'] as String),
         issuedAt: DateTime.parse(payload['issuedAt'] as String),
         shopId: payload['shopId'] as String?,
+        entitlementVersion: payload['entitlementVersion'] as int? ?? 1,
         features: [
           for (final f in payload['features'] as List? ?? const []) '$f',
         ],

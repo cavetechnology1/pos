@@ -976,12 +976,17 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   bool get _rewardReady =>
       _card != null &&
+      ref.read(premiumFeatureAvailableProvider('LOYALTY')) &&
       _loyalty.enabled &&
       _card!.stamps >= _loyalty.stampsRequired;
 
   Widget _loyaltyTile(AppLocalizations t) {
     final card = _card;
-    if (card == null || !_loyalty.enabled) return const SizedBox.shrink();
+    if (card == null ||
+        !_loyalty.enabled ||
+        !ref.watch(premiumFeatureAvailableProvider('LOYALTY'))) {
+      return const SizedBox.shrink();
+    }
     final cs = Theme.of(context).colorScheme;
     final reward = _loyalty.reward(arabic: t.locale.languageCode == 'ar');
     final inCard = card.stamps % _loyalty.stampsRequired;
@@ -1321,7 +1326,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             .firstOrNull
             ?.phone;
     final cardAfter =
-        sale.customerId == null
+        sale.customerId == null ||
+                !ref.read(premiumFeatureAvailableProvider('LOYALTY'))
             ? null
             : await LoyaltyCache.recordSale(
               phone: customerPhone,

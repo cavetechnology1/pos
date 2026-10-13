@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
 import 'dart:async';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:flutter/material.dart';
@@ -99,11 +100,15 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') == true) {
+    return true;
+  }
   final status = ref.watch(licenseStatusProvider).valueOrNull;
   return status != null &&
       !status.softLocked &&
       (status.license?.hasFeature(feature) == true ||
           (feature == 'DESKTOP_SYNC' &&
+              (status.license?.entitlementVersion ?? 2) < 2 &&
               status.license?.hasFeature('POS') == true));
 });
 

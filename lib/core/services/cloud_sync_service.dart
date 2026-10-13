@@ -2326,7 +2326,8 @@ class CloudSyncService {
     if (license == null || status.softLocked) return false;
     final linked = await getLinkedShopId();
     if (license.shopId != null && license.shopId != linked) return false;
-    return license.hasFeature('DESKTOP_SYNC') || license.hasFeature('POS');
+    return license.hasFeature('DESKTOP_SYNC') ||
+        (license.entitlementVersion < 2 && license.hasFeature('POS'));
   }
 
   Future<DateTime?> getLastProductSync() async {

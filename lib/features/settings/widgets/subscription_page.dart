@@ -135,7 +135,8 @@ class _LicenseSummary extends ConsumerWidget {
 
     final syncIncluded =
         license != null &&
-        (license.hasFeature('DESKTOP_SYNC') || license.hasFeature('POS'));
+        (license.hasFeature('DESKTOP_SYNC') ||
+            (license.entitlementVersion < 2 && license.hasFeature('POS')));
 
     return Card(
       color: cs.primaryContainer.withValues(alpha: 0.35),
