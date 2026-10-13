@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'desktop_window_exit.dart';
 
 /// Shares one verified backup between native close and application quit.
 /// A failure stays visible until the owner chooses recovery or explicit exit.
@@ -115,17 +116,22 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   /// The window's close button (and Alt+F4 / taskbar close on Windows).
   @override
   Future<void> onWindowClose() async {
-    if (_closing) return;
+    if (_closing || _exitApproved) return;
     if (!await _ensureBackup()) return;
     _exitApproved = true;
+    if (mounted) setState(() => _closing = false);
     try {
-      await (widget.closeWindow ?? windowManager.destroy)().timeout(
+      debugPrint('[CloseBackupGuard] Backup approved; closing native window');
+      await (widget.closeWindow ?? DesktopWindowExit().closeWindow)().timeout(
         widget.closeTimeout,
       );
     } catch (error) {
       debugPrint('[CloseBackupGuard] Window could not close: $error');
       _exitApproved = false;
       _backupTask = null;
+      if (widget.registerWithWindowManager && _isDesktop) {
+        unawaited(windowManager.setPreventClose(true));
+      }
       if (mounted) {
         setState(() => _closing = false);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -148,6 +154,10 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   Future<AppExitResponse> didRequestAppExit() async {
     if (!_exitApproved && !await _ensureBackup()) return AppExitResponse.cancel;
     _exitApproved = true;
+    if (mounted) setState(() => _closing = false);
+    if (widget.registerWithWindowManager && _isDesktop) {
+      await DesktopWindowExit().allowExit();
+    }
     return AppExitResponse.exit;
   }
 
@@ -188,6 +198,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
           }).timeout(widget.timeout),
           Future<void>.delayed(widget.minimumOverlay),
         ]);
+        debugPrint('[CloseBackupGuard] Backup task completed');
         return true;
       } catch (error) {
         cancellation.cancel();
