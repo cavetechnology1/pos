@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'sync_scheduler.dart';
+import 'product_service.dart';
 import 'dart:convert';
 import 'package:cave_pos/core/database/restore_recovery.dart';
 import 'package:cave_pos/core/services/backup_archive_worker.dart';
@@ -698,6 +699,7 @@ class BackupService {
           'existed': type != FileSystemEntityType.notFound,
         });
       }
+      ProductService.invalidateGlobalCache();
       await AppDatabase.instance.close();
       for (final suffix in ['-wal', '-shm']) {
         await RestoreRecovery.remove(p.join(root, 'pos_desktop.db$suffix'));
@@ -741,6 +743,7 @@ class BackupService {
       }
       rethrow;
     } finally {
+      ProductService.invalidateGlobalCache();
       // Keep the rollback data if recovery itself failed. Startup retries it.
       if (!journalWritten && !await marker.exists() && await work.exists()) {
         await work.delete(recursive: true);
@@ -760,7 +763,7 @@ class BackupService {
         return null;
       }
       final match = RegExp(
-        r'(?:^|/)(product_images|logos)/(.+)$',
+        r'(?:^|/)(product_images|logos|archives)/(.+)$',
       ).firstMatch(original.replaceAll('\\', '/'));
       if (match == null) return null;
       final folder = p.join(directory, match.group(1)!);
@@ -773,6 +776,8 @@ class BackupService {
     for (final config in [
       ('products', 'image_path'),
       ('shop_profile', 'logo_path'),
+      ('local_order_archives', 'report_path'),
+      ('local_order_archives', 'csv_path'),
     ]) {
       final rows = await db.query(
         config.$1,

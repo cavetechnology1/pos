@@ -66,6 +66,7 @@ class ProductService {
   static List<ProductEntity>? _activeProductsCache;
   static Map<String, ProductEntity>? _barcodeIndex;
   static Future<void>? _cacheWarmupFuture;
+  static int _cacheGeneration = 0;
 
   String _normalizeBarcode(String barcode) => barcode.trim();
 
@@ -75,6 +76,7 @@ class ProductService {
   }
 
   Future<void> _rebuildActiveProductCache() async {
+    final generation = _cacheGeneration;
     final rows = await _db.db.query(
       'products',
       where: 'is_active = 1',
@@ -88,17 +90,15 @@ class ProductService {
         barcodeMap[normalized] = product;
       }
     }
+    if (generation != _cacheGeneration) return;
     _activeProductsCache = products;
     _barcodeIndex = barcodeMap;
   }
 
-  void _invalidateCache() {
-    _activeProductsCache = null;
-    _barcodeIndex = null;
-    _cacheWarmupFuture = null;
-  }
+  void _invalidateCache() => invalidateGlobalCache();
 
   static void invalidateGlobalCache() {
+    _cacheGeneration++;
     _activeProductsCache = null;
     _barcodeIndex = null;
     _cacheWarmupFuture = null;
@@ -234,10 +234,11 @@ class ProductService {
       return List<ProductEntity>.unmodifiable(_activeProductsCache!);
     }
 
+    final generation = _cacheGeneration;
     final where = activeOnly ? 'is_active = 1' : null;
     final rows = await _db.db.query('products', where: where, orderBy: 'name');
     final products = rows.map(ProductEntity.fromMap).toList();
-    if (activeOnly) {
+    if (activeOnly && generation == _cacheGeneration) {
       _activeProductsCache = products;
       final barcodeMap = <String, ProductEntity>{};
       for (final product in products) {

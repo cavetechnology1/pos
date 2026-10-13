@@ -279,15 +279,63 @@ void main() {
       );
     },
   );
-  test('later financial changes return archived receipts to active work', () async {
-    final order = await sale('changed later');
-    final prepared = await service.prepare(ownerId: ownerId, preview: await service.preview(ownerId: ownerId, cutoff: DateTime(2021)));
-    await service.archive(ownerId: ownerId, prepared: prepared);
-    await AppDatabase.instance.db.update('orders', {'sync_status': 'synced', 'paid_amount': 10.0, 'status': 'completed'}, where: 'id = ?', whereArgs: [order]);
-    expect(await OrderService().listOrders(includeArchived: false), isEmpty);
-    await AppDatabase.instance.db.update('orders', {'paid_amount': 4.0, 'due_amount': 6.0, 'status': 'partially_paid'}, where: 'id = ?', whereArgs: [order]);
-    expect((await OrderService().listOrders(includeArchived: false)).single.dueAmount, 6);
-    expect((await AppDatabase.instance.db.query('orders')).single['archive_id'], isNull);
-  });
+  test(
+    'later financial changes return archived receipts to active work',
+    () async {
+      final order = await sale('changed later');
+      final prepared = await service.prepare(
+        ownerId: ownerId,
+        preview: await service.preview(
+          ownerId: ownerId,
+          cutoff: DateTime(2021),
+        ),
+      );
+      await service.archive(ownerId: ownerId, prepared: prepared);
+      await AppDatabase.instance.db.update(
+        'orders',
+        {'sync_status': 'synced', 'paid_amount': 10.0, 'status': 'completed'},
+        where: 'id = ?',
+        whereArgs: [order],
+      );
+      expect(await OrderService().listOrders(includeArchived: false), isEmpty);
+      await AppDatabase.instance.db.update(
+        'orders',
+        {'paid_amount': 4.0, 'due_amount': 6.0, 'status': 'partially_paid'},
+        where: 'id = ?',
+        whereArgs: [order],
+      );
+      expect(
+        (await OrderService().listOrders(
+          includeArchived: false,
+        )).single.dueAmount,
+        6,
+      );
+      expect(
+        (await AppDatabase.instance.db.query('orders')).single['archive_id'],
+        isNull,
+      );
+    },
+  );
 
+  test(
+    'existing version 23 databases receive the financial-change safeguard',
+    () async {
+      await AppDatabase.instance.db.execute(
+        'DROP TRIGGER orders_archive_financial_change',
+      );
+      await AppDatabase.instance.db.execute('PRAGMA user_version = 23');
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final triggers = await AppDatabase.instance.db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'orders_archive_financial_change'",
+      );
+      expect(triggers, hasLength(1));
+      expect(
+        (await AppDatabase.instance.db.rawQuery(
+          'PRAGMA user_version',
+        )).first.values.first,
+        AppDatabase.schemaVersion,
+      );
+    },
+  );
 }

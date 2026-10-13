@@ -42,11 +42,12 @@ class _MaintenanceTabState extends ConsumerState<MaintenanceTab> {
   Future<void> _load() async {
     if (ref.read(currentUserProvider)?.role != 'owner') return;
     final rows = await _service.archives(ownerId: _ownerId, offset: _page * 20);
-    if (mounted)
+    if (mounted) {
       setState(() {
         _archives = rows;
         _loadFailed = false;
       });
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {

@@ -23,6 +23,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
   BackupProgress? _progress;
   BackupCancellation? _cancellation;
   String? _lastVerified;
+  String? _lastVerifiedPath;
   void _onProgress(BackupProgress value) {
     if (mounted) setState(() => _progress = value);
   }
@@ -106,6 +107,9 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       final lastAuto = await prefs.getString(
         BackupService.lastAutoBackupDateKey,
       );
+      final lastVerifiedPath = await prefs.getString(
+        BackupService.lastVerifiedBackupPathKey,
+      );
       final lastVerified = await prefs.getString(
         BackupService.lastVerifiedBackupAtKey,
       );
@@ -115,6 +119,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       if (mounted) {
         setState(() {
           _lastVerified = lastVerified;
+          _lastVerifiedPath = lastVerifiedPath;
           _lastAutoBackupDate = lastAuto;
           _backupSettings = settings;
           _backups = backups;
@@ -320,47 +325,62 @@ class _BackupTabState extends ConsumerState<BackupTab> {
             ],
           ),
     );
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
 
+    final navigator = Navigator.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _working = true);
     String message;
     try {
       await ref
           .read(backupServiceProvider)
           .restoreBackup(path, onProgress: _onProgress);
-      // A restored identity must sign in again; discard rows and permissions from the replaced database.
-      ref.invalidate(productListProvider);
-      ref.invalidate(categoryListProvider);
-      ref.invalidate(brandListProvider);
-      ref.invalidate(customerListProvider);
-      ref.invalidate(currencyListProvider);
-      ref.invalidate(orderListProvider);
-      ref.invalidate(shopProfileProvider);
-      ref.invalidate(posLicenseProvider);
-      ref.invalidate(licenseStatusProvider);
-      ref.invalidate(localCapacityProvider);
-      ref.invalidate(localSignInModeProvider);
-      ref.invalidate(authBypassEnabledProvider);
-      ref.invalidate(showPremiumFeaturesProvider);
-      ref.invalidate(ownerRecoveryKeyProvider);
-      ref.invalidate(cloudSyncServiceProvider);
-      ref.invalidate(cloudSyncLinkedEmailProvider);
-      ref.invalidate(cloudSyncLinkedShopIdProvider);
-      ref.invalidate(cloudSyncLinkedShopNameProvider);
-      ref.invalidate(cloudSyncEnabledProvider);
-      ref.invalidate(cloudCapacityProvider);
-      ref.read(cartProvider.notifier).clear();
-      ref.read(activeTableProvider.notifier).state = null;
-      ref.read(includeArchivedOrdersProvider.notifier).state = false;
-      ref.invalidate(restaurantModeProvider);
-      ref.invalidate(restaurantPlanProvider);
-      ref.invalidate(dueOrdersProvider);
-      ref.invalidate(allOrderCountProvider);
-      ref.read(currentUserProvider.notifier).state = null;
-      if (mounted) {
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+      if (navigator.mounted) {
+        // A restored identity must sign in again; discard rows and permissions from the replaced database.
+        container.invalidate(productServiceProvider);
+        container.invalidate(customerServiceProvider);
+        container.invalidate(productListProvider);
+        container.invalidate(categoryListProvider);
+        container.invalidate(brandListProvider);
+        container.invalidate(customerListProvider);
+        container.invalidate(currencyListProvider);
+        container.invalidate(orderListProvider);
+        container.invalidate(shopProfileProvider);
+        container.invalidate(posLicenseProvider);
+        container.invalidate(licenseStatusProvider);
+        container.invalidate(localCapacityProvider);
+        container.invalidate(localSignInModeProvider);
+        container.invalidate(authBypassEnabledProvider);
+        container.invalidate(showPremiumFeaturesProvider);
+        container.invalidate(ownerRecoveryKeyProvider);
+        container.invalidate(cloudSyncServiceProvider);
+        container.invalidate(cloudSyncLinkedEmailProvider);
+        container.invalidate(cloudSyncLinkedShopIdProvider);
+        container.invalidate(cloudSyncLinkedShopNameProvider);
+        container.invalidate(cloudSyncEnabledProvider);
+        container.invalidate(cloudCapacityProvider);
+        container.invalidate(cloudSyncPosSyncEnabledProvider);
+        container.invalidate(cloudSyncPendingCountProvider);
+        container.invalidate(cloudSyncSyncStatusProvider);
+        container.invalidate(shopPaymentsProvider);
+        container.invalidate(whishSettingsProvider);
+        container.invalidate(barcodeGenFormatProvider);
+        container.invalidate(barcodeGenCounterProvider);
+        container.invalidate(productImagesEnabledProvider);
+        container.invalidate(posImageOnlyModeProvider);
+        container.invalidate(stockValidationEnabledProvider);
+        container.invalidate(shiftFeatureEnabledProvider);
+        container.invalidate(activeShiftProvider);
+        container.invalidate(localStorageHealthProvider);
+        container.read(cartProvider.notifier).clear();
+        container.read(activeTableProvider.notifier).state = null;
+        container.read(includeArchivedOrdersProvider.notifier).state = false;
+        container.invalidate(restaurantModeProvider);
+        container.invalidate(restaurantPlanProvider);
+        container.invalidate(dueOrdersProvider);
+        container.invalidate(allOrderCountProvider);
+        container.read(currentUserProvider.notifier).state = null;
+        navigator.pushNamedAndRemoveUntil(Routes.login, (_) => false);
       }
       message = t.tr('backupRestored');
     } catch (e) {
@@ -382,7 +402,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       type: FileType.custom,
       allowedExtensions: ['zip', 'db'],
     );
-    if (result != null && result.files.first.path != null) {
+    if (mounted && result != null && result.files.first.path != null) {
       await _restoreBackup(result.files.first.path!);
     }
   }
@@ -422,6 +442,14 @@ class _BackupTabState extends ConsumerState<BackupTab> {
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Text('${t.tr('backupLastVerified')}: $_lastVerified'),
+            ),
+          if (_lastVerifiedPath != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: SelectableText(
+                _lastVerifiedPath!,
+                textDirection: TextDirection.ltr,
+              ),
             ),
           if (storageHealth != null)
             Card(

@@ -24,6 +24,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
+import 'package:cave_pos/core/services/product_service.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 
@@ -740,4 +742,51 @@ void main() {
       expect(ticks, greaterThan(0));
     },
   );
+  test(
+    'restoring clears the barcode and product caches used by checkout',
+    () async {
+      ProductService.invalidateGlobalCache();
+      final id = await AppDatabase.instance.db.insert('products', {
+        'name': 'Original medicine',
+        'sku': 'cached',
+        'barcode': 'cached',
+        'sell_price': 5,
+      });
+      final backup = await backups.createBackup();
+      await AppDatabase.instance.db.update(
+        'products',
+        {'name': 'Changed medicine', 'sell_price': 99},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final products = ProductService(CloudSyncService());
+      await products.warmUpCache();
+      expect((await products.findByBarcode('cached'))!.sellPrice, 99);
+      await backups.restoreBackup(backup);
+      expect(
+        (await products.findByBarcode('cached'))!.name,
+        'Original medicine',
+      );
+      expect((await products.listProducts()).single.sellPrice, 5);
+    },
+  );
+  test('archive PDF and CSV paths survive a restore from another computer', () async {
+    final folder = Directory(p.join(tempDir.path, 'archives', 'portable'));
+    await folder.create(recursive: true);
+    await File(p.join(folder.path, 'summary.pdf')).writeAsString('portable PDF');
+    await File(p.join(folder.path, 'receipts.csv')).writeAsString('portable CSV');
+    await AppDatabase.instance.db.insert('local_order_archives', {
+      'id': 'portable', 'created_at': '2020-01-01', 'cutoff': '2020-01-01', 'order_count': 0, 'summary_json': '{}',
+      'backup_path': 'previous-backup.zip', 'backup_sha256': 'historical-checksum',
+      'report_path': r'C:\Old PC\Cave\archives\portable\summary.pdf', 'csv_path': r'C:\Old PC\Cave\archives\portable\receipts.csv',
+    });
+    final zip = await backups.createBackup();
+    await folder.delete(recursive: true);
+    await backups.restoreBackup(zip);
+    final restored = (await AppDatabase.instance.db.query('local_order_archives')).single;
+    expect(restored['report_path'], p.join(folder.path, 'summary.pdf'));
+    expect(restored['csv_path'], p.join(folder.path, 'receipts.csv'));
+    expect(await File(restored['csv_path'] as String).readAsString(), 'portable CSV');
+  });
+
 }

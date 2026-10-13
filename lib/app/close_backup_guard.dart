@@ -48,6 +48,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   BackupProgress _progress = const BackupProgress('preparing');
   String? _failure;
   String? _lastVerified;
+  String? _lastVerifiedPath;
   Completer<String>? _choice;
   BackupCancellation? _cancellation;
 
@@ -159,6 +160,9 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
           _lastVerified = await PreferencesService().getString(
             BackupService.lastVerifiedBackupAtKey,
           );
+          _lastVerifiedPath = await PreferencesService().getString(
+            BackupService.lastVerifiedBackupPathKey,
+          );
           if (mounted) setState(() {});
         }
         final choice = await _choice!.future;
@@ -199,6 +203,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
                   progress: _progress,
                   failure: _failure,
                   lastVerified: _lastVerified,
+                  lastVerifiedPath: _lastVerifiedPath,
                   onChoice: (choice) {
                     if (_choice?.isCompleted == false) {
                       _choice!.complete(choice);
@@ -218,10 +223,11 @@ class _ClosingCard extends StatelessWidget {
     required this.progress,
     required this.failure,
     required this.lastVerified,
+    required this.lastVerifiedPath,
     required this.onChoice,
   });
   final BackupProgress progress;
-  final String? failure, lastVerified;
+  final String? failure, lastVerified, lastVerifiedPath;
   final void Function(String) onChoice;
   @override
   Widget build(BuildContext context) {
@@ -253,6 +259,12 @@ class _ClosingCard extends StatelessWidget {
                 if (lastVerified != null)
                   Text(
                     '${t.tr('backupLastVerified')}: $lastVerified',
+                    style: textTheme.bodySmall,
+                  ),
+                if (lastVerifiedPath != null)
+                  SelectableText(
+                    lastVerifiedPath!,
+                    textDirection: TextDirection.ltr,
                     style: textTheme.bodySmall,
                   ),
                 const SizedBox(height: 16),

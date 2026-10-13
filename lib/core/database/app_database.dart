@@ -7,7 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 23;
+  static const schemaVersion = 24;
 
   Database? _db;
   Database get db => _db!;
@@ -892,11 +892,21 @@ class AppDatabase {
       } catch (_) {}
     }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
-    final archiveColumns = (await db.rawQuery('PRAGMA table_info(orders)')).map((row) => row['name']).toSet();
-    if (archiveColumns.containsAll(['is_archived', 'archive_id', 'status', 'paid_amount', 'due_amount', 'total_amount', 'fulfillment_status'])) {
+    final archiveColumns =
+        (await db.rawQuery(
+          'PRAGMA table_info(orders)',
+        )).map((row) => row['name']).toSet();
+    if (archiveColumns.containsAll([
+      'is_archived',
+      'archive_id',
+      'status',
+      'paid_amount',
+      'due_amount',
+      'total_amount',
+      'fulfillment_status',
+    ])) {
       await db.execute(archiveChangeTriggerSql);
     }
-
   }
 
   /// Seeds the database with a default owner and base currency.
