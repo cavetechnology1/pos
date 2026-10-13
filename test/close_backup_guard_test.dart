@@ -12,6 +12,7 @@ Future<CloseBackupGuardState> _pump(
   required Future<void> Function() runBackup,
   required Future<void> Function() closeWindow,
   Duration timeout = const Duration(seconds: 15),
+  Duration closeTimeout = const Duration(seconds: 5),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -23,6 +24,7 @@ Future<CloseBackupGuardState> _pump(
             runBackup: runBackup,
             closeWindow: closeWindow,
             timeout: timeout,
+            closeTimeout: closeTimeout,
             minimumOverlay: Duration.zero,
             child: child!,
           ),
@@ -34,6 +36,84 @@ Future<CloseBackupGuardState> _pump(
 }
 
 void main() {
+  testWidgets(
+    'a failed native close removes the overlay and permits another close',
+    (tester) async {
+      var attempts = 0;
+      final state = await _pump(
+        tester,
+        runBackup: () async {},
+        closeWindow: () async {
+          if (++attempts == 1) throw StateError('native close failed');
+        },
+      );
+      final first = state.onWindowClose();
+      await tester.pump(const Duration(milliseconds: 10));
+      await first;
+      await tester.pump();
+      expect(find.text('Saving a backup...'), findsNothing);
+      expect(
+        find.textContaining('The window could not close.'),
+        findsOneWidget,
+      );
+      final retry = state.onWindowClose();
+      await tester.pump(const Duration(milliseconds: 10));
+      await retry;
+      expect(attempts, 2);
+    },
+  );
+
+  testWidgets(
+    'a hung native close times out and releases the closing overlay',
+    (tester) async {
+      final state = await _pump(
+        tester,
+        runBackup: () async {},
+        closeWindow: () => Completer<void>().future,
+        closeTimeout: const Duration(milliseconds: 50),
+      );
+      final closing = state.onWindowClose();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 100));
+      await closing;
+      await tester.pump();
+      expect(find.text('Saving a backup...'), findsNothing);
+      expect(
+        find.textContaining('The window could not close.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('quitting during a window backup waits for that same backup', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    var backups = 0, quitFinished = false;
+    final state = await _pump(
+      tester,
+      runBackup: () async {
+        backups++;
+        await gate.future;
+      },
+      closeWindow: () async {},
+    );
+    final closing = state.onWindowClose();
+    await tester.pump();
+    final quit = state.didRequestAppExit().then((result) {
+      quitFinished = true;
+      return result;
+    });
+    await tester.pump();
+    expect(quitFinished, isFalse);
+    gate.complete();
+    await tester.pump(const Duration(milliseconds: 10));
+    await closing;
+    expect(await quit, AppExitResponse.exit);
+    expect(backups, 1);
+  });
+
+
   testWidgets('closing shows the backup overlay, backs up, then closes - in that order', (
     tester,
   ) async {
@@ -53,6 +133,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Saving a backup...'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(events, ['backup-start'], reason: 'must not close before the backup finishes');
 
     backupGate.complete();

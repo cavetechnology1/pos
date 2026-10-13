@@ -762,6 +762,7 @@ const translationsEn = <String, String>{
   'backupKindAuto': 'Automatic daily / on-close backup (database)',
   'backupKindManual': 'Manual backup (database + images)',
   'closingBackupTitle': 'Saving a backup...',
+  'closingWindowFailed': 'The window could not close. Your shop is still open; try closing again.',
   'closingBackupBody': 'Cave POS will close in a moment.',
   'availableBackups': 'Available Backups',
   'restore': 'Restore',

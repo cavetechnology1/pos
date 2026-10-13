@@ -759,6 +759,7 @@ const translationsAr = <String, String>{
   'backupKindAuto': 'نسخة تلقائية يومية / عند الإغلاق (قاعدة البيانات)',
   'backupKindManual': 'نسخة يدوية (قاعدة البيانات + الصور)',
   'closingBackupTitle': 'جارٍ حفظ نسخة احتياطية...',
+  'closingWindowFailed': 'تعذّر إغلاق النافذة. متجرك ما زال مفتوحاً؛ حاول الإغلاق مجدداً.',
   'closingBackupBody': 'سيتم إغلاق التطبيق خلال لحظات.',
   'availableBackups': 'النسخ الاحتياطية المتوفرة',
   'restore': 'استعادة',

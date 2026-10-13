@@ -24,6 +24,7 @@ class CloseBackupGuard extends StatefulWidget {
     this.closeWindow,
     this.registerWithWindowManager = true,
     this.timeout = const Duration(seconds: 15),
+    this.closeTimeout = const Duration(seconds: 5),
     this.minimumOverlay = const Duration(milliseconds: 600),
   });
 
@@ -32,6 +33,7 @@ class CloseBackupGuard extends StatefulWidget {
   final Future<void> Function()? closeWindow;
   final bool registerWithWindowManager;
   final Duration timeout;
+  final Duration closeTimeout;
 
   /// Keeps the overlay up long enough to read instead of a one-frame flash
   /// when the backup itself only takes a few milliseconds.
@@ -44,6 +46,8 @@ class CloseBackupGuard extends StatefulWidget {
 class CloseBackupGuardState extends State<CloseBackupGuard>
     with WindowListener, WidgetsBindingObserver {
   bool _closing = false;
+  bool _exitApproved = false;
+  Future<void>? _backupTask;
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -71,8 +75,27 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   @override
   Future<void> onWindowClose() async {
     if (_closing) return;
-    await _backUpWithOverlay();
-    await (widget.closeWindow ?? windowManager.destroy)();
+    await _ensureBackup();
+    _exitApproved = true;
+    try {
+      await (widget.closeWindow ?? windowManager.destroy)().timeout(
+        widget.closeTimeout,
+      );
+    } catch (error) {
+      debugPrint('[CloseBackupGuard] Window could not close: $error');
+      _exitApproved = false;
+      _backupTask = null;
+      if (mounted) {
+        setState(() => _closing = false);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).tr('closingWindowFailed'),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   /// Quitting the whole app (Cmd+Q / the app menu's Quit on macOS) never
@@ -82,9 +105,12 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   /// by then the backup already ran, so it just lets the exit through.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    if (!_closing) await _backUpWithOverlay();
+    if (!_exitApproved) await _ensureBackup();
+    _exitApproved = true;
     return AppExitResponse.exit;
   }
+
+  Future<void> _ensureBackup() => _backupTask ??= _backUpWithOverlay();
 
   Future<void> _backUpWithOverlay() async {
     setState(() => _closing = true);
@@ -92,7 +118,9 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
         widget.runBackup ??
         () => BackupService().backupOnClose(PreferencesService());
     await Future.wait([
-      backup().timeout(widget.timeout, onTimeout: () {}).catchError((_) {}),
+      Future<void>.sync(() async {
+        await backup();
+      }).timeout(widget.timeout, onTimeout: () {}).catchError((_) {}),
       Future<void>.delayed(widget.minimumOverlay),
     ]);
   }
@@ -127,7 +155,7 @@ class _ClosingCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            const SizedBox(width: 260, child: LinearProgressIndicator()),
             const SizedBox(height: 16),
             Text(t.tr('closingBackupTitle'), style: textTheme.titleMedium),
             const SizedBox(height: 4),
