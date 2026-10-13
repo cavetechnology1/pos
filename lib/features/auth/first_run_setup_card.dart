@@ -129,7 +129,19 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.storefront, size: 56, color: cs.primary),
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    'assets/images/cave_logo.png',
+                    width: 80,
+                    height: 80,
+                    errorBuilder:
+                        (_, __, ___) =>
+                            Icon(Icons.storefront, size: 64, color: cs.primary),
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
               Text(
                 t.tr('setupWelcomeTitle'),
