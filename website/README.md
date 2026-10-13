@@ -40,7 +40,11 @@ root with `firebase deploy --only hosting`. The deferred Cloudflare configuratio
 is not part of this website change.
 
 The landing and support pages explain the next desktop release’s Guest,
-Registered Free, Starter and Growth capacities. Existing subscription prices and
+Registered Free, Starter and Growth capacities, optional local sign-in, verified
+backup/restore, premium previews and owner-run archival. Registered local
+products, customers and cashier accounts are unlimited; cloud catalog, orders,
+media and staff seats remain bounded. These messages apply to the next desktop
+release, as the visible rollout note states. Existing subscription prices and
 allowances remain unchanged until an administrator explicitly updates a plan.
 
 Deploy the shared Cave Shops registration, capacity, media and archive functions,
