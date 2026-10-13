@@ -1,4 +1,11 @@
 const translationsEn = <String, String>{
+  'backupAlreadyRunning':
+      'Another backup is still running. Return to POS and wait for it to finish, or explicitly exit without a new backup.',
+  'backupStoppedAt': 'Last backup stage: {stage}',
+
+  'backupStage_finishing': 'Finishing and recording the verified backup…',
+  'backupStepsProgress': '{done} of {total} steps complete',
+
   'maintenanceOwnerOnly': 'This page is available to the local owner.',
   "archiveTitle": "Archive and optimize",
   "archiveBody": "Choose receipts before a date, review a summary, then create a verified backup, PDF and CSV before confirming. Up to 5,000 receipts per batch.",

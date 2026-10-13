@@ -11,6 +11,8 @@ class AppDatabase {
 
   Database? _db;
   Database get db => _db!;
+  String? _databaseFilePath;
+  bool get isOpen => _db?.isOpen ?? false;
 
   static const archiveChangeTriggerSql = """
     CREATE TRIGGER IF NOT EXISTS orders_archive_financial_change
@@ -35,6 +37,7 @@ class AppDatabase {
     final dir = await getApplicationSupportDirectory();
     if (!skipRestoreRecovery) await RestoreRecovery.recover(dir.path);
     final dbPath = p.join(dir.path, 'pos_desktop.db');
+    _databaseFilePath = dbPath;
 
     _db = await databaseFactory.openDatabase(
       dbPath,
@@ -976,8 +979,9 @@ class AppDatabase {
 
   /// Returns the path of the current database file.
   Future<String> get databasePath async {
-    final dir = await getApplicationSupportDirectory();
-    return p.join(dir.path, 'pos_desktop.db');
+    final path = _databaseFilePath;
+    if (path == null) throw StateError('Database has not been initialized.');
+    return path;
   }
 
   Future<void> close() async {

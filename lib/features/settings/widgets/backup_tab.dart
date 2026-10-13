@@ -429,6 +429,16 @@ class _BackupTabState extends ConsumerState<BackupTab> {
                     LinearProgressIndicator(value: _progress!.fraction),
                     const SizedBox(height: 8),
                     Text(t.tr('backupStage_${_progress!.stage}')),
+                    if (_progress!.totalSteps > 0)
+                      Text(
+                        t
+                            .tr('backupStepsProgress')
+                            .replaceAll(
+                              '{done}',
+                              '${_progress!.completedSteps}',
+                            )
+                            .replaceAll('{total}', '${_progress!.totalSteps}'),
+                      ),
                     if (_cancellation != null)
                       TextButton(
                         onPressed: () => _cancellation?.cancel(),

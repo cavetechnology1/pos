@@ -19,6 +19,8 @@ class CloseBackupGuard extends StatefulWidget {
     required this.child,
     this.runBackup,
     this.closeWindow,
+    this.loadLastVerifiedBackup,
+    this.metadataTimeout = const Duration(milliseconds: 500),
     this.registerWithWindowManager = true,
     this.timeout = const Duration(seconds: 15),
     this.closeTimeout = const Duration(seconds: 5),
@@ -28,6 +30,8 @@ class CloseBackupGuard extends StatefulWidget {
   final Widget child;
   final Future<void> Function()? runBackup;
   final Future<void> Function()? closeWindow;
+  final Future<Map<String, String?>> Function()? loadLastVerifiedBackup;
+  final Duration metadataTimeout;
   final bool registerWithWindowManager;
   final Duration timeout;
   final Duration closeTimeout;
@@ -45,7 +49,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   bool _closing = false;
   bool _exitApproved = false;
   Future<bool>? _backupTask;
-  BackupProgress _progress = const BackupProgress('preparing');
+  BackupProgress _progress = const BackupProgress('preparing', totalSteps: 4);
   String? _failure;
   String? _lastVerified;
   String? _lastVerifiedPath;
@@ -59,6 +63,9 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.runBackup == null || widget.loadLastVerifiedBackup != null) {
+      unawaited(_loadLastVerified());
+    }
     if (widget.registerWithWindowManager && _isDesktop) {
       windowManager.addListener(this);
       unawaited(windowManager.setPreventClose(true));
@@ -74,6 +81,35 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
       windowManager.removeListener(this);
     }
     super.dispose();
+  }
+
+  Future<void> _loadLastVerified() async {
+    // Cache optional metadata before quitting. Never await the same blocked
+    // database from the timeout handler, which must always allow recovery.
+    try {
+      final read =
+          widget.loadLastVerifiedBackup ??
+          () async {
+            final prefs = PreferencesService();
+            return <String, String?>{
+              'at': await prefs.getString(
+                BackupService.lastVerifiedBackupAtKey,
+              ),
+              'path': await prefs.getString(
+                BackupService.lastVerifiedBackupPathKey,
+              ),
+            };
+          };
+      final result = await read().timeout(widget.metadataTimeout);
+      if (mounted) {
+        setState(() {
+          _lastVerified = result['at'];
+          _lastVerifiedPath = result['path'];
+        });
+      }
+    } catch (_) {
+      /* Optional cached metadata cannot block closing. */
+    }
   }
 
   /// The window's close button (and Alt+F4 / taskbar close on Windows).
@@ -121,10 +157,12 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
     setState(() => _closing = true);
     String? destination;
     while (mounted) {
-      _cancellation = BackupCancellation();
+      final cancellation = BackupCancellation();
+      _cancellation = cancellation;
+      final elapsed = Stopwatch()..start();
       setState(() {
         _failure = null;
-        _progress = const BackupProgress('preparing');
+        _progress = const BackupProgress('preparing', totalSteps: 4);
       });
       try {
         await Future.wait([
@@ -136,9 +174,14 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
                 PreferencesService(),
                 throwOnFailure: true,
                 destinationPath: destination,
-                cancellation: _cancellation,
+                cancellation: cancellation,
                 onProgress: (value) {
-                  if (mounted) setState(() => _progress = value);
+                  if (mounted && !cancellation.cancelled) {
+                    debugPrint(
+                      '[CloseBackupGuard] ${value.stage} at ${elapsed.elapsedMilliseconds} ms',
+                    );
+                    setState(() => _progress = value);
+                  }
                 },
               );
             }
@@ -147,23 +190,31 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
         ]);
         return true;
       } catch (error) {
-        _cancellation?.cancel();
+        cancellation.cancel();
+        debugPrint(
+          '[CloseBackupGuard] Backup stopped at ${_progress.stage} '
+          'after ${elapsed.elapsedMilliseconds} ms: $error',
+        );
         if (!mounted) return false;
         // The guard can sit above the Navigator. Render choices in its own overlay.
         _choice = Completer<String>();
         setState(
           () =>
               _failure =
-                  error is TimeoutException ? 'backupTimedOut' : 'backupFailed',
+                  error is TimeoutException
+                      ? 'backupTimedOut'
+                      : error.toString().contains('BACKUP_BUSY')
+                      ? 'backupAlreadyRunning'
+                      : 'backupFailed',
         );
         if (widget.runBackup == null) {
-          _lastVerified = await PreferencesService().getString(
-            BackupService.lastVerifiedBackupAtKey,
-          );
-          _lastVerifiedPath = await PreferencesService().getString(
-            BackupService.lastVerifiedBackupPathKey,
-          );
-          if (mounted) setState(() {});
+          final cached = BackupService.cachedLastVerifiedBackup;
+          if (cached.isNotEmpty) {
+            setState(() {
+              _lastVerified = cached['at'];
+              _lastVerifiedPath = cached['path'];
+            });
+          }
         }
         final choice = await _choice!.future;
         if (choice == 'exit') return true;
@@ -254,8 +305,25 @@ class _ClosingCard extends StatelessWidget {
                   t.tr('backupStage_${progress.stage}'),
                   style: textTheme.bodySmall,
                 ),
+              if (failure == null && progress.totalSteps > 0)
+                Text(
+                  t
+                      .tr('backupStepsProgress')
+                      .replaceAll('{done}', '${progress.completedSteps}')
+                      .replaceAll('{total}', '${progress.totalSteps}'),
+                  style: textTheme.bodySmall,
+                ),
               if (failure != null) ...[
                 Text(t.tr(failure!), style: textTheme.bodyMedium),
+                Text(
+                  t
+                      .tr('backupStoppedAt')
+                      .replaceAll(
+                        '{stage}',
+                        t.tr('backupStage_${progress.stage}'),
+                      ),
+                  style: textTheme.bodySmall,
+                ),
                 if (lastVerified != null)
                   Text(
                     '${t.tr('backupLastVerified')}: $lastVerified',

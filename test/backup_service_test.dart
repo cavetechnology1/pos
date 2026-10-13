@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:cave_pos/core/database/restore_recovery.dart';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -33,9 +34,15 @@ class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
   _FakePathProvider(this.basePath);
   final String basePath;
+  bool unavailable = false;
 
   @override
-  Future<String?> getApplicationSupportPath() async => basePath;
+  Future<String?> getApplicationSupportPath() async {
+    if (unavailable) {
+      throw StateError('Platform path lookup is unavailable during quit');
+    }
+    return basePath;
+  }
 }
 
 // Deliberately NOT opened readOnly: a standalone copy of a WAL-mode
@@ -74,11 +81,50 @@ void main() {
   });
 
   tearDown(() async {
-    if (AppDatabase.instance.db.isOpen) {
+    if (AppDatabase.instance.isOpen) {
       await AppDatabase.instance.close();
     }
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
+
+  test(
+    'cancelled close queued behind a transaction does not publish a backup',
+    () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final transaction = AppDatabase.instance.db.transaction((txn) async {
+        await txn.rawQuery('SELECT 1');
+        entered.complete();
+        await release.future;
+      });
+      await entered.future;
+      final cancellation = BackupCancellation();
+      final progress = <BackupProgress>[];
+      final pending = backups.backupOnClose(
+        prefs,
+        throwOnFailure: true,
+        cancellation: cancellation,
+        onProgress: progress.add,
+      );
+      final rejected = expectLater(pending, throwsA(isA<BackupCancelled>()));
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(progress.map((value) => value.stage), ['preparing']);
+        cancellation.cancel();
+      } finally {
+        release.complete();
+        await transaction;
+      }
+      await rejected;
+      expect(BackupService.isBusy, isFalse);
+      expect(
+        await Directory(p.join(tempDir.path, 'backups', 'auto')).exists(),
+        isFalse,
+      );
+      final retry = await backups.backupOnClose(prefs, throwOnFailure: true);
+      expect(await File(retry!).exists(), isTrue);
+    },
+  );
 
   test(
     'createBackup() produces a real zip containing the live database',
@@ -770,23 +816,73 @@ void main() {
       expect((await products.listProducts()).single.sellPrice, 5);
     },
   );
-  test('archive PDF and CSV paths survive a restore from another computer', () async {
-    final folder = Directory(p.join(tempDir.path, 'archives', 'portable'));
-    await folder.create(recursive: true);
-    await File(p.join(folder.path, 'summary.pdf')).writeAsString('portable PDF');
-    await File(p.join(folder.path, 'receipts.csv')).writeAsString('portable CSV');
-    await AppDatabase.instance.db.insert('local_order_archives', {
-      'id': 'portable', 'created_at': '2020-01-01', 'cutoff': '2020-01-01', 'order_count': 0, 'summary_json': '{}',
-      'backup_path': 'previous-backup.zip', 'backup_sha256': 'historical-checksum',
-      'report_path': r'C:\Old PC\Cave\archives\portable\summary.pdf', 'csv_path': r'C:\Old PC\Cave\archives\portable\receipts.csv',
-    });
-    final zip = await backups.createBackup();
-    await folder.delete(recursive: true);
-    await backups.restoreBackup(zip);
-    final restored = (await AppDatabase.instance.db.query('local_order_archives')).single;
-    expect(restored['report_path'], p.join(folder.path, 'summary.pdf'));
-    expect(restored['csv_path'], p.join(folder.path, 'receipts.csv'));
-    expect(await File(restored['csv_path'] as String).readAsString(), 'portable CSV');
-  });
+  test(
+    'archive PDF and CSV paths survive a restore from another computer',
+    () async {
+      final folder = Directory(p.join(tempDir.path, 'archives', 'portable'));
+      await folder.create(recursive: true);
+      await File(
+        p.join(folder.path, 'summary.pdf'),
+      ).writeAsString('portable PDF');
+      await File(
+        p.join(folder.path, 'receipts.csv'),
+      ).writeAsString('portable CSV');
+      await AppDatabase.instance.db.insert('local_order_archives', {
+        'id': 'portable',
+        'created_at': '2020-01-01',
+        'cutoff': '2020-01-01',
+        'order_count': 0,
+        'summary_json': '{}',
+        'backup_path': 'previous-backup.zip',
+        'backup_sha256': 'historical-checksum',
+        'report_path': r'C:\Old PC\Cave\archives\portable\summary.pdf',
+        'csv_path': r'C:\Old PC\Cave\archives\portable\receipts.csv',
+      });
+      final zip = await backups.createBackup();
+      await folder.delete(recursive: true);
+      await backups.restoreBackup(zip);
+      final restored =
+          (await AppDatabase.instance.db.query('local_order_archives')).single;
+      expect(restored['report_path'], p.join(folder.path, 'summary.pdf'));
+      expect(restored['csv_path'], p.join(folder.path, 'receipts.csv'));
+      expect(
+        await File(restored['csv_path'] as String).readAsString(),
+        'portable CSV',
+      );
+    },
+  );
 
+  test(
+    'empty close backup has definite progress and uses the initialized data path',
+    () async {
+      final paths = PathProviderPlatform.instance as _FakePathProvider;
+      paths.unavailable = true;
+      final progress = <BackupProgress>[];
+      final clock = Stopwatch()..start();
+      final path = await backups
+          .backupOnClose(prefs, throwOnFailure: true, onProgress: progress.add)
+          .timeout(const Duration(seconds: 5));
+      clock.stop();
+      expect(path, isNotNull);
+      expect(progress.every((event) => event.fraction != null), isTrue);
+      expect(progress.first.fraction, 0);
+      expect(progress.last.fraction, 1);
+      expect(
+        progress.map((event) => event.stage),
+        containsAllInOrder([
+          'preparing',
+          'saving',
+          'verifying',
+          'finishing',
+          'done',
+        ]),
+      );
+      final fractions = progress.map((event) => event.fraction!).toList();
+      expect(fractions, orderedEquals([...fractions]..sort()));
+      expect(await backups.verifyBackup(path!), isNotEmpty);
+      debugPrint(
+        'Empty close backup completed in ${clock.elapsedMilliseconds} ms',
+      );
+    },
+  );
 }

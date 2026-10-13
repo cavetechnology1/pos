@@ -13,6 +13,8 @@ Future<CloseBackupGuardState> _pump(
   required Future<void> Function() closeWindow,
   Duration timeout = const Duration(seconds: 15),
   Duration closeTimeout = const Duration(seconds: 5),
+  Future<Map<String, String?>> Function()? loadLastVerifiedBackup,
+  Duration metadataTimeout = const Duration(milliseconds: 500),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -25,6 +27,8 @@ Future<CloseBackupGuardState> _pump(
             closeWindow: closeWindow,
             timeout: timeout,
             closeTimeout: closeTimeout,
+            loadLastVerifiedBackup: loadLastVerifiedBackup,
+            metadataTimeout: metadataTimeout,
             minimumOverlay: Duration.zero,
             child: child!,
           ),
@@ -36,6 +40,27 @@ Future<CloseBackupGuardState> _pump(
 }
 
 void main() {
+  testWidgets('an ongoing backup is explained before offering recovery', (
+    tester,
+  ) async {
+    var closed = false;
+    final state = await _pump(
+      tester,
+      runBackup: () async => throw StateError('BACKUP_BUSY'),
+      closeWindow: () async => closed = true,
+    );
+    final closing = state.onWindowClose();
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(
+      find.textContaining('Another backup is still running.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Last backup stage:'), findsOneWidget);
+    await tester.tap(find.text('Return to POS'));
+    await tester.pump();
+    await closing;
+    expect(closed, isFalse);
+  });
   testWidgets(
     'a failed native close removes the overlay and permits another close',
     (tester) async {
@@ -275,4 +300,47 @@ void main() {
       expect(closes, 1);
     },
   );
+  testWidgets(
+    'a blocked metadata read cannot trap timeout recovery or explicit exit',
+    (tester) async {
+      var closed = false;
+      final state = await _pump(
+        tester,
+        runBackup: () => Completer<void>().future,
+        closeWindow: () async => closed = true,
+        timeout: const Duration(milliseconds: 50),
+        metadataTimeout: const Duration(milliseconds: 100),
+        loadLastVerifiedBackup: () => Completer<Map<String, String?>>().future,
+      );
+      final closing = state.onWindowClose();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(closed, isFalse);
+      await tester.tap(find.text('Exit without a new backup'));
+      await tester.pump();
+      await closing;
+      expect(closed, isTrue);
+      await tester.pump(const Duration(milliseconds: 100));
+    },
+  );
+
+  testWidgets('close progress starts at a definite step count', (tester) async {
+    final gate = Completer<void>();
+    final state = await _pump(
+      tester,
+      runBackup: () => gate.future,
+      closeWindow: () async {},
+    );
+    final closing = state.onWindowClose();
+    await tester.pump();
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0,
+    );
+    expect(find.text('0 of 4 steps complete'), findsOneWidget);
+    gate.complete();
+    await tester.pump(const Duration(milliseconds: 10));
+    await closing;
+  });
 }

@@ -12,7 +12,6 @@ export 'backup_archive_worker.dart'
         BackupCancelled;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
@@ -48,6 +47,16 @@ class BackupService {
   static int _snapshotSequence = 0;
   static bool _busy = false;
   static bool get isBusy => _busy;
+  static Map<String, String?> _verifiedCache = const {};
+  static Map<String, String?> get cachedLastVerifiedBackup =>
+      Map.unmodifiable(_verifiedCache);
+  void _cacheVerifiedBackup(String path) {
+    _verifiedCache = {
+      'path': path,
+      'at': DateTime.now().toUtc().toIso8601String(),
+    };
+  }
+
   static const lastVerifiedBackupPathKey = 'last_verified_backup_path';
   static const lastVerifiedBackupAtKey = 'last_verified_backup_at';
   Future<T> _exclusive<T>(Future<T> Function() action) async {
@@ -71,7 +80,9 @@ class BackupService {
   }
 
   Future<Directory> _defaultBackupDirectory() async {
-    final supportDir = await getApplicationSupportDirectory();
+    final supportDir = Directory(
+      p.dirname(await AppDatabase.instance.databasePath),
+    );
     final backupDir = Directory(p.join(supportDir.path, 'backups'));
     if (!await backupDir.exists()) {
       await backupDir.create(recursive: true);
@@ -196,7 +207,9 @@ class BackupService {
   }) async {
     cancellation?.check();
     onProgress?.call(const BackupProgress('preparing'));
-    final supportDir = await getApplicationSupportDirectory();
+    final supportDir = Directory(
+      p.dirname(await AppDatabase.instance.databasePath),
+    );
     final backupDir = await _resolvedBackupDirectory(destinationPath);
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     final zipPath = p.join(backupDir.path, 'backup_$stamp.zip');
@@ -227,6 +240,7 @@ class BackupService {
       );
       cancellation?.check();
       await temporaryZip.rename(zipPath);
+      _cacheVerifiedBackup(zipPath);
       final prefs = PreferencesService();
       await prefs.setString(lastVerifiedBackupPathKey, zipPath);
       await prefs.setString(
@@ -319,8 +333,8 @@ class BackupService {
   }
 
   Future<void> _snapshotDatabase(String destination) async {
-    final db = AppDatabase.instance.db;
-    if (db.isOpen) {
+    if (AppDatabase.instance.isOpen) {
+      final db = AppDatabase.instance.db;
       // Parameters keep chosen disk paths out of SQL text. VACUUM INTO creates
       // a consistent, compact standalone database on the SQLite worker.
       await db.execute('VACUUM INTO ?', [destination]);
@@ -420,12 +434,13 @@ class BackupService {
     bool throwOnFailure = false,
   }) async {
     try {
+      onProgress?.call(const BackupProgress('preparing', totalSteps: 4));
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return null;
 
       final today = _dateKey(DateTime.now());
       cancellation?.check();
-      onProgress?.call(const BackupProgress('preparing'));
+
       final effective =
           destinationPath == null
               ? settings
@@ -442,15 +457,19 @@ class BackupService {
         cancellation: cancellation,
       );
       cancellation?.check();
-      onProgress?.call(const BackupProgress('verifying'));
-      await validateDatabaseFile(path);
+      // The temporary snapshot was already verified before publication.
+      onProgress?.call(
+        const BackupProgress('finishing', completedSteps: 3, totalSteps: 4),
+      );
       await preferences.setString(lastVerifiedBackupPathKey, path);
       await preferences.setString(
         lastVerifiedBackupAtKey,
         DateTime.now().toUtc().toIso8601String(),
       );
-      onProgress?.call(const BackupProgress('done'));
       await preferences.setString(lastAutoBackupDateKey, today);
+      onProgress?.call(
+        const BackupProgress('done', completedSteps: 4, totalSteps: 4),
+      );
       return path;
     } catch (e, st) {
       if (throwOnFailure) rethrow;
@@ -483,11 +502,22 @@ class BackupService {
     final tempPath =
         '$backupPath.${DateTime.now().microsecondsSinceEpoch}.${++_snapshotSequence}.tmp';
     try {
+      cancellation?.check();
+      onProgress?.call(
+        const BackupProgress('saving', completedSteps: 1, totalSteps: 4),
+      );
       await _snapshotDatabase(tempPath);
-      onProgress?.call(const BackupProgress('verifying'));
+      cancellation?.check();
+      onProgress?.call(
+        const BackupProgress('verifying', completedSteps: 2, totalSteps: 4),
+      );
       await validateDatabaseFile(tempPath);
       cancellation?.check();
+      onProgress?.call(
+        const BackupProgress('finishing', completedSteps: 3, totalSteps: 4),
+      );
       await File(tempPath).rename(backupPath);
+      _cacheVerifiedBackup(backupPath);
     } finally {
       if (await File(tempPath).exists()) await File(tempPath).delete();
     }
@@ -577,7 +607,9 @@ class BackupService {
   }
 
   Future<String> _preparePreviewDatabase(String sourcePath) async {
-    final supportDir = await getApplicationSupportDirectory();
+    final supportDir = Directory(
+      p.dirname(await AppDatabase.instance.databasePath),
+    );
     final previewDir = Directory(p.join(supportDir.path, 'backups', 'preview'));
     if (!await previewDir.exists()) {
       await previewDir.create(recursive: true);
@@ -640,7 +672,7 @@ class BackupService {
     String backupPath, {
     BackupProgressCallback? onProgress,
   }) async {
-    final root = (await getApplicationSupportDirectory()).path;
+    final root = p.dirname(await AppDatabase.instance.databasePath);
     final work = await Directory(root).createTemp('.restore_');
     final candidate = Directory(p.join(work.path, 'candidate')),
         previous = Directory(p.join(work.path, 'previous'));
@@ -735,10 +767,10 @@ class BackupService {
       onProgress?.call(const BackupProgress('done'));
     } catch (_) {
       if (journalWritten) {
-        if (AppDatabase.instance.db.isOpen) await AppDatabase.instance.close();
+        if (AppDatabase.instance.isOpen) await AppDatabase.instance.close();
         await RestoreRecovery.recover(root);
         await AppDatabase.instance.init();
-      } else if (!AppDatabase.instance.db.isOpen) {
+      } else if (!AppDatabase.instance.isOpen) {
         await AppDatabase.instance.init();
       }
       rethrow;

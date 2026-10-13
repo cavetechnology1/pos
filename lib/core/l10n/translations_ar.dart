@@ -1,4 +1,11 @@
 const translationsAr = <String, String>{
+  'backupAlreadyRunning':
+      'هناك نسخة احتياطية أخرى قيد التنفيذ. عد إلى نقطة البيع وانتظر انتهاءها، أو اخرج صراحةً دون نسخة جديدة.',
+  'backupStoppedAt': 'آخر مرحلة للنسخ الاحتياطي: {stage}',
+
+  'backupStage_finishing': 'إنهاء النسخة الموثقة وتسجيلها…',
+  'backupStepsProgress': 'اكتملت {done} من {total} خطوات',
+
   'maintenanceOwnerOnly': 'هذه الصفحة متاحة للمالك المحلي فقط.',
   "archiveTitle": "الأرشفة والتحسين",
   "archiveBody": "اختر الإيصالات قبل تاريخ محدد، راجع الملخص، ثم أنشئ نسخة احتياطية موثقة وملفي PDF وCSV قبل التأكيد. حتى 5,000 إيصال في الدفعة.",

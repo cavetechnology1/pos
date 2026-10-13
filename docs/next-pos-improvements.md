@@ -103,10 +103,20 @@ another drive when image recovery or protection against disk loss is needed.
 Choose a destination explicitly; an inaccessible selected folder reports failure.
 
 Preparing, saving, verifying and restoring stages have progress indicators.
-ZIP saving/verifying reports byte progress; snapshot preparation has indeterminate
-progress. Last verified backup time and location are displayed. Close and Quit share one task.
+ZIP saving/verifying reports byte progress. Close-time snapshots report four
+completed work steps, from preparation through saving, verification and finishing;
+these are stage counts, not estimates of bytes copied or time remaining.
+The initialized database path is reused during closing instead of calling a
+native path-provider channel again. A snapshot is validated once before
+publication. Last verified backup time and location are cached before closing;
+timeout recovery never waits on another read from a potentially blocked database.
+Close and Quit share one task.
 A timeout/failure offers Retry, another folder, Return to POS, or an explicit
 exit without a new backup. A failed native close releases the overlay for retry.
+Failures show the last stage reached, and source-run console logs include stage
+timings. A cancelled attempt cannot update a later attempt's progress. Cancelling
+does not interrupt an in-flight SQLite/native filesystem operation; publication
+is cancelled at the next safe checkpoint, and another backup cannot overlap it.
 
 Restore first verifies in staging and creates a full undo backup. A durable
 journal keeps the previous database/assets until replacement, migration and
@@ -142,3 +152,14 @@ production build passed. Backend: 145 unit tests and 52 emulator tests passed.
 Website: all 15 browser scenarios passed. The macOS debug build succeeded.
 Static analysis retains the same 16 pre-existing findings; no new findings were
 introduced in the implementation.
+
+### Windows close-time follow-up
+
+The reported Windows source-run hang is still awaiting a native Windows retest.
+Confirmed code defects were missing numeric progress and database reads inside
+the timeout recovery handler. Regression tests cover empty snapshots when native
+path lookup is unavailable, blocked metadata recovery, and a cancelled snapshot
+queued behind a real SQLite transaction. Empty snapshot creation and verification
+took 4 ms in the isolated macOS test; that timing is not a Windows measurement.
+The full updated POS suite passed all 453 tests, the macOS debug build succeeded,
+and static analysis retained the same 16 existing findings with no new findings.

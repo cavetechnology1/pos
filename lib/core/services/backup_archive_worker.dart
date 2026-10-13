@@ -11,12 +11,19 @@ class BackupProgress {
     this.stage, {
     this.completedBytes = 0,
     this.totalBytes = 0,
+    this.completedSteps = 0,
+    this.totalSteps = 0,
   });
   final String stage;
   final int completedBytes, totalBytes;
+  final int completedSteps, totalSteps;
   double? get fraction =>
       totalBytes > 0
           ? (completedBytes / totalBytes).clamp(0, 1).toDouble()
+          : totalSteps > 0
+          ? (completedSteps / totalSteps).clamp(0, 1).toDouble()
+          : stage == 'done'
+          ? 1
           : null;
 }
 
