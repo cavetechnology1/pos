@@ -1,3 +1,5 @@
+import 'backup_history_service.dart';
+import 'app_info_service.dart';
 import 'dart:io';
 import 'sync_scheduler.dart';
 import 'product_service.dart';
@@ -220,13 +222,32 @@ class BackupService {
     try {
       final snapshot = p.join(snapshotDir.path, 'pos_desktop.db');
       await _snapshotDatabase(snapshot);
-      await validateDatabaseFile(snapshot);
+      await validateDatabaseFile(snapshot, stampMetadata: true);
       cancellation?.check();
       final schema =
           (await AppDatabase.instance.db.rawQuery(
                 'PRAGMA user_version',
               )).first.values.first
               as int;
+      final history = await BackupHistorySession.open(snapshot);
+      final exports = Directory(p.join(snapshotDir.path, 'portable_exports'));
+      Map<String, dynamic> metadata;
+      try {
+        metadata = history.metadata;
+        await history.exportCsv(exports);
+        await File(
+          p.join(exports.path, 'summary.pdf'),
+        ).writeAsBytes(await history.summaryPdf());
+        await File(
+          p.join(exports.path, 'metadata.json'),
+        ).writeAsString(jsonEncode(metadata));
+        await File(p.join(exports.path, 'README.txt')).writeAsString(
+          'Cave POS backup: SQLite database, UTF-8 CSV records and PDF summary. Images are in product_images and logos. App, schema and format versions are in metadata.json. Keep verified copies on separate storage and migrate copies when formats or software change. CSV files exclude credentials and cloud tokens.',
+        );
+      } finally {
+        await history.close();
+      }
+      cancellation?.check();
       await runBackupArchiveWorker(
         {
           'action': 'pack',
@@ -234,6 +255,8 @@ class BackupService {
           'snapshot': snapshot,
           'output': temporaryZip.path,
           'schemaVersion': schema,
+          'metadata': metadata,
+          'exportsRoot': exports.path,
         },
         onProgress: onProgress,
         cancellation: cancellation,
@@ -256,7 +279,10 @@ class BackupService {
     }
   }
 
-  Future<void> validateDatabaseFile(String path) async {
+  Future<void> validateDatabaseFile(
+    String path, {
+    bool stampMetadata = false,
+  }) async {
     final headerFile = await File(path).open();
     try {
       if (String.fromCharCodes(await headerFile.read(16)) !=
@@ -271,6 +297,41 @@ class BackupService {
       options: OpenDatabaseOptions(singleInstance: false),
     );
     try {
+      if (stampMetadata) {
+        final schema =
+            (await database.rawQuery('PRAGMA user_version')).first.values.first;
+        final shopRows = await database.query('shop_profile', limit: 1);
+        final identity = await database.query(
+          'app_settings',
+          where: 'key IN (?, ?)',
+          whereArgs: ['cloud_sync_shop_id', 'tc_install_id'],
+        );
+        final values = {
+          for (final row in identity) row['key'] as String: row['value'],
+        };
+        final shop =
+            shopRows.isEmpty ? const <String, Object?>{} : shopRows.first;
+        final metadata = {
+          ...AppInfoService.backupIdentity,
+          'format': 'cave-pos-backup-metadata',
+          'version': 1,
+          'schemaVersion': schema,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'installationId': values['tc_install_id'],
+          'shop': {
+            'id': values['cloud_sync_shop_id'],
+            'name': shop['name'],
+            'nameAr': shop['name_ar'],
+          },
+        };
+        await database.execute(
+          'CREATE TABLE IF NOT EXISTS backup_metadata (id INTEGER PRIMARY KEY CHECK (id = 1), metadata_json TEXT NOT NULL)',
+        );
+        await database.insert('backup_metadata', {
+          'id': 1,
+          'metadata_json': jsonEncode(metadata),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       final integrity = await database.rawQuery('PRAGMA integrity_check');
       if (integrity.length != 1 || integrity.first.values.first != 'ok') {
         throw const FormatException('BACKUP_INVALID_DATABASE');
@@ -511,7 +572,7 @@ class BackupService {
       onProgress?.call(
         const BackupProgress('verifying', completedSteps: 2, totalSteps: 4),
       );
-      await validateDatabaseFile(tempPath);
+      await validateDatabaseFile(tempPath, stampMetadata: true);
       cancellation?.check();
       onProgress?.call(
         const BackupProgress('finishing', completedSteps: 3, totalSteps: 4),

@@ -16,7 +16,13 @@ import 'dart:async';
 import 'package:cave_pos/core/database/restore_recovery.dart';
 
 import 'package:archive/archive.dart';
+import 'package:csv/csv.dart';
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:cave_pos/core/services/app_info_service.dart';
+import 'package:cave_pos/core/services/backup_history_service.dart';
+import 'package:cave_pos/core/services/backup_archive_worker.dart'
+    show backupFileChecksum;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -67,6 +73,7 @@ Future<bool> _dbFileContainsCurrency(String dbPath, String code) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tempDir;
   late BackupService backups;
   late PreferencesService prefs;
@@ -86,6 +93,245 @@ void main() {
     }
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
+
+  test(
+    'versioned ZIP and automatic backups preserve browsable history and portable exports',
+    () async {
+      PackageInfo.setMockInitialValues(
+        appName: 'Cave POS',
+        packageName: 'technology.cave.pos',
+        version: '1.2.0',
+        buildNumber: '3',
+        buildSignature: '',
+      );
+      await AppInfoService.initialize();
+      final image = File(
+        p.join(tempDir.path, 'product_images', 'historic.png'),
+      );
+      await image.create(recursive: true);
+      await image.writeAsBytes(
+        await File('assets/images/cave_logo.png').readAsBytes(),
+      );
+      final db = AppDatabase.instance.db;
+      final product = await db.insert('products', {
+        'name': 'Historic Tea',
+        'sku': 'TEA-1',
+        'barcode': '123',
+        'sell_price': 5,
+        'cost_price': 2,
+        'stock_qty': 10,
+        'image_path': r'C:\OldTill\product_images\historic.png',
+      });
+      final order = await db.insert('orders', {
+        'receipt_number': 'HISTORY-1',
+        'user_id': 1,
+        'subtotal': 10,
+        'total_amount': 10,
+        'paid_amount': 6,
+        'due_amount': 4,
+        'created_at': '2000-01-01',
+      });
+      await db.insert('order_items', {
+        'order_id': order,
+        'product_id': product,
+        'product_name': 'Historic Tea',
+        'qty': 2,
+        'unit_price': 5,
+        'line_total': 10,
+      });
+      final zip = await backups.createBackup();
+      final originalChecksum = await backupFileChecksum(zip);
+      final archive = ZipDecoder().decodeBytes(await File(zip).readAsBytes());
+      final manifest = jsonDecode(
+        utf8.decode(
+          archive.files
+                  .firstWhere((file) => file.name == 'backup-manifest.json')
+                  .content
+              as List<int>,
+        ),
+      );
+      expect(manifest['version'], 3);
+      expect(manifest['metadata']['appVersion'], '1.2.0');
+      expect(manifest['metadata']['appBuild'], '3');
+      expect(manifest['metadata']['schemaVersion'], AppDatabase.schemaVersion);
+      final names = archive.files.map((file) => file.name).toSet();
+      expect(
+        names,
+        containsAll([
+          'portable_exports/products.csv',
+          'portable_exports/orders.csv',
+          'portable_exports/summary.pdf',
+          'portable_exports/metadata.json',
+          'portable_exports/README.txt',
+        ]),
+      );
+      expect(names, isNot(contains('portable_exports/users.csv')));
+      expect(names, isNot(contains('portable_exports/app_settings.csv')));
+      expect(
+        utf8.decode(
+          archive.files
+                  .firstWhere(
+                    (file) => file.name == 'portable_exports/orders.csv',
+                  )
+                  .content
+              as List<int>,
+        ),
+        contains('HISTORY-1'),
+      );
+      await db.update(
+        'products',
+        {'name': 'Current Tea'},
+        where: 'id = ?',
+        whereArgs: [product],
+      );
+      await db.update(
+        'orders',
+        {'total_amount': 1000},
+        where: 'id = ?',
+        whereArgs: [order],
+      );
+      final history = await BackupHistorySession.open(zip);
+      final staging = history.root.path;
+      try {
+        expect(
+          (await history.rows('products', search: 'Historic')).single['name'],
+          'Historic Tea',
+        );
+        expect((await history.rows('orders')).single['total_amount'], 10);
+        expect((await history.orderItems(order)).single['qty'], 2);
+        expect((await history.totals()).single['due'], 4);
+        expect(
+          history.imagePath(
+            (await history.rows('products')).single['image_path'],
+          ),
+          startsWith(staging),
+        );
+        expect(await history.rows('app_settings'), isEmpty);
+      } finally {
+        await history.close();
+      }
+      expect(await Directory(staging).exists(), isFalse);
+      expect(await backupFileChecksum(zip), originalChecksum);
+      expect((await db.query('products')).single['name'], 'Current Tea');
+      final automatic = await backups.backupOnClose(
+        prefs,
+        throwOnFailure: true,
+      );
+      final closeHistory = await BackupHistorySession.open(automatic!);
+      try {
+        expect(closeHistory.metadata['appVersion'], '1.2.0');
+        expect(closeHistory.metadata['appBuild'], '3');
+      } finally {
+        await closeHistory.close();
+      }
+    },
+  );
+
+  test('version 2 manifests remain supported alongside version 3', () async {
+    final current = ZipDecoder().decodeBytes(
+      await File(await backups.createBackup()).readAsBytes(),
+    );
+    final manifest =
+        jsonDecode(
+              utf8.decode(
+                current.files
+                        .firstWhere(
+                          (file) => file.name == 'backup-manifest.json',
+                        )
+                        .content
+                    as List<int>,
+              ),
+            )
+            as Map<String, dynamic>;
+    manifest['version'] = 2;
+    manifest.remove('metadata');
+    manifest['files'] =
+        (manifest['files'] as List)
+            .where(
+              (row) => !(row['path'] as String).startsWith('portable_exports/'),
+            )
+            .toList();
+    final legacy = Archive();
+    for (final file in current.files) {
+      if (file.name != 'backup-manifest.json' &&
+          !file.name.startsWith('portable_exports/')) {
+        legacy.addFile(file);
+      }
+    }
+    legacy.addFile(
+      ArchiveFile.string('backup-manifest.json', jsonEncode(manifest)),
+    );
+    final path = p.join(tempDir.path, 'version2.zip');
+    await File(path).writeAsBytes(ZipEncoder().encode(legacy));
+    final verified = await backups.verifyBackup(path);
+    expect((verified['manifest'] as Map)['version'], 2);
+    final history = await BackupHistorySession.open(path);
+    try {
+      expect(history.tables, contains('orders'));
+    } finally {
+      await history.close();
+    }
+  });
+
+  test(
+    'portable CSV export keeps every row across batches and escapes spreadsheet formulas',
+    () async {
+      final batch = AppDatabase.instance.db.batch();
+      for (var i = 0; i < 1201; i++) {
+        batch.insert('products', {
+          'name': i == 1200 ? '=1+1' : 'Tea $i',
+          'sku': 'TEA-$i',
+          'barcode': '$i',
+          'sell_price': 1.5,
+        });
+      }
+      await batch.commit(noResult: true);
+      final zip = ZipDecoder().decodeBytes(
+        await File(await backups.createBackup()).readAsBytes(),
+      );
+      final file = zip.files.firstWhere(
+        (file) => file.name == 'portable_exports/products.csv',
+      );
+      final rows = const CsvToListConverter(
+        eol: '\n',
+      ).convert(utf8.decode(file.content as List<int>));
+      expect(rows.length, 1202);
+      final name = rows.first.indexOf('name');
+      expect(rows.last[name], "'=1+1");
+      expect(rows.skip(1).map((row) => row.first).toSet().length, 1201);
+    },
+  );
+
+  test(
+    'older backups without metadata can be browsed without migration',
+    () async {
+      final path = p.join(tempDir.path, 'legacy.db');
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await legacy.execute(
+        'CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, sell_price REAL)',
+      );
+      await legacy.insert('products', {
+        'id': 1,
+        'name': 'Old Tea',
+        'sell_price': 1.5,
+      });
+      await legacy.close();
+      final before = await backupFileChecksum(path);
+      final history = await BackupHistorySession.open(path);
+      try {
+        expect(history.metadata, isEmpty);
+        expect((await history.rows('products')).single['sell_price'], 1.5);
+        expect(await history.rows('orders'), isEmpty);
+      } finally {
+        await history.close();
+      }
+      expect(await backupFileChecksum(path), before);
+      expect(AppDatabase.instance.isOpen, isTrue);
+    },
+  );
 
   test(
     'cancelled close queued behind a transaction does not publish a backup',

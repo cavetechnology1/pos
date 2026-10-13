@@ -8,6 +8,7 @@ import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'settings_shared.dart';
+import 'backup_history_viewer.dart';
 
 class BackupTab extends ConsumerStatefulWidget {
   const BackupTab({super.key});
@@ -156,66 +157,12 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       path = await _promptDbPath(t);
       if (path == null || path.isEmpty) return;
     }
+    if (!mounted) return;
     setState(() => _working = true);
     try {
-      final preview = await ref
-          .read(backupServiceProvider)
-          .previewDatabase(path);
-      if (!mounted) return;
-
-      final entries =
-          preview.tableCounts.entries.toList()
-            ..sort((a, b) => a.key.compareTo(b.key));
-
-      await showDialog(
+      await showDialog<void>(
         context: context,
-        builder:
-            (ctx) => AlertDialog(
-              title: Text(t.tr('backupDbPreviewTitle')),
-              content: SizedBox(
-                width: 420,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.basename(preview.path)),
-                      const SizedBox(height: 12),
-                      Text(
-                        t.tr('backupDbPreviewTables'),
-                        style: Theme.of(ctx).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 6),
-                      ...entries.map(
-                        (e) => Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(e.key)),
-                              Text(e.value.toString()),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (preview.missingTables.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          t.tr('backupDbPreviewMissing'),
-                          style: Theme.of(ctx).textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(preview.missingTables.join(', ')),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(t.tr('close')),
-                ),
-              ],
-            ),
+        builder: (_) => BackupHistoryViewer(source: path!),
       );
     } catch (e, st) {
       debugPrint('[Settings][Backup] DB preview failed for "$path": $e');
@@ -720,6 +667,14 @@ class _BackupTabState extends ConsumerState<BackupTab> {
                                         : 'backupKindManual',
                                   ),
                                 ),
+                                onTap:
+                                    () => showDialog<void>(
+                                      context: context,
+                                      builder:
+                                          (_) => BackupHistoryViewer(
+                                            source: b.path,
+                                          ),
+                                    ),
                                 trailing: TextButton(
                                   onPressed: () => _restoreBackup(b.path),
                                   child: Text(t.tr('restore')),

@@ -114,7 +114,12 @@ String? _safeName(String name) {
       normalized.contains(':')) {
     return null;
   }
-  return ['product_images/', 'logos/', 'archives/'].any(normalized.startsWith)
+  return [
+        'product_images/',
+        'logos/',
+        'archives/',
+        'portable_exports/',
+      ].any(normalized.startsWith)
       ? normalized
       : null;
 }
@@ -148,7 +153,8 @@ Future<Map<String, dynamic>> _extractVerified(
       manifest =
           jsonDecode(utf8.decode(manifestFile.content as List<int>))
               as Map<String, dynamic>;
-      if (manifest['format'] != 'cave-pos-backup' || manifest['version'] != 2) {
+      if (manifest['format'] != 'cave-pos-backup' ||
+          ![2, 3].contains(manifest['version'])) {
         throw const FormatException('Unsupported backup manifest');
       }
       final expected =
@@ -237,6 +243,17 @@ void _archiveWorker(Map<String, dynamic> job) async {
         }
       }
     }
+    if (job['exportsRoot'] is String) {
+      await for (final entity
+          in Directory(job['exportsRoot'] as String).list()) {
+        if (entity is File) {
+          entries.add({
+            'path': 'portable_exports/${p.basename(entity.path)}',
+            'source': entity.path,
+          });
+        }
+      }
+    }
     var total = 0;
     for (final entry in entries) {
       final bytes = await File(entry['source'] as String).length();
@@ -265,10 +282,16 @@ void _archiveWorker(Map<String, dynamic> job) async {
           'backup-manifest.json',
           jsonEncode({
             'format': 'cave-pos-backup',
-            'version': 2,
+            'version': 3,
             'schemaVersion': job['schemaVersion'],
             'createdAt': DateTime.now().toUtc().toIso8601String(),
-            'folders': ['product_images', 'logos', 'archives'],
+            'metadata': job['metadata'],
+            'folders': [
+              'product_images',
+              'logos',
+              'archives',
+              'portable_exports',
+            ],
             'files': records,
           }),
         ),

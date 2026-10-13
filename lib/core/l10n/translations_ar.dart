@@ -1,4 +1,8 @@
 const translationsAr = <String, String>{
+  "unitPrice": "سعر الوحدة",
+  "quantity": "الكمية",
+  "stockQty": "كمية المخزون",
+  "productNameAr": "اسم المنتج بالعربية",
   "settingHelp_stock_body": "هذه الكمية المتبقية التي عندها يُصنّف المنتج كمخزون منخفض. اختر الحد وفق سرعة البيع ومدة توصيل المورّد. يُقاس بوحدة بيع المنتج.",
   "settingHelp_stock_title": "حد المخزون المنخفض",
   "settingHelp_sku_title": "ما هو SKU؟",
@@ -85,7 +89,7 @@ const translationsAr = <String, String>{
   "backupExitWithoutNew": "الخروج دون نسخة جديدة",
   "backupCancelled": "تم إلغاء النسخ الاحتياطي. تبقى النسخ السابقة محفوظة.",
   "backupStage_preparing": "تحضير نسخة متسقة من قاعدة البيانات…",
-  "backupStage_saving": "حفظ قاعدة البيانات والصور…",
+  "backupStage_saving": "حفظ بيانات النسخة الاحتياطية…",
   "backupStage_verifying": "التحقق من سلامة النسخة…",
   "backupStage_restoring": "استعادة البيانات بعد التحقق…",
   "backupStage_done": "تم التحقق من النسخة.",

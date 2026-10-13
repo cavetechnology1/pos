@@ -166,6 +166,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
       await closing;
       expect(events, ['backup-start', 'backup-done', 'closed']);
+      await tester.pump();
+      expect(find.text('Saving a backup...'), findsNothing);
     },
   );
 

@@ -1,4 +1,8 @@
 const translationsEn = <String, String>{
+  "unitPrice": "Unit Price",
+  "quantity": "Quantity",
+  "stockQty": "Stock Quantity",
+  "productNameAr": "Product Name (Arabic)",
   "settingHelp_stock_body": "This is the remaining quantity at which the product is marked as low stock. Choose a threshold based on how fast it sells and how long the supplier takes to deliver. It is measured in the product’s selling unit.",
   "settingHelp_stock_title": "Low-stock threshold",
   "settingHelp_sku_title": "What is SKU?",
@@ -85,7 +89,7 @@ const translationsEn = <String, String>{
   "backupExitWithoutNew": "Exit without a new backup",
   "backupCancelled": "Backup cancelled. Previous backups are kept.",
   "backupStage_preparing": "Preparing a consistent database snapshot…",
-  "backupStage_saving": "Saving database and images…",
+  "backupStage_saving": "Saving backup data…",
   "backupStage_verifying": "Verifying backup integrity…",
   "backupStage_restoring": "Restoring verified data…",
   "backupStage_done": "Backup verified.",
