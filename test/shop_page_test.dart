@@ -4,6 +4,7 @@
 // read-only with a "needs internet" note.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -11,6 +12,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/shop_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/features/settings/widgets/shop_page.dart';
 
 class _FakeShopService extends ShopService {
@@ -23,6 +25,22 @@ class _FakeShopService extends ShopService {
   @override
   Future<void> updateProfile(ShopProfile profile) async =>
       this.profile = profile;
+}
+
+class _Cloud extends CloudSyncService {
+  @override
+  Future<CloudSyncLinkResult> discoverShopsForSignedInAccount() async =>
+      const CloudSyncLinkResult(
+        success: true,
+        shops: [
+          CloudSyncShop(
+            shopId: 'one',
+            name: 'Cedar Pharmacy',
+            logoUrl: 'https://example.test/cedar.png',
+          ),
+          CloudSyncShop(shopId: 'two', name: 'Corner Shop'),
+        ],
+      );
 }
 
 const _profile = ShopProfile(
@@ -40,12 +58,15 @@ Widget _host(
   String? email,
   String? shopId,
   bool online = true,
+  String locale = 'en',
 }) {
   return ProviderScope(
     overrides: [
       shopServiceProvider.overrideWithValue(shops),
+      cloudSyncServiceProvider.overrideWithValue(_Cloud()),
       whishSettingsProvider.overrideWith(
-        (ref) async => const WhishSettings(enabled: true, phone: '+961 70 123 456'),
+        (ref) async =>
+            const WhishSettings(enabled: true, phone: '+961 70 123 456'),
       ),
       currentUserProvider.overrideWith(
         (ref) => const UserSession(
@@ -60,15 +81,59 @@ Widget _host(
       cloudSyncLinkedShopNameProvider.overrideWith((_) async => 'Corner Shop'),
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
     ],
-    child: const MaterialApp(
-      localizationsDelegates: [AppLocalizations.delegate],
+    child: MaterialApp(
+      locale: Locale(locale),
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       supportedLocales: supportedLocales,
-      home: Scaffold(body: ShopPage()),
+      home: const Scaffold(body: ShopPage()),
     ),
   );
 }
 
 void main() {
+  for (final locale in ['en', 'ar']) {
+    testWidgets(
+      'Cave shops show their logos and local details remain separate ($locale)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1000, 1400));
+        await tester.pumpWidget(
+          _host(
+            _FakeShopService(_profile),
+            email: 'owner@example.test',
+            locale: locale,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final t = AppLocalizations.of(tester.element(find.byType(ShopPage)));
+        expect(
+          find.text(locale == 'en' ? 'Cave Shops' : 'متاجر Cave'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            locale == 'en' ? 'Local Shop Details' : 'تفاصيل المتجر المحلي',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(t.tr('shopChooseOrCreate')));
+        await tester.pumpAndSettle();
+        expect(find.text('Cedar Pharmacy'), findsOneWidget);
+        expect(find.widgetWithText(ListTile, 'Corner Shop'), findsOneWidget);
+        final image = tester.widget<Image>(find.byType(Image).first);
+        expect((image.image as NetworkImage).url, contains('cedar.png'));
+        expect(image.errorBuilder, isNotNull);
+        expect(find.text('CO'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.binding.setSurfaceSize(null);
+      },
+    );
+  }
   testWidgets('not connected: edited here, and saving keeps hidden settings', (
     tester,
   ) async {

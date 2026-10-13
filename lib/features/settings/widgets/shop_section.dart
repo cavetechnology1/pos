@@ -6,6 +6,7 @@ import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/api_route.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
@@ -237,7 +238,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
                     color: Theme.of(context).colorScheme.surfaceContainerHighest
                         .withValues(alpha: 0.5),
                     child: ListTile(
-                      leading: const Icon(Icons.storefront_outlined),
+                      leading: _ShopLogo(shop: s),
                       title: Text(s.name),
                       trailing:
                           s.shopId == shopId
@@ -279,6 +280,43 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
       title: t.tr('shopConnectionTitle'),
       trailing: chip,
       child: body,
+    );
+  }
+}
+
+class _ShopLogo extends StatelessWidget {
+  const _ShopLogo({required this.shop});
+  final CloudSyncShop shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = shop.logoUrl?.trim();
+    Widget fallback() => ColoredBox(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Center(
+        child: Text(
+          shop.name.trim().characters.take(2).join().toUpperCase(),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ),
+    );
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child:
+            url == null || url.isEmpty
+                ? fallback()
+                : Image.network(
+                  ApiRoute.image(url),
+                  fit: BoxFit.cover,
+                  semanticLabel: shop.name,
+                  errorBuilder: (_, _, _) => fallback(),
+                ),
+      ),
     );
   }
 }

@@ -65,9 +65,10 @@ class CloudSyncStatus {
 
 /// A shop the authenticated user has access to.
 class CloudSyncShop {
-  const CloudSyncShop({required this.shopId, required this.name});
+  const CloudSyncShop({required this.shopId, required this.name, this.logoUrl});
   final String shopId;
   final String name;
+  final String? logoUrl;
 }
 
 /// The linked shop's subscription (the `subscriptions` collection - the
@@ -2736,7 +2737,16 @@ class CloudSyncService {
       final fields = doc['fields'] as Map<String, dynamic>? ?? {};
       final name = _extractName(fields);
       shops.add(
-        CloudSyncShop(shopId: shopId, name: name.isEmpty ? shopId : name),
+        CloudSyncShop(
+          shopId: shopId,
+          name: name.isEmpty ? shopId : name,
+          logoUrl:
+              ['imageUrl', 'logo', 'logoUrl', 'logoURL', 'logoPath']
+                  .map((key) => _getString(fields[key])?.trim())
+                  .whereType<String>()
+                  .where((url) => url.isNotEmpty)
+                  .firstOrNull,
+        ),
       );
     }
     return shops;
