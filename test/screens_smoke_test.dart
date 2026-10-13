@@ -77,6 +77,8 @@ final _screens = <String, Widget Function()>{
     'appearance',
     'fonts',
     'backup',
+    'security',
+    'maintenance',
     'others',
   ])
     'settings/$page': () => SettingsScreen(initialPage: page),

@@ -159,6 +159,16 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   ) {
     return Column(
       children: [
+        CheckboxListTile(
+          dense: true,
+          title: Text(t.tr('includeArchivedOrders')),
+          value: ref.watch(includeArchivedOrdersProvider),
+          onChanged: (value) {
+            ref.read(includeArchivedOrdersProvider.notifier).state =
+                value ?? false;
+            setState(() => _page = 0);
+          },
+        ),
         // ── Search bar ─────────────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),

@@ -12,6 +12,18 @@ class AppDatabase {
   Database? _db;
   Database get db => _db!;
 
+  static const archiveChangeTriggerSql = """
+    CREATE TRIGGER IF NOT EXISTS orders_archive_financial_change
+    AFTER UPDATE OF status, paid_amount, due_amount, total_amount, fulfillment_status ON orders
+    WHEN OLD.is_archived = 1 AND (
+      OLD.status IS NOT NEW.status OR OLD.paid_amount IS NOT NEW.paid_amount OR
+      OLD.due_amount IS NOT NEW.due_amount OR OLD.total_amount IS NOT NEW.total_amount OR
+      OLD.fulfillment_status IS NOT NEW.fulfillment_status)
+    BEGIN
+      UPDATE orders SET is_archived = 0, archive_id = NULL WHERE id = NEW.id;
+    END
+  """;
+
   /// Phone on the seeded placeholder shop; first-run setup clears it so a
   /// new shop never prints Cave's number on its receipts.
   static const seedPlaceholderPhone = '+96181804403';
@@ -266,6 +278,7 @@ class AppDatabase {
         FOREIGN KEY (user_id)     REFERENCES users(id)
       )
     ''');
+    batch.execute(archiveChangeTriggerSql);
     batch.execute('CREATE INDEX idx_orders_date ON orders(created_at)');
     batch.execute('CREATE INDEX idx_orders_customer ON orders(customer_id)');
     batch.execute('CREATE INDEX idx_orders_cloud_id ON orders(cloud_id)');
@@ -878,6 +891,12 @@ class AppDatabase {
         );
       } catch (_) {}
     }
+    // Minimal migration fixtures may omit money fields; real supported schemas include them.
+    final archiveColumns = (await db.rawQuery('PRAGMA table_info(orders)')).map((row) => row['name']).toSet();
+    if (archiveColumns.containsAll(['is_archived', 'archive_id', 'status', 'paid_amount', 'due_amount', 'total_amount', 'fulfillment_status'])) {
+      await db.execute(archiveChangeTriggerSql);
+    }
+
   }
 
   /// Seeds the database with a default owner and base currency.

@@ -13,9 +13,18 @@ class LocalStorageHealth {
     required this.customers,
     required this.orders,
     this.freeBytes,
+    this.queryMilliseconds = 0,
+    this.repeatedSlowQueries = false,
   });
   final int databaseBytes, imageBytes, products, customers, orders;
   final int? freeBytes;
+  final int queryMilliseconds;
+  final bool repeatedSlowQueries;
+  bool get maintenanceRecommended =>
+      lowSpace ||
+      databaseBytes > 1024 * 1024 * 1024 ||
+      imageBytes > 2 * 1024 * 1024 * 1024 ||
+      repeatedSlowQueries;
   bool get lowSpace => freeBytes != null && freeBytes! < 1024 * 1024 * 1024;
 }
 
@@ -32,6 +41,7 @@ class LocalStorageHealthService {
     return null;
   }
 
+  int _slowSamples = 0;
   Process? _process;
   Timer? _timeout;
   bool _disposed = false;
@@ -108,7 +118,15 @@ class LocalStorageHealthService {
               'SELECT COUNT(*) AS c FROM $table $where',
             )).first['c']
             as int;
+    final clock = Stopwatch()..start();
+    await AppDatabase.instance.db.rawQuery(
+      'SELECT id FROM orders WHERE is_archived = 0 ORDER BY created_at DESC LIMIT 200',
+    );
+    clock.stop();
+    _slowSamples = clock.elapsedMilliseconds > 1000 ? _slowSamples + 1 : 0;
     return LocalStorageHealth(
+      queryMilliseconds: clock.elapsedMilliseconds,
+      repeatedSlowQueries: _slowSamples >= 3,
       databaseBytes: databaseBytes,
       imageBytes: imageBytes,
       freeBytes: await _freeSpace(directory.path),

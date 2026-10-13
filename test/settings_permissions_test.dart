@@ -34,7 +34,8 @@ Widget _host(String role) {
     overrides: [
       localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
       currentUserProvider.overrideWith(
-        (ref) => UserSession(id: 1, username: role, displayName: role, role: role),
+        (ref) =>
+            UserSession(id: 1, username: role, displayName: role, role: role),
       ),
       // AppShell (wrapping every settings page) watches these unconditionally;
       // left un-overridden they hit the real network / an infinite polling
@@ -43,7 +44,11 @@ Widget _host(String role) {
       isOnlineProvider.overrideWith((ref) => Stream.value(true)),
       licenseStatusProvider.overrideWith(
         (ref) => Stream.value(
-          LicenseStatus(state: LicenseState.none, license: null, clock: ClockHealth.ok(DateTime.now())),
+          LicenseStatus(
+            state: LicenseState.none,
+            license: null,
+            clock: ClockHealth.ok(DateTime.now()),
+          ),
         ),
       ),
     ],
@@ -77,14 +82,15 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('dev.fluttercommunity.plus/package_info'),
-          (call) async => call.method == 'getAll'
-              ? {
-                  'appName': 'Cave POS',
-                  'packageName': 'technology.cave.pos',
-                  'version': '1.0.0',
-                  'buildNumber': '1',
-                }
-              : null,
+          (call) async =>
+              call.method == 'getAll'
+                  ? {
+                    'appName': 'Cave POS',
+                    'packageName': 'technology.cave.pos',
+                    'version': '1.0.0',
+                    'buildNumber': '1',
+                  }
+                  : null,
         );
     tempDir = await Directory.systemTemp.createTemp('cave_pos_settings_perms_');
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
@@ -109,15 +115,29 @@ void main() {
       'Shop',
       'Currencies',
       'Local Users & Roles',
-      'Backup & Restore',
       'Hardware',
       'Language',
+      'Security & Access',
+      'Archive and optimize',
+      'Backup & Restore',
     ]) {
+      if (find.text(label).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          find.text(label),
+          150,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('settings-pages-list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+      }
       expect(find.text(label), findsOneWidget, reason: label);
     }
   });
 
-  testWidgets('manager runs the shop but not users, backup, or account/cloud', (tester) async {
+  testWidgets('manager runs the shop but not users, backup, or account/cloud', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(_host('manager'));
     await _settle(tester);
@@ -134,7 +154,9 @@ void main() {
     expect(find.text('Go to Account'), findsNothing);
   });
 
-  testWidgets('cashier only gets Look & language, and lands there directly', (tester) async {
+  testWidgets('cashier only gets Look & language, and lands there directly', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(_host('cashier'));
     await _settle(tester);
@@ -148,7 +170,9 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
   });
 
-  testWidgets('narrow window: the dropdown offers only permitted pages', (tester) async {
+  testWidgets('narrow window: the dropdown offers only permitted pages', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(700, 900));
     await tester.pumpWidget(_host('cashier'));
     await _settle(tester);

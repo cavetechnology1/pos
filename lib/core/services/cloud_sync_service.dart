@@ -2342,7 +2342,7 @@ class CloudSyncService {
     if (!enabled) return 0;
     try {
       final result = await _db.db.rawQuery(
-        "SELECT COUNT(*) AS count FROM orders WHERE sync_status = 'pending'",
+        "SELECT COUNT(*) AS count FROM orders WHERE sync_status = 'pending' AND is_archived = 0",
       );
       return (result.first['count'] as int?) ?? 0;
     } catch (_) {
@@ -4076,7 +4076,7 @@ class CloudSyncService {
       if (shopId == null) return const CloudSyncResult(success: false);
 
       final pendingOrders = await _db.db.rawQuery(
-        "SELECT * FROM orders WHERE sync_status = 'pending' ORDER BY created_at ASC LIMIT 50",
+        "SELECT * FROM orders WHERE sync_status = 'pending' AND is_archived = 0 ORDER BY created_at ASC LIMIT 50",
       );
 
       debugPrint(
@@ -5162,7 +5162,7 @@ class CloudSyncService {
 
   Future<Map<int, double>> pendingStockQuantities() async {
     final rows = await _db.db.rawQuery(
-      "SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.source = 'pos' AND o.stock_applied = 1 AND o.status NOT IN ('refunded', 'cancelled') GROUP BY i.product_id",
+      "SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.is_archived = 0 AND o.source = 'pos' AND o.stock_applied = 1 AND o.status NOT IN ('refunded', 'cancelled') GROUP BY i.product_id",
     );
     return {
       for (final row in rows)

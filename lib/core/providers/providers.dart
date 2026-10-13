@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cave_pos/core/database/app_database.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -217,12 +218,28 @@ final currencyListProvider = FutureProvider<List<CurrencyEntity>>((ref) async {
 
 // ── Orders ───────────────────────────────────
 
+final allOrderCountProvider = FutureProvider<int>((ref) async {
+  ref.watch(orderListProvider);
+  final user = ref.watch(currentUserProvider);
+  final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
+  final rows = await AppDatabase.instance.db.rawQuery(
+    'SELECT COUNT(*) AS count FROM orders${ownOnly ? ' WHERE user_id = ?' : ''}',
+    ownOnly ? [user?.id] : null,
+  );
+  return rows.first['count'] as int;
+});
+
+final includeArchivedOrdersProvider = StateProvider<bool>((ref) => false);
+
 final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
   final user = ref.watch(currentUserProvider);
   final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
   return ref
       .read(orderServiceProvider)
-      .listOrders(userId: ownOnly ? user?.id : null);
+      .listOrders(
+        includeArchived: ref.watch(includeArchivedOrdersProvider),
+        userId: ownOnly ? user?.id : null,
+      );
 });
 
 final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {

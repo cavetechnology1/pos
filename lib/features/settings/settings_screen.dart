@@ -12,6 +12,7 @@ import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
 import 'widgets/appearance_tab.dart';
 import 'widgets/backup_tab.dart';
+import 'widgets/maintenance_tab.dart';
 import 'widgets/currency_tab.dart';
 import 'widgets/font_settings_tab.dart';
 import 'widgets/hardware_tab.dart';
@@ -45,6 +46,7 @@ abstract final class SettingsPages {
   static const appearance = 'appearance';
   static const fonts = 'fonts';
   static const backup = 'backup';
+  static const maintenance = 'maintenance';
   static const others = 'others';
   static const security = 'security';
 }
@@ -165,6 +167,13 @@ final _groups = <_GroupDef>[
       Permission.manageUsers,
     ),
     _PageDef(
+      SettingsPages.maintenance,
+      'archiveTitle',
+      Icons.inventory_2_outlined,
+      () => const MaintenanceTab(),
+      Permission.manageUsers,
+    ),
+    _PageDef(
       SettingsPages.backup,
       'backupRestore',
       Icons.backup_outlined,
@@ -242,6 +251,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
       child: ListView(
+        key: const ValueKey('settings-pages-list'),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
         children: [
           for (final group in groups) ...[

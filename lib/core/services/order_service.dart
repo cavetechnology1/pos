@@ -134,8 +134,9 @@ class OrderService {
     DateTime? from,
     DateTime? to,
     int? userId,
+    bool includeArchived = true,
   }) async {
-    final where = <String>[];
+    final where = <String>[if (!includeArchived) 'is_archived = 0'];
     final args = <Object>[];
 
     if (status != null) {

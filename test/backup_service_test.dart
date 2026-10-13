@@ -185,7 +185,7 @@ void main() {
       // Also accept older Windows ZIPs when restoring on a different platform.
       final windowsArchive = Archive();
       for (final file in archive.files) {
-        if (file.isFile)
+        if (file.isFile) {
           windowsArchive.addFile(
             ArchiveFile(
               file.name.replaceAll('/', '\\'),
@@ -193,6 +193,7 @@ void main() {
               file.content,
             ),
           );
+        }
       }
       await File(backup).writeAsBytes(ZipEncoder().encode(windowsArchive));
       await db.update(
@@ -242,8 +243,9 @@ void main() {
         (await WhishSettings.load(prefs)).qrLocalPath,
         p.join(tempDir.path, 'logos/qr.png'),
       );
-      for (final relative in files)
+      for (final relative in files) {
         expect(await File(p.join(tempDir.path, relative)).readAsBytes(), bytes);
+      }
       expect(await restored.rawQuery('PRAGMA integrity_check'), [
         {'integrity_check': 'ok'},
       ]);

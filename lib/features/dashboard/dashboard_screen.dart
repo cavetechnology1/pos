@@ -48,9 +48,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final user = ref.watch(currentUserProvider);
     final productsAsync = ref.watch(productListProvider);
     final duesAsync = ref.watch(dueOrdersProvider);
-    final salesAsync = ref.watch(orderListProvider);
+    final salesAsync = ref.watch(allOrderCountProvider);
     final cs = Theme.of(context).colorScheme;
     final t = AppLocalizations.of(context);
+    final health =
+        user?.role == 'owner'
+            ? ref.watch(localStorageHealthProvider).valueOrNull
+            : null;
 
     String roleLabel(String? role) {
       switch (role) {
@@ -78,6 +82,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const RegistrationCard(),
+            if (health?.maintenanceRecommended == true)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.tr('maintenanceSuggested'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(t.tr('maintenanceSuggestedBody')),
+                      TextButton(
+                        onPressed:
+                            () => Navigator.of(context).pushNamed(
+                              Routes.settings,
+                              arguments: 'maintenance',
+                            ),
+                        child: Text(t.tr('archiveTitle')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             // Header with logo
             Row(
               children: [
@@ -178,7 +206,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   icon: Icons.receipt_long,
                   label: t.tr('totalOrdersCount'),
                   value: salesAsync.when(
-                    data: (s) => '${s.length}',
+                    data: (count) => '$count',
                     loading: () => '...',
                     error: (_, __) => '–',
                   ),

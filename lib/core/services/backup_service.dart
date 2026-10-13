@@ -334,6 +334,12 @@ class BackupService {
 
   Future<void> ensureScheduledAutoBackup(PreferencesService preferences) async {
     if (_busy) return;
+    await _exclusive(() => _ensureScheduledAutoBackup(preferences));
+  }
+
+  Future<void> _ensureScheduledAutoBackup(
+    PreferencesService preferences,
+  ) async {
     try {
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return;
@@ -730,12 +736,13 @@ class BackupService {
         if (AppDatabase.instance.db.isOpen) await AppDatabase.instance.close();
         await RestoreRecovery.recover(root);
         await AppDatabase.instance.init();
-      } else if (!AppDatabase.instance.db.isOpen)
+      } else if (!AppDatabase.instance.db.isOpen) {
         await AppDatabase.instance.init();
+      }
       rethrow;
     } finally {
       // Keep the rollback data if recovery itself failed. Startup retries it.
-      if (!await marker.exists() && await work.exists()) {
+      if (!journalWritten && !await marker.exists() && await work.exists()) {
         await work.delete(recursive: true);
       }
     }
@@ -825,10 +832,21 @@ class BackupService {
 
   Future<void> _pruneBackups(Directory dir) async {
     try {
+      // Cleanup archives pin their complete backup, including after return to history.
+      final pinned =
+          (await AppDatabase.instance.db.query(
+            'local_order_archives',
+            columns: ['backup_path'],
+          )).map((row) => p.normalize(row['backup_path'] as String)).toSet();
       final files =
           await dir
               .list()
-              .where((e) => e is File && e.path.endsWith('.zip'))
+              .where(
+                (e) =>
+                    e is File &&
+                    e.path.endsWith('.zip') &&
+                    !pinned.contains(p.normalize(e.path)),
+              )
               .toList();
       files.sort((a, b) => b.path.compareTo(a.path));
       if (files.length > 10) {

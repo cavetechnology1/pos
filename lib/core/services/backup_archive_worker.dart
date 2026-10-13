@@ -62,7 +62,7 @@ Future<Map<String, dynamic>> runBackupArchiveWorker(
       if (!complete.isCompleted) {
         complete.complete(Map<String, dynamic>.from(event['done'] as Map));
       }
-    } else
+    } else {
       onProgress?.call(
         BackupProgress(
           '${event['stage']}',
@@ -70,6 +70,7 @@ Future<Map<String, dynamic>> runBackupArchiveWorker(
           totalBytes: event['total'] as int? ?? 0,
         ),
       );
+    }
   });
   final isolate = await Isolate.spawn(_archiveWorker, {
     ...job,

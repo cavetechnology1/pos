@@ -103,9 +103,9 @@ class _BackupTabState extends ConsumerState<BackupTab> {
 
       final settings = await backupService.loadSettings(prefs);
 
-      final lastAuto = await ref
-          .read(preferencesServiceProvider)
-          .getString(BackupService.lastAutoBackupDateKey);
+      final lastAuto = await prefs.getString(
+        BackupService.lastAutoBackupDateKey,
+      );
       final lastVerified = await prefs.getString(
         BackupService.lastVerifiedBackupAtKey,
       );
@@ -349,6 +349,13 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       ref.invalidate(cloudSyncLinkedShopNameProvider);
       ref.invalidate(cloudSyncEnabledProvider);
       ref.invalidate(cloudCapacityProvider);
+      ref.read(cartProvider.notifier).clear();
+      ref.read(activeTableProvider.notifier).state = null;
+      ref.read(includeArchivedOrdersProvider.notifier).state = false;
+      ref.invalidate(restaurantModeProvider);
+      ref.invalidate(restaurantPlanProvider);
+      ref.invalidate(dueOrdersProvider);
+      ref.invalidate(allOrderCountProvider);
       ref.read(currentUserProvider.notifier).state = null;
       if (mounted) {
         Navigator.of(
