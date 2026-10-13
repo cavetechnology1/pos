@@ -266,15 +266,24 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     // and taps all agree on the same positions - there is no separate
     // index table to drift out of sync with this one.
     final restaurant = ref.watch(restaurantModeProvider).valueOrNull ?? false;
-    final restaurantUnlocked = ref.watch(premiumFeatureAvailableProvider('TABLE_ORDERING'));
-    final showPremium = ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
+    final restaurantUnlocked = ref.watch(
+      premiumFeatureAvailableProvider('TABLE_ORDERING'),
+    );
+    final showPremium =
+        ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
     final allNavEntries = [
       (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
       (Icons.summarize_outlined, t.tr('navSummary'), Routes.dailySummary),
       (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
-      if (restaurant || (showPremium && user?.role == 'owner') || user?.role == 'waiter' || user?.role == 'kitchen')
+      if (restaurant ||
+          (showPremium && user?.role == 'owner') ||
+          user?.role == 'waiter' ||
+          user?.role == 'kitchen')
         (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
-      if (restaurant || (showPremium && user?.role == 'owner') || user?.role == 'waiter' || user?.role == 'kitchen')
+      if (restaurant ||
+          (showPremium && user?.role == 'owner') ||
+          user?.role == 'waiter' ||
+          user?.role == 'kitchen')
         (Icons.soup_kitchen_outlined, t.tr('navKitchen'), Routes.kitchen),
       (Icons.inventory_2, t.tr('navProducts'), Routes.products),
       (Icons.event_busy_outlined, t.tr('navExpiry'), Routes.expiry),
@@ -294,20 +303,37 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     ];
     final navEntries = [
       for (final e in allNavEntries)
-        if (roleCanReachRoute(user?.role, e.$3)) e,
+        if (roleCanReachRoute(user?.role, e.$3) &&
+            !(!showPremium &&
+                !restaurantUnlocked &&
+                (e.$3 == Routes.kitchen ||
+                    (e.$3 == Routes.tables && !restaurant))))
+          e,
     ];
     final selectedIndex = navEntries.indexWhere(
       (e) => e.$3 == widget.currentRoute,
     );
     // Grouped like the web console's menu.
     String sectionOf(String route) => switch (route) {
-          Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
-          Routes.pos || Routes.tables || Routes.kitchen || Routes.orderHistory || Routes.dues => 'navSectionSales',
-          Routes.products || Routes.expiry || Routes.categories || Routes.brands || Routes.restock || Routes.purchases => 'navSectionCatalog',
-          Routes.customers => 'navSectionCustomers',
-          Routes.analytics || Routes.profit || Routes.accounting || Routes.expenses => 'navSectionReports',
-          _ => 'navSectionMore',
-        };
+      Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
+      Routes.pos ||
+      Routes.tables ||
+      Routes.kitchen ||
+      Routes.orderHistory ||
+      Routes.dues => 'navSectionSales',
+      Routes.products ||
+      Routes.expiry ||
+      Routes.categories ||
+      Routes.brands ||
+      Routes.restock ||
+      Routes.purchases => 'navSectionCatalog',
+      Routes.customers => 'navSectionCustomers',
+      Routes.analytics ||
+      Routes.profit ||
+      Routes.accounting ||
+      Routes.expenses => 'navSectionReports',
+      _ => 'navSectionMore',
+    };
     const sectionOrder = [
       'navSectionOverview',
       'navSectionSales',
@@ -320,23 +346,35 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final border = CaveTokens.border(brightness);
     final muted = cs.onSurfaceVariant;
 
-    Widget sectionHeader(String key) => isExtended
-        ? Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12, 4),
-            child: Text(
-              t.tr(key).toUpperCase(),
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: muted),
-            ),
-          )
-        : Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 18),
-            child: Divider(height: 1, color: border),
-          );
+    Widget sectionHeader(String key) =>
+        isExtended
+            ? Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12, 4),
+              child: Text(
+                t.tr(key).toUpperCase(),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
+                  color: muted,
+                ),
+              ),
+            )
+            : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 18),
+              child: Divider(height: 1, color: border),
+            );
 
     final userName = user?.displayName ?? '';
-    final initials = userName.trim().isEmpty
-        ? '?'
-        : userName.trim().split(RegExp(r'\s+')).take(2).map((w) => w.characters.first.toUpperCase()).join();
+    final initials =
+        userName.trim().isEmpty
+            ? '?'
+            : userName
+                .trim()
+                .split(RegExp(r'\s+'))
+                .take(2)
+                .map((w) => w.characters.first.toUpperCase())
+                .join();
 
     return Container(
       width: isExtended ? 256.0 : 76.0,
@@ -349,9 +387,17 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
         children: [
           // ── Cave brand + collapse ───────────────────
           Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(isExtended ? 16 : 8, 14, 8, 8),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              isExtended ? 16 : 8,
+              14,
+              8,
+              8,
+            ),
             child: Row(
-              mainAxisAlignment: isExtended ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+              mainAxisAlignment:
+                  isExtended
+                      ? MainAxisAlignment.spaceBetween
+                      : MainAxisAlignment.center,
               children: [
                 Flexible(
                   child: InkWell(
@@ -368,7 +414,11 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                               t.tr('navAppName'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: CaveTokens.title(brightness)),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                color: CaveTokens.title(brightness),
+                              ),
                             ),
                           ),
                         ],
@@ -393,7 +443,10 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
             ),
           // ── The shop, with its sync state ───────────
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: isExtended ? 12 : 10, vertical: 4),
+            padding: EdgeInsets.symmetric(
+              horizontal: isExtended ? 12 : 10,
+              vertical: 4,
+            ),
             child: Tooltip(
               message: isExtended ? '' : shopName,
               child: InkWell(
@@ -406,11 +459,17 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                     borderRadius: BorderRadius.circular(CaveTokens.radiusMd),
                   ),
                   child: Row(
-                    mainAxisAlignment: isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                    mainAxisAlignment:
+                        isExtended
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.center,
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: _logoWidget(shopLogoPath, size: isExtended ? 34 : 36),
+                        child: _logoWidget(
+                          shopLogoPath,
+                          size: isExtended ? 34 : 36,
+                        ),
                       ),
                       if (isExtended) ...[
                         const SizedBox(width: 10),
@@ -423,29 +482,55 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                                 shopName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: cs.onSurface),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: cs.onSurface,
+                                ),
                               ),
                               Consumer(
                                 builder: (context, ref, _) {
-                                  final synced = (ref.watch(cloudSyncEnabledProvider).valueOrNull ?? false) &&
-                                      (ref.watch(cloudSyncPosSyncEnabledProvider).valueOrNull ?? false);
+                                  final synced =
+                                      (ref
+                                              .watch(cloudSyncEnabledProvider)
+                                              .valueOrNull ??
+                                          false) &&
+                                      (ref
+                                              .watch(
+                                                cloudSyncPosSyncEnabledProvider,
+                                              )
+                                              .valueOrNull ??
+                                          false);
                                   if (!synced) return const SizedBox.shrink();
-                                  final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
-                                  final tone = online ? CaveTone.success(brightness) : CaveTone.warning(brightness);
+                                  final online =
+                                      ref.watch(isOnlineProvider).valueOrNull ??
+                                      true;
+                                  final tone =
+                                      online
+                                          ? CaveTone.success(brightness)
+                                          : CaveTone.warning(brightness);
                                   return Row(
                                     children: [
                                       Container(
                                         width: 7,
                                         height: 7,
-                                        decoration: BoxDecoration(color: tone.fg, shape: BoxShape.circle),
+                                        decoration: BoxDecoration(
+                                          color: tone.fg,
+                                          shape: BoxShape.circle,
+                                        ),
                                       ),
                                       const SizedBox(width: 5),
                                       Flexible(
                                         child: Text(
-                                          online ? t.tr('cloudSyncActive') : t.tr('syncOffline'),
+                                          online
+                                              ? t.tr('cloudSyncActive')
+                                              : t.tr('syncOffline'),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 11.5, color: muted),
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: muted,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -465,7 +550,10 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
           // ── Destinations, in sections ───────────────
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: isExtended ? 8 : 10, vertical: 4),
+              padding: EdgeInsets.symmetric(
+                horizontal: isExtended ? 8 : 10,
+                vertical: 4,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -475,12 +563,28 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                       for (int i = 0; i < navEntries.length; i++)
                         if (sectionOf(navEntries[i].$3) == section)
                           _SidebarNavItem(
-                            icon: !restaurantUnlocked && [Routes.tables, Routes.kitchen].contains(navEntries[i].$3) ? Icons.lock_outline : navEntries[i].$1,
-                            label: !restaurantUnlocked && [Routes.tables, Routes.kitchen].contains(navEntries[i].$3) ? '${navEntries[i].$2} · ${t.tr('premiumLabel')}' : navEntries[i].$2,
+                            icon:
+                                !restaurantUnlocked &&
+                                        [
+                                          Routes.tables,
+                                          Routes.kitchen,
+                                        ].contains(navEntries[i].$3)
+                                    ? Icons.lock_outline
+                                    : navEntries[i].$1,
+                            label:
+                                !restaurantUnlocked &&
+                                        [
+                                          Routes.tables,
+                                          Routes.kitchen,
+                                        ].contains(navEntries[i].$3)
+                                    ? '${navEntries[i].$2} · ${t.tr('premiumLabel')}'
+                                    : navEntries[i].$2,
                             selected: i == selectedIndex,
                             isExtended: isExtended,
                             cs: cs,
-                            onTap: () => _navigateToRoute(context, navEntries[i].$3),
+                            onTap:
+                                () =>
+                                    _navigateToRoute(context, navEntries[i].$3),
                           ),
                     ],
                 ],
@@ -489,86 +593,124 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
           ),
           // ── Who is signed in ────────────────────────
           Container(
-            padding: EdgeInsets.fromLTRB(isExtended ? 12 : 6, 10, isExtended ? 6 : 6, 10),
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: border))),
-            child: isExtended
-                ? Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 17,
-                        backgroundColor: cs.primaryContainer,
-                        child: Text(
-                          initials,
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onPrimaryContainer),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              userName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: cs.onSurface),
-                            ),
-                            Text(
-                              '${roleLabel(user?.role)} · $_appVersion',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11.5, color: muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if ((user?.role == 'owner' || user?.role == 'manager')) const NotificationBell(),
-                      IconButton(
-                        tooltip: t.tr('switchUser'),
-                        icon: const Icon(Icons.switch_account_outlined, size: 19),
-                        onPressed: () => showPinSwitch(context, ref),
-                      ),
-                      if (ref.watch(authBypassEnabledProvider).valueOrNull == false) IconButton(
-                        tooltip: t.tr('logout'),
-                        icon: Icon(Icons.logout, size: 19, color: cs.error),
-                        onPressed: () {
-                          ref.read(currentUserProvider.notifier).state = null;
-                          Navigator.of(context).pushReplacementNamed(Routes.login);
-                        },
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Tooltip(
-                        message: '$userName · ${roleLabel(user?.role)}',
-                        child: CircleAvatar(
-                          radius: 16,
+            padding: EdgeInsets.fromLTRB(
+              isExtended ? 12 : 6,
+              10,
+              isExtended ? 6 : 6,
+              10,
+            ),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: border)),
+            ),
+            child:
+                isExtended
+                    ? Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
                           backgroundColor: cs.primaryContainer,
                           child: Text(
                             initials,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onPrimaryContainer),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onPrimaryContainer,
+                            ),
                           ),
                         ),
-                      ),
-                      if ((user?.role == 'owner' || user?.role == 'manager')) const NotificationBell(size: 18),
-                      IconButton(
-                        tooltip: t.tr('switchUser'),
-                        icon: const Icon(Icons.switch_account_outlined, size: 18),
-                        onPressed: () => showPinSwitch(context, ref),
-                      ),
-                      if (ref.watch(authBypassEnabledProvider).valueOrNull == false) IconButton(
-                        tooltip: t.tr('logout'),
-                        icon: Icon(Icons.logout, size: 18, color: cs.error),
-                        onPressed: () {
-                          ref.read(currentUserProvider.notifier).state = null;
-                          Navigator.of(context).pushReplacementNamed(Routes.login);
-                        },
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                              Text(
+                                '${roleLabel(user?.role)} · $_appVersion',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11.5, color: muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if ((user?.role == 'owner' || user?.role == 'manager'))
+                          const NotificationBell(),
+                        IconButton(
+                          tooltip: t.tr('switchUser'),
+                          icon: const Icon(
+                            Icons.switch_account_outlined,
+                            size: 19,
+                          ),
+                          onPressed: () => showPinSwitch(context, ref),
+                        ),
+                        if (ref.watch(authBypassEnabledProvider).valueOrNull ==
+                            false)
+                          IconButton(
+                            tooltip: t.tr('logout'),
+                            icon: Icon(Icons.logout, size: 19, color: cs.error),
+                            onPressed: () {
+                              ref.read(currentUserProvider.notifier).state =
+                                  null;
+                              Navigator.of(
+                                context,
+                              ).pushReplacementNamed(Routes.login);
+                            },
+                          ),
+                      ],
+                    )
+                    : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Tooltip(
+                          message: '$userName · ${roleLabel(user?.role)}',
+                          child: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: cs.primaryContainer,
+                            child: Text(
+                              initials,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if ((user?.role == 'owner' || user?.role == 'manager'))
+                          const NotificationBell(size: 18),
+                        IconButton(
+                          tooltip: t.tr('switchUser'),
+                          icon: const Icon(
+                            Icons.switch_account_outlined,
+                            size: 18,
+                          ),
+                          onPressed: () => showPinSwitch(context, ref),
+                        ),
+                        if (ref.watch(authBypassEnabledProvider).valueOrNull ==
+                            false)
+                          IconButton(
+                            tooltip: t.tr('logout'),
+                            icon: Icon(Icons.logout, size: 18, color: cs.error),
+                            onPressed: () {
+                              ref.read(currentUserProvider.notifier).state =
+                                  null;
+                              Navigator.of(
+                                context,
+                              ).pushReplacementNamed(Routes.login);
+                            },
+                          ),
+                      ],
+                    ),
           ),
         ],
       ),
@@ -718,43 +860,48 @@ class AppShell extends ConsumerWidget {
     if (syncEnabled != true) return null;
 
     final isOnline = ref.watch(isOnlineProvider).valueOrNull ?? true;
-    final pendingCount = ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
+    final pendingCount =
+        ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
     if (isOnline && pendingCount == 0) return null;
 
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
-    final label = !isOnline
-        ? t.tr('syncOffline')
-        : t.tr('cloudSyncPendingItems').replaceAll('{count}', '$pendingCount');
+    final label =
+        !isOnline
+            ? t.tr('syncOffline')
+            : t
+                .tr('cloudSyncPendingItems')
+                .replaceAll('{count}', '$pendingCount');
 
     return Material(
       color: isOnline ? cs.secondaryContainer : cs.errorContainer,
       child: InkWell(
-        onTap: () => Navigator.of(context).pushReplacementNamed(
-          Routes.settings,
-          arguments: 'cloudSync',
-        ),
+        onTap:
+            () => Navigator.of(
+              context,
+            ).pushReplacementNamed(Routes.settings, arguments: 'cloudSync'),
         child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isOnline ? Icons.cloud_upload_outlined : Icons.cloud_off,
-              size: 14,
-              color: isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isOnline ? Icons.cloud_upload_outlined : Icons.cloud_off,
+                size: 14,
                 color: isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
               ),
-            ),
-          ],
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color:
+                      isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -767,10 +914,15 @@ class AppShell extends ConsumerWidget {
     if (storage?.lowSpace == true) {
       return MaterialBanner(
         content: Text(AppLocalizations.of(context).tr('localDiskLow')),
-        actions: [TextButton(
-          onPressed: () => Navigator.of(context).pushNamed(Routes.settings, arguments: 'backup'),
-          child: Text(AppLocalizations.of(context).tr('backup')),
-        )],
+        actions: [
+          TextButton(
+            onPressed:
+                () => Navigator.of(
+                  context,
+                ).pushNamed(Routes.settings, arguments: 'backup'),
+            child: Text(AppLocalizations.of(context).tr('backup')),
+          ),
+        ],
       );
     }
     final status = ref.watch(licenseStatusProvider).valueOrNull;
@@ -796,7 +948,9 @@ class AppShell extends ConsumerWidget {
       icon = Icons.lock_outline;
     } else if (status.clockWarning) {
       final hours = status.clock.runtimeLeft.inHours;
-      message = t.tr('licenseBannerClockWarning').replaceAll('{hours}', '$hours');
+      message = t
+          .tr('licenseBannerClockWarning')
+          .replaceAll('{hours}', '$hours');
       bg = cs.tertiaryContainer;
       fg = cs.onTertiaryContainer;
       icon = Icons.schedule;
@@ -819,10 +973,10 @@ class AppShell extends ConsumerWidget {
     return Material(
       color: bg,
       child: InkWell(
-        onTap: () => Navigator.of(context).pushReplacementNamed(
-          Routes.settings,
-          arguments: 'subscription',
-        ),
+        onTap:
+            () => Navigator.of(
+              context,
+            ).pushReplacementNamed(Routes.settings, arguments: 'subscription'),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(
@@ -830,7 +984,10 @@ class AppShell extends ConsumerWidget {
               Icon(icon, size: 16, color: fg),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(message, style: TextStyle(fontSize: 12.5, color: fg)),
+                child: Text(
+                  message,
+                  style: TextStyle(fontSize: 12.5, color: fg),
+                ),
               ),
             ],
           ),
@@ -936,7 +1093,10 @@ class _SidebarNavItem extends StatelessWidget {
             child: SizedBox(
               height: 40,
               child: Row(
-                mainAxisAlignment: isExtended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                mainAxisAlignment:
+                    isExtended
+                        ? MainAxisAlignment.start
+                        : MainAxisAlignment.center,
                 children: [
                   if (isExtended) const SizedBox(width: 12),
                   Icon(icon, size: 20, color: fg),
@@ -947,8 +1107,10 @@ class _SidebarNavItem extends StatelessWidget {
                         label,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: selected ? cs.onPrimaryContainer : cs.onSurface,
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color:
+                              selected ? cs.onPrimaryContainer : cs.onSurface,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
                           fontSize: 14,
                         ),
                       ),

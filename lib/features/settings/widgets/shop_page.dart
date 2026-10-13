@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cave_pos/features/shared/premium_feature.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -833,8 +834,11 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
         child: SkeletonForm(fields: 8),
       );
     }
-    final license = ref.watch(licenseStatusProvider).valueOrNull?.license;
-    final hasThemeColors = license?.hasFeature('THEME_COLORS') ?? false;
+    final hasThemeColors = ref.watch(
+      premiumFeatureAvailableProvider('THEME_COLORS'),
+    );
+    final showPremium =
+        ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
 
     Widget langFields(String lang) {
       final rtl = lang == 'ar';
@@ -1202,43 +1206,45 @@ class _CloudShopEditorState extends ConsumerState<_CloudShopEditor> {
                 (v) => setState(() => _compactGrid = v),
                 subtitle: t.tr('shopCompactGridHint'),
               ),
-              const SizedBox(height: 8),
-              Text(
-                t.tr('shopThemeColor'),
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              if (!hasThemeColors)
+              if (hasThemeColors || showPremium) ...[
+                const SizedBox(height: 8),
                 Text(
-                  t.tr('shopThemeColorNeedsPlan'),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  t.tr('shopThemeColor'),
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
-              const SizedBox(height: 8),
-              Opacity(
-                opacity: hasThemeColors ? 1 : 0.4,
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _ColorDot(
-                      color: null,
-                      selected: _primaryColor == null,
-                      onTap:
-                          hasThemeColors
-                              ? () => setState(() => _primaryColor = null)
-                              : null,
-                    ),
-                    for (final c in _themeColors)
+                if (!hasThemeColors)
+                  const PremiumFeature(
+                    feature: 'THEME_COLORS',
+                    child: SizedBox.shrink(),
+                  ),
+                const SizedBox(height: 8),
+                Opacity(
+                  opacity: hasThemeColors ? 1 : 0.4,
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
                       _ColorDot(
-                        color: _hex(c),
-                        selected: _primaryColor?.toUpperCase() == c,
+                        color: null,
+                        selected: _primaryColor == null,
                         onTap:
                             hasThemeColors
-                                ? () => setState(() => _primaryColor = c)
+                                ? () => setState(() => _primaryColor = null)
                                 : null,
                       ),
-                  ],
+                      for (final c in _themeColors)
+                        _ColorDot(
+                          color: _hex(c),
+                          selected: _primaryColor?.toUpperCase() == c,
+                          onTap:
+                              hasThemeColors
+                                  ? () => setState(() => _primaryColor = c)
+                                  : null,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1460,7 +1466,6 @@ class _OwnDomainCard extends ConsumerWidget {
     );
   }
 }
-
 
 /// Which branch this computer belongs to. Its sales are tagged with it in
 /// the cloud (reports per branch) and its receipts show the branch name,
