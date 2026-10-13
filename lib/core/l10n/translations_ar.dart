@@ -1,4 +1,15 @@
 const translationsAr = <String, String>{
+  'licenseBannerClockChecking': 'جارٍ التحقق من تاريخ هذا الكمبيوتر...',
+  'syncIncompleteTitle': 'المزامنة غير مكتملة',
+  'syncIncompleteBody':
+      'تعذرت مزامنة بعض التغييرات. بياناتك المحلية محفوظة. حاول المزامنة مرة أخرى.',
+  'syncMissingCurrency':
+      'أضف أو فعّل {codes} في عملات المتجر وحدد سعر صرفها ثم أعد المزامنة.',
+  'syncResourceLimit':
+      'وصل المتجر إلى حد الخطة. بعض التغييرات لا تزال تنتظر الرفع.',
+  'syncInProgress': 'جارٍ المزامنة...',
+  'duePayments': 'دفعات المستحقات',
+  'shopProfile': 'معلومات المتجر',
   "unitPrice": "سعر الوحدة",
   "quantity": "الكمية",
   "stockQty": "كمية المخزون",

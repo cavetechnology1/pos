@@ -6,6 +6,7 @@ import 'package:cave_pos/features/shared/notification_bell.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
@@ -873,17 +874,24 @@ class AppShell extends ConsumerWidget {
     final isOnline = ref.watch(isOnlineProvider).valueOrNull ?? true;
     final pendingCount =
         ref.watch(cloudSyncPendingCountProvider).valueOrNull ?? 0;
-    if (isOnline && pendingCount == 0) return null;
+    final activity = ref.watch(cloudSyncActivityProvider).valueOrNull;
+    final status = ref.watch(cloudSyncSyncStatusProvider).valueOrNull;
+    final syncing = activity?.running ?? false;
+    final incomplete = status?.failures.isNotEmpty ?? false;
+    if (isOnline && pendingCount == 0 && !syncing && !incomplete) return null;
 
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final label =
         !isOnline
             ? t.tr('syncOffline')
+            : syncing
+            ? t.tr('syncInProgress')
+            : incomplete
+            ? t.tr('syncIncompleteTitle')
             : t
                 .tr('cloudSyncPendingItems')
                 .replaceAll('{count}', '$pendingCount');
-
     return Material(
       color: isOnline ? cs.secondaryContainer : cs.errorContainer,
       child: InkWell(
@@ -899,7 +907,13 @@ class AppShell extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                isOnline ? Icons.cloud_upload_outlined : Icons.cloud_off,
+                syncing
+                    ? Icons.sync
+                    : incomplete
+                    ? Icons.sync_problem
+                    : isOnline
+                    ? Icons.cloud_upload_outlined
+                    : Icons.cloud_off,
                 size: 14,
                 color: isOnline ? cs.onSecondaryContainer : cs.onErrorContainer,
               ),
@@ -951,7 +965,17 @@ class AppShell extends ConsumerWidget {
     final Color fg;
     final IconData icon;
 
-    if (status.state == LicenseState.clockVerifyRequired) {
+    final checkingClock =
+        ref.watch(clockVerificationProvider).valueOrNull ??
+        TrustedClock.instance.verifying.value;
+    if (checkingClock &&
+        (status.clockWarning ||
+            status.state == LicenseState.clockVerifyRequired)) {
+      message = t.tr('licenseBannerClockChecking');
+      bg = cs.secondaryContainer;
+      fg = cs.onSecondaryContainer;
+      icon = Icons.sync;
+    } else if (status.state == LicenseState.clockVerifyRequired) {
       message = t.tr('licenseBannerClockVerify');
       bg = cs.errorContainer;
       fg = cs.onErrorContainer;

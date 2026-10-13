@@ -8,7 +8,8 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/features/settings/account_cloud_state.dart';
 import 'cloud_sync_tab.dart';
 import 'settings_shared.dart';
-import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/cloud_sync_feedback.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 
 /// Settings > Cloud Sync: the plain-language status card ("everything is
 /// synced", "no internet - 4 changes waiting"...) above the shop link and
@@ -28,27 +29,38 @@ class CloudSyncPage extends ConsumerStatefulWidget {
 class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
   bool _isSyncing = false;
   int _syncStep = 0;
-  int _syncTotal = 10;
+  int _syncTotal = 0;
+  String _syncLabel = 'syncInProgress';
 
   Future<void> _syncNow(AppLocalizations t) async {
+    if (_isSyncing) return;
     setState(() {
       _isSyncing = true;
       _syncStep = 0;
+      _syncTotal = 0;
+      _syncLabel = 'syncInProgress';
     });
-    final result = await ref
-        .read(cloudSyncServiceProvider)
-        .fullSync(
-          onStepProgress: (current, total, _) {
-            if (mounted) {
-              setState(() {
-                _syncStep = current;
-                _syncTotal = total;
-              });
-            }
-          },
-        );
+    CloudSyncResult result;
+    try {
+      result = await ref
+          .read(cloudSyncServiceProvider)
+          .fullSync(
+            onStepProgress: (current, total, label) {
+              if (mounted) {
+                setState(() {
+                  _syncStep = current;
+                  _syncTotal = total;
+                  _syncLabel = label;
+                });
+              }
+            },
+          );
+    } catch (e) {
+      result = CloudSyncResult(success: false, error: e.toString());
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
     if (!mounted) return;
-    setState(() => _isSyncing = false);
 
     ProductService.invalidateGlobalCache();
     ref.invalidate(cloudSyncSyncStatusProvider);
@@ -62,14 +74,17 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
+    ref.invalidate(licenseStatusProvider);
+    ref.invalidate(cloudSyncPosSyncEnabledProvider);
+    ref.invalidate(cloudSyncEnabledProvider);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          result.success
-              ? t.tr('cloudSyncFullSyncDone')
-              : '${t.tr('cloudSyncError')}: ${cloudErrorText(t, result.error)}',
-        ),
+        content: Text(cloudSyncResultText(t, result)),
+        duration:
+            result.success
+                ? const Duration(seconds: 4)
+                : const Duration(seconds: 12),
         backgroundColor:
             result.success ? Colors.green : Theme.of(context).colorScheme.error,
       ),
@@ -78,6 +93,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
 
   @override
   Widget build(BuildContext context) {
+    final activity = ref.watch(cloudSyncActivityProvider).valueOrNull;
     final t = AppLocalizations.of(context);
     final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
     final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
@@ -114,14 +130,21 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                   online: online,
                   pendingCount: pending,
                   lastSync: latestSync(status),
+                  syncIncomplete: status?.failures.isNotEmpty ?? false,
                 ),
                 email: email,
                 shopName: shopName,
                 pendingCount: pending,
                 lastSync: latestSync(status),
-                isSyncing: _isSyncing,
-                syncStep: _syncStep,
-                syncTotal: _syncTotal,
+                isSyncing: _isSyncing || (activity?.running ?? false),
+                syncStep:
+                    activity?.running == true ? activity!.step : _syncStep,
+                syncTotal:
+                    activity?.running == true ? activity!.total : _syncTotal,
+                syncLabel: t.tr(
+                  activity?.running == true ? activity!.label : _syncLabel,
+                ),
+                failureDetail: cloudSyncFailureText(t, status?.failures ?? {}),
                 onSyncNow: () => _syncNow(t),
               ),
               if (quota != null && quota['limit'] != null) ...[
@@ -219,6 +242,8 @@ class SyncStatusCard extends StatelessWidget {
     required this.syncStep,
     required this.syncTotal,
     required this.onSyncNow,
+    this.syncLabel = '',
+    this.failureDetail = '',
   });
 
   final SyncCardKind kind;
@@ -230,6 +255,8 @@ class SyncStatusCard extends StatelessWidget {
   final int syncStep;
   final int syncTotal;
   final VoidCallback onSyncNow;
+  final String syncLabel;
+  final String failureDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +269,12 @@ class SyncStatusCard extends StatelessWidget {
     late final String body;
 
     switch (kind) {
+      case SyncCardKind.incomplete:
+        icon = Icons.sync_problem;
+        accent = cs.error;
+        title = t.tr('syncIncompleteTitle');
+        body =
+            failureDetail.isEmpty ? t.tr('syncIncompleteBody') : failureDetail;
       case SyncCardKind.offlineMode:
         icon = Icons.cloud_off_outlined;
         accent = cs.outline;
@@ -316,7 +349,7 @@ class SyncStatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      title,
+                      isSyncing ? t.tr('syncInProgress') : title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -326,27 +359,40 @@ class SyncStatusCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (canSyncNow(kind) && !isSyncing) ...[
+              if (canSyncNow(kind) || isSyncing) ...[
                 const SizedBox(width: 12),
                 FilledButton.icon(
-                  onPressed: onSyncNow,
-                  icon: const Icon(Icons.sync, size: 18),
-                  label: Text(t.tr('syncNow')),
+                  onPressed: isSyncing ? null : onSyncNow,
+                  icon:
+                      isSyncing
+                          ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                          : const Icon(Icons.sync, size: 18),
+                  label: Text(t.tr(isSyncing ? 'syncInProgress' : 'syncNow')),
                 ),
               ],
             ],
           ),
           if (isSyncing) ...[
             const SizedBox(height: 12),
+            if (syncLabel.isNotEmpty) ...[
+              Text(syncLabel, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 4),
+            ],
             LinearProgressIndicator(
               value: syncTotal > 0 ? syncStep / syncTotal : null,
             ),
             const SizedBox(height: 4),
             Text(
-              t
-                  .tr('syncingProgress')
-                  .replaceAll('{step}', '$syncStep')
-                  .replaceAll('{total}', '$syncTotal'),
+              syncTotal == 0
+                  ? t.tr('syncInProgress')
+                  : t
+                      .tr('syncingProgress')
+                      .replaceAll('{step}', '$syncStep')
+                      .replaceAll('{total}', '$syncTotal'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

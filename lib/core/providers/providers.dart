@@ -1,5 +1,6 @@
 import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
 import 'dart:async';
+import 'dart:convert';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/app/theme.dart';
@@ -27,6 +28,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
@@ -55,7 +57,19 @@ final receiptSettingsServiceProvider = Provider(
 final shiftServiceProvider = Provider((_) => ShiftService());
 final updateServiceProvider = Provider((_) => UpdateService());
 
+final shopSettingsRevisionProvider = StreamProvider<int>((ref) {
+  final events = StreamController<int>();
+  void changed() => events.add(CloudSyncService.shopSettingsRevision.value);
+  CloudSyncService.shopSettingsRevision.addListener(changed);
+  ref.onDispose(() {
+    CloudSyncService.shopSettingsRevision.removeListener(changed);
+    events.close();
+  });
+  return events.stream;
+});
+
 final shiftFeatureEnabledProvider = FutureProvider<bool>((ref) async {
+  ref.watch(shopSettingsRevisionProvider);
   final enabled = await ref
       .read(preferencesServiceProvider)
       .getBool('shift_feature_enabled');
@@ -77,6 +91,7 @@ final posImageOnlyModeProvider = FutureProvider<bool>((ref) async {
 });
 
 final stockValidationEnabledProvider = FutureProvider<bool>((ref) async {
+  ref.watch(shopSettingsRevisionProvider);
   final enabled = await ref
       .read(preferencesServiceProvider)
       .getBool('stock_validation_enabled');
@@ -114,6 +129,7 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
 
 /// Values: 'required' | 'optional' | 'hidden'
 final productCodeModeProvider = FutureProvider<String>((ref) async {
+  ref.watch(shopSettingsRevisionProvider);
   final raw = await ref
       .read(preferencesServiceProvider)
       .getString('product_code_mode');
@@ -162,11 +178,19 @@ final preferredPrinterNameProvider = FutureProvider<String?>((ref) async {
 });
 
 final posDisplayCurrencyProvider = FutureProvider<String?>((ref) async {
+  ref.watch(currencyListProvider);
   final raw = await ref
       .read(preferencesServiceProvider)
       .getString('pos_display_currency');
   if (raw == null || raw.trim().isEmpty) return null;
-  return raw.trim().toUpperCase();
+  final code = raw.trim().toUpperCase();
+  final selected = await ref
+      .read(preferencesServiceProvider)
+      .getString('cloud_active_currency_codes');
+  if (selected != null && !(jsonDecode(selected) as List).contains(code)) {
+    return null;
+  }
+  return code;
 });
 
 // ── Locale state ────────────────────────────
@@ -219,6 +243,22 @@ final customerListProvider = FutureProvider<List<CustomerEntity>>((ref) async {
 
 final currencyListProvider = FutureProvider<List<CurrencyEntity>>((ref) async {
   return ref.read(currencyServiceProvider).listCurrencies();
+});
+
+/// Every currency remains available for reading prices and historical data;
+/// only the shop's selected currencies are offered at the till.
+final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
+  ref,
+) async {
+  final currencies = await ref.watch(currencyListProvider.future);
+  final raw = await ref
+      .read(preferencesServiceProvider)
+      .getString('cloud_active_currency_codes');
+  if (raw == null || raw.isEmpty) return currencies;
+  final selected = (jsonDecode(raw) as List).cast<String>().toSet();
+  return currencies
+      .where((currency) => selected.contains(currency.code))
+      .toList();
 });
 
 // ── Orders ───────────────────────────────────
@@ -378,11 +418,48 @@ final cloudSyncPendingCountProvider = FutureProvider<int>((ref) async {
   return ref.read(cloudSyncServiceProvider).getTotalPendingCount();
 });
 
+final cloudSyncActivityProvider = StreamProvider<CloudSyncActivity>((ref) {
+  final events = StreamController<CloudSyncActivity>();
+  void changed() {
+    final state = CloudSyncService.activity.value;
+    events.add(state);
+    if (!state.running && state.result != null) {
+      ProductService.invalidateGlobalCache();
+      ref.invalidate(cloudSyncPendingCountProvider);
+      ref.invalidate(cloudSyncSyncStatusProvider);
+      ref.invalidate(licenseStatusProvider);
+      ref.invalidate(cloudSyncPosSyncEnabledProvider);
+      ref.invalidate(cloudSyncEnabledProvider);
+      ref.invalidate(productListProvider);
+      ref.invalidate(customerListProvider);
+      ref.invalidate(currencyListProvider);
+      ref.invalidate(posDisplayCurrencyProvider);
+      ref.invalidate(categoryListProvider);
+      ref.invalidate(brandListProvider);
+      ref.invalidate(orderListProvider);
+      ref.invalidate(shopProfileProvider);
+      ref.invalidate(stockValidationEnabledProvider);
+      ref.invalidate(shiftFeatureEnabledProvider);
+      ref.invalidate(productCodeModeProvider);
+    }
+  }
+
+  CloudSyncService.activity.addListener(changed);
+  events.add(CloudSyncService.activity.value);
+  ref.onDispose(() {
+    CloudSyncService.activity.removeListener(changed);
+    events.close();
+  });
+  return events.stream;
+});
+
 final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
   ref,
 ) async {
   final service = ref.read(cloudSyncServiceProvider);
   return CloudSyncStatus(
+    lastFullSync: await service.getLastFullSync(),
+    failures: await service.getSyncFailures(),
     lastProductSync: await service.getLastProductSync(),
     lastCustomerSync: await service.getLastCustomerSync(),
     lastOrderPush: await service.getLastOrderPush(),
@@ -402,13 +479,57 @@ final posLicenseProvider = FutureProvider<LicensePayload?>((ref) async {
 
 /// The license judged against the trusted clock, refreshed every minute so
 /// the expiry banner appears without anyone opening Settings.
-final licenseStatusProvider = StreamProvider<LicenseStatus>((ref) async* {
+final clockVerificationProvider = StreamProvider<bool>((ref) {
+  final events = StreamController<bool>();
+  final verifying = TrustedClock.instance.verifying;
+  void changed() => events.add(verifying.value);
+  verifying.addListener(changed);
+  changed();
+  ref.onDispose(() {
+    verifying.removeListener(changed);
+    events.close();
+  });
+  return events.stream;
+});
+
+final licenseStatusProvider = StreamProvider<LicenseStatus>((ref) {
+  final events = StreamController<LicenseStatus>();
   final service = LicenseService();
-  while (true) {
-    ref.invalidate(localCapacityProvider);
-    yield await service.status();
-    await Future<void>.delayed(const Duration(minutes: 1));
+  var running = false;
+  var requested = false;
+  var disposed = false;
+  Future<void> refresh() async {
+    if (disposed) return;
+    if (running) {
+      requested = true;
+      return;
+    }
+    running = true;
+    try {
+      do {
+        requested = false;
+        final status = await service.status();
+        if (disposed) return;
+        ref.invalidate(localCapacityProvider);
+        events.add(status);
+      } while (requested && !disposed);
+    } catch (e, st) {
+      if (!disposed) events.addError(e, st);
+    } finally {
+      running = false;
+    }
   }
+
+  final changes = TrustedClock.instance.healthChanges.listen((_) => refresh());
+  final timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+  unawaited(refresh());
+  ref.onDispose(() {
+    disposed = true;
+    changes.cancel();
+    timer.cancel();
+    events.close();
+  });
+  return events.stream;
 });
 
 /// Whether cloud sync is enabled (linked to a shop).

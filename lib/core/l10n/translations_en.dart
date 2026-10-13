@@ -1,4 +1,15 @@
 const translationsEn = <String, String>{
+  'licenseBannerClockChecking': 'Checking this computer\'s date...',
+  'syncIncompleteTitle': 'Sync incomplete',
+  'syncIncompleteBody':
+      'Some changes could not be synced. Your local data is safe. Try syncing again.',
+  'syncMissingCurrency':
+      'Add or enable {codes} in the shop currencies, set its exchange rate, then sync again.',
+  'syncResourceLimit':
+      'The shop has reached its plan limit. Some changes are still waiting to upload.',
+  'syncInProgress': 'Syncing...',
+  'duePayments': 'Due payments',
+  'shopProfile': 'Shop information',
   "unitPrice": "Unit Price",
   "quantity": "Quantity",
   "stockQty": "Stock Quantity",

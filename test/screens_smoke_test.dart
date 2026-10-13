@@ -206,6 +206,9 @@ void main() {
   late Directory temp;
 
   setUp(() async {
+    // Each SQLite fixture also needs its own clock and operation queue.
+    // A previous widget test's FakeAsync zone stops running at teardown.
+    TrustedClock.instanceOverride = TrustedClock();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('dev.fluttercommunity.plus/package_info'),
@@ -227,6 +230,8 @@ void main() {
   });
 
   tearDown(() async {
+    TrustedClock.instanceOverride?.stop();
+    TrustedClock.instanceOverride = null;
     await AppDatabase.instance.close();
     if (await temp.exists()) await temp.delete(recursive: true);
   });

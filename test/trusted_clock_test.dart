@@ -76,6 +76,20 @@ void main() {
 
   group('normal use', () {
     test(
+      'overlapping observations never see half-written signatures',
+      () async {
+        final readings = await Future.wait(
+          List.generate(30, (_) => clock.observe()),
+        );
+        expect(
+          readings.every(
+            (reading) => !reading.tampered && !reading.rollbackDetected,
+          ),
+          isTrue,
+        );
+      },
+    );
+    test(
       'a fresh install is healthy and effective time follows the clock',
       () async {
         final h = await clock.observe();
@@ -226,6 +240,65 @@ void main() {
   });
 
   group('the online fix', () {
+    test(
+      'startup verifies a saved warning and publishes the healthy state',
+      () async {
+        now = day0.add(const Duration(days: 400));
+        await clock.observe();
+        now = day0;
+        await clock.observe();
+        final readings = <ClockHealth>[];
+        final sub = clock.healthChanges.listen(readings.add);
+        final client = MockClient(
+          (_) async => http.Response(
+            '',
+            404,
+            headers: {'date': 'Thu, 01 Jan 2026 12:00:00 GMT'},
+          ),
+        );
+        final startup = clock.verifyAtStartup(client: client);
+        expect(clock.verifying.value, isTrue);
+        await startup;
+        await Future<void>.delayed(Duration.zero);
+        expect(clock.lastHealth.rollbackDetected, isFalse);
+        expect(clock.verifying.value, isFalse);
+        expect(readings.any((health) => !health.rollbackDetected), isTrue);
+        await sub.cancel();
+      },
+    );
+
+    test('overlapping online checks share one request', () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        return http.Response(
+          '',
+          404,
+          headers: {'date': 'Thu, 01 Jan 2026 12:00:00 GMT'},
+        );
+      });
+      final results = await Future.wait(
+        List.generate(5, (_) => clock.verifyOnline(client: client)),
+      );
+      expect(results.every((value) => value), isTrue);
+      expect(requests, 1);
+      expect(clock.verifying.value, isFalse);
+    });
+    test('future imported orders cannot undo a server-confirmed date', () async {
+      evidence = day0.add(const Duration(days: 400));
+      expect((await clock.observe()).rollbackDetected, isTrue);
+      expect((await clock.applyServerTime(day0)).rollbackDetected, isFalse);
+      expect((await clock.observe()).rollbackDetected, isFalse);
+      // The rejection survives a restart, while new future evidence is checked.
+      final restarted = TrustedClock(
+        clock: () => now,
+        latestEvidence: () async => evidence,
+      );
+      expect((await restarted.observe()).rollbackDetected, isFalse);
+      evidence = evidence!.add(const Duration(days: 1));
+      expect((await restarted.observe()).rollbackDetected, isTrue);
+    });
     test(
       'one server check clears a false alarm (clock briefly set far ahead)',
       () async {

@@ -26,6 +26,22 @@ SyncCardKind _kind({
 
 void main() {
   group('computeSyncCardKind', () {
+    test('failed downloads remain incomplete even with no pending uploads', () {
+      expect(
+        computeSyncCardKind(
+          signedIn: true,
+          shopLinked: true,
+          posSyncEnabled: true,
+          syncOn: true,
+          online: true,
+          pendingCount: 0,
+          lastSync: DateTime(2026),
+          syncIncomplete: true,
+        ),
+        SyncCardKind.incomplete,
+      );
+      expect(canSyncNow(SyncCardKind.incomplete), isTrue);
+    });
     test('no account is offline mode, whatever else is true', () {
       expect(
         _kind(signedIn: false, online: false, pending: 9),
@@ -78,14 +94,15 @@ void main() {
   });
 
   group('latestSync / formatSyncAgo', () {
-    test('picks the newest timestamp across all entity types', () {
+    test('requires a full pass rather than one successful entity', () {
       final newest = DateTime(2026, 9, 19, 12);
       final status = CloudSyncStatus(
         lastProductSync: DateTime(2026, 9, 18),
         lastOrderPush: newest,
         lastBrandSync: DateTime(2026, 9, 1),
       );
-      expect(latestSync(status), newest);
+      expect(latestSync(status), isNull);
+      expect(latestSync(CloudSyncStatus(lastFullSync: newest)), newest);
       expect(latestSync(const CloudSyncStatus()), isNull);
       expect(latestSync(null), isNull);
     });

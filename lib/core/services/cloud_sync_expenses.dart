@@ -88,7 +88,11 @@ extension CloudSyncExpenses on CloudSyncService {
       for (final row in pending) {
         if (await pushExpenseToCloud(row['id'] as int)) count++;
       }
-      return CloudSyncResult(success: true, count: count);
+      return CloudSyncResult(
+        success: count == pending.length,
+        count: count,
+        error: count == pending.length ? null : 'SYNC_INCOMPLETE',
+      );
     } catch (e) {
       debugPrint('[CloudSync] pushAllLocalExpenseEdits: error $e');
       return CloudSyncResult(success: false, error: e.toString());

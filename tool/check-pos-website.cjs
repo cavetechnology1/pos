@@ -78,16 +78,32 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       assert.equal(result.language, language); assert.equal(result.direction, language === 'ar' ? 'rtl' : 'ltr'); assert.equal(result.theme, theme);
       assert.ok(result.width <= width + 1, `Page overflow: ${result.width} > ${width}`); assert.equal(result.missing, 0);
       if (language === 'ar') assert.match(result.heading, /[\u0600-\u06FF]/);
+      const brand = await evaluate(`document.querySelector('[data-i18n="brand.name"]').textContent`);
+      assert.equal(brand, language === 'ar' ? 'كهف نقطة مبيع' : 'Cave POS');
+      const themeControl = await evaluate(`({icon: !!document.querySelector('#theme-toggle svg'), label: document.getElementById('theme-toggle').getAttribute('aria-label'), text: document.getElementById('theme-toggle').textContent.trim()})`);
+      assert.ok(themeControl.icon); assert.ok(themeControl.label); assert.equal(themeControl.text, '');
       if (language === 'en') {
         const guest = await evaluate(`document.querySelector('[data-i18n="index.guest_title"]')?.textContent || null`);
         if (guest) assert.equal(guest, 'Guest');
       }
     };
     let scenarios = 0;
-    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 375]) {
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 900, 768, 375]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
       await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
       await navigate('/'); await check(language, theme, width);
+      await evaluate(`document.getElementById('screenshots').scrollIntoView();`);
+      const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, src: img.src}))))`);
+      assert.equal(images.length, 3);
+      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(image.src.endsWith('-' + language + '.png')); }
+      await evaluate(`document.querySelector('.screenshot-open').click();`);
+      assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), true);
+      await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+      await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+      assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), false);
+      const galleryShot = await send('Page.captureScreenshot', {format: 'png'});
+      await fs.writeFile(path.join(output, `${language}-${theme}-${width}-gallery.png`), Buffer.from(galleryShot.data, 'base64'));
+      await evaluate(`window.scrollTo(0,0);`);
       const name = `${language}-${theme}-${width}`;
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       await fs.writeFile(path.join(output, `${name}.png`), Buffer.from(shot.data, 'base64'));
@@ -117,6 +133,8 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     if (ws) ws.close();
     chrome.kill('SIGTERM');
     await new Promise(resolve => server.close(resolve));
-    await fs.rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+    const resolvedProfile = path.resolve(profile);
+    assert.ok(resolvedProfile.startsWith(path.resolve(os.tmpdir()) + path.sep), 'Browser profile must be inside the temporary directory');
+    await fs.rm(resolvedProfile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -45,13 +45,14 @@
         </a>
         <div class="nav-end">
           <nav aria-label="Main navigation">
+            <a href="/#screenshots" data-i18n="nav.screenshots">Screenshots</a>
             <a href="/#editions" data-i18n="nav.editions">Editions</a>
             <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
             <a href="/support"   data-i18n="nav.support">Support</a>
             <a href="/privacy" aria-current="page" data-i18n="nav.privacy">Privacy</a>
             <a href="/terms"   data-i18n="nav.terms">Terms</a>
           </nav>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark theme" aria-pressed="false">Dark</button>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z"/></svg></button>
           <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / تغيير اللغة">العربية</button>
         </div>
       </div>
@@ -70,12 +71,14 @@
         <li data-i18n="priv.d1">Products, customers, and sales data entered by your team.</li>
         <li data-i18n="priv.d2">User account information for access control inside your local app.</li>
         <li data-i18n="priv.d3">Operational settings such as backup preferences and receipt configuration.</li>
+        <li data-i18n="priv.diagnostics">When cloud sync is enabled, basic till diagnostics include operating system and version, app and runtime versions, processor count, language, timezone, clock health, and sync status. These help diagnose synchronization problems.</li>
       </ul>
 
       <h2 data-i18n="priv.sharing_title">Data sharing</h2>
       <p data-i18n="priv.sharing_desc">
-        The app does not require cloud sync to operate. If you export, back up,
-        print, or share files, those actions are controlled entirely by you.
+        Cloud sync is optional. A linked shop sends its synced business records,
+        shop settings and till diagnostics to Cave services. Local selling works
+        offline. You control exports, backups, printing and shared files.
       </p>
 
       <h2 data-i18n="priv.security_title">Security</h2>
@@ -94,7 +97,7 @@
         <span class="muted">© <span class="js-year"></span> <span data-i18n="footer.rights">Cave. All rights reserved.</span></span>
         <div class="footer-links">
           <a href="https://cave.technology" target="_blank" rel="noopener noreferrer">cave.technology</a>
-          <a href="https://shops.cave.technology/">Cave Shops</a>
+          <a href="https://shops.cave.technology/" data-i18n="brand.shops">Cave Shops</a>
           <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
           <a href="/support"   data-i18n="nav.support">Support</a>
           <a href="/privacy"   data-i18n="nav.privacy">Privacy</a>

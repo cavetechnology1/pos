@@ -79,7 +79,10 @@ class TrustedClock {
        _prefs = prefs,
        _latestEvidence = latestEvidence;
 
-  static final TrustedClock instance = TrustedClock();
+  static final TrustedClock _defaultInstance = TrustedClock();
+  @visibleForTesting
+  static TrustedClock? instanceOverride;
+  static TrustedClock get instance => instanceOverride ?? _defaultInstance;
 
   static const rollbackTolerance = Duration(hours: 24);
   static const rollbackRuntimeLimit = Duration(hours: 72);
@@ -92,6 +95,7 @@ class TrustedClock {
   static const _kHwm = 'tc_hwm';
   static const _kRuntime = 'tc_rollback_runtime_s';
   static const _kTampered = 'tc_tampered';
+  static const _kRejectedEvidence = 'tc_rejected_evidence';
 
   final DateTime Function() _clock;
   PreferencesService? _prefs;
@@ -100,11 +104,28 @@ class TrustedClock {
   PreferencesService get _p => _prefs ??= PreferencesService();
 
   ClockHealth? _last;
+  final _healthChanges = StreamController<ClockHealth>.broadcast();
+  Stream<ClockHealth> get healthChanges => _healthChanges.stream;
+  final verifying = ValueNotifier(false);
+  Future<bool>? _onlineCheck;
   Duration? _serverSkew;
   Timer? _ticker;
   // Monotonic: unaffected by anyone changing the OS date mid-session.
   final Stopwatch _uptime = Stopwatch();
   Duration _lastTickAt = Duration.zero;
+  Future<void> _operations = Future.value();
+
+  // A signed value and its signature are separate SQLite writes. License
+  // checks, the timer and online verification must never read halfway
+  // through another observation's writes.
+  Future<T> _serial<T>(Future<T> Function() action) {
+    final next = _operations.then((_) => action());
+    _operations = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return next;
+  }
 
   /// The most recent observation, synchronously - for UI that can't await.
   ClockHealth get lastHealth => _last ?? ClockHealth.ok(_clock().toUtc());
@@ -119,7 +140,11 @@ class TrustedClock {
     var id = await _p.getString(_kInstallId);
     if (id == null || id.isEmpty) {
       final r = Random.secure();
-      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      id =
+          List.generate(
+            16,
+            (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+          ).join();
       await _p.setString(_kInstallId, id);
     }
     return id;
@@ -165,7 +190,10 @@ class TrustedClock {
 
   /// Reads (and, when safe, advances) the clock state. [elapsed] is app
   /// runtime since the last call; it only counts toward the rollback limit.
-  Future<ClockHealth> observe({Duration elapsed = Duration.zero}) async {
+  Future<ClockHealth> observe({Duration elapsed = Duration.zero}) =>
+      _serial(() => _observe(elapsed: elapsed));
+
+  Future<ClockHealth> _observe({Duration elapsed = Duration.zero}) async {
     final now = _clock().toUtc();
 
     var tampered = false;
@@ -174,22 +202,34 @@ class TrustedClock {
 
     final hwmRead = await _readSigned(_kHwm);
     if (hwmRead.bad) tampered = true;
-    final hwm = hwmRead.value == null ? null : DateTime.tryParse(hwmRead.value!)?.toUtc();
+    final hwm =
+        hwmRead.value == null
+            ? null
+            : DateTime.tryParse(hwmRead.value!)?.toUtc();
 
-    final orderEvidence = await (_latestEvidence ?? _defaultEvidence)();
+    var orderEvidence = await (_latestEvidence ?? _defaultEvidence)();
+    final rejectedRead = await _readSigned(_kRejectedEvidence);
+    if (rejectedRead.bad) tampered = true;
+    final rejected = DateTime.tryParse(rejectedRead.value ?? '')?.toUtc();
+    if (orderEvidence != null &&
+        rejected != null &&
+        !orderEvidence.isAfter(rejected)) {
+      orderEvidence = null;
+    }
     DateTime? evidence = hwm;
-    if (orderEvidence != null && (evidence == null || orderEvidence.isAfter(evidence))) {
+    if (orderEvidence != null &&
+        (evidence == null || orderEvidence.isAfter(evidence))) {
       evidence = orderEvidence;
     }
 
+    final rtRead = await _readSigned(_kRuntime);
+    if (rtRead.bad) tampered = true;
     final rollback =
         tampered ||
         (evidence != null && evidence.difference(now) > rollbackTolerance);
 
     if (tampered && flag.value != '1') await _writeSigned(_kTampered, '1');
 
-    final rtRead = await _readSigned(_kRuntime);
-    if (rtRead.bad) tampered = true;
     var runtime = Duration(seconds: int.tryParse(rtRead.value ?? '') ?? 0);
 
     if (rollback) {
@@ -207,26 +247,51 @@ class TrustedClock {
       }
     }
 
-    final effective = evidence != null && evidence.isAfter(now) ? evidence : now;
-    return _last = ClockHealth(
+    final effective =
+        evidence != null && evidence.isAfter(now) ? evidence : now;
+    final health = ClockHealth(
       effectiveNow: effective,
       rollbackDetected: rollback,
       tampered: tampered,
       rollbackRuntime: runtime,
       serverSkew: _serverSkew,
     );
+    final previous = _last;
+    _last = health;
+    if (previous == null ||
+        previous.rollbackDetected != health.rollbackDetected ||
+        previous.tampered != health.tampered ||
+        previous.rollbackRuntime.inMinutes !=
+            health.rollbackRuntime.inMinutes ||
+        previous.serverSkew != health.serverSkew) {
+      _healthChanges.add(health);
+    }
+    return health;
   }
 
   /// An online check succeeded: the server's date is the truth. Resets the
   /// high-water mark to it (clearing false alarms such as a clock that was
   /// briefly set far ahead) and the tamper/runtime state.
-  Future<ClockHealth> applyServerTime(DateTime serverUtc) async {
+  Future<ClockHealth> applyServerTime(DateTime serverUtc) =>
+      _serial(() => _applyServerTime(serverUtc));
+
+  Future<ClockHealth> _applyServerTime(DateTime serverUtc) async {
     final now = _clock().toUtc();
     _serverSkew = serverUtc.toUtc().difference(now);
     await _writeSigned(_kHwm, serverUtc.toUtc().toIso8601String());
     await _writeSigned(_kTampered, '0');
     await _writeSigned(_kRuntime, '0');
-    return observe();
+    // An order imported with a future date must not undo a successful
+    // server verification on the very next observation.
+    final evidence = await (_latestEvidence ?? _defaultEvidence)();
+    if (evidence != null &&
+        evidence.difference(serverUtc) > rollbackTolerance) {
+      await _writeSigned(
+        _kRejectedEvidence,
+        evidence.toUtc().toIso8601String(),
+      );
+    }
+    return _observe();
   }
 
   static DateTime? parseHttpDate(String? header) {
@@ -240,7 +305,19 @@ class TrustedClock {
 
   /// Any HTTPS response carries the server's `Date` header, and TLS makes it
   /// authentic - so a HEAD request is enough. Fails quietly when offline.
-  Future<bool> verifyOnline({http.Client? client}) async {
+  Future<bool> verifyOnline({http.Client? client}) {
+    final active = _onlineCheck;
+    if (active != null) return active;
+    verifying.value = true;
+    final future = _verifyOnline(client: client).whenComplete(() {
+      _onlineCheck = null;
+      verifying.value = false;
+    });
+    _onlineCheck = future;
+    return future;
+  }
+
+  Future<bool> _verifyOnline({http.Client? client}) async {
     final c = client ?? http.Client();
     try {
       final res = await c
@@ -263,13 +340,27 @@ class TrustedClock {
     if (_ticker != null) return;
     _uptime.start();
     _lastTickAt = Duration.zero;
-    unawaited(observe());
+    unawaited(verifyAtStartup());
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
       final at = _uptime.elapsed;
       final elapsed = at - _lastTickAt;
       _lastTickAt = at;
       unawaited(observe(elapsed: elapsed));
     });
+  }
+
+  /// Check a saved warning as soon as the app opens. The UI can show
+  /// "checking" while online verification runs, without delaying selling.
+  Future<void> verifyAtStartup({http.Client? client}) async {
+    verifying.value = true;
+    try {
+      final health = await observe();
+      if (health.rollbackDetected) await verifyOnline(client: client);
+    } catch (e) {
+      debugPrint('[TrustedClock] startup verification: $e');
+    } finally {
+      verifying.value = false;
+    }
   }
 
   void stop() {

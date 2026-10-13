@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 
 /// Makes cloud sync behave like an always-on app instead of something that
 /// only happens when a cashier remembers to click "Retry"/"Full Sync" in
@@ -88,7 +89,12 @@ class SyncScheduler {
   }
 
   Future<void> runPushSweep() async {
-    if (_paused || _pushInFlight) return;
+    if (_paused ||
+        _pushInFlight ||
+        _pullInFlight ||
+        CloudSyncService.fullSyncRunning) {
+      return;
+    }
     _pushInFlight = true;
     _pushDone = Completer<void>();
     try {
@@ -97,6 +103,7 @@ class SyncScheduler {
       if (_paused) return;
 
       await _cloudSync.retryPendingOrders();
+      await _cloudSync.pushPendingShopSettings();
       await _cloudSync.retryPendingDuePayments();
       await _cloudSync.pushAllLocalProductEdits();
       await _cloudSync.pushAllLocalCustomerEdits();
@@ -132,11 +139,31 @@ class SyncScheduler {
       branchName: branch?.localizedName(arabic: false),
       pendingCount: await _cloudSync.getTotalPendingCount(),
       appVersion: '${info.version}+${info.buildNumber}',
+      deviceInfo: {
+        'os': Platform.operatingSystem,
+        'osVersion': Platform.operatingSystemVersion,
+        'processors': Platform.numberOfProcessors,
+        'locale': Platform.localeName,
+        'runtimeVersion': Platform.version,
+        'timezone': DateTime.now().timeZoneName,
+        'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
+        'clockRollbackDetected':
+            TrustedClock.instance.lastHealth.rollbackDetected,
+        'clockTampered': TrustedClock.instance.lastHealth.tampered,
+        if (TrustedClock.instance.lastHealth.serverSkew != null)
+          'clockSkewSeconds':
+              TrustedClock.instance.lastHealth.serverSkew!.inSeconds,
+      },
     );
   }
 
   Future<void> runPullSweep() async {
-    if (_paused || _pullInFlight) return;
+    if (_paused ||
+        _pullInFlight ||
+        _pushInFlight ||
+        CloudSyncService.fullSyncRunning) {
+      return;
+    }
     _pullInFlight = true;
     _pullDone = Completer<void>();
     try {

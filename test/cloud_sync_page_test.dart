@@ -1,3 +1,4 @@
+import 'dart:async';
 // Settings > Cloud Sync with every provider overridden (no database): each
 // state the owner can be in shows the right plain-language card.
 import 'package:flutter/material.dart';
@@ -9,6 +10,19 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/features/settings/widgets/cloud_sync_page.dart';
+
+class _SlowSync extends CloudSyncService {
+  final done = Completer<CloudSyncResult>();
+  int calls = 0;
+  @override
+  Future<CloudSyncResult> fullSync({
+    void Function(int current, int total, String stepName)? onStepProgress,
+  }) {
+    calls++;
+    onStepProgress?.call(0, 0, 'syncInProgress');
+    return done.future;
+  }
+}
 
 LicensePayload _license() => LicensePayload(
   licenseId: 'l1',
@@ -29,10 +43,12 @@ Widget _host({
   bool online = true,
   int pending = 0,
   LicensePayload? license,
+  CloudSyncService? cloud,
   CloudSyncStatus status = const CloudSyncStatus(),
 }) {
   return ProviderScope(
     overrides: [
+      if (cloud != null) cloudSyncServiceProvider.overrideWithValue(cloud),
       cloudSyncLinkedEmailProvider.overrideWith((_) async => email),
       cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
       cloudSyncLinkedShopNameProvider.overrideWith((_) async => shopName),
@@ -54,6 +70,55 @@ Widget _host({
 void main() {
   setUp(() => TestWidgetsFlutterBinding.ensureInitialized());
 
+  testWidgets('Sync now immediately spins and disables repeated clicks', (
+    tester,
+  ) async {
+    final cloud = _SlowSync();
+    await tester.pumpWidget(
+      _host(email: 'owner@example.com', shopId: 's1', cloud: cloud),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sync now'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    expect(cloud.calls, 1);
+    cloud.done.complete(
+      const CloudSyncResult(
+        success: false,
+        pendingCount: 2,
+        failures: {'products': 'MISSING_CURRENCY:LBP'},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sync incomplete'), findsOneWidget);
+    expect(find.textContaining('LBP'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('a failed download stays visible with zero pending uploads', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        email: 'owner@example.com',
+        shopId: 's1',
+        status: CloudSyncStatus(
+          lastFullSync: DateTime(2026),
+          failures: const {'products': 'MISSING_CURRENCY:LBP'},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sync incomplete'), findsOneWidget);
+    expect(find.textContaining('LBP'), findsOneWidget);
+    expect(find.text('Sync now'), findsOneWidget);
+    expect(find.text('Everything is synced'), findsNothing);
+  });
   testWidgets('signed out: offline mode, a sign-in prompt, no Sync now', (
     tester,
   ) async {
@@ -84,7 +149,7 @@ void main() {
         shopName: 'Rita Market',
         license: _license(),
         status: CloudSyncStatus(
-          lastOrderPush: DateTime.now().subtract(const Duration(minutes: 5)),
+          lastFullSync: DateTime.now().subtract(const Duration(minutes: 5)),
         ),
       ),
     );
@@ -112,10 +177,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No internet connection'), findsOneWidget);
-    expect(
-      find.textContaining('Changes waiting: 4'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Changes waiting: 4'), findsOneWidget);
     expect(find.text('Sync now'), findsNothing);
   });
 

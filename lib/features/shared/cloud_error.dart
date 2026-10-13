@@ -9,8 +9,15 @@ String cloudErrorText(AppLocalizations t, Object? error) {
   if (error == null) return t.tr('errGeneric');
   final raw = '$error'.replaceFirst('Exception: ', '').trim();
   bool has(String s) => raw.contains(s);
+  if (raw.startsWith('MISSING_CURRENCY:')) {
+    return t
+        .tr('syncMissingCurrency')
+        .replaceAll('{codes}', raw.substring('MISSING_CURRENCY:'.length));
+  }
 
   final key = switch (raw) {
+    _ when has('SYNC_INCOMPLETE') => 'syncIncompleteBody',
+    _ when has('CLOUD_RESOURCE_LIMIT') => 'syncResourceLimit',
     _
         when has('NETWORK_UNAVAILABLE') ||
             has('SocketException') ||

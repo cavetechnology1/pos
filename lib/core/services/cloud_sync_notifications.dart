@@ -131,11 +131,13 @@ extension CloudSyncNotifications on CloudSyncService {
     String? branchName,
     required int pendingCount,
     required String appVersion,
+    Map<String, Object?>? deviceInfo,
   }) async {
     try {
       final token = await _getValidToken();
       final shopId = await getLinkedShopId();
       if (token == null || shopId == null) return;
+      final failures = await getSyncFailures();
       final fields = {
         'name': name,
         'branchId': branchId ?? '',
@@ -144,10 +146,15 @@ extension CloudSyncNotifications on CloudSyncService {
         'lastSyncAt': DateTime.now(),
         'pendingCount': pendingCount,
         'appVersion': appVersion,
+        'lastFullSyncAt': await getLastFullSync(),
+        'syncIncomplete': failures.isNotEmpty || pendingCount > 0,
+        'syncFailures': failures,
+        if (deviceInfo != null) 'deviceInfo': deviceInfo,
       };
-      await _patch(
+      final response = await _patch(
         Uri.parse(
-          '${CloudSyncService._firestoreBase}/shops/$shopId/tills/$tillId',
+          '${CloudSyncService._firestoreBase}/shops/$shopId/tills/$tillId?'
+          '${firestoreUpdateMask(fields.keys)}',
         ),
         headers: {
           'Content-Type': 'application/json',
@@ -155,6 +162,11 @@ extension CloudSyncNotifications on CloudSyncService {
         },
         body: jsonEncode({'fields': encodeFirestoreFields(fields)}),
       );
-    } catch (_) {}
+      if (response.statusCode != 200) {
+        debugPrint('[CloudSync] reportTillSync: HTTP ${response.statusCode}');
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] reportTillSync: $e');
+    }
   }
 }

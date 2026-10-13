@@ -17,6 +17,7 @@ This directory is a standalone static website package for:
 - `terms.html` — terms of service
 - `updates/latest.json` — update checker manifest (consumed by app)
 - `assets/styles.css` + `assets/app.js` — shared static assets
+- `assets/screenshots/` — actual English/Arabic desktop screens with sample data
 - `robots.txt`, `sitemap.xml`, `_headers`, `CNAME` — hosting/runtime metadata
 
 ## Local preview
@@ -31,6 +32,21 @@ python3 -m http.server 8080
 ```
 
 Open: `http://localhost:8080`
+
+The homepage includes a keyboard-accessible screenshot gallery. Language switches
+both the copy and the screenshots; Arabic branding reads «كهف نقطة مبيع».
+The navbar uses sun/moon icons with localized accessible labels and tooltips.
+
+Regenerate the six screenshots using an isolated sample database:
+
+```powershell
+$env:SCREENS_OUT = "$PWD/website/assets/screenshots"
+flutter test tool_screens/main_screens_test.dart --name '^(pos|products|dashboard) (en|ar)$'
+```
+
+Run `node tool/check-pos-website.cjs .dart_tool/website-preview` with Node 22+
+and Chrome installed (`CHROME_BIN` can point to Edge). This checks languages,
+themes, responsive layouts, image loading, dialog keyboard dismissal and persistence.
 
 ## Current hosting and rollout
 

@@ -194,7 +194,11 @@ extension CloudSyncPurchases on CloudSyncService {
       for (final row in pending) {
         if (await pushPurchaseToCloud(row['id'] as int)) count++;
       }
-      return CloudSyncResult(success: true, count: count);
+      return CloudSyncResult(
+        success: count == pending.length,
+        count: count,
+        error: count == pending.length ? null : 'SYNC_INCOMPLETE',
+      );
     } catch (e) {
       debugPrint('[CloudSync] pushAllLocalPurchases: error $e');
       return CloudSyncResult(success: false, error: e.toString());
@@ -219,13 +223,6 @@ extension CloudSyncPurchases on CloudSyncService {
           {'collectionId': 'purchases'},
         ],
         'where': CloudSyncService._whereEquals('shopId', shopId),
-        'orderBy': [
-          {
-            'field': {'fieldPath': 'createdAt'},
-            'direction': 'DESCENDING',
-          },
-        ],
-        'limit': 200,
       }, token: token);
       var count = 0;
       for (final doc in docs) {

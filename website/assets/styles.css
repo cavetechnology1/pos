@@ -81,6 +81,21 @@ nav a { text-decoration: none; color: var(--muted); font-size: .875rem; font-wei
 nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .lang-toggle,.theme-toggle { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; color: var(--text); padding: .45rem .75rem; font-size: .8rem; white-space: nowrap; }
 .lang-toggle:hover,.theme-toggle:hover { background: var(--soft); border-color: var(--brand); }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; flex-shrink: 0; }
+.theme-toggle svg { width: 21px; height: 21px; }
+.screenshot-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.5rem; }
+.screenshot-card { margin: 0; min-width: 0; }
+.screenshot-open { display: block; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); cursor: zoom-in; box-shadow: 0 12px 32px rgb(0 0 0 / .07); }
+.screenshot-open img { display: block; width: 100%; height: auto; }
+.screenshot-card figcaption { margin-top: .85rem; font-weight: 500; }
+.screenshot-open:hover { border-color: var(--brand); }
+#screenshot-dialog { width: min(1440px,96vw); max-width: 96vw; max-height: 94vh; padding: 1rem; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); color: var(--text); }
+#screenshot-dialog::backdrop { background: rgb(0 0 0 / .75); }
+#screenshot-dialog figure { margin: 0; }
+#screenshot-dialog img { display: block; width: 100%; max-height: 78vh; object-fit: contain; }
+#screenshot-dialog figcaption { margin-top: .75rem; }
+.screenshot-close { display: block; margin-inline-start: auto; margin-bottom: .75rem; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 50%; background: var(--soft); color: var(--text); font-size: 1.6rem; cursor: pointer; }
+@media(max-width:760px) { .screenshot-grid { grid-template-columns: 1fr; } }
 .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 4rem; align-items: center; padding-block: 6rem 4rem; }
 .hero-labels { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.4rem; }
 .eyebrow { color: var(--brand); font-size: .8rem; font-weight: 600; margin: 0; }

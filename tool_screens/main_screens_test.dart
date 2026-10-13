@@ -148,6 +148,7 @@ void main() {
   late Directory temp;
 
   setUp(() async {
+    TrustedClock.instanceOverride = TrustedClock();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('dev.fluttercommunity.plus/package_info'),
@@ -181,6 +182,21 @@ void main() {
       'name_ar': 'متجر الزاوية',
     });
     final db = AppDatabase.instance.db;
+    final owner = (await db.query('users', where: 'role = ?', whereArgs: ['owner'])).first['id'];
+    for (var day = 0; day < 7; day++) {
+      for (var sale = 0; sale < 4; sale++) {
+        final total = 8.5 + day * 2 + sale * 3;
+        await db.insert('orders', {
+          'receipt_number': 'DEMO-$day-$sale', 'user_id': owner,
+          'subtotal': total, 'total_amount': total, 'paid_amount': total,
+          'sync_status': 'synced',
+          'created_at': DateTime.now().subtract(Duration(days: day, hours: sale)).toIso8601String(),
+        });
+      }
+    }
+    await PreferencesService().setBool('setup_checklist_dismissed', true);
+    // Text cards avoid empty picture placeholders in this sample catalogue.
+    await PreferencesService().setBool('product_images_enabled', false);
     final cats = <int>[];
     // NAMES=ar: an Arabic shop's catalogue (names are typed in one language).
     final arabic = Platform.environment['NAMES'] == 'ar';
@@ -214,6 +230,8 @@ void main() {
   });
 
   tearDown(() async {
+    TrustedClock.instance.stop();
+    TrustedClock.instanceOverride = null;
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
   });
@@ -231,6 +249,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              localCapacityProvider.overrideWith((_) async => {'products': 0, 'customers': 0, 'cashiers': 3}),
               currentUserProvider.overrideWith(
                 (ref) => const UserSession(
                   id: 1,
@@ -364,6 +383,12 @@ void main() {
             () => Future<void>.delayed(const Duration(milliseconds: 40)),
           );
           await tester.pump(const Duration(milliseconds: 100));
+        }
+        if (page == 'pos') {
+          await tester.tap(find.text('Butter Croissant').first);
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.tap(find.text('Cappuccino').first);
+          await tester.pump(const Duration(seconds: 1));
         }
         final boundary =
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

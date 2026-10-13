@@ -113,8 +113,8 @@ class OthersTab extends ConsumerWidget {
                       value: shiftEnabled,
                       onChanged: (v) async {
                         await ref
-                            .read(preferencesServiceProvider)
-                            .setBool('shift_feature_enabled', v);
+                            .read(cloudSyncServiceProvider)
+                            .saveShopPosSetting('shiftFeatureEnabled', v);
                         ref.invalidate(shiftFeatureEnabledProvider);
                       },
                     ),
@@ -126,8 +126,8 @@ class OthersTab extends ConsumerWidget {
                       value: stockValidationEnabled,
                       onChanged: (v) async {
                         await ref
-                            .read(preferencesServiceProvider)
-                            .setBool('stock_validation_enabled', v);
+                            .read(cloudSyncServiceProvider)
+                            .saveShopPosSetting('stockValidationEnabled', v);
                         ref.invalidate(stockValidationEnabledProvider);
                       },
                     ),
@@ -159,8 +159,8 @@ class OthersTab extends ConsumerWidget {
                   onChanged: (v) async {
                     if (v == null) return;
                     await ref
-                        .read(preferencesServiceProvider)
-                        .setString('product_code_mode', v);
+                        .read(cloudSyncServiceProvider)
+                        .saveShopPosSetting('productCodeMode', v);
                     ref.invalidate(productCodeModeProvider);
                   },
                 ),

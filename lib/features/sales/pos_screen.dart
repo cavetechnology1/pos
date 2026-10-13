@@ -1145,6 +1145,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final selectedDisplayCurrency =
         ref.read(posDisplayCurrencyProvider).valueOrNull;
+    final activeCurrencies = await ref.read(activeCurrencyListProvider.future);
     final shopProfile = await ref.read(shopServiceProvider).getProfile();
     if (!mounted) return;
     final baseCurrency = shopProfile.baseCurrency;
@@ -1152,7 +1153,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         (selectedDisplayCurrency == null ||
                 selectedDisplayCurrency == baseCurrency)
             ? baseCurrency
-            : selectedDisplayCurrency;
+            : activeCurrencies.any(
+              (currency) => currency.code == selectedDisplayCurrency,
+            )
+            ? selectedDisplayCurrency
+            : baseCurrency;
     final totalInPaymentCurrency = convertAmount(
       amount: total,
       fromCode: baseCurrency,
@@ -1175,7 +1180,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         totalInBase: total,
         baseCurrency: baseCurrency,
         defaultCurrency: paymentCurrency,
-        currencies: currencies,
+        currencies: activeCurrencies,
       );
       if (tenderResult == null) return;
       if (!mounted) return;
@@ -1657,6 +1662,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final productsAsync = ref.watch(productListProvider);
     final categoriesAsync = ref.watch(categoryListProvider);
     final currenciesAsync = ref.watch(currencyListProvider);
+    final activeCurrencies =
+        ref.watch(activeCurrencyListProvider).valueOrNull ??
+        const <CurrencyEntity>[];
     // Whish is offered at the till once the shop has a Whish number or QR.
     final whishAtTill =
         ref.watch(whishSettingsProvider).valueOrNull?.usableAtTill ?? false;
@@ -1681,7 +1689,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         (selectedDisplayCurrency == null ||
                 selectedDisplayCurrency == baseCurrency)
             ? baseCurrency
-            : selectedDisplayCurrency;
+            : activeCurrencies.any(
+              (currency) => currency.code == selectedDisplayCurrency,
+            )
+            ? selectedDisplayCurrency
+            : baseCurrency;
 
     return AppShell(
       currentRoute: Routes.pos,
@@ -2348,7 +2360,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                               _loyaltyTile(t),
                               const SizedBox(height: 8),
                               // Payment method
-                              if (currencies.length > 1) ...[
+                              if (activeCurrencies.length > 1) ...[
                                 Text(
                                   t.tr('displayCurrency'),
                                   style:
@@ -2359,7 +2371,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   spacing: 6,
                                   runSpacing: 4,
                                   children: [
-                                    for (final c in currencies)
+                                    for (final c in activeCurrencies)
                                       ChoiceChip(
                                         label: Text(c.code),
                                         visualDensity: VisualDensity.compact,

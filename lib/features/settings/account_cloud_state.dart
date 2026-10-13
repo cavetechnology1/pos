@@ -11,6 +11,7 @@ enum SyncCardKind {
   noInternet,
   uploading,
   neverSynced,
+  incomplete,
   synced,
 }
 
@@ -24,12 +25,14 @@ SyncCardKind computeSyncCardKind({
   required bool online,
   required int pendingCount,
   required DateTime? lastSync,
+  bool syncIncomplete = false,
 }) {
   if (!signedIn) return SyncCardKind.offlineMode;
   if (!shopLinked) return SyncCardKind.signedInNoShop;
   if (!posSyncEnabled) return SyncCardKind.planLacksSync;
   if (!syncOn) return SyncCardKind.syncOff;
   if (!online) return SyncCardKind.noInternet;
+  if (syncIncomplete) return SyncCardKind.incomplete;
   if (pendingCount > 0) return SyncCardKind.uploading;
   if (lastSync == null) return SyncCardKind.neverSynced;
   return SyncCardKind.synced;
@@ -37,26 +40,13 @@ SyncCardKind computeSyncCardKind({
 
 /// "Sync now" only makes sense when a push/pull can actually happen.
 bool canSyncNow(SyncCardKind kind) =>
+    kind == SyncCardKind.incomplete ||
     kind == SyncCardKind.uploading ||
     kind == SyncCardKind.neverSynced ||
     kind == SyncCardKind.synced;
 
-/// The most recent successful sync of any kind, or null if never synced.
-DateTime? latestSync(CloudSyncStatus? s) {
-  if (s == null) return null;
-  final all =
-      [
-        s.lastProductSync,
-        s.lastCustomerSync,
-        s.lastOrderPush,
-        s.lastOrderSync,
-        s.lastCurrencySync,
-        s.lastCategorySync,
-        s.lastBrandSync,
-      ].whereType<DateTime>();
-  if (all.isEmpty) return null;
-  return all.reduce((a, b) => a.isAfter(b) ? a : b);
-}
+/// Only a completed full pass can establish that everything is synced.
+DateTime? latestSync(CloudSyncStatus? status) => status?.lastFullSync;
 
 String formatSyncAgo(AppLocalizations t, DateTime? when, DateTime now) {
   if (when == null) return t.tr('syncAgoNever');

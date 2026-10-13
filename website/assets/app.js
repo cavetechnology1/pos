@@ -300,6 +300,9 @@
     'sup.plans_body': 'يعرض Cave Shops المزايا والحدود العددية الفعلية لكل خطة. تُحدد حدود الموظفين المحليين وموظفي السحابة والفروع وصور المنتجات والمزامنة بشكل مستقل. تبقى مزايا الاشتراكات الحالية محفوظة حتى يراجع المسؤول تغيير الخطة ويطبقه.',
   });
   Object.assign(T.en, {
+    'brand.shops': 'Cave Shops',
+    'priv.diagnostics': 'When cloud sync is enabled, basic till diagnostics include operating system and version, app and runtime versions, processor count, language, timezone, clock health, and sync status. These help diagnose synchronization problems.',
+    'priv.sharing_desc': 'Cloud sync is optional. A linked shop sends its synced business records, shop settings and till diagnostics to Cave services. Local selling works offline. You control exports, backups, printing and shared files.',
   "index.meta_title": "Cave POS — Offline Desktop Point of Sale",
   "nav.editions": "Editions",
   "index.eyebrow": "Offline Desktop Point of Sale",
@@ -393,6 +396,9 @@
   "brand.name": "Cave POS"
 });
   Object.assign(T.ar, {
+    'brand.shops': 'متاجر كهف',
+    'priv.diagnostics': 'عند تفعيل المزامنة السحابية، تشمل معلومات الجهاز الأساسية نظام التشغيل وإصداره، وإصداري البرنامج وبيئة التشغيل، وعدد المعالجات، واللغة، والمنطقة الزمنية، وسلامة الساعة وحالة المزامنة. تساعد هذه المعلومات في تشخيص مشاكل المزامنة.',
+    'priv.sharing_desc': 'المزامنة السحابية اختيارية. يرسل المتجر المرتبط سجلات العمل التي تتم مزامنتها وإعدادات المتجر ومعلومات التشخيص إلى خدمات كهف. يعمل البيع المحلي دون إنترنت، وتتحكم أنت بالتصدير والنسخ الاحتياطية والطباعة ومشاركة الملفات.',
   "brand.name": "Cave POS",
   "nav.editions": "الإصدارات",
   "index.h1": "استمر في إدارة متجرك، حتى دون إنترنت.",
@@ -500,6 +506,33 @@
   /* ─────────────────────────────────────────────────────
      State
   ───────────────────────────────────────────────────── */
+  Object.assign(T.en, {
+    'nav.screenshots': 'Screenshots',
+    'screens.title': 'Take a look inside the desktop app.',
+    'screens.lead': 'Actual desktop screens with sample shop data. Open any image for a closer look.',
+    'screens.pos': 'A clear workspace for checkout',
+    'screens.products': 'Your products and stock in one place',
+    'screens.dashboard': 'An overview of your shop',
+    'screens.close': 'Close screenshot',
+    'screens.open': 'Enlarge screenshot',
+  });
+  Object.assign(T.ar, {
+    'nav.screenshots': 'صور البرنامج',
+    'screens.title': 'تعرّف على برنامج نقطة مبيع من الداخل.',
+    'screens.lead': 'صور فعلية للبرنامج ببيانات متجر تجريبية. افتح أي صورة للاطلاع عليها بحجم أكبر.',
+    'screens.pos': 'مساحة واضحة لإتمام البيع',
+    'screens.products': 'منتجاتك ومخزونك في مكان واحد',
+    'screens.dashboard': 'نظرة عامة على متجرك',
+    'screens.close': 'إغلاق الصورة',
+    'screens.open': 'تكبير الصورة',
+  });
+  // Localize brand names throughout Arabic copy while preserving addresses.
+  for (const key of Object.keys(T.ar)) {
+    T.ar[key] = T.ar[key].replace(/\bCave Shops\b/g, 'متاجر كهف')
+      .replace(/\bCave POS\b/g, 'كهف نقطة مبيع')
+      .replace(/\bCave\b/g, 'كهف').replace(/\bPOS\b/g, 'نقطة مبيع');
+  }
+
   let fetchedVersion = null; // null = loading | false = unavailable | string = "1.2.3"
 
   /* ─────────────────────────────────────────────────────
@@ -581,6 +614,16 @@
 
     /* version label */
     renderVersionLabel();
+    document.querySelectorAll('[data-screenshot]').forEach(image => {
+      image.src = `assets/screenshots/${image.dataset.screenshot}-${lang}.png`;
+    });
+    document.querySelectorAll('[data-i18n-label]').forEach(element => {
+      element.setAttribute('aria-label', t[element.dataset.i18nLabel]);
+    });
+    document.querySelectorAll('.screenshot-open').forEach(button => {
+      button.setAttribute('aria-label', `${t['screens.open']}: ${button.querySelector('img').alt}`);
+    });
+    if (screenshotDialog?.open) updateScreenshot();
 
     /* lang toggle label: show the OTHER language name */
     const btn = document.getElementById('lang-toggle');
@@ -595,9 +638,12 @@
     if (!button) return;
     const ar = document.documentElement.lang === 'ar';
     const dark = document.documentElement.dataset.theme === 'dark';
-    button.textContent = dark ? (ar ? 'فاتح' : 'Light') : (ar ? 'داكن' : 'Dark');
+    button.innerHTML = dark
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z"/></svg>';
     button.setAttribute('aria-label', dark ? (ar ? 'التبديل إلى المظهر الفاتح' : 'Switch to light theme') : (ar ? 'التبديل إلى المظهر الداكن' : 'Switch to dark theme'));
     button.removeAttribute('aria-pressed');
+    button.title = button.getAttribute('aria-label');
   }
   const themeButton = document.getElementById('theme-toggle');
   if (themeButton) themeButton.addEventListener('click', () => {
@@ -610,6 +656,26 @@
   /* ─────────────────────────────────────────────────────
      Boot
   ───────────────────────────────────────────────────── */
+  const screenshotDialog = document.getElementById('screenshot-dialog');
+  let selectedScreenshot = null;
+  function updateScreenshot() {
+    if (!selectedScreenshot || !screenshotDialog) return;
+    const image = screenshotDialog.querySelector('img');
+    image.src = selectedScreenshot.src;
+    image.alt = selectedScreenshot.alt;
+    screenshotDialog.querySelector('figcaption').textContent = selectedScreenshot.alt;
+  }
+  document.querySelectorAll('.screenshot-open').forEach(button => {
+    button.addEventListener('click', () => {
+      selectedScreenshot = button.querySelector('img');
+      updateScreenshot();
+      screenshotDialog.showModal();
+    });
+  });
+  screenshotDialog?.querySelector('.screenshot-close').addEventListener('click', () => screenshotDialog.close());
+  screenshotDialog?.addEventListener('click', event => {
+    if (event.target === screenshotDialog) screenshotDialog.close();
+  });
   applyLang(document.documentElement.lang);
   renderThemeButton();
 

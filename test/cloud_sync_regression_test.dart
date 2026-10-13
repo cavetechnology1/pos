@@ -1,0 +1,653 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/utils/firestore_value.dart';
+
+class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  _Paths(this.path);
+  final String path;
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+}
+
+class _Cloud extends CloudSyncService {
+  @override
+  Future<bool> isSyncEnabled() async => true;
+  @override
+  Future<void> verifySyncClock() async {}
+}
+
+class _RecoveredUpload extends _Cloud {
+  int attempts = 0;
+  @override
+  Future<CloudSyncResult> pushAllLocalProductEdits({
+    SyncProgressCallback? onProgress,
+  }) async {
+    return CloudSyncResult(
+      success: ++attempts > 1,
+      error: attempts == 1 ? 'SYNC_INCOMPLETE' : null,
+    );
+  }
+}
+
+Map<String, Object?> _doc(
+  String collection,
+  String id,
+  Map<String, Object?> fields,
+) => {
+  'document': {
+    'name': 'projects/test/databases/(default)/documents/$collection/$id',
+    'fields': encodeFirestoreFields(fields),
+  },
+};
+
+void main() {
+  late Directory temp;
+  late _Cloud cloud;
+  late Map<String, List<Map<String, Object?>>> docs;
+  late List<String> queries;
+  Map<String, Object?> currencyConfig = {};
+  List<Map<String, Object?>> globalCurrencies = [];
+  Map<String, Object?> shopSettings = {};
+  String? failing;
+  Completer<void>? productGate;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('cave_sync_regression_');
+    PathProviderPlatform.instance = _Paths(temp.path);
+    await AppDatabase.instance.init();
+    final prefs = PreferencesService();
+    await prefs.ensureTable();
+    await prefs.setString('cloud_sync_shop_id', 's1');
+    await prefs.setString('cloud_sync_id_token', 'token');
+    await prefs.setString(
+      'cloud_sync_token_expiry',
+      DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
+    );
+    cloud = _Cloud();
+    queries = [];
+    failing = null;
+    productGate = null;
+    currencyConfig = {};
+    globalCurrencies = [];
+    shopSettings = {};
+    docs = {
+      'currencies': [
+        _doc('currencies', 'usd', {
+          'code': 'USD',
+          'isActive': true,
+          'isBase': true,
+          'exchangeRate': 1.0,
+        }),
+        // Still referenced by existing products, despite being inactive.
+        _doc('currencies', 'lbp', {
+          'code': 'LBP',
+          'isActive': false,
+          'isBase': false,
+          'exchangeRate': 89500.0,
+        }),
+      ],
+      'categories': [
+        _doc('categories', 'c1', {'name': 'Tobacco'}),
+      ],
+      'products': [
+        _doc('products', 'p1', {
+          'name': 'معسل تفاحتين',
+          'price': 7.0,
+          'currency': 'LBP',
+          'categoryId': 'c1',
+          'isAvailable': true,
+        }),
+      ],
+    };
+    // Imported data should not appear as edits waiting to upload.
+    await AppDatabase.instance.db.update('currencies', {
+      'sync_status': 'synced',
+    });
+  });
+
+  tearDown(() async {
+    CloudSyncService.activity.value = const CloudSyncActivity();
+    await AppDatabase.instance.close();
+    await temp.delete(recursive: true);
+  });
+
+  MockClient client() => MockClient((request) async {
+    if (request.url.host == 'images.example.test') {
+      return http.Response('', 503);
+    }
+    if (request.method == 'GET' &&
+        request.url.path.endsWith('/globalCurrencies')) {
+      return http.Response(
+        jsonEncode({
+          'documents': [for (final row in globalCurrencies) row['document']],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (request.method == 'GET' && request.url.path.endsWith('/shops/s1')) {
+      return http.Response(
+        jsonEncode({
+          'fields': encodeFirestoreFields({
+            if (currencyConfig.isNotEmpty) 'currencyConfig': currencyConfig,
+            ...shopSettings,
+          }),
+        }),
+        200,
+      );
+    }
+    if (request.url.path.endsWith(':runQuery')) {
+      final query = (jsonDecode(request.body) as Map)['structuredQuery'] as Map;
+      final collection =
+          (query['from'] as List).first['collectionId'] as String;
+      queries.add(collection);
+      if (collection == 'products' && productGate != null) {
+        await productGate!.future;
+      }
+      if (collection == failing) return http.Response('{}', 503);
+      if (collection == 'currencies') {
+        // A single shop filter also retrieves inactive referenced currencies.
+        expect(query['where']['fieldFilter']['field']['fieldPath'], 'shopId');
+      }
+      return http.Response(
+        jsonEncode(
+          (docs[collection] ?? [])
+              .take((query['limit'] as int?) ?? (docs[collection]?.length ?? 0))
+              .toList(),
+        ),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (request.method == 'PATCH' || request.method == 'POST') {
+      return http.Response(jsonEncode({'name': 'documents/test'}), 200);
+    }
+    return http.Response(jsonEncode({'fields': {}}), 200);
+  });
+
+  test(
+    'shop settings pull explicit false and retain absent local options',
+    () async {
+      final prefs = PreferencesService();
+      await prefs.setBool('stock_validation_enabled', true);
+      await prefs.setBool('shift_feature_enabled', true);
+      shopSettings = {
+        'posSettings': {
+          'stockValidationEnabled': false,
+          'productCodeMode': 'optional',
+        },
+      };
+      final result = await http.runWithClient(
+        () => cloud.syncShopProfile(),
+        client,
+      );
+      expect(result.success, isTrue);
+      expect(await prefs.getBool('stock_validation_enabled'), isFalse);
+      expect(await prefs.getBool('shift_feature_enabled'), isTrue);
+      expect(await prefs.getString('product_code_mode'), 'optional');
+    },
+  );
+
+  test(
+    'a local edit during profile download survives the cloud response',
+    () async {
+      final result = await http.runWithClient(
+        () => cloud.syncShopProfile(),
+        () => MockClient((request) async {
+          await cloud.saveShopPosSetting('stockValidationEnabled', false);
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({
+                'posSettings': {'stockValidationEnabled': true},
+              }),
+            }),
+            200,
+          );
+        }),
+      );
+      expect(result.success, isTrue);
+      expect(
+        await PreferencesService().getBool('stock_validation_enabled'),
+        isFalse,
+      );
+      expect(await cloud.getTotalPendingCount(), 1);
+    },
+  );
+
+  test(
+    'offline settings remain pending on failure and masked upload retries',
+    () async {
+      await cloud.saveShopPosSetting('stockValidationEnabled', false);
+      final prefs = PreferencesService();
+      expect(await prefs.getBool('stock_validation_enabled'), isFalse);
+      expect(await cloud.getTotalPendingCount(), 1);
+      final failed = await http.runWithClient(
+        () => cloud.syncShopProfile(),
+        () => MockClient((_) async => http.Response('{}', 503)),
+      );
+      expect(failed.success, isFalse);
+      expect(await cloud.getTotalPendingCount(), 1);
+      final sent = await http.runWithClient(
+        () => cloud.pushPendingShopSettings(),
+        () => MockClient((request) async {
+          expect(request.method, 'PATCH');
+          expect(request.url.queryParametersAll['updateMask.fieldPaths'], [
+            'posSettings.stockValidationEnabled',
+          ]);
+          final fields =
+              (jsonDecode(request.body) as Map)['fields']
+                  as Map<String, dynamic>;
+          expect(decodeFirestoreFields(fields), {
+            'posSettings': {'stockValidationEnabled': false},
+          });
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(sent.success, isTrue);
+      expect(await cloud.getTotalPendingCount(), 0);
+    },
+  );
+
+  test(
+    'failed product images report incomplete sync while records still import',
+    () async {
+      final fields =
+          docs['products']!.single['document'] as Map<String, Object?>;
+      (fields['fields'] as Map<String, dynamic>)['imageUrl'] = {
+        'stringValue': 'https://images.example.test/product.png',
+      };
+      final result = await http.runWithClient(() => cloud.fullSync(), client);
+      expect(result.success, isFalse);
+      expect(result.failures['products'], contains('product image'));
+      expect(await AppDatabase.instance.db.query('products'), hasLength(1));
+      expect(await cloud.getSyncFailures(), isNotEmpty);
+      (fields['fields'] as Map<String, dynamic>).remove('imageUrl');
+      final retry = await http.runWithClient(() => cloud.fullSync(), client);
+      expect(retry.success, isTrue);
+      expect(await cloud.getSyncFailures(), isEmpty);
+    },
+  );
+
+  test(
+    'Full Sync imports currency and category dependencies before the LBP product',
+    () async {
+      final result = await http.runWithClient(() => cloud.fullSync(), client);
+      expect(
+        result.success,
+        isTrue,
+        reason: '${result.failures} ${result.error}',
+      );
+      expect(
+        queries.indexOf('currencies'),
+        lessThan(queries.indexOf('products')),
+      );
+      expect(
+        queries.indexOf('categories'),
+        lessThan(queries.indexOf('products')),
+      );
+      final products = await AppDatabase.instance.db.query('products');
+      expect(products.single['currency_code'], 'LBP');
+      expect(products.single['category_id'], isNotNull);
+      expect(await cloud.getTotalPendingCount(), 0);
+      expect(await cloud.getLastFullSync(), isNotNull);
+    },
+  );
+
+  test(
+    'standalone product sync fetches a missing currency before inserting',
+    () async {
+      final result = await http.runWithClient(
+        () => cloud.syncProductsFromCloud(),
+        client,
+      );
+      expect(result.success, isTrue);
+      expect(result.count, 1);
+      expect(
+        (await AppDatabase.instance.db.query(
+          'products',
+        )).single['currency_code'],
+        'LBP',
+      );
+    },
+  );
+
+  test(
+    'unknown currency reports an incomplete pull and imports other products',
+    () async {
+      docs['currencies'] = [];
+      docs['products']!.add(
+        _doc('products', 'p2', {
+          'name': 'Water',
+          'price': 1.0,
+          'currency': 'USD',
+          'isAvailable': true,
+        }),
+      );
+      final result = await http.runWithClient(
+        () => cloud.syncProductsFromCloud(),
+        client,
+      );
+      expect(result.success, isFalse);
+      expect(result.error, 'MISSING_CURRENCY:LBP');
+      expect(result.count, 1);
+      expect(
+        (await AppDatabase.instance.db.query('products')).single['name'],
+        'Water',
+      );
+      expect(await cloud.getLastProductSync(), isNull);
+    },
+  );
+
+  test(
+    'failed product pull is persisted and never reported as full success',
+    () async {
+      failing = 'products';
+      final result = await http.runWithClient(() => cloud.fullSync(), client);
+      expect(result.success, isFalse);
+      expect(result.failures.keys, contains('products'));
+      expect(result.pendingCount, 0); // Failed downloads must also be visible.
+      expect(await cloud.getLastFullSync(), isNull);
+      expect((await cloud.getSyncFailures()).keys, contains('products'));
+      expect(queries, contains('customers')); // Other operations still run.
+    },
+  );
+
+  test(
+    'overlapping manual and background sync share a run and progress',
+    () async {
+      productGate = Completer<void>();
+      await http.runWithClient(() async {
+        final first = cloud.fullSync();
+        while (!queries.contains('products')) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        final progress = <String>[];
+        final second = _Cloud().fullSync(
+          onStepProgress: (_, __, label) => progress.add(label),
+        );
+        expect(CloudSyncService.fullSyncRunning, isTrue);
+        productGate!.complete();
+        final results = await Future.wait([first, second]);
+        expect(results.every((result) => result.success), isTrue);
+        expect(queries.where((query) => query == 'products'), hasLength(1));
+        expect(progress, contains('products'));
+        expect(CloudSyncService.activity.value.running, isFalse);
+      }, client);
+    },
+  );
+  test(
+    'local product edits survive a failed upload followed by a pull',
+    () async {
+      await AppDatabase.instance.db.insert('products', {
+        'name': 'Local edit',
+        'sku': 'P1',
+        'barcode': '',
+        'sell_price': 12.0,
+        'currency_code': 'USD',
+        'cloud_id': 'p1',
+        'sync_status': 'pending',
+      });
+      final result = await http.runWithClient(
+        () => cloud.syncProductsFromCloud(),
+        client,
+      );
+      expect(result.success, isTrue);
+      final local = (await AppDatabase.instance.db.query('products')).single;
+      expect(local['name'], 'Local edit');
+      expect(local['sell_price'], 12.0);
+      expect(local['sync_status'], 'pending');
+    },
+  );
+
+  test('private cost upload failure keeps the product pending', () async {
+    await AppDatabase.instance.db.insert('products', {
+      'name': 'Water',
+      'sku': 'P1',
+      'barcode': '',
+      'sell_price': 1.0,
+      'currency_code': 'USD',
+      'cloud_id': 'p1',
+      'sync_status': 'pending',
+    });
+    final result = await http.runWithClient(
+      () => cloud.pushAllLocalProductEdits(),
+      () => MockClient(
+        (request) async => http.Response(
+          '{}',
+          request.url.path.contains('/productCosts/') ? 503 : 200,
+        ),
+      ),
+    );
+    expect(result.success, isFalse);
+    expect(await cloud.getTotalPendingCount(), 1);
+  });
+
+  test(
+    'a recovered upload in the same pass does not leave a false warning',
+    () async {
+      final result = await http.runWithClient(
+        () => _RecoveredUpload().fullSync(),
+        client,
+      );
+      expect(result.success, isTrue);
+      expect(result.failures, isEmpty);
+      expect(await cloud.getSyncFailures(), isEmpty);
+    },
+  );
+
+  test('a successful retry clears persisted download failures', () async {
+    failing = 'products';
+    await http.runWithClient(() => cloud.fullSync(), client);
+    failing = null;
+    final result = await http.runWithClient(() => cloud.fullSync(), client);
+    expect(result.success, isTrue);
+    expect(await cloud.getSyncFailures(), isEmpty);
+  });
+
+  test(
+    'till report sends diagnostics with a mask preserving other cloud fields',
+    () async {
+      await http.runWithClient(
+        () => cloud.reportTillSync(
+          tillId: 't1',
+          name: 'Till',
+          pendingCount: 0,
+          appVersion: '1.2.0+3',
+          deviceInfo: {'os': 'windows', 'timezoneOffsetMinutes': 180},
+        ),
+        () => MockClient((request) async {
+          final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
+          expect(
+            fields['deviceInfo']['mapValue']['fields']['os']['stringValue'],
+            'windows',
+          );
+          expect(fields['syncIncomplete']['booleanValue'], isFalse);
+          expect(
+            request.url.queryParametersAll['updateMask.fieldPaths'],
+            containsAll([
+              'deviceInfo',
+              'pendingCount',
+              'lastFullSyncAt',
+              'syncFailures',
+            ]),
+          );
+          return http.Response('{}', 200);
+        }),
+      );
+    },
+  );
+  test(
+    'product currencies automatically import from the global catalog',
+    () async {
+      docs['currencies'] = [];
+      currencyConfig = {
+        'baseCurrency': 'USD',
+        'activeCurrencies': ['USD'],
+      };
+      globalCurrencies = [
+        _doc('globalCurrencies', 'USD', {
+          'code': 'USD',
+          'defaultExchangeRate': 1,
+        }),
+        _doc('globalCurrencies', 'LBP', {
+          'code': 'LBP',
+          'name': 'Lebanese Pound',
+          'defaultExchangeRate': 89500,
+          'decimalPlaces': 0,
+          'symbolPosition': 'after',
+        }),
+      ];
+      final result = await http.runWithClient(() => cloud.fullSync(), client);
+      expect(result.success, isTrue, reason: '${result.failures}');
+      final lbp =
+          (await AppDatabase.instance.db.query(
+            'currencies',
+            where: 'code = ?',
+            whereArgs: ['LBP'],
+          )).single;
+      expect(lbp['rate_to_base'], 89500.0);
+      expect(lbp['decimal_places'], 0);
+      expect(lbp['sync_status'], 'synced');
+      expect(
+        (await AppDatabase.instance.db.query(
+          'products',
+        )).single['currency_code'],
+        'LBP',
+      );
+    },
+  );
+
+  test(
+    'shop custom currency rates take precedence over global and legacy defaults',
+    () async {
+      currencyConfig = {
+        'baseCurrency': 'USD',
+        'activeCurrencies': ['USD', 'LBP'],
+        'customRates': {'LBP': 90000.0},
+      };
+      globalCurrencies = [
+        _doc('globalCurrencies', 'LBP', {
+          'code': 'LBP',
+          'defaultExchangeRate': 89500,
+        }),
+      ];
+      final result = await http.runWithClient(
+        () => cloud.syncCurrenciesFromCloud(),
+        client,
+      );
+      expect(result.success, isTrue);
+      expect(
+        (await AppDatabase.instance.db.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: ['LBP'],
+        )).single['rate_to_base'],
+        90000.0,
+      );
+    },
+  );
+  test(
+    'the catalog imports all currencies but only selected codes appear at the till',
+    () async {
+      currencyConfig = {
+        'baseCurrency': 'USD',
+        'activeCurrencies': ['USD'],
+      };
+      globalCurrencies = [
+        _doc('globalCurrencies', 'USD', {
+          'code': 'USD',
+          'defaultExchangeRate': 1,
+        }),
+        _doc('globalCurrencies', 'LBP', {
+          'code': 'LBP',
+          'defaultExchangeRate': 89500,
+        }),
+        _doc('globalCurrencies', 'EUR', {
+          'code': 'EUR',
+          'defaultExchangeRate': 0.92,
+        }),
+      ];
+      await http.runWithClient(() => cloud.syncCurrenciesFromCloud(), client);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(
+        (await container.read(
+          currencyListProvider.future,
+        )).map((currency) => currency.code),
+        containsAll(['USD', 'LBP', 'EUR']),
+      );
+      expect(
+        (await container.read(
+          activeCurrencyListProvider.future,
+        )).map((currency) => currency.code),
+        ['USD'],
+      );
+      await PreferencesService().setString('pos_display_currency', 'EUR');
+      expect(await container.read(posDisplayCurrencyProvider.future), isNull);
+    },
+  );
+
+  test(
+    'orders older than the previous sync and beyond 200 still import when missing locally',
+    () async {
+      final old = DateTime.utc(2026, 1, 1);
+      docs['orders'] = [
+        for (var i = 0; i < 205; i++)
+          _doc('orders', 'o$i', {
+            'source': 'web',
+            'invoiceId': 'WEB$i',
+            'createdAt': old,
+            'updatedAt': old,
+            'status': 'completed',
+            'totalAmount': 1.0,
+            'subtotal': 1.0,
+            'paidAmount': 1.0,
+            'items': [],
+          }),
+      ];
+      await PreferencesService().setString(
+        'cloud_sync_last_order_sync',
+        DateTime.now().toIso8601String(),
+      );
+      final result = await http.runWithClient(
+        () => cloud.syncOrdersFromCloud(),
+        client,
+      );
+      expect(result.success, isTrue, reason: result.error);
+      expect(result.count, 205);
+      expect(await AppDatabase.instance.db.query('orders'), hasLength(205));
+    },
+  );
+
+  test('purchases beyond the old 200 row limit all import', () async {
+    docs['purchases'] = [
+      for (var i = 0; i < 205; i++)
+        _doc('purchases', 'p$i', {
+          'status': 'ordered',
+          'supplierName': 'Supplier',
+          'createdAt': DateTime.utc(2026, 1, 1),
+          'items': [],
+          'total': 0.0,
+        }),
+    ];
+    final result = await http.runWithClient(
+      () => cloud.syncPurchasesFromCloud(),
+      client,
+    );
+    expect(result.success, isTrue, reason: result.error);
+    expect(result.count, 205);
+    expect(await AppDatabase.instance.db.query('purchases'), hasLength(205));
+  });
+}

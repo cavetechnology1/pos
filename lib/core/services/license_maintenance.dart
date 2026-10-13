@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
+import 'package:cave_pos/core/services/connectivity_service.dart';
 
 /// Opportunistic, silent upkeep for a computer linked to a shop: confirms
 /// the date against the server and refreshes the shop's license (a plan
@@ -20,17 +21,34 @@ class LicenseMaintenance {
   final TrustedClock _clock;
   final CloudSyncService _cloud;
   Timer? _timer;
+  Timer? _initial;
+  Timer? _clockRetry;
+  StreamSubscription<bool>? _connectivitySub;
   bool _running = false;
 
   void start() {
     if (_timer != null) return;
-    Timer(const Duration(seconds: 20), () => unawaited(run()));
+    _initial = Timer(const Duration(seconds: 20), () => unawaited(run()));
     _timer = Timer.periodic(interval, (_) => unawaited(run()));
+    _clockRetry = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_clock.lastHealth.rollbackDetected &&
+          ConnectivityService.instance.lastKnownOnline) {
+        unawaited(run());
+      }
+    });
+    _connectivitySub = ConnectivityService.instance.onStatusChanged.listen((
+      online,
+    ) {
+      if (online) unawaited(run());
+    });
   }
 
   void stop() {
     _timer?.cancel();
+    _initial?.cancel();
     _timer = null;
+    _clockRetry?.cancel();
+    _connectivitySub?.cancel();
   }
 
   /// Returns true if the license was refreshed from the server.
@@ -40,10 +58,10 @@ class LicenseMaintenance {
     try {
       final email = await _cloud.getLinkedEmail();
       if (email == null || email.isEmpty) return false;
-      await _cloud.refreshRegistration();
       if (await _cloud.getLinkedShopId() == null) return false;
       final reachable = await _clock.verifyOnline();
       if (!reachable) return false;
+      await _cloud.refreshRegistration();
       return await _cloud.refreshShopLicense();
     } catch (e) {
       debugPrint('[LicenseMaintenance] $e');

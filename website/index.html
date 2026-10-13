@@ -72,13 +72,14 @@
         </a>
         <div class="nav-end">
           <nav aria-label="Main navigation">
+            <a href="/#screenshots" data-i18n="nav.screenshots">Screenshots</a>
             <a href="/#editions" data-i18n="nav.editions">Editions</a>
             <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
             <a href="/support"   data-i18n="nav.support">Support</a>
             <a href="/privacy"   data-i18n="nav.privacy">Privacy</a>
             <a href="/terms"     data-i18n="nav.terms">Terms</a>
           </nav>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark theme" aria-pressed="false">Dark</button>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z"/></svg></button>
           <button class="lang-toggle" id="lang-toggle" aria-label="Switch language / تغيير اللغة">العربية</button>
         </div>
       </div>
@@ -113,6 +114,23 @@
           </div>
         </aside>
       </section>
+
+      <section class="container section" id="screenshots" aria-labelledby="screenshots-title">
+        <div class="section-heading">
+          <p class="eyebrow" data-i18n="nav.screenshots">Screenshots</p>
+          <h2 id="screenshots-title" data-i18n="screens.title">Take a look inside the desktop app.</h2>
+          <p class="lead" data-i18n="screens.lead">Actual desktop screens with sample shop data. Open any image for a closer look.</p>
+        </div>
+        <div class="screenshot-grid">
+          <figure class="screenshot-card"><button class="screenshot-open" type="button" aria-haspopup="dialog" aria-label="Enlarge screenshot" data-i18n-label="screens.open"><img src="assets/screenshots/pos-en.png" data-screenshot="pos" alt="A clear workspace for checkout" data-i18n-alt="screens.pos" width="1440" height="900" loading="lazy" /></button><figcaption data-i18n="screens.pos">A clear workspace for checkout</figcaption></figure>
+          <figure class="screenshot-card"><button class="screenshot-open" type="button" aria-haspopup="dialog" aria-label="Enlarge screenshot" data-i18n-label="screens.open"><img src="assets/screenshots/products-en.png" data-screenshot="products" alt="Your products and stock in one place" data-i18n-alt="screens.products" width="1440" height="900" loading="lazy" /></button><figcaption data-i18n="screens.products">Your products and stock in one place</figcaption></figure>
+          <figure class="screenshot-card"><button class="screenshot-open" type="button" aria-haspopup="dialog" aria-label="Enlarge screenshot" data-i18n-label="screens.open"><img src="assets/screenshots/dashboard-en.png" data-screenshot="dashboard" alt="An overview of your shop" data-i18n-alt="screens.dashboard" width="1440" height="900" loading="lazy" /></button><figcaption data-i18n="screens.dashboard">An overview of your shop</figcaption></figure>
+        </div>
+      </section>
+      <dialog id="screenshot-dialog" aria-label="Screenshot" aria-labelledby="screenshot-caption">
+        <button class="screenshot-close" type="button" aria-label="Close screenshot" data-i18n-label="screens.close" autofocus><span aria-hidden="true">×</span></button>
+        <figure><img alt="" /><figcaption id="screenshot-caption"></figcaption></figure>
+      </dialog>
 
       <section class="container section" id="features">
         <div class="section-heading"><p class="eyebrow" data-i18n="index.tools_eyebrow">Everyday essentials</p><h2 data-i18n="index.tools_title">Everything you need at the till.</h2></div>
@@ -190,7 +208,7 @@
         <span class="muted">© <span class="js-year"></span> <span data-i18n="footer.rights">Cave. All rights reserved.</span></span>
         <div class="footer-links">
           <a href="https://cave.technology" target="_blank" rel="noopener noreferrer">cave.technology</a>
-          <a href="https://shops.cave.technology/">Cave Shops</a>
+          <a href="https://shops.cave.technology/" data-i18n="brand.shops">Cave Shops</a>
           <a href="/downloads" data-i18n="nav.downloads">Downloads</a>
           <a href="/support"   data-i18n="nav.support">Support</a>
           <a href="/privacy"   data-i18n="nav.privacy">Privacy</a>
