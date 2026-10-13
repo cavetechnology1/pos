@@ -39,6 +39,7 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
   bool _offline = false;
   String? _busy;
   Timer? _timer;
+  bool? _wasVisible;
   // The plan has order tracking and the owner hasn't turned it off: then
   // the customer confirms a delivery arrived.
   bool _trackingAllowed = false;
@@ -50,7 +51,23 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
     super.initState();
     _load();
     _loadTracking();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) _load();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_wasVisible == false && visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && TickerMode.valuesOf(context).enabled) {
+          _load();
+        }
+      });
+    }
+    _wasVisible = visible;
   }
 
   @override

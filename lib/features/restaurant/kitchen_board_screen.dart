@@ -39,6 +39,7 @@ class _KitchenBoardScreenState extends ConsumerState<KitchenBoardScreen> {
   final Set<String> _busy = {};
   Set<String>? _seen;
   Timer? _timer;
+  bool? _wasVisible;
   List<KitchenStation> _stations = const [];
   Map<String, String> _categoryOf = const {};
   String _station = 'all';
@@ -48,7 +49,23 @@ class _KitchenBoardScreenState extends ConsumerState<KitchenBoardScreen> {
     super.initState();
     _setup();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) _load();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_wasVisible == false && visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && TickerMode.valuesOf(context).enabled) {
+          _load();
+        }
+      });
+    }
+    _wasVisible = visible;
   }
 
   @override

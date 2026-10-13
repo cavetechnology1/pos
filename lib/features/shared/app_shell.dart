@@ -1,3 +1,4 @@
+import 'package:cave_pos/app/desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ class AppSidebar extends ConsumerStatefulWidget {
 
 class _AppSidebarState extends ConsumerState<AppSidebar> {
   bool _collapsedManually = false;
+  final _scroll = ScrollController();
   String _appVersion = 'v-';
 
   @override
@@ -43,6 +45,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -550,6 +553,8 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
           // ── Destinations, in sections ───────────────
           Expanded(
             child: SingleChildScrollView(
+              key: const PageStorageKey('app-sidebar-scroll'),
+              controller: _scroll,
               padding: EdgeInsets.symmetric(
                 horizontal: isExtended ? 8 : 10,
                 vertical: 4,
@@ -719,7 +724,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 
   void _navigateToRoute(BuildContext context, String route) {
     if (route != widget.currentRoute) {
-      Navigator.of(context).pushReplacementNamed(route);
+      navigateWorkspace(context, route);
     }
   }
 }
@@ -727,7 +732,13 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 /// Wraps a page body with the sidebar, global keyboard shortcuts,
 /// and the silent update notification banner.
 class AppShell extends ConsumerWidget {
-  const AppShell({super.key, required this.currentRoute, required this.body});
+  const AppShell({
+    super.key,
+    required this.currentRoute,
+    required this.body,
+    this.primary = false,
+  });
+  final bool primary;
   final String currentRoute;
   final Widget body;
 
@@ -735,7 +746,7 @@ class AppShell extends ConsumerWidget {
     if (route == currentRoute) return;
     final role = ref.read(currentUserProvider)?.role;
     if (!roleCanReachRoute(role, route)) return;
-    Navigator.of(context).pushReplacementNamed(route);
+    navigateWorkspace(context, route);
   }
 
   Future<void> _toggleFullscreen() async {
@@ -877,9 +888,11 @@ class AppShell extends ConsumerWidget {
       color: isOnline ? cs.secondaryContainer : cs.errorContainer,
       child: InkWell(
         onTap:
-            () => Navigator.of(
+            () => navigateWorkspace(
               context,
-            ).pushReplacementNamed(Routes.settings, arguments: 'cloudSync'),
+              Routes.settings,
+              arguments: 'cloudSync',
+            ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
@@ -917,9 +930,11 @@ class AppShell extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed:
-                () => Navigator.of(
+                () => navigateWorkspace(
                   context,
-                ).pushNamed(Routes.settings, arguments: 'backup'),
+                  Routes.settings,
+                  arguments: 'backup',
+                ),
             child: Text(AppLocalizations.of(context).tr('backup')),
           ),
         ],
@@ -974,9 +989,11 @@ class AppShell extends ConsumerWidget {
       color: bg,
       child: InkWell(
         onTap:
-            () => Navigator.of(
+            () => navigateWorkspace(
               context,
-            ).pushReplacementNamed(Routes.settings, arguments: 'subscription'),
+              Routes.settings,
+              arguments: 'subscription',
+            ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(
@@ -998,6 +1015,7 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!primary && WorkspaceScope.maybeOf(context) != null) return body;
     final t = AppLocalizations.of(context);
     final updateAsync = ref.watch(silentUpdateCheckProvider);
     final bannerDismissed = ref.watch(updateBannerDismissedProvider);

@@ -1,3 +1,4 @@
+import 'desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/features/shared/premium_feature.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,65 +69,68 @@ class Routes {
 }
 
 Route<dynamic> generateRoute(RouteSettings settings) {
+  if (workspaceRoutes.contains(settings.name)) {
+    return _page(DesktopWorkspace(initialSettings: settings));
+  }
+  return _page(buildRoutePage(settings));
+}
+
+Widget buildRoutePage(RouteSettings settings) {
   switch (settings.name) {
     case Routes.login:
-      return _page(const LoginScreen());
+      return (const LoginScreen());
     case Routes.dashboard:
-      return _page(const DashboardScreen());
+      return (const DashboardScreen());
     case Routes.products:
-      return _page(const ProductsScreen());
+      return (const ProductsScreen());
     case Routes.productForm:
       final productId = settings.arguments as int?;
-      return _page(ProductFormScreen(productId: productId));
+      return (ProductFormScreen(productId: productId));
     case Routes.customers:
-      return _page(const CustomersScreen());
+      return (const CustomersScreen());
     case Routes.customerForm:
       final customerId = settings.arguments as int?;
-      return _page(CustomerFormScreen(customerId: customerId));
+      return (CustomerFormScreen(customerId: customerId));
     case Routes.pos:
-      return _page(PosScreen(table: settings.arguments as String?));
+      return (PosScreen(table: settings.arguments as String?));
     case Routes.orderHistory:
-      return _page(const OrderHistoryScreen());
+      return (const OrderHistoryScreen());
     case Routes.dues:
-      return _page(const DueListScreen());
+      return (const DueListScreen());
     case Routes.analytics:
-      return _page(const AnalyticsScreen());
+      return (const AnalyticsScreen());
     case Routes.settings:
-      return _page(SettingsScreen(initialPage: settings.arguments as String?));
+      return (SettingsScreen(initialPage: settings.arguments as String?));
     case Routes.categories:
-      return _page(const CategoriesScreen());
+      return (const CategoriesScreen());
     case Routes.brands:
-      return _page(const BrandsScreen());
+      return (const BrandsScreen());
     case Routes.featuresGuide:
-      return _page(const HelpCenterScreen());
+      return (const HelpCenterScreen());
     case Routes.profit:
-      return _page(const ProfitScreen());
+      return (const ProfitScreen());
     case Routes.accounting:
-      return _page(const AccountingScreen());
+      return (const AccountingScreen());
     case Routes.expiry:
-      return _page(const ExpiryScreen());
+      return (const ExpiryScreen());
     case Routes.expenses:
-      return _page(const ExpensesScreen());
+      return (const ExpensesScreen());
     case Routes.dailySummary:
-      return _page(const DailySummaryScreen());
+      return (const DailySummaryScreen());
     case Routes.purchases:
-      return _page(
-        PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?),
-      );
+      return PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?);
     case Routes.restock:
-      return _page(const RestockScreen());
+      return (const RestockScreen());
     case Routes.tables:
-      return _page(const TablesScreen());
+      return (const TablesScreen());
     case Routes.kitchen:
-      return _page(
-        const PremiumFeature(
-          feature: 'TABLE_ORDERING',
-          route: Routes.kitchen,
-          child: KitchenBoardScreen(),
-        ),
+      return const PremiumFeature(
+        feature: 'TABLE_ORDERING',
+        route: Routes.kitchen,
+        child: KitchenBoardScreen(),
       );
     default:
-      return _page(const DashboardScreen());
+      return (const DashboardScreen());
   }
 }
 

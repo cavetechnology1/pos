@@ -1,3 +1,4 @@
+import 'package:cave_pos/features/shared/setting_help.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -273,6 +274,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         textAlign: ltrValueAlign(context),
                         decoration: InputDecoration(
                           labelText: t.tr('sku'),
+                          suffixIcon: const SettingHelpButton(topic: 'sku'),
                           hintText: skuRequired ? null : t.tr('optional'),
                         ),
                         validator:
@@ -291,7 +293,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                       textAlign: ltrValueAlign(context),
                       decoration: InputDecoration(
                         labelText: t.tr('barcode'),
-                        suffixIcon:
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SettingHelpButton(topic: 'barcode'),
                             _isGenerating
                                 ? const Padding(
                                   padding: EdgeInsets.all(12),
@@ -311,6 +316,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                   tooltip: t.tr('generateBarcode'),
                                   onPressed: _generateBarcode,
                                 ),
+                          ],
+                        ),
                       ),
                     ),
                     if (_barcodeCtrl.text.isNotEmpty) ...[
@@ -355,6 +362,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             controller: _costPriceCtrl,
                             decoration: InputDecoration(
                               labelText: t.tr('costPrice'),
+                              suffixIcon: const SettingHelpButton(
+                                topic: 'cost',
+                              ),
                             ),
                             keyboardType: TextInputType.number,
                           ),
@@ -370,6 +380,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                                           .tr('pricePerUnit')
                                           .replaceAll('{unit}', _unit)
                                       : t.tr('sellPrice'),
+                              suffixIcon: const SettingHelpButton(
+                                topic: 'price',
+                              ),
                             ),
                             keyboardType: TextInputType.number,
                             validator:
@@ -441,6 +454,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             controller: _lowStockCtrl,
                             decoration: InputDecoration(
                               labelText: t.tr('lowStockThreshold'),
+                              suffixIcon: const SettingHelpButton(
+                                topic: 'stock',
+                              ),
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,

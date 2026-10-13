@@ -34,12 +34,30 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   String? _busyOrder;
   final _localCtrl = TextEditingController();
   Timer? _timer;
+  bool? _wasVisible;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _loadQr());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) _loadQr();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_wasVisible == false && visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && TickerMode.valuesOf(context).enabled) {
+          _load();
+          _loadQr();
+        }
+      });
+    }
+    _wasVisible = visible;
   }
 
   @override

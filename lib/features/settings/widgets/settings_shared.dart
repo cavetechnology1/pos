@@ -1,3 +1,4 @@
+import 'package:cave_pos/features/shared/setting_help.dart';
 import 'package:flutter/material.dart';
 
 const kSettingsPagePadding = EdgeInsets.all(24);
@@ -25,6 +26,7 @@ class SettingsSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final helpTopic = SettingHelpButton.topicForTitle(context, title);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -50,6 +52,7 @@ class SettingsSectionCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (helpTopic != null) SettingHelpButton(topic: helpTopic),
                   if (trailing != null) trailing!,
                 ],
               ),
