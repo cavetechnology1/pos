@@ -149,7 +149,7 @@ void main() {
     expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     // Lands on the first page it's allowed to see, not a blank screen.
-    expect(find.text('Shop details'), findsWidgets);
+    expect(find.text('Local Shop Details'), findsWidgets);
     // Connecting the shop to a Cave account is the owner's call.
     expect(find.text('Go to Account'), findsNothing);
   });

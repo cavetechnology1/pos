@@ -183,7 +183,7 @@ bQIDAQAB
   static const Map<String, int?> registeredFreeLimits = {
     'products': 0,
     'customers': 0,
-    'cashiers': 0,
+    'cashiers': 3,
     'categories': 0,
     'brands': 0,
   };
@@ -364,5 +364,17 @@ Map<String, int?> effectiveLocalLimits(
       registered || status.license != null
           ? LicenseService.registeredFreeLimits
           : LicenseService.freeTierLimits;
-  return baseline;
+  final limits = {...baseline};
+  final license = status.license;
+  // Products/customers remain unlimited after registration. Additional
+  // employees require a usable signed plan with an explicit allowance.
+  if (license != null &&
+      !status.softLocked &&
+      license.limits.containsKey('cashiers')) {
+    final paid = license.limits['cashiers'];
+    final free = baseline['cashiers']!;
+    limits['cashiers'] =
+        paid == null || paid <= 0 ? 0 : (paid > free ? paid : free);
+  }
+  return limits;
 }

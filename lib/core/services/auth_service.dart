@@ -9,6 +9,9 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 
 class AuthService {
+  AuthService({LicenseService? license})
+    : _license = license ?? LicenseService();
+  final LicenseService _license;
   final _db = AppDatabase.instance;
 
   String _privateCredential() =>
@@ -407,9 +410,24 @@ class AuthService {
     return rows.map(UserEntity.fromMap).toList();
   }
 
-  Future<void> _checkCashierCapacity(DatabaseExecutor db, int? limit) async {
+  Future<void> _checkCashierCapacity(
+    DatabaseExecutor db,
+    int? limit, {
+    bool addingOwner = false,
+  }) async {
+    final owners = await db.query(
+      'users',
+      columns: ['id'],
+      where: "is_active = 1 AND role = 'owner'",
+      orderBy: 'id',
+      limit: 1,
+    );
+    if (addingOwner && owners.isEmpty) return;
+    // Only the main local owner is separate from the employee allowance.
+    // Giving another employee the Owner role must not bypass the limit.
     final rows = await db.rawQuery(
-      "SELECT COUNT(*) AS c FROM users WHERE is_active = 1 AND role != 'owner'",
+      'SELECT COUNT(*) AS c FROM users WHERE is_active = 1 AND id != ?',
+      [owners.firstOrNull?['id'] ?? -1],
     );
     if (!limitAllowsCreation(limit, rows.first['c'] as int)) {
       throw StateError('CASHIER_LIMIT_REACHED');
@@ -422,7 +440,7 @@ class AuthService {
     required String role,
     required String password,
   }) async {
-    final limit = (await LicenseService().localLimits())['cashiers'];
+    final limit = (await _license.localLimits())['cashiers'];
     if (password.isEmpty && await localSignInMode() == 'password') {
       throw ArgumentError('A local password is required in Password mode.');
     }
@@ -430,7 +448,7 @@ class AuthService {
       password.isEmpty ? _privateCredential() : password,
     );
     await _db.db.transaction((txn) async {
-      if (role != 'owner') await _checkCashierCapacity(txn, limit);
+      await _checkCashierCapacity(txn, limit, addingOwner: role == 'owner');
       await txn.insert('users', {
         'username': username,
         'display_name': displayName,
@@ -448,7 +466,7 @@ class AuthService {
     String? role,
     bool? isActive,
   }) async {
-    final limit = (await LicenseService().localLimits())['cashiers'];
+    final limit = (await _license.localLimits())['cashiers'];
     await _db.db.transaction((txn) async {
       final existing = await txn.query(
         'users',
@@ -459,9 +477,12 @@ class AuthService {
       if (existing.isNotEmpty) {
         final before = existing.first;
         final willBeActive = isActive ?? before['is_active'] == 1;
-        final wasStaff = before['is_active'] == 1 && before['role'] != 'owner';
-        if (willBeActive && (role ?? before['role']) != 'owner' && !wasStaff) {
-          await _checkCashierCapacity(txn, limit);
+        if (willBeActive && before['is_active'] != 1) {
+          await _checkCashierCapacity(
+            txn,
+            limit,
+            addingOwner: (role ?? before['role']) == 'owner',
+          );
         }
       }
       final map = <String, Object?>{

@@ -147,6 +147,10 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final currentUser = ref.watch(currentUserProvider);
     final email = ref.watch(cloudSyncLinkedEmailProvider).valueOrNull;
     final signedIn = email != null && email.isNotEmpty;
+    final capacity = ref.watch(localCapacityProvider).valueOrNull;
+    final limit = capacity?['cashiers'];
+    final activeEmployees =
+        _users.where((user) => user.isActive && user.id != _mainOwnerId).length;
     final canOpenAccount = roleCan(
       currentUser?.role,
       Permission.manageAccountAndCloud,
@@ -161,7 +165,20 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
           SettingsSectionCard(
             icon: Icons.group_outlined,
             title: t.tr('usersAndRoles'),
-            subtitle: t.tr('usersIntro'),
+            subtitle: [
+              t.tr('usersIntro'),
+              if (capacity != null)
+                t
+                    .tr(
+                      limit == null || limit <= 0
+                          ? 'employeeAllowanceUnlimited'
+                          : 'employeeAllowance',
+                    )
+                    .replaceAll('{used}', '$activeEmployees')
+                    .replaceAll('{limit}', '$limit'),
+              if (limit != null && limit > 0 && limit <= 3)
+                t.tr('employeeFreeAllowanceBody'),
+            ].join('\n'),
             trailing: FilledButton.icon(
               onPressed: () => _edit(),
               icon: const Icon(Icons.person_add_alt_1, size: 18),

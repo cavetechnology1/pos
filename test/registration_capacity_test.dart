@@ -58,13 +58,81 @@ void main() {
     expect(limitAllowsCreation(limits['products'], 2000), isTrue);
   });
   test(
-    'Guest has caps while registration unlocks unlimited local customers and cashiers',
+    'Guest has caps while registration unlocks unlimited catalogs and three employees',
     () {
       final status = evaluateLicense(null, ClockHealth.ok(DateTime.utc(2026)));
       expect(effectiveLocalLimits(status, registered: false)['customers'], 100);
       expect(effectiveLocalLimits(status, registered: true)['customers'], 0);
       expect(effectiveLocalLimits(status, registered: false)['cashiers'], 1);
-      expect(effectiveLocalLimits(status, registered: true)['cashiers'], 0);
+      expect(effectiveLocalLimits(status, registered: true)['cashiers'], 3);
+    },
+  );
+  test(
+    'paid employee allowances apply only while the signed license is usable',
+    () {
+      final now = DateTime.utc(2026, 10, 13);
+      LicenseStatus plan({
+        int? employees = 10,
+        int days = 30,
+        bool configured = true,
+      }) => evaluateLicense(
+        LicensePayload(
+          licenseId: 'paid',
+          planId: 'growth',
+          planName: 'Growth',
+          tier: 'common',
+          limits: {'products': 5000, if (configured) 'cashiers': employees},
+          expiresAt: now.add(Duration(days: days)),
+          issuedAt: now,
+        ),
+        ClockHealth.ok(now),
+      );
+      expect(effectiveLocalLimits(plan(), registered: true)['cashiers'], 10);
+      expect(
+        effectiveLocalLimits(plan(days: 1), registered: true)['cashiers'],
+        10,
+      );
+      expect(
+        effectiveLocalLimits(plan(days: -2), registered: true)['cashiers'],
+        10,
+      );
+      expect(
+        effectiveLocalLimits(plan(days: -8), registered: true)['cashiers'],
+        3,
+      );
+      expect(
+        effectiveLocalLimits(plan(days: -8), registered: false)['cashiers'],
+        3,
+      );
+      expect(
+        effectiveLocalLimits(
+          plan(employees: null),
+          registered: true,
+        )['cashiers'],
+        0,
+      );
+      expect(
+        effectiveLocalLimits(plan(employees: 0), registered: true)['cashiers'],
+        0,
+      );
+      expect(
+        effectiveLocalLimits(plan(employees: 1), registered: true)['cashiers'],
+        3,
+      );
+      expect(
+        effectiveLocalLimits(
+          plan(configured: false),
+          registered: true,
+        )['cashiers'],
+        3,
+      );
+      expect(effectiveLocalLimits(plan(), registered: true)['products'], 0);
+      final locked = LicenseStatus(
+        state: LicenseState.clockVerifyRequired,
+        license: plan().license,
+        clock: ClockHealth.ok(now),
+      );
+      expect(effectiveLocalLimits(locked, registered: true)['cashiers'], 3);
     },
   );
 }
