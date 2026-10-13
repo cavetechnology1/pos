@@ -42,6 +42,29 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test(
+    'password sign-in uses the selected employee ID and preserves attribution',
+    () async {
+      final owner = (await auth.mainOwner())!;
+      await auth.createUser(
+        username: 'cashier',
+        displayName: 'Rita',
+        role: 'cashier',
+        password: 'correct-horse-1',
+      );
+      final employee = (await auth.listUsers()).firstWhere(
+        (user) => user.role == 'cashier',
+      );
+      final session = await auth.loginById(employee.id, 'correct-horse-1');
+      expect(session?.id, employee.id);
+      expect(session?.id, isNot(owner.id));
+      expect(session?.username, 'cashier');
+      expect(await auth.loginById(employee.id, 'wrong-password'), isNull);
+      await auth.updateUser(employee.id, isActive: false);
+      expect(await auth.loginById(employee.id, 'correct-horse-1'), isNull);
+    },
+  );
+
   test('the first owner is the main owner, even with more owners', () async {
     await auth.createUser(
       username: 'sami',

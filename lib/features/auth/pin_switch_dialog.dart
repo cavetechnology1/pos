@@ -147,35 +147,36 @@ class _PinSwitchDialogState extends ConsumerState<PinSwitchDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final u in users)
-                          ChoiceChip(
-                            avatar: CircleAvatar(
-                              child: Text(
-                                u.displayName.isEmpty
-                                    ? '?'
-                                    : u.displayName.characters.first
-                                        .toUpperCase(),
+                    if (users.length > 1)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final u in users)
+                            ChoiceChip(
+                              avatar: CircleAvatar(
+                                child: Text(
+                                  u.displayName.isEmpty
+                                      ? '?'
+                                      : u.displayName.characters.first
+                                          .toUpperCase(),
+                                ),
                               ),
+                              label: Text(
+                                '${u.displayName} · ${roleLabel(t, u.role)}',
+                              ),
+                              selected: _selected?.id == u.id,
+                              onSelected: (_) {
+                                setState(() {
+                                  _selected = u;
+                                  _error = null;
+                                  _pin.clear();
+                                });
+                                _focus.requestFocus();
+                              },
                             ),
-                            label: Text(
-                              '${u.displayName} · ${roleLabel(t, u.role)}',
-                            ),
-                            selected: _selected?.id == u.id,
-                            onSelected: (_) {
-                              setState(() {
-                                _selected = u;
-                                _error = null;
-                                _pin.clear();
-                              });
-                              _focus.requestFocus();
-                            },
-                          ),
-                      ],
-                    ),
+                        ],
+                      ),
                     if (_open) ...[
                       const SizedBox(height: 12),
                       Text(t.tr('localOpenSelectionBody')),

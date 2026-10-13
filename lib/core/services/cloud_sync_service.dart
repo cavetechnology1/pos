@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:uuid/uuid.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show ConflictAlgorithm;
 import 'package:cave_pos/core/utils/cloud_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -796,8 +797,9 @@ class CloudSyncService {
   /// react to the returned status, the actual sign-in is already done by
   /// the time 'completed' comes back.
   Future<({String status, String? error})> pollDevicePairing(
-    String code,
-  ) async {
+    String code, {
+    bool Function()? shouldAccept,
+  }) async {
     try {
       final res = await _post(
         Uri.parse('$_functionsBase/checkDevicePairingStatus'),
@@ -824,12 +826,19 @@ class CloudSyncService {
       if (customToken == null) {
         return (status: 'error', error: 'No token returned.');
       }
-      final signedIn = await _redeemCustomToken(customToken);
+      if (shouldAccept?.call() == false) {
+        return (status: 'cancelled', error: null);
+      }
+      final signedIn = await _redeemCustomToken(
+        customToken,
+        shouldAccept: shouldAccept,
+      );
       if (!signedIn) {
+        if (shouldAccept?.call() == false) {
+          return (status: 'cancelled', error: null);
+        }
         return (status: 'error', error: 'Could not complete sign-in.');
       }
-      await ensureUserProfile();
-      await refreshRegistration();
       return (status: 'completed', error: null);
     } catch (e) {
       debugPrint('[CloudSync] pollDevicePairing: error $e');
@@ -843,7 +852,10 @@ class CloudSyncService {
   /// from here on this is just another way of populating the same
   /// _kEmail/_kIdToken/_kRefreshToken/_kTokenExpiry identity the rest of
   /// this file already reads.
-  Future<bool> _redeemCustomToken(String customToken) async {
+  Future<bool> _redeemCustomToken(
+    String customToken, {
+    bool Function()? shouldAccept,
+  }) async {
     try {
       final res = await _post(
         Uri.parse(
@@ -865,13 +877,6 @@ class CloudSyncService {
           int.tryParse(body['expiresIn'] as String? ?? '3600') ?? 3600;
       if (idToken == null || refreshToken == null) return false;
 
-      await _prefs.setString(_kIdToken, idToken);
-      await _prefs.setString(_kRefreshToken, refreshToken);
-      await _prefs.setString(
-        _kTokenExpiry,
-        DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
-      );
-
       final lookupRes = await _post(
         Uri.parse(
           'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
@@ -886,11 +891,33 @@ class CloudSyncService {
             (users != null && users.isNotEmpty)
                 ? (users.first as Map<String, dynamic>)['email'] as String?
                 : null;
-        if (email != null) {
-          await _prefs.setString(_kEmail, email);
-        }
+        if (email == null || shouldAccept?.call() == false) return false;
+        var stored = false;
+        await AppDatabase.instance.db.transaction((txn) async {
+          if (shouldAccept?.call() == false) return;
+          for (final entry
+              in {
+                _kIdToken: idToken,
+                _kRefreshToken: refreshToken,
+                _kTokenExpiry:
+                    DateTime.now()
+                        .add(Duration(seconds: expiresIn))
+                        .toIso8601String(),
+                _kEmail: email,
+              }.entries) {
+            await txn.insert('app_settings', {
+              'key': entry.key,
+              'value': entry.value,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          if (shouldAccept?.call() == false) {
+            throw StateError('DEVICE_PAIRING_CANCELLED');
+          }
+          stored = true;
+        });
+        return stored;
       }
-      return true;
+      return false;
     } catch (e) {
       debugPrint('[CloudSync] _redeemCustomToken: error $e');
       return false;

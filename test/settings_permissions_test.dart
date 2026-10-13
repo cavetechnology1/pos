@@ -114,7 +114,7 @@ void main() {
     for (final label in [
       'Shop',
       'Currencies',
-      'Local Users & Roles',
+      'Local Employees',
       'Hardware',
       'Language',
       'Security & Access',
@@ -146,7 +146,7 @@ void main() {
     expect(find.text('Hardware'), findsOneWidget);
     expect(find.text('Subscription'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
-    expect(find.text('Local Users & Roles'), findsNothing);
+    expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     // Lands on the first page it's allowed to see, not a blank screen.
     expect(find.text('Shop details'), findsWidgets);
@@ -164,7 +164,7 @@ void main() {
     expect(find.text('Subscription'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Shop'), findsNothing);
-    expect(find.text('Local Users & Roles'), findsNothing);
+    expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     expect(find.text('Language'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);

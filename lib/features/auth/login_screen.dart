@@ -20,13 +20,17 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameCtrl = TextEditingController();
+  List<UserEntity> _employees = [];
+  UserEntity? _selectedEmployee;
   final _passwordCtrl = TextEditingController();
   bool _loading = false;
   bool _checkingBypass = true;
   bool _setupRequired = false;
   String? _error;
   String _appVersion = 'v-';
+  String _signInMode = 'password';
+  static int _failures = 0;
+  static DateTime? _lockedUntil;
 
   @override
   void initState() {
@@ -104,12 +108,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
 
     if (!bypass) {
-      setState(() => _checkingBypass = false);
-      if (mode == 'pin') {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) showPinSwitch(context, ref);
-        });
-      }
+      final employees =
+          (await ref.read(authServiceProvider).listUsers())
+              .where((user) => user.isActive && (mode != 'pin' || user.hasPin))
+              .toList();
+      if (!mounted) return;
+      setState(() {
+        _signInMode = mode;
+        _employees = employees;
+        if (employees.length == 1) _selectedEmployee = employees.single;
+        _checkingBypass = false;
+      });
       return;
     }
 
@@ -408,32 +417,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
-    _usernameCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_lockedUntil != null && DateTime.now().isBefore(_lockedUntil!)) {
+      setState(() => _error = AppLocalizations.of(context).tr('pinLocked'));
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
 
     final authService = ref.read(authServiceProvider);
-    final session = await authService.login(
-      _usernameCtrl.text.trim(),
-      _passwordCtrl.text,
-    );
+    final employee = _selectedEmployee;
+    if (employee == null) {
+      setState(() => _loading = false);
+      return;
+    }
+    final session =
+        _signInMode == 'pin'
+            ? await authService.loginWithPin(employee.id, _passwordCtrl.text)
+            : await authService.loginById(employee.id, _passwordCtrl.text);
 
     if (!mounted) return;
 
     if (session == null) {
+      if (++_failures >= 5) {
+        _failures = 0;
+        _lockedUntil = DateTime.now().add(const Duration(seconds: 30));
+      }
       setState(() {
         _loading = false;
         _error = AppLocalizations.of(context).tr('loginError');
       });
     } else {
+      _failures = 0;
+      _lockedUntil = null;
       ref.read(currentUserProvider.notifier).state = session;
       Navigator.of(
         context,
@@ -511,27 +534,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ?.copyWith(color: cs.primary),
                               ),
                               const SizedBox(height: 24),
-                              TextFormField(
-                                controller: _usernameCtrl,
-                                decoration: InputDecoration(
-                                  labelText: t.tr('username'),
-                                  prefixIcon: const Icon(Icons.person),
+                              if (_employees.length > 1) ...[
+                                Text(t.tr('localSelectUser')),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final employee in _employees)
+                                      ChoiceChip(
+                                        label: Text(employee.displayName),
+                                        selected:
+                                            _selectedEmployee?.id ==
+                                            employee.id,
+                                        onSelected:
+                                            _loading
+                                                ? null
+                                                : (_) => setState(() {
+                                                  _selectedEmployee = employee;
+                                                  _passwordCtrl.clear();
+                                                  _error = null;
+                                                }),
+                                      ),
+                                  ],
                                 ),
-                                textInputAction: TextInputAction.next,
-                                validator:
-                                    (v) =>
-                                        v == null || v.isEmpty
-                                            ? t.tr('requiredField')
-                                            : null,
-                              ),
-                              const SizedBox(height: 16),
+                                const SizedBox(height: 16),
+                              ],
                               TextFormField(
                                 controller: _passwordCtrl,
                                 decoration: InputDecoration(
-                                  labelText: t.tr('password'),
+                                  labelText: t.tr(
+                                    _signInMode == 'pin'
+                                        ? 'localPin'
+                                        : 'password',
+                                  ),
                                   prefixIcon: const Icon(Icons.lock),
                                 ),
                                 obscureText: true,
+                                autofocus: _employees.length == 1,
+                                keyboardType:
+                                    _signInMode == 'pin'
+                                        ? TextInputType.number
+                                        : TextInputType.text,
+                                inputFormatters:
+                                    _signInMode == 'pin'
+                                        ? [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                          LengthLimitingTextInputFormatter(6),
+                                        ]
+                                        : null,
                                 textInputAction: TextInputAction.done,
                                 onFieldSubmitted: (_) => _login(),
                                 validator:
@@ -554,7 +605,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 width: double.infinity,
                                 height: 48,
                                 child: FilledButton(
-                                  onPressed: _loading ? null : _login,
+                                  onPressed:
+                                      _loading || _selectedEmployee == null
+                                          ? null
+                                          : _login,
                                   child:
                                       _loading
                                           ? const SizedBox(

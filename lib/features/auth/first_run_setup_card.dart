@@ -22,7 +22,7 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _shopCtrl = TextEditingController();
-  final _usernameCtrl = TextEditingController();
+
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   String _signInMode = 'password';
@@ -36,7 +36,7 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
     _pinCtrl.dispose();
     _nameCtrl.dispose();
     _shopCtrl.dispose();
-    _usernameCtrl.dispose();
+
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
     super.dispose();
@@ -54,7 +54,7 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
           .read(authServiceProvider)
           .completeFirstRunSetup(
             displayName: _nameCtrl.text,
-            username: _usernameCtrl.text,
+            username: 'local-owner',
             password: _passwordCtrl.text,
             shopName: _shopCtrl.text,
             signInMode: _signInMode,
@@ -163,32 +163,35 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 24),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _signInMode,
-                decoration: InputDecoration(labelText: t.tr('localSignInMode')),
-                items: [
-                  for (final mode in ['open', 'pin', 'password'])
-                    DropdownMenuItem(
-                      value: mode,
-                      child: Text(
-                        t.tr(
-                          {
-                            'open': 'localOpenMode',
-                            'pin': 'localPinMode',
-                            'password': 'localPasswordMode',
-                          }[mode]!,
-                        ),
-                      ),
-                    ),
-                ],
-                onChanged:
-                    (mode) => setState(() {
+              RadioGroup<String>(
+                groupValue: _signInMode,
+                onChanged: (mode) {
+                  if (!_saving) {
+                    setState(() {
                       _signInMode = mode!;
                       _passwordCtrl.clear();
                       _confirmCtrl.clear();
                       _pinCtrl.clear();
-                    }),
+                    });
+                  }
+                },
+                child: Column(
+                  children: [
+                    for (final mode in ['open', 'pin', 'password'])
+                      RadioListTile<String>(
+                        value: mode,
+                        title: Text(
+                          t.tr(
+                            {
+                              'open': 'localOpenMode',
+                              'pin': 'localPinMode',
+                              'password': 'localPasswordMode',
+                            }[mode]!,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 14),
               if (_signInMode == 'open')
@@ -221,20 +224,6 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                     (v) =>
                         v == null || v.trim().isEmpty
                             ? t.tr('requiredField')
-                            : null,
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _usernameCtrl,
-                decoration: InputDecoration(
-                  labelText: t.tr('username'),
-                  prefixIcon: const Icon(Icons.person),
-                ),
-                textInputAction: TextInputAction.next,
-                validator:
-                    (v) =>
-                        v == null || v.trim().length < 3
-                            ? t.tr('setupUsernameMin')
                             : null,
               ),
               const SizedBox(height: 14),

@@ -106,48 +106,38 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
                 if (_mode == null)
                   const LinearProgressIndicator()
                 else ...[
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(_mode),
-                    isExpanded: true,
-                    initialValue: _mode,
-                    decoration: InputDecoration(
-                      labelText: t.tr('localSignInMode'),
-                    ),
-                    items: [
-                      for (final mode in ['open', 'pin', 'password'])
-                        DropdownMenuItem(
-                          value: mode,
-                          child: Text(
-                            t.tr(
-                              {
-                                'open': 'localOpenMode',
-                                'pin': 'localPinMode',
-                                'password': 'localPasswordMode',
-                              }[mode]!,
+                  RadioGroup<String>(
+                    groupValue: _mode,
+                    onChanged: (value) {
+                      if (!_saving) {
+                        setState(() {
+                          _mode = value;
+                          _password.clear();
+                          _pin.clear();
+                        });
+                      }
+                    },
+                    child: Column(
+                      children: [
+                        for (final mode in ['open', 'pin', 'password'])
+                          RadioListTile<String>(
+                            value: mode,
+                            title: Text(
+                              t.tr(
+                                {
+                                  'open': 'localOpenMode',
+                                  'pin': 'localPinMode',
+                                  'password': 'localPasswordMode',
+                                }[mode]!,
+                              ),
                             ),
+                            subtitle:
+                                mode == 'open'
+                                    ? Text(t.tr('localOpenModeBody'))
+                                    : null,
                           ),
-                        ),
-                    ],
-                    onChanged:
-                        _saving
-                            ? null
-                            : (mode) => setState(() {
-                              _mode = mode;
-                              _password.clear();
-                              _pin.clear();
-                            }),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(t.tr('disableAuthentication')),
-                    subtitle: Text(t.tr('disableAuthenticationDesc')),
-                    value: _mode == 'open',
-                    onChanged:
-                        _saving
-                            ? null
-                            : (open) => setState(
-                              () => _mode = open ? 'open' : 'password',
-                            ),
+                      ],
+                    ),
                   ),
                   if (_mode == 'password')
                     TextField(

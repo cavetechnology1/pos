@@ -8,6 +8,7 @@ import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'widgets/account_tab.dart';
+import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
 import 'widgets/appearance_tab.dart';
@@ -27,6 +28,7 @@ import 'widgets/shop_page.dart';
 /// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
 abstract final class SettingsPages {
   static const account = 'account';
+  static const localOwner = 'localOwner';
   static const subscription = 'subscription';
   static const cloudSync = 'cloudSync';
 
@@ -77,9 +79,16 @@ class _GroupDef {
 final _groups = <_GroupDef>[
   _GroupDef('settingsGroupAccount', [
     _PageDef(
-      SettingsPages.account,
-      'account',
+      SettingsPages.localOwner,
+      'localOwner',
       Icons.person_outline,
+      () => const LocalOwnerTab(),
+      Permission.manageUsers,
+    ),
+    _PageDef(
+      SettingsPages.account,
+      'caveAccount',
+      Icons.cloud_outlined,
       () => const AccountTab(),
       Permission.manageAccountAndCloud,
     ),
@@ -116,7 +125,7 @@ final _groups = <_GroupDef>[
     ),
     _PageDef(
       SettingsPages.users,
-      'usersAndRoles',
+      'localEmployees',
       Icons.group_outlined,
       () => const UserManagementScreen(),
       Permission.manageUsers,
@@ -227,10 +236,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // page instead of showing a page a cashier/manager isn't allowed to see.
     final requested = widget.initialPage;
     _selected = switch (requested) {
-      null || SettingsPages.legacyAccountCloud => SettingsPages.account,
+      null => SettingsPages.localOwner,
+      SettingsPages.legacyAccountCloud => SettingsPages.account,
       SettingsPages.legacyBranding => SettingsPages.shop,
       _ => requested,
     };
+  }
+
+  @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialPage != null &&
+        widget.initialPage != oldWidget.initialPage) {
+      _selected = switch (widget.initialPage) {
+        SettingsPages.legacyAccountCloud => SettingsPages.account,
+        SettingsPages.legacyBranding => SettingsPages.shop,
+        _ => widget.initialPage!,
+      };
+    }
   }
 
   static const double _sidebarWidth = 236;

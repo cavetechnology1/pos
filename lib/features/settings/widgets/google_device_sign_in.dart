@@ -14,8 +14,8 @@ import 'package:cave_pos/features/shared/cloud_error.dart';
 /// opens shops.cave.technology/link-device with that code pre-filled, and
 /// polls until the browser session vouches for it. Works for any way the
 /// account signs in on the web (Google or password).
-class GoogleDeviceSignIn extends ConsumerStatefulWidget {
-  const GoogleDeviceSignIn({
+class CaveBrowserSignIn extends ConsumerStatefulWidget {
+  const CaveBrowserSignIn({
     super.key,
     required this.onSignedIn,
     this.enabled = true,
@@ -28,24 +28,26 @@ class GoogleDeviceSignIn extends ConsumerStatefulWidget {
   static const linkPageBase = 'https://shops.cave.technology/link-device';
 
   @override
-  ConsumerState<GoogleDeviceSignIn> createState() => _GoogleDeviceSignInState();
+  ConsumerState<CaveBrowserSignIn> createState() => _CaveBrowserSignInState();
 }
 
-class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
+class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
   bool _starting = false;
   String? _code;
-  Timer? _pollTimer;
+  Timer? _pollTimer, _expiryTimer;
   bool _polling = false;
 
   Uri get _linkUri => Uri.parse(
     _code == null
-        ? GoogleDeviceSignIn.linkPageBase
-        : '${GoogleDeviceSignIn.linkPageBase}?code=$_code',
+        ? CaveBrowserSignIn.linkPageBase
+        : '${CaveBrowserSignIn.linkPageBase}?code=$_code',
   );
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _expiryTimer?.cancel();
+    _code = null;
     super.dispose();
   }
 
@@ -60,7 +62,7 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
     );
   }
 
-  Future<void> _start(AppLocalizations t) async {
+  Future<void> _start(AppLocalizations t, {bool create = false}) async {
     setState(() => _starting = true);
     final result =
         await ref.read(cloudSyncServiceProvider).startDevicePairing();
@@ -73,7 +75,28 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
     }
 
     setState(() => _code = result.code);
-    await launchUrl(_linkUri, mode: LaunchMode.externalApplication);
+    final destination =
+        create
+            ? Uri.https('shops.cave.technology', '/register', {
+              'returnTo': _linkUri.toString().replaceFirst(
+                'https://shops.cave.technology',
+                '',
+              ),
+            })
+            : _linkUri;
+    try {
+      if (!await launchUrl(destination, mode: LaunchMode.externalApplication)) {
+        _snack(t.tr('browserOpenFailed'), error: true);
+      }
+    } catch (_) {
+      _snack(t.tr('browserOpenFailed'), error: true);
+    }
+    if (!mounted || _code != result.code) return;
+    _expiryTimer?.cancel();
+    _expiryTimer = Timer(const Duration(minutes: 10), () {
+      _reset();
+      _snack(t.tr('accountDeviceCodeExpired'), error: true);
+    });
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _poll(t));
   }
@@ -85,8 +108,11 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
     try {
       final result = await ref
           .read(cloudSyncServiceProvider)
-          .pollDevicePairing(code);
-      if (!mounted) return;
+          .pollDevicePairing(
+            code,
+            shouldAccept: () => mounted && _code == code,
+          );
+      if (!mounted || _code != code) return;
 
       if (result.status == 'completed') {
         _reset();
@@ -104,6 +130,8 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
   void _reset() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
     if (mounted) setState(() => _code = null);
   }
 
@@ -120,18 +148,25 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
     }
 
     if (_code == null) {
-      return SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: widget.enabled ? () => _start(t) : null,
-          icon: Image.asset(
-            'assets/images/google_g.png',
-            width: 18,
-            height: 18,
-            filterQuality: FilterQuality.medium,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: widget.enabled ? () => _start(t) : null,
+            icon: Image.asset(
+              'assets/images/cave_logo.png',
+              width: 24,
+              height: 24,
+            ),
+            label: Text(t.tr('signInWithCave')),
           ),
-          label: Text(t.tr('continueWithGoogle')),
-        ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: widget.enabled ? () => _start(t, create: true) : null,
+            icon: const Icon(Icons.person_add_outlined),
+            label: Text(t.tr('createCaveAccount')),
+          ),
+        ],
       );
     }
 
@@ -146,7 +181,7 @@ class _GoogleDeviceSignInState extends ConsumerState<GoogleDeviceSignIn> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            t.tr('googleSignInInstructions'),
+            t.tr('caveBrowserInstructions'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 10),

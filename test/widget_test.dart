@@ -29,7 +29,12 @@ class _FakeAuth extends AuthService {
       'user': username,
       'pass': password,
     };
-    return UserSession(id: 1, username: username, displayName: displayName, role: 'owner');
+    return UserSession(
+      id: 1,
+      username: username,
+      displayName: displayName,
+      role: 'owner',
+    );
   }
 }
 
@@ -43,7 +48,13 @@ Widget _host(_FakeAuth auth, void Function(UserSession) onDone) {
     child: MaterialApp(
       localizationsDelegates: const [AppLocalizations.delegate],
       supportedLocales: supportedLocales,
-      home: Scaffold(body: Center(child: SingleChildScrollView(child: FirstRunSetupCard(onDone: onDone)))),
+      home: Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            child: FirstRunSetupCard(onDone: onDone),
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -59,7 +70,9 @@ void main() {
     expect(find.textContaining('Default:'), findsNothing);
   });
 
-  testWidgets('blocks a mismatched password and does not call the service', (tester) async {
+  testWidgets('blocks a mismatched password and does not call the service', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1100));
     final auth = _FakeAuth();
     await tester.pumpWidget(_host(auth, (_) {}));
@@ -68,9 +81,8 @@ void main() {
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Rita');
     await tester.enterText(fields.at(1), 'Rita Market');
-    await tester.enterText(fields.at(2), 'rita');
-    await tester.enterText(fields.at(3), 'correct-horse-1');
-    await tester.enterText(fields.at(4), 'different-horse-2');
+    await tester.enterText(fields.at(2), 'correct-horse-1');
+    await tester.enterText(fields.at(3), 'different-horse-2');
     await tester.tap(find.text('Create your local account'));
     await tester.pumpAndSettle();
 
@@ -78,36 +90,38 @@ void main() {
     expect(auth.received, isNull);
   });
 
-  testWidgets('valid submit calls the service, shows the recovery key, then finishes', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 1100));
-    final auth = _FakeAuth();
-    UserSession? done;
-    await tester.pumpWidget(_host(auth, (s) => done = s));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'valid submit calls the service, shows the recovery key, then finishes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1100));
+      final auth = _FakeAuth();
+      UserSession? done;
+      await tester.pumpWidget(_host(auth, (s) => done = s));
+      await tester.pumpAndSettle();
 
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Rita Khoury');
-    await tester.enterText(fields.at(1), 'Rita Market');
-    await tester.enterText(fields.at(2), 'rita');
-    await tester.enterText(fields.at(3), 'correct-horse-1');
-    await tester.enterText(fields.at(4), 'correct-horse-1');
-    await tester.tap(find.text('Create your local account'));
-    // The button spinner animates forever behind the dialog, so no settle.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Rita Khoury');
+      await tester.enterText(fields.at(1), 'Rita Market');
+      await tester.enterText(fields.at(2), 'correct-horse-1');
+      await tester.enterText(fields.at(3), 'correct-horse-1');
+      await tester.tap(find.text('Create your local account'));
+      // The button spinner animates forever behind the dialog, so no settle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(auth.received, {
-      'name': 'Rita Khoury',
-      'shop': 'Rita Market',
-      'user': 'rita',
-      'pass': 'correct-horse-1',
-    });
-    expect(find.text('CAVE-TEST-KEY1-ABCD'), findsOneWidget);
-    expect(done, isNull); // not until the recovery key is acknowledged
+      expect(auth.received, {
+        'name': 'Rita Khoury',
+        'shop': 'Rita Market',
+        'user': 'local-owner',
+        'pass': 'correct-horse-1',
+      });
+      expect(find.text('CAVE-TEST-KEY1-ABCD'), findsOneWidget);
+      expect(done, isNull); // not until the recovery key is acknowledged
 
-    await tester.tap(find.text('I saved it'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(done?.username, 'rita');
-  });
+      await tester.tap(find.text('I saved it'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(done?.username, 'local-owner');
+    },
+  );
 }

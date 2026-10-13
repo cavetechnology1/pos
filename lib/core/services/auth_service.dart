@@ -260,6 +260,22 @@ class AuthService {
       where: 'username = ? AND is_active = 1',
       whereArgs: [username],
     );
+    return _passwordSession(rows, password);
+  }
+
+  Future<UserSession?> loginById(int userId, String password) async {
+    final rows = await _db.db.query(
+      'users',
+      where: 'id = ? AND is_active = 1',
+      whereArgs: [userId],
+    );
+    return _passwordSession(rows, password);
+  }
+
+  Future<UserSession?> _passwordSession(
+    List<Map<String, Object?>> rows,
+    String password,
+  ) async {
     if (rows.isEmpty) return null;
 
     final u = UserEntity.fromMap(rows.first);

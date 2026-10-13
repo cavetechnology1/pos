@@ -9,7 +9,6 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/features/settings/widgets/settings_shared.dart';
-import 'package:cave_pos/features/shared/ltr_text.dart';
 
 /// Settings > Users & Roles: who can sign in on this computer.
 ///
@@ -66,6 +65,10 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
       ),
     );
   }
+
+  void _openLocalOwner() => Navigator.of(
+    context,
+  ).pushReplacementNamed(Routes.settings, arguments: 'localOwner');
 
   void _openAccount() => Navigator.of(
     context,
@@ -174,7 +177,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     cloudEmail: u.id == _mainOwnerId ? email : null,
                     onEdit:
                         u.id == _mainOwnerId
-                            ? (canOpenAccount ? _openAccount : null)
+                            ? (canOpenAccount ? _openLocalOwner : null)
                             : () => _edit(u),
                     onDelete:
                         u.id == _mainOwnerId || u.id == currentUser?.id
@@ -316,12 +319,7 @@ class _UserTile extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 2),
-                Row(
-                  children: [
-                    LtrText('@${user.username}'),
-                    Text('  •  ${roleLabel(t, user.role)}'),
-                  ],
-                ),
+                Row(children: [Text('  •  ${roleLabel(t, user.role)}')]),
                 if (isMainOwner)
                   Text(
                     cloudEmail == null
@@ -347,7 +345,7 @@ class _UserTile extends StatelessWidget {
                   ? Icons.manage_accounts_outlined
                   : Icons.edit_outlined,
             ),
-            tooltip: t.tr(isMainOwner ? 'editInAccount' : 'edit'),
+            tooltip: t.tr(isMainOwner ? 'localOwner' : 'edit'),
             onPressed: onEdit,
           ),
           IconButton(
@@ -376,7 +374,9 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     text: widget.user?.displayName ?? '',
   );
   late final _username = TextEditingController(
-    text: widget.user?.username ?? '',
+    text:
+        widget.user?.username ??
+        'employee_${DateTime.now().microsecondsSinceEpoch}',
   );
   final _password = TextEditingController();
   final _pin = TextEditingController();
@@ -384,7 +384,6 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
   late String _role = widget.user?.role ?? 'cashier';
   bool _obscure = true;
   bool _saving = false;
-  String? _usernameError;
 
   bool get _isNew => widget.user == null;
 
@@ -398,20 +397,12 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
   }
 
   Future<void> _save() async {
-    setState(() => _usernameError = null);
     if (!_formKey.currentState!.validate()) return;
     final t = AppLocalizations.of(context);
     final auth = ref.read(authServiceProvider);
     final username = _username.text.trim();
     setState(() => _saving = true);
     try {
-      if (await auth.usernameTaken(username, exceptId: widget.user?.id)) {
-        setState(() {
-          _saving = false;
-          _usernameError = t.tr('usernameAlreadyExists');
-        });
-        return;
-      }
       if (_isNew) {
         await auth.createUser(
           username: username,
@@ -504,23 +495,6 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                 validator:
                     (v) =>
                         (v ?? '').trim().isEmpty ? t.tr('fieldRequired') : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _username,
-                textDirection: TextDirection.ltr,
-                textAlign: ltrValueAlign(context),
-                decoration: deco(
-                  t.tr('username'),
-                  Icons.alternate_email,
-                  error: _usernameError,
-                ),
-                validator: (v) {
-                  final value = (v ?? '').trim();
-                  if (value.isEmpty) return t.tr('fieldRequired');
-                  if (value.contains(' ')) return t.tr('usernameNoSpaces');
-                  return null;
-                },
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
