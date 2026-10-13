@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/features/settings/widgets/account_tab.dart';
+
+class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  _Paths(this.path);
+  final String path;
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+}
+
+class _Cloud extends CloudSyncService {
+  _Cloud(this.license, this.token);
+  final LicenseService license;
+  final String token;
+  bool activate = true, profileFails = false;
+  Completer<void>? profileReady;
+  int activations = 0;
+  @override
+  Future<String?> getLinkedEmail() async => 'owner@example.test';
+  @override
+  Future<bool> refreshRegistration() async {
+    activations++;
+    return activate && await license.cacheRegistration(token);
+  }
+
+  @override
+  Future<void> ensureUserProfile() async {
+    await profileReady?.future;
+    if (profileFails) throw StateError('Profile unavailable');
+  }
+
+  @override
+  Future<({bool success, String? displayName, String? photoUrl, String? error})>
+  fetchAccountProfile() async => (
+    success: true,
+    displayName: 'Owner',
+    photoUrl: null,
+    error: null,
+  );
+}
+
+Future<void> _settleIo(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
+    await tester.pump();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final fixture =
+      jsonDecode(File('test/fixtures/registration.json').readAsStringSync())
+          as Map<String, dynamic>;
+  late Directory root;
+  late LicenseService license;
+  late _Cloud cloud;
+  late ProviderContainer container;
+  late StreamController<bool> connectivity;
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('cave_account_activation_');
+    PathProviderPlatform.instance = _Paths(root.path);
+    await AppDatabase.instance.init();
+    final prefs = PreferencesService();
+    await prefs.ensureTable();
+    await prefs.setString('pos_installation_id', fixture['installationId']);
+    license = LicenseService(verificationKey: fixture['publicKey']);
+    expect((await license.localLimits())['products'], 100);
+    cloud = _Cloud(license, fixture['token']);
+    connectivity = StreamController<bool>.broadcast();
+    container = ProviderContainer(
+      overrides: [
+        cloudSyncServiceProvider.overrideWithValue(cloud),
+        currentUserProvider.overrideWith(
+          (_) => const UserSession(
+            id: 1,
+            username: 'owner',
+            displayName: 'Owner',
+            role: 'owner',
+          ),
+        ),
+        isOnlineProvider.overrideWith((_) => connectivity.stream),
+        // Use the fixture's public key, but keep signed verification and real
+        // SQLite storage. Email alone must never unlock these allowances.
+        localCapacityProvider.overrideWith((ref) async {
+          ref.watch(posLicenseProvider);
+          return license.localLimits();
+        }),
+      ],
+    );
+  });
+  tearDown(() async {
+    container.dispose();
+    await connectivity.close();
+    await AppDatabase.instance.close();
+    await root.delete(recursive: true);
+  });
+
+  Future<void> mount(WidgetTester tester, {String locale = 'en'}) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: Locale(locale),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: supportedLocales,
+          home: const Scaffold(body: AccountTab()),
+        ),
+      ),
+    );
+    await _settleIo(tester);
+  }
+
+  testWidgets(
+    'loading connectivity does not skip activation; cached limits update',
+    (tester) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: Consumer(
+            builder: (_, ref, _) {
+              ref.watch(localCapacityProvider);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await _settleIo(tester);
+      expect(
+        container.read(localCapacityProvider).valueOrNull?['products'],
+        100,
+      );
+      await mount(tester);
+      expect(cloud.activations, greaterThan(0));
+      expect(find.text('owner@example.test'), findsOneWidget);
+      expect(find.text('Unlock unlimited local records'), findsNothing);
+      expect(
+        find.text(
+          'Unlimited local records are activated on this computer and work offline.',
+        ),
+        findsOneWidget,
+      );
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      expect(
+        await tester.runAsync(() => license.canCreateLocally('products', 1000)),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'offline sign-in retries automatically when connectivity returns',
+    (tester) async {
+      container.read(isOnlineProvider);
+      connectivity.add(false);
+      await tester.pump();
+      await mount(tester);
+      expect(cloud.activations, 0);
+      expect(find.text('Activate unlimited local records'), findsOneWidget);
+      expect(find.text('Sign in with Cave'), findsNothing);
+      connectivity.add(true);
+      await _settleIo(tester);
+      expect(cloud.activations, greaterThan(0));
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      expect(find.text('Activate unlimited local records'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'optional profile failure cannot prevent verified local activation',
+    (tester) async {
+      cloud.profileFails = true;
+      await mount(tester);
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      expect(find.text('Unlock unlimited local records'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('slow profile cannot delay the verified activation display', (
+    tester,
+  ) async {
+    cloud.profileReady = Completer<void>();
+    await mount(tester);
+    expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+    expect(find.text('Activate unlimited local records'), findsNothing);
+    expect(
+      find.text(
+        'Unlimited local records are activated on this computer and work offline.',
+      ),
+      findsOneWidget,
+    );
+    cloud.profileReady!.complete();
+    await _settleIo(tester);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'failed activation stays limited and offers retry without another sign-in',
+    (tester) async {
+      cloud.activate = false;
+      await mount(tester);
+      expect(find.text('Activate unlimited local records'), findsOneWidget);
+      expect(find.textContaining('have not been activated'), findsOneWidget);
+      expect(find.text('Create a free Cave account'), findsNothing);
+      expect(
+        container.read(localCapacityProvider).valueOrNull?['products'],
+        100,
+      );
+      cloud.activate = true;
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Refresh').first);
+      await _settleIo(tester);
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      expect(find.text('Activate unlimited local records'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final locale in ['en', 'ar']) {
+    testWidgets(
+      'verified activation remains offline and sign-out is translated ($locale)',
+      (tester) async {
+        await tester.runAsync(
+          () => license.cacheRegistration(fixture['token']),
+        );
+        container.invalidate(localCapacityProvider);
+        container.read(isOnlineProvider);
+        connectivity.add(false);
+        await tester.pump();
+        await mount(tester, locale: locale);
+        expect(cloud.activations, 0);
+        expect(
+          container.read(localCapacityProvider).valueOrNull?['products'],
+          0,
+        );
+        expect(find.text('accountSignOutTitle'), findsNothing);
+        final signOut = locale == 'en' ? 'Sign Out' : 'تسجيل الخروج';
+        expect(find.text(signOut), findsOneWidget);
+        await tester.tap(find.text(signOut));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(AlertDialog, signOut), findsOneWidget);
+        expect(find.text('accountSignOutTitle'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+}

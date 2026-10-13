@@ -3,7 +3,8 @@
 Implementation updated 2026-10-13. Source version **1.2.0+3** is for the next desktop release.
 The Cedar Pharmacy images are already uploaded to the live demo. Desktop app,
 website, backend and Firestore rule changes still need their normal deployment
-or release; the existing installer URLs/update feed are unchanged.
+or release, except the registration activation endpoint deployed on 2026-10-13;
+the existing installer URLs/update feed are unchanged.
 
 ## Accounts and sign-in
 
@@ -41,6 +42,20 @@ account/shop profiles also refresh when the desktop resumes. Overlapping browser
 for unlinked tills, branch selection, receipts, printers and other till settings
 remain in the desktop. Signing out of Cave requires confirmation and stops cloud
 sync; local accounts/selling remain available.
+
+The registration endpoint `getPosRegistrationToken` is now deployed. It was
+missing from production (HTTP 404), so browser sign-in could succeed while
+the installation remained on Guest limits. Account settings attempt activation
+while connectivity is still being checked, retry when internet returns, and
+refresh cached local allowances immediately after a verified activation.
+Optional profile loading cannot block this update. A signed-in installation
+awaiting activation shows a Refresh action rather than asking the owner to
+sign in again; verified unlimited records remain available offline. Sign-out
+and its confirmation use the English/Arabic `accountSignOut` translation.
+Validation: 28 account, pairing and local-capacity tests; 145 backend tests;
+static analysis retains its 16 existing findings. The deployed endpoint now
+returns HTTP 401 to unauthenticated requests, rather than HTTP 404. The owner
+can finish authenticated activation by opening Cave Account and selecting Refresh.
 
 ## Navigation and explanations
 

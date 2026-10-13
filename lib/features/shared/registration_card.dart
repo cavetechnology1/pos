@@ -6,7 +6,15 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 
 class RegistrationCard extends ConsumerWidget {
-  const RegistrationCard({super.key});
+  const RegistrationCard({
+    super.key,
+    this.signedIn = false,
+    this.activating = false,
+    this.onRetry,
+  });
+  final bool signedIn;
+  final bool activating;
+  final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final capacity = ref.watch(localCapacityProvider).valueOrNull;
@@ -25,45 +33,64 @@ class RegistrationCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                t.tr('registerUnlimitedTitle'),
+                t.tr(
+                  signedIn
+                      ? 'caveActivationPendingTitle'
+                      : 'registerUnlimitedTitle',
+                ),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              Text(t.tr('registerUnlimitedBody')),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    icon: const Icon(Icons.person_add_alt),
-                    label: Text(t.tr('registerWithCave')),
-                    onPressed: () async {
-                      var opened = false;
-                      try {
-                        opened = await launchUrl(
-                          Uri.parse('https://shops.cave.technology/register'),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } catch (_) {}
-                      if (!opened && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(t.tr('registerBrowserFailed')),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  OutlinedButton(
-                    onPressed:
-                        () => Navigator.of(
-                          context,
-                        ).pushNamed(Routes.settings, arguments: 'account'),
-                    child: Text(t.tr('signInCaveOnce')),
-                  ),
-                ],
+              Text(
+                t.tr(
+                  signedIn
+                      ? (activating
+                          ? 'caveActivationProgress'
+                          : 'caveActivationPendingBody')
+                      : 'registerUnlimitedBody',
+                ),
               ),
+              const SizedBox(height: 12),
+              if (signedIn)
+                OutlinedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(t.tr('refresh')),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      icon: const Icon(Icons.person_add_alt),
+                      label: Text(t.tr('registerWithCave')),
+                      onPressed: () async {
+                        var opened = false;
+                        try {
+                          opened = await launchUrl(
+                            Uri.parse('https://shops.cave.technology/register'),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } catch (_) {}
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(t.tr('registerBrowserFailed')),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    OutlinedButton(
+                      onPressed:
+                          () => Navigator.of(
+                            context,
+                          ).pushNamed(Routes.settings, arguments: 'account'),
+                      child: Text(t.tr('signInCaveOnce')),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),

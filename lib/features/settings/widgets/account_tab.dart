@@ -63,23 +63,33 @@ class _AccountTabState extends ConsumerState<AccountTab>
       final email = await cloud.getLinkedEmail();
       if (mounted) setState(() => _email = email);
       if (email?.isNotEmpty == true &&
-          (ref.read(isOnlineProvider).valueOrNull ?? false)) {
-        await cloud.ensureUserProfile();
-        final profile = await cloud.fetchAccountProfile();
-        if (mounted) setState(() => _name = profile.displayName);
-        await cloud.refreshRegistration();
+          (ref.read(isOnlineProvider).valueOrNull ?? true)) {
+        // Activation must not depend on an optional profile lookup succeeding.
+        if (await cloud.refreshRegistration() && mounted) {
+          ref.invalidate(localCapacityProvider);
+        }
+        try {
+          await cloud.ensureUserProfile();
+          final profile = await cloud.fetchAccountProfile();
+          if (mounted) setState(() => _name = profile.displayName);
+        } catch (_) {
+          /* The account profile is optional; activation has already run. */
+        }
       }
-      ref.invalidate(cloudSyncLinkedEmailProvider);
-      ref.invalidate(cloudSyncLinkedShopIdProvider);
-      ref.invalidate(cloudSyncLinkedShopNameProvider);
-      ref.invalidate(cloudSyncEnabledProvider);
-      ref.invalidate(cloudSyncPosSyncEnabledProvider);
-      ref.invalidate(cloudSyncSyncStatusProvider);
-      ref.invalidate(posLicenseProvider);
     } catch (_) {
-      /* Cached identity stays available offline. */
+      /* Cached identity and verified activation stay available offline. */
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (mounted) {
+        ref.invalidate(cloudSyncLinkedEmailProvider);
+        ref.invalidate(cloudSyncLinkedShopIdProvider);
+        ref.invalidate(cloudSyncLinkedShopNameProvider);
+        ref.invalidate(cloudSyncEnabledProvider);
+        ref.invalidate(cloudSyncPosSyncEnabledProvider);
+        ref.invalidate(cloudSyncSyncStatusProvider);
+        ref.invalidate(posLicenseProvider);
+        ref.invalidate(localCapacityProvider);
+        setState(() => _refreshing = false);
+      }
     }
   }
 
@@ -107,7 +117,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
       context: context,
       builder:
           (ctx) => AlertDialog(
-            title: Text(t.tr('accountSignOutTitle')),
+            title: Text(t.tr('accountSignOut')),
             content: Text(t.tr('caveSignOutBody')),
             actions: [
               TextButton(
@@ -142,12 +152,23 @@ class _AccountTabState extends ConsumerState<AccountTab>
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
+    ref.listen(isOnlineProvider, (previous, next) {
+      if (next.valueOrNull == true && previous?.valueOrNull != true) {
+        _refresh();
+      }
+    });
+    final unlimited =
+        ref.watch(localCapacityProvider).valueOrNull?['products'] == 0;
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const RegistrationCard(),
+          RegistrationCard(
+            signedIn: _email?.isNotEmpty == true,
+            activating: _refreshing,
+            onRetry: online && !_refreshing ? _refresh : null,
+          ),
           SettingsSectionCard(
             icon: Icons.cloud_outlined,
             title: t.tr('caveAccount'),
@@ -163,6 +184,10 @@ class _AccountTabState extends ConsumerState<AccountTab>
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   SelectableText(_email!, textDirection: TextDirection.ltr),
+                  if (unlimited) ...[
+                    const SizedBox(height: 8),
+                    Text(t.tr('caveLocalRecordsActivated')),
+                  ],
                   const SizedBox(height: 16),
                   Wrap(
                     spacing: 8,
@@ -180,7 +205,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
                       ),
                       TextButton(
                         onPressed: _signingOut ? null : _signOut,
-                        child: Text(t.tr('accountSignOutTitle')),
+                        child: Text(t.tr('accountSignOut')),
                       ),
                     ],
                   ),
