@@ -1,6 +1,6 @@
 # POS local accounts, capacity and recovery
 
-Implementation updated 2026-10-13. This source is for the next desktop release.
+Implementation updated 2026-10-13. Source version **1.2.0+3** is for the next desktop release.
 The Cedar Pharmacy images are already uploaded to the live demo. Desktop app,
 website, backend and Firestore rule changes still need their normal deployment
 or release; the existing installer URLs/update feed are unchanged.
@@ -11,7 +11,7 @@ The first-run screen says **Create your local account** and uses the Cave logo.
 Local users belong to this installation and are labeled local in English and
 Arabic. A Cave account is a separate online identity.
 
-Choose **Open shop**, **Local PIN**, or **Local password**. Open mode needs no
+Choose **Open shop**, **Local PIN**, or **Local password** using radio buttons; the redundant Disable authentication switch is removed. Open mode needs no
 password and hides local Logout. Switching a local user in Open mode records
 attribution without authenticating identity. PIN/password protect identity.
 Optional passwords are represented by private random credentials, never a shared
@@ -19,12 +19,42 @@ factory password or empty password. First-run owner/profile/mode changes are
 transactional. Existing installations retain their protected sign-in mode.
 
 Owners manage authentication and recovery under **Settings → Security & Access**.
-The earlier Disable authentication control has moved out of Others. Recover
+Local sign-in no longer asks for a username. A single active person enters their credential directly; multiple employees choose their name first. Existing internal usernames and stable user IDs remain intact for attribution. New local accounts receive internal identifiers automatically. Recover
 with the offline recovery key, or share the Installation ID with Cave support.
 After verifying ownership, a super admin can issue a short-lived installation
 bound unlock code from **Admin → POS recovery**. Tokens are single-use; issuance
 requires an ownership verification reason and is audited without saving tokens.
-Clients cannot write audit entries. Cave cloud password reset stays separate.
+Clients cannot write audit entries. Verified owner recovery atomically installs the new password and switches local access from PIN/Open to Password, selects the active owner in the sign-in screen, and clears its attempt lock. Cave cloud password reset stays separate.
+
+**Local Owner**, **Local Employees**, and **Cave Account** are separate settings.
+The local owner has an independent editable name and optional local password.
+Cave sign-in and registration open a browser with a short-lived, one-use pairing
+code; the desktop never asks for a Cave password. Email and Google sign-in are
+both supported. Cancelling/disposal prevents a pending token redemption from
+writing the local session, including rollback if cancellation occurs during its
+storage transaction. Browser pairing has a ten-minute client expiry and server
+expiry; request codes are not long-lived account credentials.
+
+Manage Cave profile/password/recovery on the web Account page, and the linked
+online shop on its web settings page. Refresh is available after browser edits;
+account/shop profiles also refresh when the desktop resumes. Overlapping browser-return/account refreshes are coalesced so a pre-sign-in result cannot leave the identity stale; Cave sign-out drains this refresh before removing the session. Local shop details
+for unlinked tills, branch selection, receipts, printers and other till settings
+remain in the desktop. Signing out of Cave requires confirmation and stops cloud
+sync; local accounts/selling remain available.
+
+## Navigation and explanations
+
+One persistent shell contains the drawer and lazy retained pages. Switching main
+destinations preserves drawer position/collapse and each visited page's inputs,
+scroll and filters. Detail forms still use push/pop and return their result.
+Explicit settings/table deep links update their destination. General checkout
+and a table checkout use separate retained contexts. Changing the local session
+or role clears retained pages, and every destination checks role access.
+Hidden restaurant/online-order pages pause their UI polls and refresh on return.
+
+Localized, keyboard-accessible info buttons explain SKU versus barcode, cost,
+profit/margin/markup, selling units, stock thresholds, exchange rates, shifts,
+stock validation, cloud sync, backup types, security, archiving and optimization.
 
 ## Local capacity and premium features
 
@@ -91,16 +121,39 @@ on an unsupported or inaccessible drive.
 
 Full manual ZIP backups include a consistent SQLite snapshot, product images,
 shop logos/payment QR assets and archive exports. ZIP packing, streaming hashes
-and extraction run outside the UI isolate. A versioned manifest records every
+and extraction run outside the UI isolate. Manifest version 3 records every
 file's SHA-256 and length; files are re-extracted and verified before publication.
 SQLite integrity, foreign keys and schema compatibility are checked too.
 Temporary files are renamed only after verification. Cancellation or destination
 failure keeps previous backups.
 
-Automatic scheduled/close-time `.db` snapshots contain the database only.
+Automatic scheduled/close-time `.db` snapshots contain the database and embedded backup metadata only.
 Their snapshot is validated before replacing a previous file. Keep a full ZIP on
 another drive when image recovery or protection against disk loss is needed.
-Choose a destination explicitly; an inaccessible selected folder reports failure.
+Choose a destination explicitly; an inaccessible selected folder reports failure. Local ZIP retention keeps the newest ten unpinned files per destination; archive-referenced full backups are pinned. Keep long-term copies outside rotating backup folders.
+
+New snapshots embed a reserved `backup_metadata` table with app name/ID,
+version/build, data schema version, metadata format version, creation time,
+installation ID and shop identity. It is written to the snapshot, never the live
+database during backup creation; it can be present after a full restore. Version
+information is cached at startup so closing does not request another native
+package-info lookup. ZIP manifests also include this metadata. Manifest version
+2 and older archives without a manifest remain readable.
+
+Full ZIPs include `portable_exports`: UTF-8 CSVs of supported business tables,
+a printable PDF summary (amounts grouped by original currency), metadata JSON
+and format notes. Credential/user tables and app settings are not exported to
+CSV. Potential spreadsheet formulas in string cells are escaped. CSV creation
+uses bounded batches and indexed primary-key pagination where available rather than loading the entire history into memory or repeatedly scanning prior rows.
+
+**Browse backup history** opens a verified disposable copy, enables SQLite
+query-only mode, and never runs migrations or replaces live data. Search and
+page products, orders and sold items; inspect receipt lines and portable photos;
+export CSV/PDF or print a summary. Older databases without version metadata can
+still be browsed, with unknown version clearly indicated. The copied database
+and images are removed when the viewer closes. Database-only snapshots do not
+include photos. Keep full ZIPs on separate storage and periodically verify and
+migrate copies; saving a version does not itself guarantee century-long access.
 
 Preparing, saving, verifying and restoring stages have progress indicators.
 ZIP saving/verifying reports byte progress. Close-time snapshots report four
@@ -112,7 +165,7 @@ publication. Last verified backup time and location are cached before closing;
 timeout recovery never waits on another read from a potentially blocked database.
 Close and Quit share one task.
 A timeout/failure offers Retry, another folder, Return to POS, or an explicit
-exit without a new backup. A failed native close releases the overlay for retry.
+exit without a new backup. A failed native close releases the overlay for retry. After backup approval, Windows releases close interception and requests a native window close rather than relying on the plugin's thread quit message. The backup overlay clears before the native close request.
 Failures show the last stage reached, and source-run console logs include stage
 timings. A cancelled attempt cannot update a later attempt's progress. Cancelling
 does not interrupt an in-flight SQLite/native filesystem operation; publication
@@ -163,3 +216,21 @@ queued behind a real SQLite transaction. Empty snapshot creation and verificatio
 took 4 ms in the isolated macOS test; that timing is not a Windows measurement.
 The full updated POS suite passed all 453 tests, the macOS debug build succeeded,
 and static analysis retained the same 16 existing findings with no new findings.
+
+## Release checks for 1.2.0
+
+The web registration/login changes preserve only a same-origin `/link-device`
+return destination. Seven redirect tests and the full 216-test web suite pass;
+the web production build succeeds. Deploy that web client before relying on the
+one-step desktop registration return flow. Existing pairing backend functions
+are reused; this step adds no function or Firestore rule deployment.
+
+The final full desktop suite passed all **468 tests**, including session/role
+isolation, owner recovery from PIN mode, coalesced browser-return refresh,
+English/Arabic light/dark history-viewer layouts, version-2 compatibility and
+portable CSV exports spanning 1,201 records. Close regression coverage verifies
+that the backup overlay disappears after successful completion. The POS
+website passes all 15 English/Arabic, theme and responsive browser scenarios.
+Native Windows close/restore still needs a Windows retest; the macOS debug build
+succeeds. Desktop source, web/website source, and docs are committed separately.
+Installer URLs and the public update feed are unchanged until release.
