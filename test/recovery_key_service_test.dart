@@ -82,6 +82,32 @@ void main() {
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
 
+  test(
+    'verified recovery replaces forgotten PIN access with the new owner password',
+    () async {
+      final ownerId = (await auth.mainOwner())!.id;
+      await auth.configureLocalSignIn(
+        ownerId: ownerId,
+        mode: 'pin',
+        pin: '1234',
+      );
+      final key = await recovery.ensureRecoveryKey(prefs);
+      final changed = await recovery.resetOwnerPasswordWithRecoveryKey(
+        prefs: prefs,
+        auth: auth,
+        providedKey: key,
+        newPassword: 'new-owner-password',
+      );
+      expect(changed, isNotNull);
+      expect(await auth.localSignInMode(), 'password');
+      expect(await prefs.getBool('auth_bypass_enabled'), false);
+      expect(
+        (await auth.loginById(ownerId, 'new-owner-password'))?.id,
+        ownerId,
+      );
+    },
+  );
+
   Map<String, dynamic> validPayload({String? jti}) => {
     'installId': installId,
     'issuedAt': now.toIso8601String(),
@@ -89,18 +115,21 @@ void main() {
     'jti': jti ?? 'jti-1',
   };
 
-  test('a correctly signed token for this device unlocks and lets the owner sign in', () async {
-    final token = signToken(validPayload());
-    final result = await recovery.resetOwnerPasswordWithSupportToken(
-      prefs: prefs,
-      auth: auth,
-      clock: clock,
-      token: token,
-      newPassword: 'brand-new-password-1',
-    );
-    expect(result, SupportUnlockOutcome.success);
-    expect(await auth.login('admin', 'brand-new-password-1'), isNotNull);
-  });
+  test(
+    'a correctly signed token for this device unlocks and lets the owner sign in',
+    () async {
+      final token = signToken(validPayload());
+      final result = await recovery.resetOwnerPasswordWithSupportToken(
+        prefs: prefs,
+        auth: auth,
+        clock: clock,
+        token: token,
+        newPassword: 'brand-new-password-1',
+      );
+      expect(result, SupportUnlockOutcome.success);
+      expect(await auth.login('admin', 'brand-new-password-1'), isNotNull);
+    },
+  );
 
   test('a token cannot be redeemed twice', () async {
     final token = signToken(validPayload());
@@ -126,7 +155,10 @@ void main() {
   });
 
   test('a token issued for a different device is refused', () async {
-    final token = signToken({...validPayload(), 'installId': 'some-other-devices-id'});
+    final token = signToken({
+      ...validPayload(),
+      'installId': 'some-other-devices-id',
+    });
     final result = await recovery.resetOwnerPasswordWithSupportToken(
       prefs: prefs,
       auth: auth,
@@ -137,44 +169,50 @@ void main() {
     expect(result, SupportUnlockOutcome.wrongDevice);
   });
 
-  test('an expired token is refused, even though its signature is valid', () async {
-    final token = signToken({
-      ...validPayload(),
-      'expiresAt': now.subtract(const Duration(minutes: 1)).toIso8601String(),
-    });
-    final result = await recovery.resetOwnerPasswordWithSupportToken(
-      prefs: prefs,
-      auth: auth,
-      clock: clock,
-      token: token,
-      newPassword: 'new-password-1',
-    );
-    expect(result, SupportUnlockOutcome.expired);
-  });
+  test(
+    'an expired token is refused, even though its signature is valid',
+    () async {
+      final token = signToken({
+        ...validPayload(),
+        'expiresAt': now.subtract(const Duration(minutes: 1)).toIso8601String(),
+      });
+      final result = await recovery.resetOwnerPasswordWithSupportToken(
+        prefs: prefs,
+        auth: auth,
+        clock: clock,
+        token: token,
+        newPassword: 'new-password-1',
+      );
+      expect(result, SupportUnlockOutcome.expired);
+    },
+  );
 
-  test('expiry is judged by the trusted clock, not a rolled-back OS date', () async {
-    // The device's clock was rolled back after the token was issued (the
-    // exact scenario TrustedClock exists for) - the token should still read
-    // as expired because effectiveNow never goes backwards.
-    now = now.add(const Duration(hours: 5));
-    await clock.observe(); // records the high-water mark at +5h
-    now = now.subtract(const Duration(hours: 4)); // rolled back to +1h
+  test(
+    'expiry is judged by the trusted clock, not a rolled-back OS date',
+    () async {
+      // The device's clock was rolled back after the token was issued (the
+      // exact scenario TrustedClock exists for) - the token should still read
+      // as expired because effectiveNow never goes backwards.
+      now = now.add(const Duration(hours: 5));
+      await clock.observe(); // records the high-water mark at +5h
+      now = now.subtract(const Duration(hours: 4)); // rolled back to +1h
 
-    final token = signToken({
-      ...validPayload(),
-      // "Issued" back at the original time, expiring 2h after that -
-      // i.e. before the high-water mark the rollback can't erase.
-      'expiresAt': now.subtract(const Duration(hours: 3)).toIso8601String(),
-    });
-    final result = await recovery.resetOwnerPasswordWithSupportToken(
-      prefs: prefs,
-      auth: auth,
-      clock: clock,
-      token: token,
-      newPassword: 'new-password-1',
-    );
-    expect(result, SupportUnlockOutcome.expired);
-  });
+      final token = signToken({
+        ...validPayload(),
+        // "Issued" back at the original time, expiring 2h after that -
+        // i.e. before the high-water mark the rollback can't erase.
+        'expiresAt': now.subtract(const Duration(hours: 3)).toIso8601String(),
+      });
+      final result = await recovery.resetOwnerPasswordWithSupportToken(
+        prefs: prefs,
+        auth: auth,
+        clock: clock,
+        token: token,
+        newPassword: 'new-password-1',
+      );
+      expect(result, SupportUnlockOutcome.expired);
+    },
+  );
 
   test('a token signed with the wrong private key is rejected', () async {
     final otherPair = CryptoUtils.generateRSAKeyPair();
@@ -192,23 +230,28 @@ void main() {
     expect(result, SupportUnlockOutcome.invalidToken);
   });
 
-  test('a tampered payload (signature no longer matches) is rejected', () async {
-    final token = signToken(validPayload());
-    final parts = token.split('.');
-    final tamperedPayload = base64Url
-        .encode(utf8.encode(jsonEncode({...validPayload(), 'jti': 'jti-swapped'})))
-        .replaceAll('=', '');
-    final tampered = '$tamperedPayload.${parts[1]}';
+  test(
+    'a tampered payload (signature no longer matches) is rejected',
+    () async {
+      final token = signToken(validPayload());
+      final parts = token.split('.');
+      final tamperedPayload = base64Url
+          .encode(
+            utf8.encode(jsonEncode({...validPayload(), 'jti': 'jti-swapped'})),
+          )
+          .replaceAll('=', '');
+      final tampered = '$tamperedPayload.${parts[1]}';
 
-    final result = await recovery.resetOwnerPasswordWithSupportToken(
-      prefs: prefs,
-      auth: auth,
-      clock: clock,
-      token: tampered,
-      newPassword: 'new-password-1',
-    );
-    expect(result, SupportUnlockOutcome.invalidToken);
-  });
+      final result = await recovery.resetOwnerPasswordWithSupportToken(
+        prefs: prefs,
+        auth: auth,
+        clock: clock,
+        token: tampered,
+        newPassword: 'new-password-1',
+      );
+      expect(result, SupportUnlockOutcome.invalidToken);
+    },
+  );
 
   test('garbage input is rejected without throwing', () async {
     for (final bad in ['', 'not-a-token', 'a.b.c', 'a.b']) {

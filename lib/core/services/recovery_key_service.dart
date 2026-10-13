@@ -101,7 +101,11 @@ gQIDAQAB
     final ownerId = await auth.firstActiveOwnerId();
     if (ownerId == null) return null;
 
-    await auth.changePassword(ownerId, newPassword);
+    await auth.configureLocalSignIn(
+      ownerId: ownerId,
+      mode: 'password',
+      password: newPassword,
+    );
     await auth.logAction(
       ownerId,
       'owner_password_recovered',
@@ -167,7 +171,10 @@ gQIDAQAB
     final installId = payload['installId'] as String?;
     final jti = payload['jti'] as String?;
     final expiresAtRaw = payload['expiresAt'] as String?;
-    if (installId == null || jti == null || jti.isEmpty || expiresAtRaw == null) {
+    if (installId == null ||
+        jti == null ||
+        jti.isEmpty ||
+        expiresAtRaw == null) {
       return SupportUnlockOutcome.invalidToken;
     }
 
@@ -189,7 +196,11 @@ gQIDAQAB
     final ownerId = await auth.firstActiveOwnerId();
     if (ownerId == null) return SupportUnlockOutcome.noOwnerAccount;
 
-    await auth.changePassword(ownerId, newPassword);
+    await auth.configureLocalSignIn(
+      ownerId: ownerId,
+      mode: 'password',
+      password: newPassword,
+    );
     // Marked used before anything else can fail this call out from under
     // it - a token must never be redeemable twice even if a later step
     // (logging, key rotation) somehow throws.

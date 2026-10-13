@@ -17,7 +17,8 @@ class AccountTab extends ConsumerStatefulWidget {
 class _AccountTabState extends ConsumerState<AccountTab>
     with WidgetsBindingObserver {
   String? _email, _name;
-  bool _refreshing = false;
+  bool _refreshing = false, _refreshAgain = false, _signingOut = false;
+  Future<void>? _refreshTask;
   @override
   void initState() {
     super.initState();
@@ -36,7 +37,25 @@ class _AccountTabState extends ConsumerState<AccountTab>
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
+    if (!mounted || _signingOut) return Future<void>.value();
+    if (_refreshTask != null) {
+      _refreshAgain = true;
+      return _refreshTask!;
+    }
+    final task = _refreshLoop();
+    _refreshTask = task;
+    return task.whenComplete(() => _refreshTask = null);
+  }
+
+  Future<void> _refreshLoop() async {
+    do {
+      _refreshAgain = false;
+      await _performRefresh();
+    } while (_refreshAgain && mounted && !_signingOut);
+  }
+
+  Future<void> _performRefresh() async {
     if (_refreshing) return;
     setState(() => _refreshing = true);
     try {
@@ -103,7 +122,14 @@ class _AccountTabState extends ConsumerState<AccountTab>
           ),
     );
     if (confirmed != true || !mounted) return;
-    await ref.read(cloudSyncServiceProvider).unlinkAccount();
+    setState(() => _signingOut = true);
+    try {
+      await _refreshTask;
+      if (!mounted) return;
+      await ref.read(cloudSyncServiceProvider).unlinkAccount();
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
     if (!mounted) return;
     setState(() {
       _email = null;
@@ -153,7 +179,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
                         label: Text(t.tr('refresh')),
                       ),
                       TextButton(
-                        onPressed: _signOut,
+                        onPressed: _signingOut ? null : _signOut,
                         child: Text(t.tr('accountSignOutTitle')),
                       ),
                     ],

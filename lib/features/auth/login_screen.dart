@@ -355,6 +355,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return;
                       }
 
+                      final auth = ref.read(authServiceProvider);
+                      final ownerId = await auth.firstActiveOwnerId();
+                      final employees =
+                          (await auth.listUsers())
+                              .where((user) => user.isActive)
+                              .toList();
+                      if (!mounted) return;
+                      setState(() {
+                        _signInMode = 'password';
+                        _employees = employees;
+                        _selectedEmployee =
+                            employees
+                                .where((user) => user.id == ownerId)
+                                .firstOrNull;
+                        _passwordCtrl.clear();
+                        _error = null;
+                      });
+                      _failures = 0;
+                      _lockedUntil = null;
+                      ref.invalidate(localSignInModeProvider);
+                      ref.invalidate(authBypassEnabledProvider);
                       final confirmedKey = newKey;
                       ref.invalidate(ownerRecoveryKeyProvider);
                       if (!ctx.mounted) return;
