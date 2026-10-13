@@ -112,7 +112,8 @@ class _DesktopWorkspaceState extends ConsumerState<DesktopWorkspace> {
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final sessionId = user == null ? null : '${user.id}:${user.role}';
-    if (_sessionId != sessionId) {
+    final sessionChanged = _sessionId != sessionId;
+    if (sessionChanged) {
       _pages.clear();
       _sessionId = sessionId;
       if (user != null && !roleCanReachRoute(user.role, _selected.name!)) {
@@ -123,6 +124,14 @@ class _DesktopWorkspaceState extends ConsumerState<DesktopWorkspace> {
       return buildRoutePage(const RouteSettings(name: Routes.login));
     }
     _pages.putIfAbsent(_pageKey, () => _buildPage(_selected));
+    if (sessionChanged) {
+      _revision.value++;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _navigator.currentState?.canPop() == true) {
+          _navigator.currentState!.popUntil((route) => route.isFirst);
+        }
+      });
+    }
     return WorkspaceScope(
       navigate: _select,
       child: AppShell(

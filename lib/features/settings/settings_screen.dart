@@ -1,3 +1,4 @@
+import 'package:cave_pos/features/shared/setting_help.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
@@ -370,7 +371,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       currentRoute: Routes.settings,
       body: Column(
         children: [
-          ResponsivePageHeader(title: t.tr('settings')),
+          ResponsivePageHeader(
+            title: t.tr('settings'),
+            actions: [
+              if (_selected == SettingsPages.cloudSync)
+                const SettingHelpButton(topic: 'sync'),
+            ],
+          ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {

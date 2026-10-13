@@ -113,6 +113,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(await form, true);
       expect(find.text('keep my search'), findsOneWidget);
+      final previousSessionForm = navigator.pushNamed<dynamic>(
+        Routes.productForm,
+      );
+      await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(DesktopWorkspace)),
       );
@@ -123,6 +127,9 @@ void main() {
         role: 'cashier',
       );
       await tester.pump();
+      await tester.pumpAndSettle();
+      expect(await previousSessionForm, isNull);
+      expect(find.byKey(const ValueKey('input:/products/form')), findsNothing);
       expect(find.text('keep my search'), findsNothing);
       await navigator.pushReplacementNamed(Routes.analytics);
       await tester.pump();
