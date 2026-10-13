@@ -288,6 +288,18 @@
   };
 
   Object.assign(T.en, {
+    'index.team_configurable': '3 by default; configurable',
+    'index.capacity_note': 'These are capacity profiles for new plans, not changes to existing subscriptions. The owner is separate. Local employees and cloud staff have independent allowances set by the admin. Categories and brands have no local count limit. Monthly order allowances reset each UTC calendar month; consult Cave Shops for your plan’s actual benefits.',
+    'sup.plans_title': 'Which features does my plan include?',
+    'sup.plans_body': 'Cave Shops shows the actual features and numeric allowances of each plan. Additional local employees, cloud staff, branches, product galleries and synchronization are configured separately. Existing subscriptions keep their allowances unless an administrator reviews and applies a plan change.',
+  });
+  Object.assign(T.ar, {
+    'index.team_configurable': '3 افتراضياً؛ قابل للتعديل',
+    'index.capacity_note': 'هذه ملفات سعة للخطط الجديدة، وليست تغييرات على الاشتراكات الحالية. حساب المالك منفصل. يحدد المسؤول حدوداً مستقلة للموظفين المحليين وموظفي السحابة. لا حد محلي لعدد التصنيفات والعلامات. تتجدد حصة الطلبات كل شهر بالتوقيت العالمي؛ راجع Cave Shops لمزايا خطتك الفعلية.',
+    'sup.plans_title': 'ما المزايا التي تشملها خطتي؟',
+    'sup.plans_body': 'يعرض Cave Shops المزايا والحدود العددية الفعلية لكل خطة. تُحدد حدود الموظفين المحليين وموظفي السحابة والفروع وصور المنتجات والمزامنة بشكل مستقل. تبقى مزايا الاشتراكات الحالية محفوظة حتى يراجع المسؤول تغيير الخطة ويطبقه.',
+  });
+  Object.assign(T.en, {
   "index.meta_title": "Cave POS — Offline Desktop Point of Sale",
   "nav.editions": "Editions",
   "index.eyebrow": "Offline Desktop Point of Sale",

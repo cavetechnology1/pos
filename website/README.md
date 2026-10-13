@@ -44,7 +44,10 @@ Registered Free, Starter and Growth capacities, optional local sign-in, verified
 backup/restore, premium previews and owner-run archival. Registered local
 products and customers are unlimited; Registered Free includes three local employees
 plus the owner, and usable paid plans can increase that allowance. Cloud catalog, orders,
-media and staff seats remain bounded. These messages apply to the next desktop
+media and staff seats have independently configured allowances. Starter/Growth
+are capacity examples, not promises that existing plans have changed. Both team
+allowances default to three for new contracts; admins can configure larger paid
+teams. Owner plan comparisons show actual numeric limits from Cave Shops. These messages apply to the next desktop
 release, as the visible rollout note states. Existing subscription prices and
 allowances remain unchanged until an administrator explicitly updates a plan.
 

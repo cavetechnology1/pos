@@ -76,6 +76,10 @@ List<String> planAllowanceLabels(Map<String, dynamic> plan, String language) {
       values['staffSeats'] = value == 0 || value == -1 ? null : value;
     }
   }
+  if (!paid) {
+    final rawCloud = values['staffSeats'];
+    values['staffSeats'] = rawCloud is num && rawCloud >= 0 && rawCloud <= 3 ? rawCloud : 3;
+  }
   final ar = language.startsWith('ar');
   return [
     for (final entry in values.entries)

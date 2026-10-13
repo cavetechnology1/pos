@@ -1,0 +1,24 @@
+name: Plan contract
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+      - name: Verify generated catalog integrity
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib
+          from pathlib import Path
+          source=Path('lib/core/constants/feature_catalog.dart')
+          assert hashlib.sha256(source.read_bytes()).hexdigest()==source.with_suffix('.dart.sha256').read_text().strip(), 'Regenerate the shared feature catalog'
+          PYCODE
+      - run: flutter pub get
+      - run: flutter test

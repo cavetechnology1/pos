@@ -806,6 +806,17 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               p.features.map((f) => featureLabel(t, f)).join(' • '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+          for (final allowance in catalog.planAllowanceLabels(
+            p.allowancePlan.isEmpty
+                ? {
+                  'price': p.price,
+                  'isTrial': p.isTrial,
+                  'features': p.features,
+                }
+                : p.allowancePlan,
+            Localizations.localeOf(context).languageCode,
+          ))
+            Text(allowance, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 4),
           // The shop has one plan for everything; say plainly whether this
           // one unlocks this app, so nobody pays and stays on the free tier.
