@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
 import 'dart:async';
 import 'dart:io';
 
@@ -218,8 +219,7 @@ class _Section extends StatelessWidget {
 }
 
 String featureLabel(AppLocalizations t, String key) {
-  final label = t.tr('feature_$key');
-  return label == 'feature_$key' ? key : label;
+  return catalog.featureLabel(key, t.locale.languageCode);
 }
 
 /// Turns a failed call into words the owner can act on.
