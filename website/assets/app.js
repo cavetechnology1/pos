@@ -326,10 +326,10 @@
   "index.guest_cta": "Try Cave POS",
   "index.free_badge": "Permanent offline activation",
   "index.free_title": "Registered Free",
-  "index.free_desc": "Register once to unlock unlimited local records. Your local shop stays on your computer.",
+  "index.free_desc": "Register once for unlimited local products and customers, with three employees plus the owner. Your local shop stays on your computer.",
   "index.free_products": "Unlimited local products",
   "index.free_customers": "Unlimited local customers",
-  "index.free_cashiers": "Unlimited local cashier accounts",
+  "index.free_cashiers": "3 local employees, plus the owner",
   "index.free_expiry": "Free activation has no expiry",
   "index.free_cta": "Create a Cave account",
   "index.connected_badge": "One shop subscription",
@@ -350,7 +350,7 @@
   "index.cloud_customers": "Cloud customers",
   "index.cloud_staff": "Cloud staff seats",
   "index.customers_label": "Local customers",
-  "index.cashiers_label": "Local cashier / team accounts",
+  "index.cashiers_label": "Local employees (owner separate)",
   "index.cloud_orders_label": "Cloud orders per month",
   "index.not_included": "Not included",
   "index.history_label": "Detailed cloud history",
@@ -365,7 +365,7 @@
   "index.data_sync": "Know what has synced",
   "index.data_sync_body": "When your cloud allowance is used, new desktop sales wait locally. Remote orders, stock and reports may be out of date until synchronization resumes.",
   "index.data_expiry": "A dependable Free fallback",
-  "index.data_expiry_body": "Your registered local products, customers and cashier accounts stay unlimited when a paid plan ends. Paid features and cloud synchronization follow the shop subscription.",
+  "index.data_expiry_body": "Registered local products and customers stay unlimited when a paid plan ends. The employee allowance returns to three plus the owner. Existing employees remain usable; adding or reactivating employees above the allowance requires an eligible paid plan.",
   "index.data_registration": "Registration does not upload your local catalog or sales, and it does not publish a storefront. You choose when to link a shop and enable synchronization.",
   "index.platforms_title": "Platforms",
   "index.macos": "macOS",
@@ -414,10 +414,10 @@
   "index.guest_cta": "جرّب Cave POS",
   "index.free_badge": "تفعيل دائم دون إنترنت",
   "index.free_title": "المجاني المسجّل",
-  "index.free_desc": "سجّل مرة واحدة للحصول على سجلات محلية بلا حدود. يبقى متجرك المحلي على جهازك.",
+  "index.free_desc": "سجّل مرة واحدة للحصول على منتجات وعملاء محليين بلا حدود وثلاثة موظفين إضافةً إلى المالك. يبقى متجرك المحلي على جهازك.",
   "index.free_products": "منتجات محلية بلا حدود",
   "index.free_customers": "عملاء محليون بلا حدود",
-  "index.free_cashiers": "حسابات كاشير محلية بلا حدود",
+  "index.free_cashiers": "٣ موظفين محليين إضافةً إلى المالك",
   "index.free_expiry": "التفعيل المجاني لا تنتهي صلاحيته",
   "index.free_cta": "أنشئ حساب Cave",
   "index.connected_badge": "اشتراك واحد للمتجر",
@@ -438,7 +438,7 @@
   "index.cloud_customers": "العملاء السحابيون",
   "index.cloud_staff": "حسابات موظفي السحابة",
   "index.customers_label": "العملاء المحليون",
-  "index.cashiers_label": "حسابات الكاشير والفريق المحلية",
+  "index.cashiers_label": "الموظفون المحليون (المالك منفصل)",
   "index.cloud_orders_label": "الطلبات السحابية شهرياً",
   "index.not_included": "غير مشمول",
   "index.history_label": "سجل السحابة التفصيلي",
@@ -453,7 +453,7 @@
   "index.data_sync": "اعرف ما تمت مزامنته",
   "index.data_sync_body": "عند اكتمال حصة السحابة، تنتظر المبيعات المكتبية الجديدة محلياً. قد تكون الطلبات والمخزون والتقارير البعيدة غير محدّثة حتى استئناف المزامنة.",
   "index.data_expiry": "العودة إلى المجاني بثقة",
-  "index.data_expiry_body": "تبقى المنتجات والعملاء وحسابات الكاشير المحلية المسجّلة بلا حدود عند انتهاء الاشتراك المدفوع. تتبع المزايا المدفوعة والمزامنة السحابية اشتراك المتجر.",
+  "index.data_expiry_body": "تبقى المنتجات والعملاء المحليون بلا حدود عند انتهاء الاشتراك المدفوع. يعود العدد المتاح إلى ثلاثة موظفين إضافةً إلى المالك. يستمر استخدام الموظفين الحاليين؛ إضافة أو إعادة تفعيل موظفين فوق الحد تحتاج اشتراكاً مدفوعاً مناسباً.",
   "index.data_registration": "التسجيل لا يرفع الكتالوج أو المبيعات المحلية ولا ينشر واجهة متجر. أنت تختار ربط المتجر وتفعيل المزامنة.",
   "index.connected_work_title": "متجر واحد على أجهزتك.",
   "index.connected_work_body": "استخدم اشتراك Cave Shops نفسه للويب والموبايل والمزايا المكتبية المشمولة. اختر اشتراكك على Cave Shops وأدر المتجر من الجهاز الذي يناسبك.",
@@ -468,7 +468,7 @@
   Object.assign(T.en, {"index.premium_title": "A simpler screen for every shop"});
   Object.assign(T.en, {"index.premium_body": "Paid tools have useful locked previews. Owners can hide premium previews from Settings to keep daily work simple. Local selling, backup and recovery remain available."});
   Object.assign(T.en, {"sup.local_title": "Is my local account a Cave account?"});
-  Object.assign(T.en, {"sup.local_body": "Your local owner and cashier accounts belong to this computer. Open shop mode needs no local password. Create a free Cave account online and sign in once in Account settings to activate unlimited local records."});
+  Object.assign(T.en, {"sup.local_body": "Your local owner and employees belong to this computer. Open shop mode needs no local password. Create a free Cave account online and sign in once in Account settings for unlimited local products and customers, with three employees plus the owner. Larger teams require an eligible paid plan."});
   Object.assign(T.en, {"sup.recovery_title": "What if I forget my local credentials?"});
   Object.assign(T.en, {"sup.recovery_body": "Use the recovery key from your local setup. If it is lost too, share the Installation ID from the login recovery screen with Cave support. After verifying ownership, a Cave super admin can issue a short-lived unlock code for that installation. Cave account password reset is separate."});
   Object.assign(T.en, {'sup.capacity_title': 'The new edition model', 'sup.register_title': 'Will registration upload my shop?', 'sup.quota_title': 'What happens when my cloud allowance is used?', 'sup.expiry_title': 'What happens when a paid license expires?'});
@@ -480,7 +480,7 @@
   Object.assign(T.ar, {"index.premium_title": "واجهة أبسط لكل متجر"});
   Object.assign(T.ar, {"index.premium_body": "تُعرض الأدوات المدفوعة بمعاينات مقفلة مفيدة. يستطيع المالك إخفاء معاينات المزايا المدفوعة من الإعدادات لتبسيط العمل اليومي. تبقى المبيعات والنسخ الاحتياطي والاسترداد المحلي متاحة."});
   Object.assign(T.ar, {"sup.local_title": "هل الحساب المحلي هو حساب Cave؟"});
-  Object.assign(T.ar, {"sup.local_body": "حسابات المالك والكاشير المحلية تخص هذا الجهاز. لا يحتاج وضع المتجر المفتوح إلى كلمة مرور محلية. أنشئ حساب Cave مجانياً عبر الإنترنت وسجّل الدخول مرة واحدة في إعدادات الحساب لتفعيل السجلات المحلية بلا حدود."});
+  Object.assign(T.ar, {"sup.local_body": "المالك والموظفون المحليون يخصون هذا الجهاز. لا يحتاج وضع المتجر المفتوح إلى كلمة مرور محلية. أنشئ حساب Cave مجانياً وسجّل الدخول مرة واحدة في إعدادات الحساب للحصول على منتجات وعملاء محليين بلا حدود وثلاثة موظفين إضافةً إلى المالك. الفرق الأكبر تحتاج اشتراكاً مدفوعاً مناسباً."});
   Object.assign(T.ar, {"sup.recovery_title": "ماذا لو نسيت بيانات الدخول المحلية؟"});
   Object.assign(T.ar, {"sup.recovery_body": "استخدم مفتاح الاسترداد من الإعداد المحلي. إذا فُقد أيضاً، شارك مع دعم Cave معرّف التثبيت من شاشة استرداد الدخول. بعد التحقق من الملكية، يستطيع مسؤول Cave إصدار رمز فتح مؤقت لهذا التثبيت. إعادة تعيين كلمة مرور حساب Cave مستقلة."});
   Object.assign(T.ar, {'sup.capacity_title': 'نموذج الإصدارات الجديد', 'sup.register_title': 'هل يرفع التسجيل بيانات المتجر؟', 'sup.quota_title': 'ماذا يحدث عند اكتمال حصة السحابة؟', 'sup.expiry_title': 'ماذا يحدث عند انتهاء الترخيص المدفوع؟'});

@@ -74,16 +74,17 @@ stock validation, cloud sync, backup types, security, archiving and optimization
 ## Local capacity and premium features
 
 Guest: 100 active products, 100 customers and one cashier, plus the owner.
-Registered Free: unlimited local products, customers and cashier accounts;
-categories, brands and local orders also have no plan count ceiling. Register
-with Cave online and sign in once in Account settings for permanent activation.
+Registered Free: unlimited local products and customers, with three active local
+employees plus the main local owner. Categories, brands and local orders also
+have no plan count ceiling. Register with Cave online and sign in once in
+Account settings for permanent activation.
 The dashboard and Account page explain this action. Registration does not upload
 local data or publish a storefront.
 
 Signed older activations containing 500/500/3 remain valid: verified registration
-unlocks the current built-in unlimited local policy. A signed paid entitlement
-also proves registration, including after subscription expiry. Subscription
-capacity never reduces the unlimited local catalog.
+unlocks the current built-in local policy (unlimited catalog and three employees).
+A signed paid entitlement also proves registration, including after subscription
+expiry. Subscription capacity never reduces the unlimited local catalog.
 
 Cloud quotas remain separate: cloud catalog, monthly new orders, media and staff
 seats follow the linked shop plan. New products/customers that cannot upload
@@ -249,3 +250,23 @@ website passes all 15 English/Arabic, theme and responsive browser scenarios.
 Native Windows close/restore still needs a Windows retest; the macOS debug build
 succeeds. Desktop source, web/website source, and docs are committed separately.
 Installer URLs and the public update feed are unchanged until release.
+
+## Employee allowance and shop settings (2026-10-13)
+
+Shop settings label the cloud connection **Cave Shops** and the computer's
+profile **Local Shop Details**. Shop discovery carries each shop's image URL;
+shop rows display the logo, with initials when the image is absent or fails.
+
+Registered Free includes three active local employees in addition to the main
+local owner. Guest retains one introductory employee. Other Owner-role accounts
+count as employees. Transactions enforce additions and reactivation, including
+concurrent additions. A usable signed paid license may increase the employee
+allowance (Starter three, Growth ten, or an explicit custom allowance).
+Missing paid allowances keep the Free baseline. Expired/clock-locked licenses
+fall back to three employees; existing over-limit employees remain usable and
+editable. No accounts are silently disabled or removed. Local Employees shows
+usage and the current allowance. Products and customers remain unlimited after
+verified registration, including offline. The website and version 3 capacity
+contract describe this distinction; existing plan prices/allowances are unchanged.
+The version 3 backend capacity contract and website changes are committed source;
+this step does not deploy functions, rules or hosting, or publish installers.
