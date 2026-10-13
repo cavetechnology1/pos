@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cave_pos/app/router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -19,6 +20,13 @@ class _BackupTabState extends ConsumerState<BackupTab> {
   List<FileSystemEntity> _backups = [];
   bool _loading = true;
   bool _working = false;
+  BackupProgress? _progress;
+  BackupCancellation? _cancellation;
+  String? _lastVerified;
+  void _onProgress(BackupProgress value) {
+    if (mounted) setState(() => _progress = value);
+  }
+
   String? _lastAutoBackupDate;
   BackupSettings _backupSettings = const BackupSettings();
 
@@ -98,11 +106,15 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       final lastAuto = await ref
           .read(preferencesServiceProvider)
           .getString(BackupService.lastAutoBackupDateKey);
+      final lastVerified = await prefs.getString(
+        BackupService.lastVerifiedBackupAtKey,
+      );
       final backups = await backupService.listBackups(
         destinationPath: settings.backupDestinationPath,
       );
       if (mounted) {
         setState(() {
+          _lastVerified = lastVerified;
           _lastAutoBackupDate = lastAuto;
           _backupSettings = settings;
           _backups = backups;
@@ -245,20 +257,46 @@ class _BackupTabState extends ConsumerState<BackupTab> {
   }
 
   Future<void> _createBackup() async {
-    setState(() => _working = true);
-    final path = await ref
-        .read(backupServiceProvider)
-        .createBackup(destinationPath: _backupSettings.backupDestinationPath);
-    await _loadBackups();
-    setState(() => _working = false);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${AppLocalizations.of(context).tr('backupCreated')}: $path',
+    setState(() {
+      _working = true;
+      _progress = const BackupProgress('preparing');
+    });
+    _cancellation = BackupCancellation();
+    final t = AppLocalizations.of(context);
+    try {
+      final path = await ref
+          .read(backupServiceProvider)
+          .createBackup(
+            destinationPath: _backupSettings.backupDestinationPath,
+            onProgress: _onProgress,
+            cancellation: _cancellation,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${t.tr('backupCreated')}: $path')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t.tr(
+                error is BackupCancelled ? 'backupCancelled' : 'backupFailed',
+              ),
+            ),
           ),
-        ),
-      );
+        );
+      }
+    } finally {
+      _cancellation = null;
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _progress = null;
+        });
+        await _loadBackups();
+      }
     }
   }
 
@@ -287,13 +325,45 @@ class _BackupTabState extends ConsumerState<BackupTab> {
     setState(() => _working = true);
     String message;
     try {
-      await ref.read(backupServiceProvider).restoreBackup(path);
+      await ref
+          .read(backupServiceProvider)
+          .restoreBackup(path, onProgress: _onProgress);
+      // A restored identity must sign in again; discard rows and permissions from the replaced database.
+      ref.invalidate(productListProvider);
+      ref.invalidate(categoryListProvider);
+      ref.invalidate(brandListProvider);
+      ref.invalidate(customerListProvider);
+      ref.invalidate(currencyListProvider);
+      ref.invalidate(orderListProvider);
+      ref.invalidate(shopProfileProvider);
+      ref.invalidate(posLicenseProvider);
+      ref.invalidate(licenseStatusProvider);
+      ref.invalidate(localCapacityProvider);
+      ref.invalidate(localSignInModeProvider);
+      ref.invalidate(authBypassEnabledProvider);
+      ref.invalidate(showPremiumFeaturesProvider);
+      ref.invalidate(ownerRecoveryKeyProvider);
+      ref.invalidate(cloudSyncServiceProvider);
+      ref.invalidate(cloudSyncLinkedEmailProvider);
+      ref.invalidate(cloudSyncLinkedShopIdProvider);
+      ref.invalidate(cloudSyncLinkedShopNameProvider);
+      ref.invalidate(cloudSyncEnabledProvider);
+      ref.invalidate(cloudCapacityProvider);
+      ref.read(currentUserProvider.notifier).state = null;
+      if (mounted) {
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+      }
       message = t.tr('backupRestored');
     } catch (e) {
       message = t.tr('restoreFailed').replaceAll('{error}', '$e');
     }
     if (!mounted) return;
-    setState(() => _working = false);
+    setState(() {
+      _working = false;
+      _progress = null;
+    });
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
@@ -323,6 +393,29 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_progress != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    LinearProgressIndicator(value: _progress!.fraction),
+                    const SizedBox(height: 8),
+                    Text(t.tr('backupStage_${_progress!.stage}')),
+                    if (_cancellation != null)
+                      TextButton(
+                        onPressed: () => _cancellation?.cancel(),
+                        child: Text(t.tr('cancel')),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (_lastVerified != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text('${t.tr('backupLastVerified')}: $_lastVerified'),
+            ),
           if (storageHealth != null)
             Card(
               child: Padding(

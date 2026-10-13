@@ -1,4 +1,5 @@
 import 'package:path/path.dart' as p;
+import 'restore_recovery.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -6,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
+  static const schemaVersion = 23;
 
   Database? _db;
   Database get db => _db!;
@@ -14,17 +16,18 @@ class AppDatabase {
   /// new shop never prints Cave's number on its receipts.
   static const seedPlaceholderPhone = '+96181804403';
 
-  Future<void> init() async {
+  Future<void> init({bool skipRestoreRecovery = false}) async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
     final dir = await getApplicationSupportDirectory();
+    if (!skipRestoreRecovery) await RestoreRecovery.recover(dir.path);
     final dbPath = p.join(dir.path, 'pos_desktop.db');
 
     _db = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 22,
+        version: schemaVersion,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
         onConfigure: (db) async {
@@ -244,6 +247,8 @@ class AppDatabase {
         customer_name   TEXT,
         sync_status     TEXT    NOT NULL DEFAULT 'pending',
         stock_applied   INTEGER NOT NULL DEFAULT 0,
+        is_archived     INTEGER NOT NULL DEFAULT 0,
+        archive_id      TEXT,
         cloud_id        TEXT,
         source          TEXT    NOT NULL DEFAULT 'pos',
         updated_at      TEXT,
@@ -264,6 +269,15 @@ class AppDatabase {
     batch.execute('CREATE INDEX idx_orders_date ON orders(created_at)');
     batch.execute('CREATE INDEX idx_orders_customer ON orders(customer_id)');
     batch.execute('CREATE INDEX idx_orders_cloud_id ON orders(cloud_id)');
+    batch.execute(
+      'CREATE INDEX idx_orders_active_date ON orders(is_archived, created_at)',
+    );
+    batch.execute(
+      'CREATE INDEX idx_orders_archive ON orders(archive_id, created_at)',
+    );
+    batch.execute(
+      "CREATE TABLE local_order_archives (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, cutoff TEXT NOT NULL, order_count INTEGER NOT NULL, summary_json TEXT NOT NULL, backup_path TEXT NOT NULL, backup_sha256 TEXT NOT NULL, report_path TEXT NOT NULL, csv_path TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'archived')",
+    );
 
     // ── Order Items ──
     batch.execute('''
@@ -764,6 +778,29 @@ class AppDatabase {
           );
         }
       }
+    }
+
+    if (oldVersion < 23) {
+      final columns = await db.rawQuery('PRAGMA table_info(orders)');
+      if (columns.isNotEmpty) {
+        if (!columns.any((column) => column['name'] == 'is_archived')) {
+          await db.execute(
+            'ALTER TABLE orders ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+        if (!columns.any((column) => column['name'] == 'archive_id')) {
+          await db.execute('ALTER TABLE orders ADD COLUMN archive_id TEXT');
+        }
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_orders_active_date ON orders(is_archived, created_at)',
+        );
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_orders_archive ON orders(archive_id, created_at)',
+        );
+      }
+      await db.execute(
+        "CREATE TABLE IF NOT EXISTS local_order_archives (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, cutoff TEXT NOT NULL, order_count INTEGER NOT NULL, summary_json TEXT NOT NULL, backup_path TEXT NOT NULL, backup_sha256 TEXT NOT NULL, report_path TEXT NOT NULL, csv_path TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'archived')",
+      );
     }
 
     if (oldVersion < 21) {

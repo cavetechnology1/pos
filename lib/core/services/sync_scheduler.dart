@@ -28,6 +28,24 @@ import 'package:cave_pos/core/services/connectivity_service.dart';
 /// offline-only shop.
 class SyncScheduler {
   SyncScheduler(this._cloudSync);
+  static final _instances = <SyncScheduler>{};
+  static bool _paused = false;
+  Completer<void>? _pushDone, _pullDone;
+  static Future<T> withPaused<T>(Future<T> Function() action) async {
+    if (_paused) throw StateError('SYNC_MAINTENANCE_BUSY');
+    _paused = true;
+    try {
+      await Future.wait([
+        for (final scheduler in _instances) ...[
+          if (scheduler._pushDone != null) scheduler._pushDone!.future,
+          if (scheduler._pullDone != null) scheduler._pullDone!.future,
+        ],
+      ]).timeout(const Duration(seconds: 30));
+      return await action();
+    } finally {
+      _paused = false;
+    }
+  }
 
   final CloudSyncService _cloudSync;
 
@@ -44,6 +62,7 @@ class SyncScheduler {
   void start() {
     if (_started) return;
     _started = true;
+    _instances.add(this);
 
     // The sweeps skip while offline, so the connection check has to run
     // from launch - not only once some screen happens to watch it.
@@ -65,15 +84,18 @@ class SyncScheduler {
     _pullTimer?.cancel();
     _connectivitySub?.cancel();
     _started = false;
+    _instances.remove(this);
   }
 
   Future<void> runPushSweep() async {
-    if (_pushInFlight) return;
-    if (!ConnectivityService.instance.lastKnownOnline) return;
-    if (!await _cloudSync.isSyncEnabled()) return;
-
+    if (_paused || _pushInFlight) return;
     _pushInFlight = true;
+    _pushDone = Completer<void>();
     try {
+      if (!ConnectivityService.instance.lastKnownOnline) return;
+      if (!await _cloudSync.isSyncEnabled()) return;
+      if (_paused) return;
+
       await _cloudSync.retryPendingOrders();
       await _cloudSync.retryPendingDuePayments();
       await _cloudSync.pushAllLocalProductEdits();
@@ -89,6 +111,8 @@ class SyncScheduler {
       debugPrint('[SyncScheduler] push sweep error: $e');
     } finally {
       _pushInFlight = false;
+      _pushDone?.complete();
+      _pushDone = null;
     }
   }
 
@@ -112,17 +136,21 @@ class SyncScheduler {
   }
 
   Future<void> runPullSweep() async {
-    if (_pullInFlight) return;
-    if (!ConnectivityService.instance.lastKnownOnline) return;
-    if (!await _cloudSync.isSyncEnabled()) return;
-
+    if (_paused || _pullInFlight) return;
     _pullInFlight = true;
+    _pullDone = Completer<void>();
     try {
+      if (!ConnectivityService.instance.lastKnownOnline) return;
+      if (!await _cloudSync.isSyncEnabled()) return;
+      if (_paused) return;
+
       await _cloudSync.fullSync();
     } catch (e) {
       debugPrint('[SyncScheduler] pull sweep error: $e');
     } finally {
       _pullInFlight = false;
+      _pullDone?.complete();
+      _pullDone = null;
     }
   }
 }

@@ -11,6 +11,9 @@
 // readOnly, which SQLite cannot do for a WAL-mode file at all - every real
 // backup would fail to preview.
 import 'dart:io';
+import 'dart:convert';
+import 'dart:async';
+import 'package:cave_pos/core/database/restore_recovery.dart';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,85 +78,178 @@ void main() {
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
 
-  test('createBackup() produces a real zip containing the live database', () async {
-    await AppDatabase.instance.db.insert('currencies', {
-      'code': 'EUR',
-      'name': 'Euro',
-      'symbol': '€',
-      'rate_to_base': 0.9,
-    });
-    // Force a WAL checkpoint first so this test isolates the zip/archive
-    // mechanics - the WAL-gap itself is covered separately below.
-    await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+  test(
+    'createBackup() produces a real zip containing the live database',
+    () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'EUR',
+        'name': 'Euro',
+        'symbol': '€',
+        'rate_to_base': 0.9,
+      });
+      // Force a WAL checkpoint first so this test isolates the zip/archive
+      // mechanics - the WAL-gap itself is covered separately below.
+      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
 
-    final zipPath = await backups.createBackup();
-    expect(await File(zipPath).exists(), isTrue);
+      final zipPath = await backups.createBackup();
+      expect(await File(zipPath).exists(), isTrue);
 
-    final archive = ZipDecoder().decodeBytes(await File(zipPath).readAsBytes());
-    final dbEntry = archive.files.firstWhere((f) => f.name == 'pos_desktop.db');
-    final extractedPath = p.join(tempDir.path, 'extracted.db');
-    await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
+      final archive = ZipDecoder().decodeBytes(
+        await File(zipPath).readAsBytes(),
+      );
+      final dbEntry = archive.files.firstWhere(
+        (f) => f.name == 'pos_desktop.db',
+      );
+      final extractedPath = p.join(tempDir.path, 'extracted.db');
+      await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
-    expect(await _dbFileContainsCurrency(extractedPath, 'EUR'), isTrue);
-  });
+      expect(await _dbFileContainsCurrency(extractedPath, 'EUR'), isTrue);
+    },
+  );
 
-  test('full restore preserves orders, payments, pending stock and portable shop images', () async {
-    final db = AppDatabase.instance.db;
-    final bytes = await File('assets/images/cave_logo.png').readAsBytes();
-    final files = ['product_images/item.png', 'logos/shop.png', 'logos/qr.png'];
-    for (final relative in files) {
-      final file = File(p.join(tempDir.path, relative));
-      await file.create(recursive: true);
-      await file.writeAsBytes(bytes);
-    }
-    final customer = await db.insert('customers', {'name': 'Backup customer', 'total_orders': 1, 'total_spent': 10});
-    final product = await db.insert('products', {
-      'name': 'Backup product', 'sku': 'backup-sku', 'barcode': 'backup-code',
-      'sell_price': 10, 'stock_qty': 9, 'image_path': r'C:\Old POS\product_images\item.png',
-    });
-    final order = await db.insert('orders', {
-      'receipt_number': 'BACKUP-1', 'customer_id': customer, 'user_id': 1,
-      'subtotal': 10, 'total_amount': 10, 'paid_amount': 4, 'due_amount': 6,
-      'status': 'partially_paid', 'sync_status': 'pending', 'stock_applied': 1, 'cloud_id': 'pos_backup_unique',
-    });
-    await db.insert('order_items', {'order_id': order, 'product_id': product, 'product_name': 'Backup product', 'qty': 1, 'unit_price': 10, 'line_total': 10});
-    await db.insert('due_payments', {'order_id': order, 'amount': 2, 'user_id': 1, 'sync_status': 'pending'});
-    await db.update('shop_profile', {'logo_path': '/old-computer/logos/shop.png'}, where: 'id = 1');
-    await const WhishSettings(enabled: true, qrLocalPath: '/old-computer/logos/qr.png').save(prefs);
-    final backup = await backups.createBackup();
-    final archive = ZipDecoder().decodeBytes(await File(backup).readAsBytes());
-    for (final relative in files) {
-      expect(archive.files.any((file) => file.name.replaceAll('\\', '/') == relative), isTrue);
-      await File(p.join(tempDir.path, relative)).delete();
-    }
-    // Also accept older Windows ZIPs when restoring on a different platform.
-    final windowsArchive = Archive();
-    for (final file in archive.files) {
-      if (file.isFile) windowsArchive.addFile(ArchiveFile(file.name.replaceAll('/', '\\'), file.size, file.content));
-    }
-    await File(backup).writeAsBytes(ZipEncoder().encode(windowsArchive));
-    await db.update('products', {'stock_qty': 0}, where: 'id = ?', whereArgs: [product]);
-    await db.update('orders', {'due_amount': 0, 'sync_status': 'synced'}, where: 'id = ?', whereArgs: [order]);
-    await db.delete('due_payments');
-    await backups.restoreBackup(backup);
-    final restored = AppDatabase.instance.db;
-    final sale = (await restored.query('orders', where: 'id = ?', whereArgs: [order])).single;
-    expect(sale['due_amount'], 6);
-    expect(sale['paid_amount'], 4);
-    expect(sale['sync_status'], 'pending');
-    expect(sale['stock_applied'], 1);
-    expect(sale['cloud_id'], 'pos_backup_unique');
-    final item = (await restored.query('products', where: 'id = ?', whereArgs: [product])).single;
-    expect(item['stock_qty'], 9);
-    expect(item['image_path'], p.join(tempDir.path, 'product_images/item.png'));
-    expect((await restored.query('order_items')).single['order_id'], order);
-    expect((await restored.query('due_payments')).single['amount'], 2);
-    expect((await restored.query('shop_profile')).single['logo_path'], p.join(tempDir.path, 'logos/shop.png'));
-    expect((await WhishSettings.load(prefs)).qrLocalPath, p.join(tempDir.path, 'logos/qr.png'));
-    for (final relative in files) expect(await File(p.join(tempDir.path, relative)).readAsBytes(), bytes);
-    expect(await restored.rawQuery('PRAGMA integrity_check'), [{'integrity_check': 'ok'}]);
-    expect(await restored.rawQuery('PRAGMA foreign_key_check'), isEmpty);
-  });
+  test(
+    'full restore preserves orders, payments, pending stock and portable shop images',
+    () async {
+      final db = AppDatabase.instance.db;
+      final bytes = await File('assets/images/cave_logo.png').readAsBytes();
+      final files = [
+        'product_images/item.png',
+        'logos/shop.png',
+        'logos/qr.png',
+      ];
+      for (final relative in files) {
+        final file = File(p.join(tempDir.path, relative));
+        await file.create(recursive: true);
+        await file.writeAsBytes(bytes);
+      }
+      final customer = await db.insert('customers', {
+        'name': 'Backup customer',
+        'total_orders': 1,
+        'total_spent': 10,
+      });
+      final product = await db.insert('products', {
+        'name': 'Backup product',
+        'sku': 'backup-sku',
+        'barcode': 'backup-code',
+        'sell_price': 10,
+        'stock_qty': 9,
+        'image_path': r'C:\Old POS\product_images\item.png',
+      });
+      final order = await db.insert('orders', {
+        'receipt_number': 'BACKUP-1',
+        'customer_id': customer,
+        'user_id': 1,
+        'subtotal': 10,
+        'total_amount': 10,
+        'paid_amount': 4,
+        'due_amount': 6,
+        'status': 'partially_paid',
+        'sync_status': 'pending',
+        'stock_applied': 1,
+        'cloud_id': 'pos_backup_unique',
+      });
+      await db.insert('order_items', {
+        'order_id': order,
+        'product_id': product,
+        'product_name': 'Backup product',
+        'qty': 1,
+        'unit_price': 10,
+        'line_total': 10,
+      });
+      await db.insert('due_payments', {
+        'order_id': order,
+        'amount': 2,
+        'user_id': 1,
+        'sync_status': 'pending',
+      });
+      await db.update('shop_profile', {
+        'logo_path': '/old-computer/logos/shop.png',
+      }, where: 'id = 1');
+      await const WhishSettings(
+        enabled: true,
+        qrLocalPath: '/old-computer/logos/qr.png',
+      ).save(prefs);
+      final backup = await backups.createBackup();
+      final archive = ZipDecoder().decodeBytes(
+        await File(backup).readAsBytes(),
+      );
+      for (final relative in files) {
+        expect(
+          archive.files.any(
+            (file) => file.name.replaceAll('\\', '/') == relative,
+          ),
+          isTrue,
+        );
+        await File(p.join(tempDir.path, relative)).delete();
+      }
+      // Also accept older Windows ZIPs when restoring on a different platform.
+      final windowsArchive = Archive();
+      for (final file in archive.files) {
+        if (file.isFile)
+          windowsArchive.addFile(
+            ArchiveFile(
+              file.name.replaceAll('/', '\\'),
+              file.size,
+              file.content,
+            ),
+          );
+      }
+      await File(backup).writeAsBytes(ZipEncoder().encode(windowsArchive));
+      await db.update(
+        'products',
+        {'stock_qty': 0},
+        where: 'id = ?',
+        whereArgs: [product],
+      );
+      await db.update(
+        'orders',
+        {'due_amount': 0, 'sync_status': 'synced'},
+        where: 'id = ?',
+        whereArgs: [order],
+      );
+      await db.delete('due_payments');
+      await backups.restoreBackup(backup);
+      final restored = AppDatabase.instance.db;
+      final sale =
+          (await restored.query(
+            'orders',
+            where: 'id = ?',
+            whereArgs: [order],
+          )).single;
+      expect(sale['due_amount'], 6);
+      expect(sale['paid_amount'], 4);
+      expect(sale['sync_status'], 'pending');
+      expect(sale['stock_applied'], 1);
+      expect(sale['cloud_id'], 'pos_backup_unique');
+      final item =
+          (await restored.query(
+            'products',
+            where: 'id = ?',
+            whereArgs: [product],
+          )).single;
+      expect(item['stock_qty'], 9);
+      expect(
+        item['image_path'],
+        p.join(tempDir.path, 'product_images/item.png'),
+      );
+      expect((await restored.query('order_items')).single['order_id'], order);
+      expect((await restored.query('due_payments')).single['amount'], 2);
+      expect(
+        (await restored.query('shop_profile')).single['logo_path'],
+        p.join(tempDir.path, 'logos/shop.png'),
+      );
+      expect(
+        (await WhishSettings.load(prefs)).qrLocalPath,
+        p.join(tempDir.path, 'logos/qr.png'),
+      );
+      for (final relative in files)
+        expect(await File(p.join(tempDir.path, relative)).readAsBytes(), bytes);
+      expect(await restored.rawQuery('PRAGMA integrity_check'), [
+        {'integrity_check': 'ok'},
+      ]);
+      expect(await restored.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
 
   test(
     'a committed WAL write is included in a consistent manual backup snapshot',
@@ -173,8 +269,12 @@ void main() {
       });
 
       final zipPath = await backups.createBackup();
-      final archive = ZipDecoder().decodeBytes(await File(zipPath).readAsBytes());
-      final dbEntry = archive.files.firstWhere((f) => f.name == 'pos_desktop.db');
+      final archive = ZipDecoder().decodeBytes(
+        await File(zipPath).readAsBytes(),
+      );
+      final dbEntry = archive.files.firstWhere(
+        (f) => f.name == 'pos_desktop.db',
+      );
       final extractedPath = p.join(tempDir.path, 'extracted_gbp.db');
       await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
@@ -200,50 +300,76 @@ void main() {
     },
   );
 
-  test('the scheduled auto backup snapshot includes the latest committed data', () async {
-    await AppDatabase.instance.db.insert('currencies', {
-      'code': 'JPY',
-      'name': 'Japanese Yen',
-      'symbol': '¥',
-      'rate_to_base': 150,
-    });
+  test(
+    'the scheduled auto backup snapshot includes the latest committed data',
+    () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'JPY',
+        'name': 'Japanese Yen',
+        'symbol': '¥',
+        'rate_to_base': 150,
+      });
 
-    await prefs.setBool(BackupService.autoBackupEnabledKey, true);
-    // A time in the past today, so ensureScheduledAutoBackup treats it as due.
-    await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
+      await prefs.setBool(BackupService.autoBackupEnabledKey, true);
+      // A time in the past today, so ensureScheduledAutoBackup treats it as due.
+      await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
 
-    await backups.ensureScheduledAutoBackup(prefs);
+      await backups.ensureScheduledAutoBackup(prefs);
 
-    final autoDir = await backups.resolveAutoBackupDirectory(ensureExists: false);
-    final files = await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
-    expect(files, isNotEmpty, reason: 'ensureScheduledAutoBackup should have written a .db file');
+      final autoDir = await backups.resolveAutoBackupDirectory(
+        ensureExists: false,
+      );
+      final files =
+          await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
+      expect(
+        files,
+        isNotEmpty,
+        reason: 'ensureScheduledAutoBackup should have written a .db file',
+      );
 
-    expect(await _dbFileContainsCurrency(files.first.path, 'JPY'), isTrue);
-  });
+      expect(await _dbFileContainsCurrency(files.first.path, 'JPY'), isTrue);
+    },
+  );
 
-  test('ensureScheduledAutoBackup does not run twice on the same day', () async {
-    await prefs.setBool(BackupService.autoBackupEnabledKey, true);
-    await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
+  test(
+    'ensureScheduledAutoBackup does not run twice on the same day',
+    () async {
+      await prefs.setBool(BackupService.autoBackupEnabledKey, true);
+      await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
 
-    await backups.ensureScheduledAutoBackup(prefs);
-    final autoDir = await backups.resolveAutoBackupDirectory(ensureExists: false);
-    final firstRun = await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
-    expect(firstRun, hasLength(1));
+      await backups.ensureScheduledAutoBackup(prefs);
+      final autoDir = await backups.resolveAutoBackupDirectory(
+        ensureExists: false,
+      );
+      final firstRun =
+          await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
+      expect(firstRun, hasLength(1));
 
-    await backups.ensureScheduledAutoBackup(prefs);
-    final secondRun = await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
-    expect(secondRun, hasLength(1), reason: 'already ran today - should be a no-op');
-  });
+      await backups.ensureScheduledAutoBackup(prefs);
+      final secondRun =
+          await autoDir.list().where((e) => e.path.endsWith('.db')).toList();
+      expect(
+        secondRun,
+        hasLength(1),
+        reason: 'already ran today - should be a no-op',
+      );
+    },
+  );
 
-  test('disabling auto backup means ensureScheduledAutoBackup does nothing', () async {
-    await prefs.setBool(BackupService.autoBackupEnabledKey, false);
-    await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
+  test(
+    'disabling auto backup means ensureScheduledAutoBackup does nothing',
+    () async {
+      await prefs.setBool(BackupService.autoBackupEnabledKey, false);
+      await prefs.setString(BackupService.autoBackupTimeKey, '00:00');
 
-    await backups.ensureScheduledAutoBackup(prefs);
+      await backups.ensureScheduledAutoBackup(prefs);
 
-    final autoDir = await backups.resolveAutoBackupDirectory(ensureExists: false);
-    expect(await autoDir.exists(), isFalse);
-  });
+      final autoDir = await backups.resolveAutoBackupDirectory(
+        ensureExists: false,
+      );
+      expect(await autoDir.exists(), isFalse);
+    },
+  );
 
   group('backupOnClose', () {
     Future<List<String>> autoFiles() async {
@@ -253,40 +379,46 @@ void main() {
         ..sort();
     }
 
-    test('writes a current, openable database snapshot and marks today as backed up', () async {
-      await AppDatabase.instance.db.insert('currencies', {
-        'code': 'AUD',
-        'name': 'Australian Dollar',
-        'symbol': r'A$',
-        'rate_to_base': 1.5,
-      });
+    test(
+      'writes a current, openable database snapshot and marks today as backed up',
+      () async {
+        await AppDatabase.instance.db.insert('currencies', {
+          'code': 'AUD',
+          'name': 'Australian Dollar',
+          'symbol': r'A$',
+          'rate_to_base': 1.5,
+        });
 
-      final path = await backups.backupOnClose(prefs);
+        final path = await backups.backupOnClose(prefs);
 
-      expect(path, isNotNull);
-      expect(p.basename(path!), endsWith('_close.db'));
-      expect(await _dbFileContainsCurrency(path, 'AUD'), isTrue);
-      expect(
-        await prefs.getString(BackupService.lastAutoBackupDateKey),
-        isNotNull,
-      );
-    });
+        expect(path, isNotNull);
+        expect(p.basename(path!), endsWith('_close.db'));
+        expect(await _dbFileContainsCurrency(path, 'AUD'), isTrue);
+        expect(
+          await prefs.getString(BackupService.lastAutoBackupDateKey),
+          isNotNull,
+        );
+      },
+    );
 
-    test('closing several times in one day keeps a single, latest file for that day', () async {
-      await backups.backupOnClose(prefs);
-      await AppDatabase.instance.db.insert('currencies', {
-        'code': 'NZD',
-        'name': 'NZ Dollar',
-        'symbol': r'NZ$',
-        'rate_to_base': 1.6,
-      });
-      final path = await backups.backupOnClose(prefs);
+    test(
+      'closing several times in one day keeps a single, latest file for that day',
+      () async {
+        await backups.backupOnClose(prefs);
+        await AppDatabase.instance.db.insert('currencies', {
+          'code': 'NZD',
+          'name': 'NZ Dollar',
+          'symbol': r'NZ$',
+          'rate_to_base': 1.6,
+        });
+        final path = await backups.backupOnClose(prefs);
 
-      final files = await autoFiles();
-      expect(files.where((f) => f.endsWith('_close.db')), hasLength(1));
-      expect(files.where((f) => f.endsWith('.tmp')), isEmpty);
-      expect(await _dbFileContainsCurrency(path!, 'NZD'), isTrue);
-    });
+        final files = await autoFiles();
+        expect(files.where((f) => f.endsWith('_close.db')), hasLength(1));
+        expect(files.where((f) => f.endsWith('.tmp')), isEmpty);
+        expect(await _dbFileContainsCurrency(path!, 'NZD'), isTrue);
+      },
+    );
 
     test('does nothing when automatic backups are switched off', () async {
       await prefs.setBool(BackupService.autoBackupEnabledKey, false);
@@ -294,38 +426,46 @@ void main() {
       expect(await autoFiles(), isEmpty);
     });
 
-    test('retention counts days, not files - a busy day never pushes out older days', () async {
-      await prefs.setInt(BackupService.autoBackupRetentionDaysKey, 3);
-      final dir = await backups.resolveAutoBackupDirectory();
-      for (final name in [
-        'pos_2020-01-01_0200.db',
-        'pos_2020-01-02_0200.db',
-        'pos_2020-01-02_close.db',
-        'pos_2020-01-03_0200.db',
-        'pos_2020-01-03_close.db',
-      ]) {
-        await File(p.join(dir.path, name)).writeAsString('x');
-      }
+    test(
+      'retention counts days, not files - a busy day never pushes out older days',
+      () async {
+        await prefs.setInt(BackupService.autoBackupRetentionDaysKey, 3);
+        final dir = await backups.resolveAutoBackupDirectory();
+        for (final name in [
+          'pos_2020-01-01_0200.db',
+          'pos_2020-01-02_0200.db',
+          'pos_2020-01-02_close.db',
+          'pos_2020-01-03_0200.db',
+          'pos_2020-01-03_close.db',
+        ]) {
+          await File(p.join(dir.path, name)).writeAsString('x');
+        }
 
-      await backups.backupOnClose(prefs);
+        await backups.backupOnClose(prefs);
 
-      final files = await autoFiles();
-      final days = files.map((f) => f.substring(4, 14)).toSet();
-      expect(days, hasLength(3), reason: '$files');
-      expect(days, isNot(contains('2020-01-01')));
-      expect(days, contains('2020-01-02'));
-      expect(files, contains('pos_2020-01-02_0200.db'));
-      expect(files, contains('pos_2020-01-02_close.db'));
-    });
+        final files = await autoFiles();
+        final days = files.map((f) => f.substring(4, 14)).toSet();
+        expect(days, hasLength(3), reason: '$files');
+        expect(days, isNot(contains('2020-01-01')));
+        expect(days, contains('2020-01-02'));
+        expect(files, contains('pos_2020-01-02_0200.db'));
+        expect(files, contains('pos_2020-01-02_close.db'));
+      },
+    );
 
-    test('close-time backups show up in listBackups alongside manual zips', () async {
-      await backups.createBackup();
-      await backups.backupOnClose(prefs);
+    test(
+      'close-time backups show up in listBackups alongside manual zips',
+      () async {
+        await backups.createBackup();
+        await backups.backupOnClose(prefs);
 
-      final names = (await backups.listBackups()).map((f) => p.basename(f.path));
-      expect(names.where((n) => n.endsWith('.zip')), hasLength(1));
-      expect(names.where((n) => n.endsWith('_close.db')), hasLength(1));
-    });
+        final names = (await backups.listBackups()).map(
+          (f) => p.basename(f.path),
+        );
+        expect(names.where((n) => n.endsWith('.zip')), hasLength(1));
+        expect(names.where((n) => n.endsWith('_close.db')), hasLength(1));
+      },
+    );
   });
 
   group('restoreBackup hardening', () {
@@ -353,92 +493,249 @@ void main() {
       expect(rows, isNotEmpty);
     });
 
-    test('an invalid file is rejected before the live database is touched', () async {
-      await AppDatabase.instance.db.insert('currencies', {
-        'code': 'NOK',
-        'name': 'Norwegian Krone',
-        'symbol': 'kr',
-        'rate_to_base': 10.7,
-      });
-      final junk = File(p.join(tempDir.path, 'not_a_backup.db'));
-      await junk.writeAsString('definitely not sqlite');
+    test(
+      'an invalid file is rejected before the live database is touched',
+      () async {
+        await AppDatabase.instance.db.insert('currencies', {
+          'code': 'NOK',
+          'name': 'Norwegian Krone',
+          'symbol': 'kr',
+          'rate_to_base': 10.7,
+        });
+        final junk = File(p.join(tempDir.path, 'not_a_backup.db'));
+        await junk.writeAsString('definitely not sqlite');
 
-      await expectLater(backups.restoreBackup(junk.path), throwsA(isA<FileSystemException>()));
+        await expectLater(
+          backups.restoreBackup(junk.path),
+          throwsA(isA<FileSystemException>()),
+        );
 
-      expect(AppDatabase.instance.db.isOpen, isTrue);
-      final rows = await AppDatabase.instance.db.query(
-        'currencies',
-        where: 'code = ?',
-        whereArgs: ['NOK'],
-      );
-      expect(rows, isNotEmpty, reason: 'live data must be untouched');
-    });
+        expect(AppDatabase.instance.db.isOpen, isTrue);
+        final rows = await AppDatabase.instance.db.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: ['NOK'],
+        );
+        expect(rows, isNotEmpty, reason: 'live data must be untouched');
+      },
+    );
 
-    test('the database being replaced is kept as a pre-restore snapshot (undo)', () async {
-      final zipPath = await backups.createBackup();
-      await AppDatabase.instance.db.insert('currencies', {
-        'code': 'DKK',
-        'name': 'Danish Krone',
-        'symbol': 'kr',
-        'rate_to_base': 6.9,
-      });
+    test(
+      'the database being replaced is kept as a pre-restore snapshot (undo)',
+      () async {
+        final zipPath = await backups.createBackup();
+        await AppDatabase.instance.db.insert('currencies', {
+          'code': 'DKK',
+          'name': 'Danish Krone',
+          'symbol': 'kr',
+          'rate_to_base': 6.9,
+        });
 
-      await backups.restoreBackup(zipPath);
+        await backups.restoreBackup(zipPath);
 
-      final autoDir = await backups.resolveAutoBackupDirectory(ensureExists: false);
-      final undo = (await autoDir.list().toList()).firstWhere(
-        (f) => f.path.endsWith('_prerestore.db'),
-      );
-      expect(await _dbFileContainsCurrency(undo.path, 'DKK'), isTrue);
-    });
+        final autoDir = await backups.resolveAutoBackupDirectory(
+          ensureExists: false,
+        );
+        final undo = (await autoDir.list().toList()).firstWhere(
+          (f) => f.path.endsWith('_prerestore.db'),
+        );
+        expect(await _dbFileContainsCurrency(undo.path, 'DKK'), isTrue);
+      },
+    );
 
-    test('a zip entry trying to escape the app folder ("../") is not written', () async {
-      final good = await backups.createBackup();
-      final archive = ZipDecoder().decodeBytes(await File(good).readAsBytes());
-      const evilName = '../escaped.txt';
-      archive.addFile(ArchiveFile(evilName, 4, 'evil'.codeUnits));
-      final evilZip = File(p.join(tempDir.path, 'evil.zip'));
-      await evilZip.writeAsBytes(ZipEncoder().encode(archive));
+    test(
+      'a zip entry trying to escape the app folder ("../") is not written',
+      () async {
+        final good = await backups.createBackup();
+        final archive = ZipDecoder().decodeBytes(
+          await File(good).readAsBytes(),
+        );
+        const evilName = '../escaped.txt';
+        archive.addFile(ArchiveFile(evilName, 4, 'evil'.codeUnits));
+        final evilZip = File(p.join(tempDir.path, 'evil.zip'));
+        await evilZip.writeAsBytes(ZipEncoder().encode(archive));
 
-      await backups.restoreBackup(evilZip.path);
+        await backups.restoreBackup(evilZip.path);
 
-      final escaped = File(p.normalize(p.join(tempDir.path, evilName)));
-      expect(await escaped.exists(), isFalse);
-    });
+        final escaped = File(p.normalize(p.join(tempDir.path, evilName)));
+        expect(await escaped.exists(), isFalse);
+      },
+    );
   });
 
-  test('restoreBackup() brings back data that was captured in the backup', () async {
-    await AppDatabase.instance.db.insert('currencies', {
-      'code': 'CAD',
-      'name': 'Canadian Dollar',
-      'symbol': r'C$',
-      'rate_to_base': 1.35,
-    });
-    await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-    final zipPath = await backups.createBackup();
+  test(
+    'restoreBackup() brings back data that was captured in the backup',
+    () async {
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'CAD',
+        'name': 'Canadian Dollar',
+        'symbol': r'C$',
+        'rate_to_base': 1.35,
+      });
+      await AppDatabase.instance.db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+      final zipPath = await backups.createBackup();
 
-    // Simulate data changing after the backup was taken.
-    await AppDatabase.instance.db.delete(
-      'currencies',
-      where: 'code = ?',
-      whereArgs: ['CAD'],
-    );
-    expect(
-      await AppDatabase.instance.db.query(
+      // Simulate data changing after the backup was taken.
+      await AppDatabase.instance.db.delete(
         'currencies',
         where: 'code = ?',
         whereArgs: ['CAD'],
-      ),
-      isEmpty,
-    );
+      );
+      expect(
+        await AppDatabase.instance.db.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: ['CAD'],
+        ),
+        isEmpty,
+      );
 
-    await backups.restoreBackup(zipPath);
+      await backups.restoreBackup(zipPath);
 
-    final restored = await AppDatabase.instance.db.query(
-      'currencies',
-      where: 'code = ?',
-      whereArgs: ['CAD'],
+      final restored = await AppDatabase.instance.db.query(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: ['CAD'],
+      );
+      expect(
+        restored,
+        isNotEmpty,
+        reason: 'CAD should be back after restoring the earlier backup',
+      );
+    },
+  );
+  test('checksum corruption is rejected before replacing live data', () async {
+    final zip = await backups.createBackup();
+    final archive = ZipDecoder().decodeBytes(await File(zip).readAsBytes());
+    final changed = Archive();
+    for (final file in archive) {
+      final bytes =
+          file.name == 'pos_desktop.db' ? [1, 2, 3] : file.content as List<int>;
+      changed.addFile(ArchiveFile(file.name, bytes.length, bytes));
+    }
+    await File(zip).writeAsBytes(ZipEncoder().encode(changed));
+    final owner = (await AppDatabase.instance.db.query('users')).first;
+    await expectLater(
+      backups.restoreBackup(zip),
+      throwsA(isA<FileSystemException>()),
     );
-    expect(restored, isNotEmpty, reason: 'CAD should be back after restoring the earlier backup');
+    expect((await AppDatabase.instance.db.query('users')).first, owner);
+    expect(
+      await File(p.join(tempDir.path, '.restore-state.json')).exists(),
+      isFalse,
+    );
   });
+
+  test(
+    'cancelled or inaccessible backups keep the previous verified backup',
+    () async {
+      final good = await backups.createBackup();
+      final bytes = await File(good).readAsBytes();
+      final cancel = BackupCancellation()..cancel();
+      await expectLater(
+        backups.createBackup(cancellation: cancel),
+        throwsA(isA<BackupCancelled>()),
+      );
+      final invalid = File(p.join(tempDir.path, 'not_a_folder'));
+      await invalid.writeAsString('occupied');
+      await expectLater(
+        backups.createBackup(destinationPath: invalid.path),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(
+        await prefs.getString(BackupService.lastVerifiedBackupPathKey),
+        good,
+      );
+      expect(await File(good).readAsBytes(), bytes);
+      expect(BackupService.isBusy, isFalse);
+    },
+  );
+
+  test(
+    'interrupted restore rolls database and image folders back on startup',
+    () async {
+      final image = File(p.join(tempDir.path, 'logos', 'owner.png'));
+      await image.parent.create();
+      await image.writeAsString('original logo');
+      await AppDatabase.instance.db.insert('currencies', {
+        'code': 'CHF',
+        'name': 'Franc',
+        'symbol': 'F',
+        'rate_to_base': 1,
+      });
+      await AppDatabase.instance.close();
+      final work = await tempDir.createTemp('.restore_');
+      final previous = Directory(p.join(work.path, 'previous'));
+      await previous.create();
+      for (final name in ['pos_desktop.db', 'logos']) {
+        await RestoreRecovery.move(
+          p.join(tempDir.path, name),
+          p.join(previous.path, name),
+        );
+      }
+      await File(
+        p.join(tempDir.path, 'pos_desktop.db'),
+      ).writeAsString('interrupted replacement');
+      await image.parent.create();
+      await image.writeAsString('wrong logo');
+      await File(p.join(tempDir.path, '.restore-state.json')).writeAsString(
+        jsonEncode({
+          'version': 1,
+          'work': p.basename(work.path),
+          'entries': [
+            {'name': 'pos_desktop.db', 'existed': true},
+            {'name': 'logos', 'existed': true},
+          ],
+        }),
+      );
+      await AppDatabase.instance.init();
+      expect(
+        await AppDatabase.instance.db.query(
+          'currencies',
+          where: 'code = ?',
+          whereArgs: ['CHF'],
+        ),
+        isNotEmpty,
+      );
+      expect(await image.readAsString(), 'original logo');
+      expect(await work.exists(), isFalse);
+    },
+  );
+
+  test(
+    'large image backup reports real progress and keeps the UI isolate responsive',
+    () async {
+      final image = File(p.join(tempDir.path, 'product_images', 'large.bin'));
+      await image.parent.create();
+      final sink = image.openWrite();
+      for (var i = 0; i < 32; i++) {
+        sink.add(List<int>.generate(1024 * 1024, (index) => (index + i) % 251));
+      }
+      await sink.close();
+      final stages = <BackupProgress>[];
+      var ticks = 0;
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 5),
+        (_) => ticks++,
+      );
+      late String zip;
+      try {
+        zip = await backups.createBackup(onProgress: stages.add);
+      } finally {
+        timer.cancel();
+      }
+      final verified = await backups.verifyBackup(zip);
+      expect(verified['manifest'], isNotNull);
+      expect(
+        stages.any(
+          (stage) =>
+              stage.stage == 'saving' && stage.totalBytes >= 32 * 1024 * 1024,
+        ),
+        isTrue,
+      );
+      expect(stages.any((stage) => stage.stage == 'verifying'), isTrue);
+      expect(stages.last.stage, 'done');
+      expect(ticks, greaterThan(0));
+    },
+  );
 }

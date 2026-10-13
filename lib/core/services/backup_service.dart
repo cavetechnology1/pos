@@ -1,5 +1,14 @@
 import 'dart:io';
-import 'package:archive/archive.dart';
+import 'sync_scheduler.dart';
+import 'dart:convert';
+import 'package:cave_pos/core/database/restore_recovery.dart';
+import 'package:cave_pos/core/services/backup_archive_worker.dart';
+export 'backup_archive_worker.dart'
+    show
+        BackupProgress,
+        BackupProgressCallback,
+        BackupCancellation,
+        BackupCancelled;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -36,6 +45,20 @@ class BackupDbPreview {
 
 class BackupService {
   static int _snapshotSequence = 0;
+  static bool _busy = false;
+  static bool get isBusy => _busy;
+  static const lastVerifiedBackupPathKey = 'last_verified_backup_path';
+  static const lastVerifiedBackupAtKey = 'last_verified_backup_at';
+  Future<T> _exclusive<T>(Future<T> Function() action) async {
+    if (_busy) throw StateError('BACKUP_BUSY');
+    _busy = true;
+    try {
+      return await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
   static const lastAutoBackupDateKey = 'last_auto_backup_date';
   static const autoBackupEnabledKey = 'backup_auto_enabled';
   static const autoBackupTimeKey = 'backup_auto_time';
@@ -65,8 +88,9 @@ class BackupService {
         await dir.list().take(1).drain<void>();
         return dir;
       } catch (e) {
-        _log(
-          'Cannot access destination "$destinationPath". Falling back to app backup folder. Error: $e',
+        throw FileSystemException(
+          'Cannot access the selected backup destination',
+          destinationPath,
         );
       }
     }
@@ -152,60 +176,145 @@ class BackupService {
 
   /// Creates a compressed backup of the database, product images and shop assets.
   /// Returns the path of the created .zip file.
-  Future<String> createBackup({String? destinationPath}) async {
+  Future<String> createBackup({
+    String? destinationPath,
+    BackupProgressCallback? onProgress,
+    BackupCancellation? cancellation,
+  }) => _exclusive(
+    () => _createBackup(
+      destinationPath: destinationPath,
+      onProgress: onProgress,
+      cancellation: cancellation,
+    ),
+  );
+
+  Future<String> _createBackup({
+    String? destinationPath,
+    BackupProgressCallback? onProgress,
+    BackupCancellation? cancellation,
+  }) async {
+    cancellation?.check();
+    onProgress?.call(const BackupProgress('preparing'));
     final supportDir = await getApplicationSupportDirectory();
-
-    final archive = Archive();
-
-    // SQLite writes a consistent snapshot, including committed WAL records.
-    // Copying the live main file after a checkpoint could race another writer.
+    final backupDir = await _resolvedBackupDirectory(destinationPath);
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+    final zipPath = p.join(backupDir.path, 'backup_$stamp.zip');
+    final temporaryZip = File('$zipPath.tmp');
     final snapshotDir = await Directory.systemTemp.createTemp(
       'cave_pos_snapshot_',
     );
     try {
-      final snapshot = File(p.join(snapshotDir.path, 'pos_desktop.db'));
-      await _snapshotDatabase(snapshot.path);
-      final bytes = await snapshot.readAsBytes();
-      archive.addFile(ArchiveFile('pos_desktop.db', bytes.length, bytes));
-    } finally {
-      await snapshotDir.delete(recursive: true);
-    }
-
-    // Shop logos and payment QR images live in logos/, separately from products.
-    for (final folder in ['product_images', 'logos']) {
-      final imagesDir = Directory(p.join(supportDir.path, folder));
-      if (!await imagesDir.exists()) continue;
-      await for (final entity in imagesDir.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is File) {
-          final relPath = p
-              .relative(entity.path, from: supportDir.path)
-              .replaceAll('\\', '/');
-          final bytes = await entity.readAsBytes();
-          archive.addFile(ArchiveFile(relPath, bytes.length, bytes));
-        }
-      }
-    }
-
-    // Write zip
-    final backupDir = await _resolvedBackupDirectory(destinationPath);
-    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-    final zipPath = p.join(backupDir.path, 'backup_$stamp.zip');
-    final encoded = ZipEncoder().encode(archive);
-    final temporaryZip = File('$zipPath.tmp');
-    try {
-      await temporaryZip.writeAsBytes(encoded, flush: true);
+      final snapshot = p.join(snapshotDir.path, 'pos_desktop.db');
+      await _snapshotDatabase(snapshot);
+      await validateDatabaseFile(snapshot);
+      cancellation?.check();
+      final schema =
+          (await AppDatabase.instance.db.rawQuery(
+                'PRAGMA user_version',
+              )).first.values.first
+              as int;
+      await runBackupArchiveWorker(
+        {
+          'action': 'pack',
+          'root': supportDir.path,
+          'snapshot': snapshot,
+          'output': temporaryZip.path,
+          'schemaVersion': schema,
+        },
+        onProgress: onProgress,
+        cancellation: cancellation,
+      );
+      cancellation?.check();
       await temporaryZip.rename(zipPath);
+      final prefs = PreferencesService();
+      await prefs.setString(lastVerifiedBackupPathKey, zipPath);
+      await prefs.setString(
+        lastVerifiedBackupAtKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      await _pruneBackups(backupDir);
+      onProgress?.call(const BackupProgress('done'));
+      return zipPath;
     } finally {
       if (await temporaryZip.exists()) await temporaryZip.delete();
+      await snapshotDir.delete(recursive: true);
     }
+  }
 
-    // Prune old backups (keep last 10)
-    await _pruneBackups(backupDir);
+  Future<void> validateDatabaseFile(String path) async {
+    final headerFile = await File(path).open();
+    try {
+      if (String.fromCharCodes(await headerFile.read(16)) !=
+          'SQLite format 3\u0000') {
+        throw FileSystemException('BACKUP_INVALID_DATABASE', path);
+      }
+    } finally {
+      await headerFile.close();
+    }
+    final database = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    try {
+      final integrity = await database.rawQuery('PRAGMA integrity_check');
+      if (integrity.length != 1 || integrity.first.values.first != 'ok') {
+        throw const FormatException('BACKUP_INVALID_DATABASE');
+      }
+      if ((await database.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+        throw const FormatException('BACKUP_INVALID_RELATIONS');
+      }
+      final tables =
+          (await database.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table'",
+          )).map((row) => row['name']).toSet();
+      if (!tables.containsAll([
+        'users',
+        'shop_profile',
+        'products',
+        'customers',
+        'orders',
+        'order_items',
+      ])) {
+        throw const FormatException('BACKUP_WRONG_SCHEMA');
+      }
+      final version =
+          (await database.rawQuery('PRAGMA user_version')).first.values.first
+              as int;
+      const current = AppDatabase.schemaVersion;
+      if (version > current) {
+        throw const FormatException('BACKUP_NEWER_VERSION');
+      }
+    } finally {
+      await database.close();
+    }
+  }
 
-    return zipPath;
+  Future<Map<String, dynamic>> verifyBackup(
+    String path, {
+    BackupProgressCallback? onProgress,
+  }) async {
+    final staging = await Directory.systemTemp.createTemp(
+      'cave_backup_inspect_',
+    );
+    try {
+      final details =
+          path.toLowerCase().endsWith('.zip')
+              ? await runBackupArchiveWorker({
+                'action': 'extract',
+                'source': path,
+                'destination': staging.path,
+              }, onProgress: onProgress)
+              : <String, dynamic>{
+                'files': ['pos_desktop.db'],
+              };
+      if (!path.toLowerCase().endsWith('.zip')) {
+        await File(path).copy(p.join(staging.path, 'pos_desktop.db'));
+      }
+      await validateDatabaseFile(p.join(staging.path, 'pos_desktop.db'));
+      return {...details, 'sha256': await backupFileChecksum(path)};
+    } finally {
+      await staging.delete(recursive: true);
+    }
   }
 
   Future<void> _snapshotDatabase(String destination) async {
@@ -224,6 +333,7 @@ class BackupService {
   }
 
   Future<void> ensureScheduledAutoBackup(PreferencesService preferences) async {
+    if (_busy) return;
     try {
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return;
@@ -270,18 +380,73 @@ class BackupService {
   /// overwritten by each later close that day, so closing ten times can't
   /// push older days out of retention. Honors the same auto-backup on/off
   /// switch and destination as the scheduled backup. Returns the file
-  /// written, or null if auto backup is off or it failed - never throws,
-  /// since a failed backup must never stop the app from closing.
-  Future<String?> backupOnClose(PreferencesService preferences) async {
+  /// written, or null when disabled. The close guard requests errors explicitly
+  /// and offers recovery choices before exiting.
+  Future<String?> backupOnClose(
+    PreferencesService preferences, {
+    String? destinationPath,
+    BackupProgressCallback? onProgress,
+    BackupCancellation? cancellation,
+    bool throwOnFailure = false,
+  }) async {
+    try {
+      return await _exclusive(
+        () => _backupOnClose(
+          preferences,
+          destinationPath: destinationPath,
+          onProgress: onProgress,
+          cancellation: cancellation,
+          throwOnFailure: true,
+        ),
+      );
+    } catch (_) {
+      if (throwOnFailure) rethrow;
+      return null;
+    }
+  }
+
+  Future<String?> _backupOnClose(
+    PreferencesService preferences, {
+    String? destinationPath,
+    BackupProgressCallback? onProgress,
+    BackupCancellation? cancellation,
+    bool throwOnFailure = false,
+  }) async {
     try {
       final settings = await loadSettings(preferences);
       if (!settings.autoBackupEnabled) return null;
 
       final today = _dateKey(DateTime.now());
-      final path = await _writeAutoSnapshot(settings, 'pos_${today}_close.db');
+      cancellation?.check();
+      onProgress?.call(const BackupProgress('preparing'));
+      final effective =
+          destinationPath == null
+              ? settings
+              : BackupSettings(
+                autoBackupEnabled: settings.autoBackupEnabled,
+                autoBackupTime: settings.autoBackupTime,
+                backupDestinationPath: destinationPath,
+                autoBackupRetentionDays: settings.autoBackupRetentionDays,
+              );
+      final path = await _writeAutoSnapshot(
+        effective,
+        'pos_${today}_close.db',
+        onProgress: onProgress,
+        cancellation: cancellation,
+      );
+      cancellation?.check();
+      onProgress?.call(const BackupProgress('verifying'));
+      await validateDatabaseFile(path);
+      await preferences.setString(lastVerifiedBackupPathKey, path);
+      await preferences.setString(
+        lastVerifiedBackupAtKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      onProgress?.call(const BackupProgress('done'));
       await preferences.setString(lastAutoBackupDateKey, today);
       return path;
     } catch (e, st) {
+      if (throwOnFailure) rethrow;
       _log('Close-time backup skipped due to error: $e');
       _log(st.toString());
       return null;
@@ -295,8 +460,10 @@ class BackupService {
   /// the day's good backup used to be.
   Future<String> _writeAutoSnapshot(
     BackupSettings settings,
-    String fileName,
-  ) async {
+    String fileName, {
+    BackupProgressCallback? onProgress,
+    BackupCancellation? cancellation,
+  }) async {
     final rootBackupDir = await _resolvedBackupDirectory(
       settings.backupDestinationPath,
     );
@@ -310,6 +477,9 @@ class BackupService {
         '$backupPath.${DateTime.now().microsecondsSinceEpoch}.${++_snapshotSequence}.tmp';
     try {
       await _snapshotDatabase(tempPath);
+      onProgress?.call(const BackupProgress('verifying'));
+      await validateDatabaseFile(tempPath);
+      cancellation?.check();
       await File(tempPath).rename(backupPath);
     } finally {
       if (await File(tempPath).exists()) await File(tempPath).delete();
@@ -414,24 +584,18 @@ class BackupService {
       if (!await zipFile.exists()) {
         throw FileSystemException('Backup zip file not found', sourcePath);
       }
-      final zipBytes = await zipFile.readAsBytes();
-      final archive = ZipDecoder().decodeBytes(zipBytes);
-      ArchiveFile? dbEntry;
-      for (final entry in archive) {
-        if (!entry.isFile) continue;
-        final name = entry.name.toLowerCase();
-        if (name == 'pos_desktop.db' || name.endsWith('/pos_desktop.db')) {
-          dbEntry = entry;
-          break;
-        }
+      final work = await Directory.systemTemp.createTemp('cave_preview_');
+      try {
+        await runBackupArchiveWorker({
+          'action': 'extract',
+          'source': sourcePath,
+          'destination': work.path,
+        });
+        await validateDatabaseFile(p.join(work.path, 'pos_desktop.db'));
+        await File(p.join(work.path, 'pos_desktop.db')).copy(tempDbPath);
+      } finally {
+        await work.delete(recursive: true);
       }
-      if (dbEntry == null) {
-        throw FileSystemException(
-          'No pos_desktop.db found inside zip',
-          sourcePath,
-        );
-      }
-      await File(tempDbPath).writeAsBytes(dbEntry.content as List<int>);
       return tempDbPath;
     }
 
@@ -451,82 +615,130 @@ class BackupService {
     return tempDbPath;
   }
 
-  static const _sqliteHeader = 'SQLite format 3\u0000';
-
-  static bool _looksLikeSqlite(List<int> bytes) =>
-      bytes.length >= 16 &&
-      String.fromCharCodes(bytes.sublist(0, 16)) == _sqliteHeader;
-
   /// Restores from a manual `.zip` backup or an auto/close-time `.db`
   /// snapshot. The file is validated before anything is touched, and the
   /// current database is saved first as today's `pos_<date>_prerestore.db`
   /// auto backup, so restoring the wrong file can itself be undone from
   /// the same list.
-  Future<void> restoreBackup(String backupPath) async {
-    final supportDir = await getApplicationSupportDirectory();
-    final isZip = backupPath.toLowerCase().endsWith('.zip');
+  Future<void> restoreBackup(
+    String backupPath, {
+    BackupProgressCallback? onProgress,
+  }) => _exclusive(
+    () => SyncScheduler.withPaused(
+      () => _restoreBackup(backupPath, onProgress: onProgress),
+    ),
+  );
 
-    Archive? archive;
-    List<int>? dbBytes;
-    if (isZip) {
-      archive = ZipDecoder().decodeBytes(await File(backupPath).readAsBytes());
-      final dbEntry = archive.files.where(
-        (f) => f.isFile && f.name == 'pos_desktop.db',
-      );
-      if (dbEntry.isEmpty ||
-          !_looksLikeSqlite(dbEntry.first.content as List<int>)) {
-        throw FileSystemException(
-          'No valid pos_desktop.db in backup',
-          backupPath,
-        );
-      }
-    } else {
-      dbBytes = await File(backupPath).readAsBytes();
-      if (!_looksLikeSqlite(dbBytes)) {
-        throw FileSystemException('Not a valid database backup', backupPath);
-      }
-    }
-
-    final prefs = PreferencesService();
-    final settings = await loadSettings(prefs);
-    await _writeAutoSnapshot(
-      settings,
-      'pos_${_dateKey(DateTime.now())}_prerestore.db',
-    );
-
-    final dbPath = await AppDatabase.instance.databasePath;
-    await AppDatabase.instance.close();
-    // A leftover -wal from the database being replaced would be replayed
-    // onto the restored file on next open, corrupting it.
-    for (final suffix in ['-wal', '-shm']) {
-      final sidecar = File('$dbPath$suffix');
-      if (await sidecar.exists()) await sidecar.delete();
-    }
-
+  Future<void> _restoreBackup(
+    String backupPath, {
+    BackupProgressCallback? onProgress,
+  }) async {
+    final root = (await getApplicationSupportDirectory()).path;
+    final work = await Directory(root).createTemp('.restore_');
+    final candidate = Directory(p.join(work.path, 'candidate')),
+        previous = Directory(p.join(work.path, 'previous'));
+    await candidate.create();
+    await previous.create();
+    final marker = File(p.join(root, '.restore-state.json'));
+    var journalWritten = false;
     try {
-      if (archive != null) {
-        for (final file in archive) {
-          if (!file.isFile) continue;
-          final outPath = p.normalize(
-            p.join(supportDir.path, file.name.replaceAll('\\', '/')),
-          );
-          // An imported zip is untrusted input: an entry named with
-          // "../" must never write outside the app's own data folder.
-          if (!p.isWithin(supportDir.path, outPath)) {
-            _log('Skipping unsafe zip entry: ${file.name}');
-            continue;
-          }
-          final outFile = File(outPath);
-          await outFile.create(recursive: true);
-          await outFile.writeAsBytes(file.content as List<int>);
-        }
+      onProgress?.call(const BackupProgress('verifying'));
+      final zip = backupPath.toLowerCase().endsWith('.zip');
+      Map<String, dynamic> details = {};
+      if (zip) {
+        details = await runBackupArchiveWorker({
+          'action': 'extract',
+          'source': backupPath,
+          'destination': candidate.path,
+        }, onProgress: onProgress);
       } else {
-        await File(dbPath).writeAsBytes(dbBytes!, flush: true);
+        await File(backupPath).copy(p.join(candidate.path, 'pos_desktop.db'));
       }
+      await validateDatabaseFile(p.join(candidate.path, 'pos_desktop.db'));
+      final prefs = PreferencesService();
+      final settings = await loadSettings(prefs);
+      // Keep a complete verified undo backup as well as the traditional DB snapshot.
+      await _createBackup(
+        destinationPath: settings.backupDestinationPath,
+        onProgress: onProgress,
+      );
+      await _writeAutoSnapshot(
+        settings,
+        'pos_${_dateKey(DateTime.now())}_prerestore.db',
+      );
+      final manifest = details['manifest'] as Map?;
+      final replacing = <String>[
+        'pos_desktop.db',
+        if (zip)
+          ...RestoreRecovery.names
+              .skip(1)
+              .where(
+                (name) =>
+                    manifest != null ||
+                    Directory(p.join(candidate.path, name)).existsSync(),
+              ),
+      ];
+      final entries = <Map<String, dynamic>>[];
+      for (final name in replacing) {
+        final type = await FileSystemEntity.type(
+          p.join(root, name),
+          followLinks: false,
+        );
+        if (type == FileSystemEntityType.link) {
+          throw const FormatException('Cannot replace linked data folders');
+        }
+        entries.add({
+          'name': name,
+          'existed': type != FileSystemEntityType.notFound,
+        });
+      }
+      await AppDatabase.instance.close();
+      for (final suffix in ['-wal', '-shm']) {
+        await RestoreRecovery.remove(p.join(root, 'pos_desktop.db$suffix'));
+      }
+      final temporaryMarker = File('${marker.path}.tmp');
+      await temporaryMarker.writeAsString(
+        jsonEncode({
+          'version': 1,
+          'work': p.basename(work.path),
+          'entries': entries,
+        }),
+        flush: true,
+      );
+      await temporaryMarker.rename(marker.path);
+      journalWritten = true;
+      onProgress?.call(const BackupProgress('restoring'));
+      for (final entry in entries) {
+        final name = entry['name'] as String,
+            live = p.join(root, name),
+            incoming = p.join(candidate.path, name);
+        if (entry['existed'] == true) {
+          await RestoreRecovery.move(live, p.join(previous.path, name));
+        }
+        if (await FileSystemEntity.type(incoming, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          await RestoreRecovery.move(incoming, live);
+        }
+      }
+      await AppDatabase.instance.init(skipRestoreRecovery: true);
+      if (zip) await _rebaseRestoredImagePaths(root);
+      await marker.delete();
+      journalWritten = false;
+      onProgress?.call(const BackupProgress('done'));
+    } catch (_) {
+      if (journalWritten) {
+        if (AppDatabase.instance.db.isOpen) await AppDatabase.instance.close();
+        await RestoreRecovery.recover(root);
+        await AppDatabase.instance.init();
+      } else if (!AppDatabase.instance.db.isOpen)
+        await AppDatabase.instance.init();
+      rethrow;
     } finally {
-      await AppDatabase.instance.init();
+      // Keep the rollback data if recovery itself failed. Startup retries it.
+      if (!await marker.exists() && await work.exists()) {
+        await work.delete(recursive: true);
+      }
     }
-    if (isZip) await _rebaseRestoredImagePaths(supportDir.path);
   }
 
   /// A backup can be restored under another account or on another computer.

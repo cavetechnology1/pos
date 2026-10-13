@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
@@ -10,12 +11,8 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 
-/// Intercepts the desktop window's close button to take a database backup
-/// first (see BackupService.backupOnClose), with a "Saving a backup..."
-/// overlay while it runs. The backup is capped by [timeout]: a stuck disk
-/// or unreachable backup folder must never trap the app open - the window
-/// closes regardless, and the backup's temp-then-rename write means a cut
-/// short copy can't leave a corrupt backup file behind.
+/// Shares one verified backup between native close and application quit.
+/// A failure stays visible until the owner chooses recovery or explicit exit.
 class CloseBackupGuard extends StatefulWidget {
   const CloseBackupGuard({
     super.key,
@@ -47,7 +44,12 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
     with WindowListener, WidgetsBindingObserver {
   bool _closing = false;
   bool _exitApproved = false;
-  Future<void>? _backupTask;
+  Future<bool>? _backupTask;
+  BackupProgress _progress = const BackupProgress('preparing');
+  String? _failure;
+  String? _lastVerified;
+  Completer<String>? _choice;
+  BackupCancellation? _cancellation;
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -64,6 +66,8 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
 
   @override
   void dispose() {
+    _cancellation?.cancel();
+    if (_choice?.isCompleted == false) _choice!.complete('return');
     WidgetsBinding.instance.removeObserver(this);
     if (widget.registerWithWindowManager && _isDesktop) {
       windowManager.removeListener(this);
@@ -75,7 +79,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   @override
   Future<void> onWindowClose() async {
     if (_closing) return;
-    await _ensureBackup();
+    if (!await _ensureBackup()) return;
     _exitApproved = true;
     try {
       await (widget.closeWindow ?? windowManager.destroy)().timeout(
@@ -105,24 +109,80 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
   /// by then the backup already ran, so it just lets the exit through.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    if (!_exitApproved) await _ensureBackup();
+    if (!_exitApproved && !await _ensureBackup()) return AppExitResponse.cancel;
     _exitApproved = true;
     return AppExitResponse.exit;
   }
 
-  Future<void> _ensureBackup() => _backupTask ??= _backUpWithOverlay();
+  Future<bool> _ensureBackup() => _backupTask ??= _backUpWithOverlay();
 
-  Future<void> _backUpWithOverlay() async {
+  Future<bool> _backUpWithOverlay() async {
     setState(() => _closing = true);
-    final backup =
-        widget.runBackup ??
-        () => BackupService().backupOnClose(PreferencesService());
-    await Future.wait([
-      Future<void>.sync(() async {
-        await backup();
-      }).timeout(widget.timeout, onTimeout: () {}).catchError((_) {}),
-      Future<void>.delayed(widget.minimumOverlay),
-    ]);
+    String? destination;
+    while (mounted) {
+      _cancellation = BackupCancellation();
+      setState(() {
+        _failure = null;
+        _progress = const BackupProgress('preparing');
+      });
+      try {
+        await Future.wait([
+          Future<void>.sync(() async {
+            if (widget.runBackup != null) {
+              await widget.runBackup!();
+            } else {
+              await BackupService().backupOnClose(
+                PreferencesService(),
+                throwOnFailure: true,
+                destinationPath: destination,
+                cancellation: _cancellation,
+                onProgress: (value) {
+                  if (mounted) setState(() => _progress = value);
+                },
+              );
+            }
+          }).timeout(widget.timeout),
+          Future<void>.delayed(widget.minimumOverlay),
+        ]);
+        return true;
+      } catch (error) {
+        _cancellation?.cancel();
+        if (!mounted) return false;
+        // The guard can sit above the Navigator. Render choices in its own overlay.
+        _choice = Completer<String>();
+        setState(
+          () =>
+              _failure =
+                  error is TimeoutException ? 'backupTimedOut' : 'backupFailed',
+        );
+        if (widget.runBackup == null) {
+          _lastVerified = await PreferencesService().getString(
+            BackupService.lastVerifiedBackupAtKey,
+          );
+          if (mounted) setState(() {});
+        }
+        final choice = await _choice!.future;
+        if (choice == 'exit') return true;
+        if (choice == 'return') {
+          _backupTask = null;
+          if (mounted) setState(() => _closing = false);
+          return false;
+        }
+        if (choice == 'destination') {
+          try {
+            destination = await FilePicker.platform.getDirectoryPath();
+          } catch (_) {
+            destination = null;
+          }
+          if (destination == null) {
+            _backupTask = null;
+            if (mounted) setState(() => _closing = false);
+            return false;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   @override
@@ -132,10 +192,19 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
         widget.child,
         if (_closing)
           Positioned.fill(
-            child: AbsorbPointer(
-              child: ColoredBox(
-                color: Colors.black54,
-                child: Center(child: _ClosingCard()),
+            child: ColoredBox(
+              color: Colors.black54,
+              child: Center(
+                child: _ClosingCard(
+                  progress: _progress,
+                  failure: _failure,
+                  lastVerified: _lastVerified,
+                  onChoice: (choice) {
+                    if (_choice?.isCompleted == false) {
+                      _choice!.complete(choice);
+                    }
+                  },
+                ),
               ),
             ),
           ),
@@ -145,22 +214,73 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
 }
 
 class _ClosingCard extends StatelessWidget {
+  const _ClosingCard({
+    required this.progress,
+    required this.failure,
+    required this.lastVerified,
+    required this.onChoice,
+  });
+  final BackupProgress progress;
+  final String? failure, lastVerified;
+  final void Function(String) onChoice;
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(width: 260, child: LinearProgressIndicator()),
-            const SizedBox(height: 16),
-            Text(t.tr('closingBackupTitle'), style: textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(t.tr('closingBackupBody'), style: textTheme.bodySmall),
-          ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 540),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (failure == null)
+                SizedBox(
+                  width: 260,
+                  child: LinearProgressIndicator(value: progress.fraction),
+                ),
+              const SizedBox(height: 16),
+              Text(t.tr('closingBackupTitle'), style: textTheme.titleMedium),
+              const SizedBox(height: 4),
+              if (failure == null)
+                Text(
+                  t.tr('backupStage_${progress.stage}'),
+                  style: textTheme.bodySmall,
+                ),
+              if (failure != null) ...[
+                Text(t.tr(failure!), style: textTheme.bodyMedium),
+                if (lastVerified != null)
+                  Text(
+                    '${t.tr('backupLastVerified')}: $lastVerified',
+                    style: textTheme.bodySmall,
+                  ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: () => onChoice('retry'),
+                      child: Text(t.tr('retry')),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => onChoice('destination'),
+                      child: Text(t.tr('backupChooseOtherDestination')),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => onChoice('return'),
+                      child: Text(t.tr('backupReturnToPos')),
+                    ),
+                    TextButton(
+                      onPressed: () => onChoice('exit'),
+                      child: Text(t.tr('backupExitWithoutNew')),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

@@ -113,69 +113,97 @@ void main() {
     expect(backups, 1);
   });
 
+  testWidgets(
+    'closing shows the backup overlay, backs up, then closes - in that order',
+    (tester) async {
+      final events = <String>[];
+      final backupGate = Completer<void>();
+      final state = await _pump(
+        tester,
+        runBackup: () async {
+          events.add('backup-start');
+          await backupGate.future;
+          events.add('backup-done');
+        },
+        closeWindow: () async => events.add('closed'),
+      );
 
-  testWidgets('closing shows the backup overlay, backs up, then closes - in that order', (
+      final closing = state.onWindowClose();
+      await tester.pump();
+
+      expect(find.text('Saving a backup...'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(events, [
+        'backup-start',
+      ], reason: 'must not close before the backup finishes');
+
+      backupGate.complete();
+      await tester.pump(const Duration(milliseconds: 10));
+      await closing;
+      expect(events, ['backup-start', 'backup-done', 'closed']);
+    },
+  );
+
+  testWidgets('a failed backup requires an explicit choice before closing', (
     tester,
   ) async {
-    final events = <String>[];
-    final backupGate = Completer<void>();
-    final state = await _pump(
-      tester,
-      runBackup: () async {
-        events.add('backup-start');
-        await backupGate.future;
-        events.add('backup-done');
-      },
-      closeWindow: () async => events.add('closed'),
-    );
-
-    final closing = state.onWindowClose();
-    await tester.pump();
-
-    expect(find.text('Saving a backup...'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    expect(events, ['backup-start'], reason: 'must not close before the backup finishes');
-
-    backupGate.complete();
-    await tester.pump(const Duration(milliseconds: 10));
-    await closing;
-    expect(events, ['backup-start', 'backup-done', 'closed']);
-  });
-
-  testWidgets('a backup that fails still lets the app close', (tester) async {
     var closed = false;
     final state = await _pump(
       tester,
       runBackup: () async => throw Exception('disk full'),
       closeWindow: () async => closed = true,
     );
-
     final closing = state.onWindowClose();
     await tester.pump(const Duration(milliseconds: 10));
+    expect(closed, isFalse);
+    expect(
+      find.textContaining('could not be saved or verified'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Exit without a new backup'));
+    await tester.pump();
     await closing;
     expect(closed, isTrue);
   });
 
-  testWidgets('a backup that hangs is cut off by the timeout - the app never gets stuck open', (
-    tester,
-  ) async {
+  testWidgets('a timed-out backup offers a safe return to POS', (tester) async {
     var closed = false;
     final state = await _pump(
       tester,
-      runBackup: () => Completer<void>().future, // never completes
+      runBackup: () => Completer<void>().future,
       closeWindow: () async => closed = true,
       timeout: const Duration(milliseconds: 50),
     );
-
     final closing = state.onWindowClose();
-    await tester.pump(const Duration(milliseconds: 20));
-    expect(closed, isFalse, reason: 'still inside the timeout window');
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Return to POS'));
+    await tester.pump();
     await closing;
+    expect(closed, isFalse);
+    expect(find.text('Saving a backup...'), findsNothing);
+  });
+
+  testWidgets('retry verifies a new backup before exit', (tester) async {
+    var attempts = 0, closed = false;
+    final state = await _pump(
+      tester,
+      runBackup: () async {
+        if (++attempts == 1) throw Exception('offline drive');
+      },
+      closeWindow: () async => closed = true,
+    );
+    final closing = state.onWindowClose();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.tap(find.text('Try again'));
+    await tester.pump(const Duration(milliseconds: 10));
+    await closing;
+    expect(attempts, 2);
     expect(closed, isTrue);
   });
 
-  testWidgets('quitting the app (Cmd+Q) backs up before allowing the exit', (tester) async {
+  testWidgets('quitting the app (Cmd+Q) backs up before allowing the exit', (
+    tester,
+  ) async {
     final events = <String>[];
     final gate = Completer<void>();
     final state = await _pump(
@@ -196,51 +224,55 @@ void main() {
     gate.complete();
     await tester.pump(const Duration(milliseconds: 10));
     expect(await exit, AppExitResponse.exit);
-    expect(events, ['backup-start', 'backup-done'],
-        reason: 'the OS finishes the quit itself - no extra destroy call');
+    expect(events, [
+      'backup-start',
+      'backup-done',
+    ], reason: 'the OS finishes the quit itself - no extra destroy call');
   });
 
-  testWidgets('the exit request that follows a window close does not back up twice', (
-    tester,
-  ) async {
-    var backups = 0;
-    final state = await _pump(
-      tester,
-      runBackup: () async => backups++,
-      closeWindow: () async {},
-    );
+  testWidgets(
+    'the exit request that follows a window close does not back up twice',
+    (tester) async {
+      var backups = 0;
+      final state = await _pump(
+        tester,
+        runBackup: () async => backups++,
+        closeWindow: () async {},
+      );
 
-    final closing = state.onWindowClose();
-    await tester.pump(const Duration(milliseconds: 10));
-    await closing;
-    // On macOS, destroy() terminates the app, which then asks to exit.
-    expect(await state.didRequestAppExit(), AppExitResponse.exit);
-    expect(backups, 1);
-  });
+      final closing = state.onWindowClose();
+      await tester.pump(const Duration(milliseconds: 10));
+      await closing;
+      // On macOS, destroy() terminates the app, which then asks to exit.
+      expect(await state.didRequestAppExit(), AppExitResponse.exit);
+      expect(backups, 1);
+    },
+  );
 
-  testWidgets('clicking close again while backing up does not start a second backup', (
-    tester,
-  ) async {
-    var backups = 0;
-    var closes = 0;
-    final gate = Completer<void>();
-    final state = await _pump(
-      tester,
-      runBackup: () async {
-        backups++;
-        await gate.future;
-      },
-      closeWindow: () async => closes++,
-    );
+  testWidgets(
+    'clicking close again while backing up does not start a second backup',
+    (tester) async {
+      var backups = 0;
+      var closes = 0;
+      final gate = Completer<void>();
+      final state = await _pump(
+        tester,
+        runBackup: () async {
+          backups++;
+          await gate.future;
+        },
+        closeWindow: () async => closes++,
+      );
 
-    final first = state.onWindowClose();
-    await tester.pump();
-    await state.onWindowClose();
-    gate.complete();
-    await tester.pump(const Duration(milliseconds: 10));
-    await first;
+      final first = state.onWindowClose();
+      await tester.pump();
+      await state.onWindowClose();
+      gate.complete();
+      await tester.pump(const Duration(milliseconds: 10));
+      await first;
 
-    expect(backups, 1);
-    expect(closes, 1);
-  });
+      expect(backups, 1);
+      expect(closes, 1);
+    },
+  );
 }
