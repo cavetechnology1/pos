@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'shop_palette.dart';
+
 /// Cave design tokens - the Cave design system
 /// (claude.ai/artifact/SSNhnZjFs1D45nxEVbvTNE, project/tokens.json), the same
 /// values as the web console (shops.cave.technology
@@ -186,14 +188,34 @@ class PosTheme {
     // In dark mode a deep shop colour is lifted so it stays readable.
     // The Cave default swaps lagoon for brand teal in dark mode.
     final isDefault = seed == defaultSeedColor;
-    final brand = dark && isDefault
-        ? CaveTokens.teal
-        : dark && HSLColor.fromColor(seed).lightness < 0.5
-            ? _lighten(seed, 0.12)
-            : seed;
-    final brandStrong = _darken(brand, 0.10);
-    final onBrand = CaveTokens.on(brand, black: black);
-    final tint = _tint(brand, b);
+    // A shop's own colour is made readable by role (ShopPalette): the fill for
+    // buttons and bars with its label, a text-safe shade for links and chips,
+    // and a graphic shade for progress and the focus line. Cave's own colours
+    // already pass and are used as they are.
+    final shop = isDefault
+        ? null
+        : ShopPalette.derive(
+            seed,
+            dark: dark,
+            // The surfaces of this theme, beyond the storefront's own two.
+            grounds: black
+                ? const [Color(0xFF262624)]
+                : dark
+                    ? [CaveTokens.gray900, CaveTokens.gray800, const Color(0xFF212F4A)]
+                    : [CaveTokens.gray50, Colors.white],
+          );
+    final brand = shop?.fill ??
+        (dark && isDefault
+            ? CaveTokens.teal
+            : dark && HSLColor.fromColor(seed).lightness < 0.5
+                ? _lighten(seed, 0.12)
+                : seed);
+    final brandStrong = shop?.text ?? _darken(brand, 0.10);
+    final brandText = shop?.text ?? (dark ? _lighten(brand, 0.2) : brandStrong);
+    final brandTextSoft = shop?.text ?? (dark ? _lighten(brand, 0.15) : brandStrong);
+    final brandGraphic = shop?.graphic ?? brand;
+    final onBrand = shop?.onFill ?? CaveTokens.on(brand, black: black);
+    final tint = shop != null ? (dark ? shop.tint : shop.tintSolid) : _tint(brand, b);
 
     final background = black ? CaveTokens.charcoal : (dark ? CaveTokens.gray900 : CaveTokens.gray50);
     final surface = black ? CaveTokens.blackRaised : (dark ? CaveTokens.gray800 : Colors.white);
@@ -208,11 +230,11 @@ class PosTheme {
       primary: brand,
       onPrimary: onBrand,
       primaryContainer: tint,
-      onPrimaryContainer: dark ? _lighten(brand, 0.2) : brandStrong,
+      onPrimaryContainer: brandText,
       secondary: brandStrong,
       onSecondary: Colors.white,
       secondaryContainer: tint,
-      onSecondaryContainer: dark ? _lighten(brand, 0.2) : brandStrong,
+      onSecondaryContainer: brandText,
       error: dark ? const Color(0xFFF56565) : const Color(0xFFC53030), // danger
       onError: dark ? (black ? CaveTokens.charcoal : CaveTokens.ink) : Colors.white,
       errorContainer: CaveTone.error(b).bg,
@@ -291,8 +313,8 @@ class PosTheme {
         side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         labelStyle: ts(13, FontWeight.w600, text),
-        secondaryLabelStyle: ts(13, FontWeight.w600, dark ? _lighten(brand, 0.2) : brandStrong),
-        checkmarkColor: dark ? _lighten(brand, 0.2) : brandStrong,
+        secondaryLabelStyle: ts(13, FontWeight.w600, brandText),
+        checkmarkColor: brandText,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -329,7 +351,7 @@ class PosTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: dark ? _lighten(brand, 0.15) : brandStrong,
+          foregroundColor: brandTextSoft,
           shape: buttonShape,
           textStyle: buttonText,
         ),
@@ -349,7 +371,7 @@ class PosTheme {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: brand, linearTrackColor: tint),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: brandGraphic, linearTrackColor: tint),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
@@ -359,7 +381,7 @@ class PosTheme {
         labelStyle: ts(14, FontWeight.w400, textMuted),
         border: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: outline)),
         enabledBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: outline)),
-        focusedBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: brand, width: 1.6)),
+        focusedBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: brandGraphic, width: 1.6)),
         errorBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: colorScheme.error)),
         disabledBorder: OutlineInputBorder(borderRadius: radiusMd, borderSide: BorderSide(color: border)),
       ),
@@ -374,9 +396,9 @@ class PosTheme {
         dataRowMaxHeight: 56,
       ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: brand,
+        cursorColor: brandGraphic,
         selectionColor: brand.withValues(alpha: 0.24),
-        selectionHandleColor: brand,
+        selectionHandleColor: brandGraphic,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
@@ -397,12 +419,12 @@ class PosTheme {
       listTileTheme: ListTileThemeData(
         iconColor: textMuted,
         textColor: text,
-        selectedColor: dark ? _lighten(brand, 0.2) : brandStrong,
+        selectedColor: brandText,
         selectedTileColor: tint,
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: dark ? _lighten(brand, 0.15) : brandStrong,
+        labelColor: brandTextSoft,
         unselectedLabelColor: textMuted,
         indicatorColor: brand,
         dividerColor: border,
@@ -412,7 +434,7 @@ class PosTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           selectedBackgroundColor: tint,
-          selectedForegroundColor: dark ? _lighten(brand, 0.2) : brandStrong,
+          selectedForegroundColor: brandText,
           side: BorderSide(color: outline),
           shape: buttonShape,
         ),
@@ -458,7 +480,7 @@ class PosTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
         indicatorColor: tint,
-        selectedIconTheme: IconThemeData(color: dark ? _lighten(brand, 0.2) : brandStrong),
+        selectedIconTheme: IconThemeData(color: brandText),
         unselectedIconTheme: IconThemeData(color: textMuted),
       ),
       badgeTheme: BadgeThemeData(backgroundColor: colorScheme.error, textColor: colorScheme.onError),
