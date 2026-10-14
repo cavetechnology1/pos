@@ -292,6 +292,37 @@
     ]
   },
   {
+    "slug": "add-ons",
+    "category": "subscription",
+    "order": 11,
+    "title": "Add a feature or more room with add-ons",
+    "titleAr": "أضف ميزة أو مساحة أكبر بالإضافات",
+    "summary": "Need one more feature, branch or product slot? Add only that to your plan.",
+    "summaryAr": "تحتاج ميزة أو فرعاً أو مساحة منتجات إضافية؟ أضف ذلك فقط إلى خطتك.",
+    "steps": [
+      {
+        "text": "Open Add-ons (on the web, the mobile app, or in Cave POS under Settings > Subscription). You need an active plan first.",
+        "textAr": "افتح «الإضافات» (على الويب أو تطبيق الهاتف أو في نقطة مبيع كهف من «الإعدادات > الاشتراك»). تحتاج إلى خطة فعّالة أولاً."
+      },
+      {
+        "text": "Pick what you need. A feature add-on switches a feature on. An extra-room add-on adds more branches, products, orders or storage, and you choose how many.",
+        "textAr": "اختر ما تحتاجه. الإضافة من نوع ميزة تفعّل ميزة. وإضافة المساحة تزيد الفروع أو المنتجات أو الطلبات أو التخزين، وأنت تختار العدد."
+      },
+      {
+        "text": "An add-on that shows a reason instead of a button is not available for you yet. For example, your plan already includes it, or it needs a feature your plan does not have.",
+        "textAr": "الإضافة التي تظهر بجانبها ملاحظة بدل الزر غير متاحة لك الآن. مثلاً خطتك تشملها بالفعل، أو تحتاج ميزة ليست في خطتك."
+      },
+      {
+        "text": "Choose monthly or yearly, add a discount code if you have one, then pay with Whish or ask for a cash confirmation. The total is calculated by Cave, so it always matches what you pay.",
+        "textAr": "اختر شهرياً أو سنوياً، وأضف كود خصم إن وجد، ثم ادفع عبر Whish أو اطلب تأكيد الدفع نقداً. تحسب كهف المجموع بنفسها، لذا يطابق دائماً ما تدفعه."
+      },
+      {
+        "text": "Each add-on runs for its own period. Renew it from the same page before it ends. When it ends, you go back to what your plan includes.",
+        "textAr": "لكل إضافة مدتها الخاصة. جدّدها من الصفحة نفسها قبل أن تنتهي. عند انتهائها تعود إلى ما تشمله خطتك."
+      }
+    ]
+  },
+  {
     "slug": "install-cave-pos",
     "category": "desktop-pos",
     "order": 11,
