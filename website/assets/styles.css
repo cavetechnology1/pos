@@ -46,17 +46,17 @@
 /* Cave Shops design tokens: gray canvas, bordered surfaces, navy and teal. */
 :root {
   color-scheme: light;
-  --bg: #F7FAFC; --panel: #FFFFFF; --text: #1A202C; --heading: #1A365D;
-  --muted: #4A5568; --brand: #2C7A7B; --brand-light: #285E61; --brand-strong: #285E61;
-  --border: #E2E8F0; --soft: #E6FFFA; --shadow: 0 1px 2px rgba(16,24,40,.04);
-  --header: rgba(255,255,255,.94); --warning-bg: #FFFAF0; --warning-text: #9C4221;
+  --bg: #F8F8F8; --panel: #FFFFFF; --text: #182643; --heading: #182643;
+  --muted: #525C72; --brand: #047283; --brand-light: #01536B; --brand-strong: #01536B;
+  --border: rgba(24,38,67,.16); --soft: rgba(166,235,216,.45); --shadow: none;
+  --header: rgba(248,248,248,.94); --warning-bg: #FFFAF0; --warning-text: #9C4221;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #171923; --panel: #1A202C; --text: #F7FAFC; --heading: #BEE3F8;
-  --muted: #CBD5E0; --brand: #4FD1C5; --brand-light: #81E6D9; --brand-strong: #2C7A7B;
-  --border: #2D3748; --soft: rgba(79,209,197,.12); --shadow: none;
-  --header: rgba(26,32,44,.94); --warning-bg: rgba(237,137,54,.14); --warning-text: #FBD38D;
+  --bg: #182643; --panel: #26334E; --text: #FFFFFF; --heading: #FFFFFF;
+  --muted: rgba(255,255,255,.74); --brand: #3FC7BD; --brand-light: #65D7C9; --brand-strong: #179D9F;
+  --border: rgba(255,255,255,.16); --soft: rgba(63,199,189,.14); --shadow: none;
+  --header: rgba(38,51,78,.94); --warning-bg: rgba(237,137,54,.14); --warning-text: #FBD38D;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: 120px; }
@@ -103,8 +103,10 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .8rem; margin-block: 1.7rem 1rem; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .75rem 1.35rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--heading); text-decoration: none; font-weight: 600; font-size: .9rem; transition: background 150ms; }
 .btn:hover { background: var(--soft); color: var(--brand); border-color: var(--brand); }
-.btn-primary { background: #2C7A7B; border-color: #2C7A7B; color: #FFF; }
-.btn-primary:hover { background: #285E61; color: #FFF; }
+.btn-primary { background: #047283; border-color: #047283; color: #FFF; }
+.btn-primary:hover { background: #01536B; border-color: #01536B; color: #FFF; }
+[data-theme='dark'] .btn-primary { background: #179D9F; border-color: #179D9F; color: #182643; }
+[data-theme='dark'] .btn-primary:hover { background: #3FC7BD; border-color: #3FC7BD; color: #182643; }
 .muted { color: var(--muted); font-size: .85rem; }
 .section { padding-block: 3.5rem; }
 .section-heading { max-width: 760px; margin-bottom: 2rem; }
@@ -137,7 +139,7 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .preview { padding: 0; overflow: hidden; border-radius: 18px; }
 .preview-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.4rem; border-bottom: 1px solid var(--border); color: var(--heading); font-size: .85rem; font-weight: 600; }
 .preview-dots { display: flex; gap: 5px; direction: ltr; }
-.preview-dots span { width: 7px; height: 7px; border-radius: 50%; background: #CBD5E0; }
+.preview-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(24,38,67,.28); }
 .preview-body { padding: 1.4rem; }
 .preview-row { display: flex; justify-content: space-between; gap: 1rem; padding-block: .9rem; border-bottom: 1px solid var(--border); font-size: .85rem; }
 .preview-row:last-child { border-bottom: 0; }

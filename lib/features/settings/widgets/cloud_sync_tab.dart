@@ -8,6 +8,8 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/shared/cloud_sync_feedback.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class CloudSyncTab extends ConsumerStatefulWidget {
   const CloudSyncTab({super.key, this.embedded = false});
@@ -141,7 +143,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(t.tr('cloudSyncLinkedSuccess')),
-          backgroundColor: Colors.green,
+          backgroundColor: CaveStatus.success,
         ),
       );
 
@@ -286,9 +288,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(orderListProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(t.tr('cloudSyncUnlinkedSuccess'))));
+    CaveToast.show(context, t.tr('cloudSyncUnlinkedSuccess'));
   }
 
   // ── Sync actions ──────────────────────────────────────────────────────────
@@ -301,17 +301,9 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t.tr('cloudSyncProfileSynced')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncProducts(AppLocalizations t) async {
@@ -343,19 +335,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(productListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncProductsSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncCustomers(AppLocalizations t) async {
@@ -385,19 +369,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(customerListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncCustomersSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncCurrencies(AppLocalizations t) async {
@@ -427,19 +403,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(currencyListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncCurrenciesSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncCategories(AppLocalizations t) async {
@@ -469,19 +437,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(categoryListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncCategoriesSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncBrands(AppLocalizations t) async {
@@ -511,19 +471,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(brandListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncBrandsSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _syncOrders(AppLocalizations t) async {
@@ -553,19 +505,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(orderListProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t
                   .tr('cloudSyncOrdersSynced')
                   .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
   }
 
   Future<void> _fullSync(AppLocalizations t) async {
@@ -614,7 +558,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                 ? const Duration(seconds: 4)
                 : const Duration(seconds: 12),
         backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
+            result.success ? CaveStatus.success : Theme.of(context).colorScheme.error,
       ),
     );
   }
@@ -655,7 +599,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                   : const Duration(seconds: 12),
           backgroundColor:
               result.success
-                  ? Colors.green
+                  ? CaveStatus.success
                   : Theme.of(context).colorScheme.error,
         ),
       );
@@ -889,13 +833,13 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
                               const Icon(
                                 Icons.check_circle_outline,
                                 size: 16,
-                                color: Colors.green,
+                                color: CaveStatus.success,
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 t.tr('cloudSyncEverythingSynced'),
                                 style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: Colors.green),
+                                    ?.copyWith(color: CaveStatus.success),
                               ),
                             ],
                           ),

@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 const shopsWebUrl = 'https://shops.cave.technology';
 
@@ -143,8 +144,6 @@ Future<void> sendReceiptOnWhatsApp(
   final uri = Uri.https('wa.me', '/${whatsappNumber(number)}', {'text': text});
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(t.tr('waReceiptFailed'))));
+    CaveToast.show(context, t.tr('waReceiptFailed'));
   }
 }

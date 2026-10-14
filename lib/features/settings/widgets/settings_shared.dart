@@ -1,5 +1,6 @@
 import 'package:cave_pos/features/shared/setting_help.dart';
 import 'package:flutter/material.dart';
+import 'package:cave_pos/app/theme.dart';
 
 const kSettingsPagePadding = EdgeInsets.all(24);
 const kSettingsSectionGap = SizedBox(height: 16);
@@ -137,11 +138,11 @@ class SettingsStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final fg = positive ? Colors.green.shade700 : cs.onSurfaceVariant;
+    final fg = positive ? CaveStatus.success : cs.onSurfaceVariant;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: (positive ? Colors.green : cs.outline).withValues(alpha: 0.12),
+        color: (positive ? CaveStatus.success : cs.outline).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(

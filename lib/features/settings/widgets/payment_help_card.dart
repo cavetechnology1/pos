@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// "Need help paying?" under the subscription payment methods: WhatsApp
 /// (shop, plan and amount already written), call, or email Cave. Same card
@@ -43,9 +44,7 @@ class PaymentHelpCard extends ConsumerWidget {
     Future<void> open(Uri uri) async {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.tr('supportOpenFailed'))));
+        CaveToast.show(context, t.tr('supportOpenFailed'));
       }
     }
 

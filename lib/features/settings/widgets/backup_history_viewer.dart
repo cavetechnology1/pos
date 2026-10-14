@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/backup_history_service.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class BackupHistoryViewer extends StatefulWidget {
   const BackupHistoryViewer({super.key, required this.source});
@@ -75,13 +76,7 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       if (mounted && request == _request) setState(() => _rows = rows);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('backupDbPreviewFailed'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('backupDbPreviewFailed'));
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -112,13 +107,7 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('backupExportFailed'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('backupExportFailed'));
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -135,13 +124,7 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('backupExportFailed'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('backupExportFailed'));
       }
     } finally {
       if (mounted) setState(() => _working = false);

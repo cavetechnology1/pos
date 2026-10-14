@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// "Continue with Google" for the desktop POS. Desktop has no Firebase Auth
 /// SDK (Windows/Linux aren't supported by it), so instead of a native Google
@@ -53,13 +54,7 @@ class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
 
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            error ? Theme.of(context).colorScheme.error : Colors.green,
-      ),
-    );
+    CaveToast.show(context, message, success: !(error));
   }
 
   Future<void> _start(AppLocalizations t, {bool create = false}) async {

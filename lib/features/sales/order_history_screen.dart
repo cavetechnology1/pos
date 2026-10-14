@@ -16,6 +16,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
 import 'package:cave_pos/features/sales/online_orders_panel.dart';
+import 'package:cave_pos/app/theme.dart';
 
 class OrderHistoryScreen extends ConsumerStatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -367,10 +368,10 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                 page.rows.map((s) {
                                   final statusColor =
                                       s.status == 'due'
-                                          ? Colors.orange
+                                          ? CaveStatus.warning
                                           : s.status == 'refunded'
-                                          ? Colors.red
-                                          : Colors.green;
+                                          ? CaveStatus.error
+                                          : CaveStatus.success;
                                   final isPrinting = _printingSaleId == s.id;
                                   final isWhatsApp = _whatsappSaleId == s.id;
                                   return DataRow(
@@ -475,8 +476,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                             size: 18,
                                             color:
                                                 s.syncStatus == 'synced'
-                                                    ? Colors.green
-                                                    : Colors.orange,
+                                                    ? CaveStatus.success
+                                                    : CaveStatus.warning,
                                           ),
                                         ),
                                       DataCell(

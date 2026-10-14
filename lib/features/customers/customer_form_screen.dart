@@ -4,6 +4,7 @@ import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class CustomerFormScreen extends ConsumerStatefulWidget {
   const CustomerFormScreen({super.key, this.customerId});
@@ -73,23 +74,11 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       final result = await svc.create(customer);
       createdId = result.id;
       if (result.cloudPending && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('localSavedPendingCloud'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('localSavedPendingCloud'));
       }
       if (result.limitReached) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context).tr('customerLimitReached'),
-              ),
-            ),
-          );
+          CaveToast.show(context, AppLocalizations.of(context).tr('customerLimitReached'));
         }
         return;
       }

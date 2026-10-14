@@ -5,6 +5,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/app/theme.dart';
 
 /// Daily summary: the shop's whole day (every till, the online store, the
 /// phones) as the server sums it up - today so far and the last 30 days.
@@ -82,13 +83,13 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
             stat(
               t.tr('profitProfit'),
               money(num_('profit')),
-              color: num_('profit') >= 0 ? Colors.green[700] : Colors.red,
+              color: num_('profit') >= 0 ? CaveStatus.success : CaveStatus.error,
             ),
             stat(t.tr('profitExpenses'), money(num_('expenses'))),
             stat(
               t.tr('profitNet'),
               money(num_('net')),
-              color: num_('net') >= 0 ? Colors.green[700] : Colors.red,
+              color: num_('net') >= 0 ? CaveStatus.success : CaveStatus.error,
             ),
             stat(t.tr('summaryOrders'), '${num_('orders').toInt()}'),
             stat(t.tr('summaryAverage'), money(num_('averageOrder'))),
@@ -121,7 +122,7 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
             children: [
               for (final name in (low['items'] as List? ?? const []))
                 Chip(
-                  backgroundColor: Colors.orange.withValues(alpha: 0.15),
+                  backgroundColor: CaveStatus.warning.withValues(alpha: 0.15),
                   label: Text('$name'),
                 ),
             ],

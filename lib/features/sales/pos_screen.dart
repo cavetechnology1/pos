@@ -25,6 +25,8 @@ import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 import 'package:cave_pos/core/services/kitchen_tickets.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key, this.table});
@@ -467,7 +469,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                           l.note!,
                           style: TextStyle(
                             fontStyle: FontStyle.italic,
-                            color: Colors.orange.shade800,
+                            color: CaveStatus.warning,
                           ),
                         ),
                       ),
@@ -594,20 +596,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             validateStock: validateStock,
           );
       if (!added) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).tr('insufficientStock')),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('insufficientStock'));
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${AppLocalizations.of(context).tr('productNotFound')}: $barcode',
-          ),
-        ),
-      );
+      CaveToast.show(context, '${AppLocalizations.of(context).tr('productNotFound')}: $barcode');
     }
   }
 
@@ -805,9 +797,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _discountAmount = result.amount < 0 ? 0 : result.amount;
       _appliedDiscountCode = result.code;
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(t.tr('discountSaved'))));
+    CaveToast.show(context, t.tr('discountSaved'));
   }
 
   Future<void> _cancelSaleShortcut() async {
@@ -889,20 +879,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         _searchFieldFocus.requestFocus();
         setState(() {});
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).tr('insufficientStock')),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('insufficientStock'));
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${AppLocalizations.of(context).tr('productNotFound')}: $query',
-          ),
-        ),
-      );
+      CaveToast.show(context, '${AppLocalizations.of(context).tr('productNotFound')}: $query');
     }
   }
 
@@ -997,7 +977,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         decoration: BoxDecoration(
           color:
               _rewardReady
-                  ? Colors.green.withValues(alpha: 0.14)
+                  ? CaveStatus.success.withValues(alpha: 0.14)
                   : cs.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(10),
         ),
@@ -1006,7 +986,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             Icon(
               _rewardReady ? Icons.card_giftcard : Icons.loyalty,
               size: 20,
-              color: _rewardReady ? Colors.green[800] : cs.primary,
+              color: _rewardReady ? CaveStatus.success : cs.primary,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1044,13 +1024,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _useReward = false;
       if (id == null && _paymentMethod == 'due') {
         _paymentMethod = 'cash';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('guestDueNotAllowed'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('guestDueNotAllowed'));
       }
     });
   }
@@ -1485,9 +1459,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           .openShift(userId: user.id, openingCash: opening);
       ref.invalidate(activeShiftProvider);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.tr('shiftOpenedSuccess'))));
+        CaveToast.show(context, t.tr('shiftOpenedSuccess'));
       }
     } finally {
       if (mounted) setState(() => _isShiftWorking = false);
@@ -1620,13 +1592,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ref.invalidate(activeShiftProvider);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${t.tr('shiftClosedSuccess')} ${t.tr('shiftReportPrinted')}',
-            ),
-          ),
-        );
+        CaveToast.show(context, '${t.tr('shiftClosedSuccess')} ${t.tr('shiftReportPrinted')}');
       }
     } finally {
       if (mounted) setState(() => _isShiftWorking = false);
@@ -1858,15 +1824,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                       validateStock: validateStock,
                                     );
                                     if (!added && context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            t.tr('insufficientStock'),
-                                          ),
-                                        ),
-                                      );
+                                      CaveToast.show(context, t.tr('insufficientStock'));
                                     }
                                   }
 
@@ -2015,7 +1973,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                       size: 13,
                                                                       color:
                                                                           p.isLowStock
-                                                                              ? Colors.orange
+                                                                              ? CaveStatus.warning
                                                                               : Theme.of(
                                                                                 context,
                                                                               ).colorScheme.onSurfaceVariant,
@@ -2030,7 +1988,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                                       style: TextStyle(
                                                                         color:
                                                                             p.isLowStock
-                                                                                ? Colors.orange
+                                                                                ? CaveStatus.warning
                                                                                 : Theme.of(
                                                                                   context,
                                                                                 ).colorScheme.onSurfaceVariant,
@@ -2415,13 +2373,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   final selected = v ?? 'cash';
                                   if (selected == 'due' &&
                                       _selectedCustomerId == null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          t.tr('guestDueNotAllowed'),
-                                        ),
-                                      ),
-                                    );
+                                    CaveToast.show(context, t.tr('guestDueNotAllowed'));
                                     return;
                                   }
                                   setState(() => _paymentMethod = selected);
@@ -2634,14 +2586,14 @@ class _HoverProductCardState extends State<_HoverProductCard> {
                             Icons.inventory_2,
                             size: 12,
                             color:
-                                p.isLowStock ? Colors.orange : Colors.white60,
+                                p.isLowStock ? CaveStatus.warning : Colors.white60,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             productQtyLabel(p),
                             style: TextStyle(
                               color:
-                                  p.isLowStock ? Colors.orange : Colors.white60,
+                                  p.isLowStock ? CaveStatus.warning : Colors.white60,
                               fontSize: 12,
                             ),
                           ),

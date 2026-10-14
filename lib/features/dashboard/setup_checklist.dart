@@ -5,6 +5,7 @@ import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/starter_templates.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/app/theme.dart';
 
 /// Whether each desktop setup step is done - pure, for tests.
 class DesktopSetupStep {
@@ -175,7 +176,7 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   step.done ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: step.done ? Colors.green : cs.outline,
+                  color: step.done ? CaveStatus.success : cs.outline,
                 ),
                 title: Text(
                   t

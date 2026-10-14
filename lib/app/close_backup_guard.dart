@@ -11,6 +11,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'desktop_window_exit.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Shares one verified backup between native close and application quit.
 /// A failure stays visible until the owner chooses recovery or explicit exit.
@@ -134,13 +135,7 @@ class CloseBackupGuardState extends State<CloseBackupGuard>
       }
       if (mounted) {
         setState(() => _closing = false);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('closingWindowFailed'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('closingWindowFailed'));
       }
     }
   }

@@ -13,6 +13,8 @@ import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// The kitchen board, as on the web and the phone: every open order (table
 /// QR codes, waiters' phones, online) live, by stage - new, preparing,
@@ -27,9 +29,9 @@ class KitchenBoardScreen extends ConsumerStatefulWidget {
 }
 
 const _columns = <(String, List<String>, Color)>[
-  ('new', ['pending', 'confirmed'], Color(0xFFDD6B20)),
-  ('preparing', ['preparing'], Color(0xFF3182CE)),
-  ('ready', ['ready'], Color(0xFF38A169)),
+  ('new', ['pending', 'confirmed'], CaveStatus.warning),
+  ('preparing', ['preparing'], CaveStatus.info),
+  ('ready', ['ready'], CaveStatus.success),
 ];
 
 class _KitchenBoardScreenState extends ConsumerState<KitchenBoardScreen> {
@@ -123,11 +125,7 @@ class _KitchenBoardScreenState extends ConsumerState<KitchenBoardScreen> {
     if (!mounted) return;
     setState(() => _busy.remove(o.id));
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).tr('kitchenMoveFailed')),
-        ),
-      );
+      CaveToast.show(context, AppLocalizations.of(context).tr('kitchenMoveFailed'));
     }
     await _load();
   }

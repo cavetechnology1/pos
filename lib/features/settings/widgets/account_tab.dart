@@ -6,6 +6,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/features/shared/registration_card.dart';
 import 'google_device_sign_in.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class AccountTab extends ConsumerStatefulWidget {
   const AccountTab({super.key, this.embedded = false});
@@ -102,11 +103,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
       if (!opened) throw StateError('browser');
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).tr('browserOpenFailed')),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('browserOpenFailed'));
       }
     }
   }

@@ -78,14 +78,14 @@ class _StartupErrorApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
-        backgroundColor: const Color(0xFFF6F7F5),
+        backgroundColor: CaveTokens.gray50,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                const Icon(Icons.error_outline, size: 56, color: CaveStatus.error),
                 const SizedBox(height: 16),
                 const Text(
                   "Couldn't open the local database",
@@ -159,9 +159,10 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
   final colorHex = await prefs.getString('theme_seed_color');
   if (colorHex != null) {
     final saved = Color(int.parse(colorHex));
-    // The old default teal now means Cave teal (the web's).
+    // The old default teals now mean the Cave default.
     final color =
-        saved.toARGB32() == PosTheme.legacyDefaultSeedColor.toARGB32()
+        saved.toARGB32() == PosTheme.legacyDefaultSeedColor.toARGB32() ||
+                saved.toARGB32() == PosTheme.legacyWebTealSeedColor.toARGB32()
             ? PosTheme.defaultSeedColor
             : saved;
     overrides.add(themeColorProvider.overrideWith((ref) => color));

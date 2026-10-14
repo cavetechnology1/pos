@@ -11,6 +11,8 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Purchases: orders to suppliers, and receiving what arrives - which adds
 /// it to the stock here right away (works offline) and updates each
@@ -120,9 +122,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
     await _load();
     _pushSoon();
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(t.tr(message))));
+      CaveToast.show(context, t.tr(message));
     }
   }
 
@@ -368,21 +368,23 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final color = switch (status) {
-      'received' => Colors.green,
-      'cancelled' => Colors.grey,
-      _ => Colors.orange,
+    final b = Theme.of(context).brightness;
+    final tone = switch (status) {
+      'received' => CaveTone.success(b),
+      'cancelled' => CaveTone.neutral(b),
+      _ => CaveTone.warning(b),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
+        color: tone.bg,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         t.tr('purchasesStatus_$status'),
         style: TextStyle(
-          color: color.shade800,
+          color: tone.fg,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),

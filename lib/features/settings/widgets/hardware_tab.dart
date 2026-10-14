@@ -8,6 +8,8 @@ import 'package:cave_pos/core/services/print_station.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class HardwareTab extends ConsumerStatefulWidget {
   const HardwareTab({super.key});
@@ -123,11 +125,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
     ref.invalidate(preferredPrinterNameProvider);
     if (mounted) {
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).tr('printerSaved')),
-        ),
-      );
+      CaveToast.show(context, AppLocalizations.of(context).tr('printerSaved'));
     }
   }
 
@@ -139,11 +137,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
         preferredPrinterName: _selectedPrinterName,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).tr('testPrintSent')),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('testPrintSent'));
       }
     } finally {
       if (mounted) setState(() => _testPrinting = false);
@@ -190,7 +184,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                           final typeColor = type == 'thermal'
                               ? Colors.teal
                               : type == 'label'
-                                  ? Colors.blue
+                                  ? CaveStatus.info
                                   : Colors.grey;
                           return RadioListTile<String?>(
                             title: Row(
@@ -356,11 +350,11 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                 if (hasThermal)
                   Row(
                     children: [
-                      const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                      const Icon(Icons.check_circle, color: CaveStatus.success, size: 18),
                       const SizedBox(width: 6),
                       Text(
                         t.tr('cashDrawerPrinterFound'),
-                        style: const TextStyle(color: Colors.green),
+                        style: const TextStyle(color: CaveStatus.success),
                       ),
                     ],
                   )
@@ -369,13 +363,13 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                     children: [
                       Icon(
                         Icons.warning_amber_rounded,
-                        color: Colors.orange.shade700,
+                        color: CaveStatus.warning,
                         size: 18,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         t.tr('cashDrawerNoPrinter'),
-                        style: TextStyle(color: Colors.orange.shade700),
+                        style: TextStyle(color: CaveStatus.warning),
                       ),
                     ],
                   ),
@@ -422,7 +416,7 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.check_circle, color: Colors.green, size: 16),
+                      const Icon(Icons.check_circle, color: CaveStatus.success, size: 16),
                       const SizedBox(width: 6),
                       Text(
                         _testScanValue,
@@ -491,7 +485,7 @@ class _ScaleBarcodeConfigSection extends ConsumerWidget {
                             ? Icons.check_circle
                             : Icons.cancel_outlined,
                         size: 18,
-                        color: config.enabled ? Colors.green : Colors.grey,
+                        color: config.enabled ? CaveStatus.success : Colors.grey,
                       ),
                       const SizedBox(width: 6),
                       Text(

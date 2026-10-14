@@ -11,6 +11,8 @@ import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'shop_page.dart' show pickImageFile;
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 InputDecoration _deco(
   String label, {
@@ -247,13 +249,7 @@ class _CloudWhishPaymentSectionState
   }
 
   void _snack(String text, {bool error = false}) =>
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(text),
-          backgroundColor:
-              error ? Theme.of(context).colorScheme.error : Colors.green,
-        ),
-      );
+      CaveToast.show(context, text, success: !(error));
 
   Future<void> _connect() async {
     final summary = await showDialog<Map<String, dynamic>>(
@@ -352,7 +348,7 @@ class _CloudWhishPaymentSectionState
             const SizedBox(height: 6),
             Text(
               t.tr('whishPayCurrency'),
-              style: TextStyle(color: Colors.orange.shade800),
+              style: TextStyle(color: CaveStatus.warning),
             ),
           ],
           const SizedBox(height: 12),
@@ -629,7 +625,7 @@ class _LocalWhishPaymentSectionState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(t.tr('shopProfileSaved')),
-        backgroundColor: Colors.green,
+        backgroundColor: CaveStatus.success,
       ),
     );
   }

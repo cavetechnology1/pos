@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class LanguageTab extends ConsumerWidget {
   const LanguageTab({super.key});
@@ -61,11 +62,7 @@ class LanguageTab extends ConsumerWidget {
                               ref
                                   .read(preferencesServiceProvider)
                                   .setString('locale', locale.languageCode);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(t.tr('languageChanged')),
-                                ),
-                              );
+                              CaveToast.show(context, t.tr('languageChanged'));
                             },
                           ),
                         );

@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'dart:io';
 import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Persistent side navigation for the main app shell.
 class AppSidebar extends ConsumerStatefulWidget {
@@ -167,9 +168,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                     ),
                   );
                   if (ctx.mounted) {
-                    ScaffoldMessenger.of(
-                      ctx,
-                    ).showSnackBar(SnackBar(content: Text(t.tr('copied'))));
+                    CaveToast.show(ctx, t.tr('copied'));
                   }
                 },
                 icon: const Icon(Icons.copy, size: 16),

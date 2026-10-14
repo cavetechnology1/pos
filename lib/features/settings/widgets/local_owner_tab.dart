@@ -5,6 +5,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/app/theme.dart';
 
 class LocalOwnerTab extends StatelessWidget {
   const LocalOwnerTab({super.key});
@@ -84,7 +85,7 @@ class _LocalSignInCardState extends ConsumerState<LocalSignInCard> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(t.tr('localSignInSaved')),
-        backgroundColor: Colors.green,
+        backgroundColor: CaveStatus.success,
       ),
     );
     await _load();

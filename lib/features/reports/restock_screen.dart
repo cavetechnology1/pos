@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/reports_service.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Restock: products that reached their low-stock level and how many to
 /// order; the list goes to a supplier on WhatsApp or the clipboard.
@@ -143,11 +144,7 @@ class _RestockScreenState extends ConsumerState<RestockScreen> {
                                     ClipboardData(text: text),
                                   );
                                   if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(t.tr('restockCopied')),
-                                    ),
-                                  );
+                                  CaveToast.show(context, t.tr('restockCopied'));
                                 },
                         icon: const Icon(Icons.copy, size: 18),
                         label: Text(t.tr('restockCopy')),

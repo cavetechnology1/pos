@@ -9,6 +9,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/utils/product_csv.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Bulk product CSV import/export/template for the products screen - the
 /// desktop counterpart of what mobile and web already offer, and the
@@ -16,13 +17,7 @@ import 'package:cave_pos/core/utils/product_csv.dart';
 /// typing each product by hand.
 
 void _snack(BuildContext context, String message, {bool error = false}) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(message),
-      backgroundColor:
-          error ? Theme.of(context).colorScheme.error : Colors.green,
-    ),
-  );
+  CaveToast.show(context, message, success: !(error));
 }
 
 /// Desktop's saveFile only returns a chosen path (it doesn't write the

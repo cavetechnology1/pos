@@ -11,7 +11,7 @@ class AppearanceTab extends ConsumerWidget {
 
   // The same swatches as the web's shop colours and the phone app.
   static const _presetColors = [
-    (Color(0xFF2C7A7B), 'Cave'),
+    (Color(0xFF047283), 'Cave'),
     (Color(0xFFD97757), 'Coral'),
     (Color(0xFFDD6B20), 'Orange'),
     (Color(0xFFE53E3E), 'Red'),

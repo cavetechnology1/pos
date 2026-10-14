@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class SecurityTab extends ConsumerStatefulWidget {
   const SecurityTab({super.key});
@@ -70,15 +71,11 @@ class _SecurityTabState extends ConsumerState<SecurityTab> {
       _password.clear();
       _pin.clear();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.tr('localSecuritySaved'))));
+        CaveToast.show(context, t.tr('localSecuritySaved'));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.tr('localSecurityInvalid'))));
+        CaveToast.show(context, t.tr('localSecurityInvalid'));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

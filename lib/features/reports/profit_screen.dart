@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/reports_service.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/app/theme.dart';
 
 /// Profit: what was sold, what it cost, and what the shop kept - from this
 /// computer's own sales, so it works offline.
@@ -161,7 +162,7 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                       stat(
                         t.tr('profitProfit'),
                         money(r.profit),
-                        color: r.profit >= 0 ? Colors.green[700] : Colors.red,
+                        color: r.profit >= 0 ? CaveStatus.success : CaveStatus.error,
                       ),
                       stat(t.tr('profitMargin'), pct(r.margin)),
                       stat(t.tr('profitExpenses'), money(_expenses)),
@@ -170,19 +171,19 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                         money(netProfit(r.profit, _expenses)),
                         color:
                             netProfit(r.profit, _expenses) >= 0
-                                ? Colors.green[700]
-                                : Colors.red,
+                                ? CaveStatus.success
+                                : CaveStatus.error,
                       ),
                     ],
                   ),
                   if (r.unknownSales > 0) ...[
                     const SizedBox(height: 12),
                     Card(
-                      color: Colors.orange.withValues(alpha: 0.12),
+                      color: CaveStatus.warning.withValues(alpha: 0.12),
                       child: ListTile(
                         leading: Icon(
                           Icons.warning_amber,
-                          color: Colors.orange[800],
+                          color: CaveStatus.warning,
                         ),
                         title: Text(
                           t
@@ -284,7 +285,7 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                                       style: TextStyle(
                                         fontWeight: FontWeight.w600,
                                         color:
-                                            row.profit < 0 ? Colors.red : null,
+                                            row.profit < 0 ? CaveStatus.error : null,
                                       ),
                                     ),
                                   ),

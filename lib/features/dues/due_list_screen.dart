@@ -11,6 +11,8 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class DueListScreen extends ConsumerStatefulWidget {
   const DueListScreen({super.key});
@@ -129,11 +131,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     ref.invalidate(orderListProvider);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context).tr('paymentRecorded')),
-        ),
-      );
+      CaveToast.show(context, AppLocalizations.of(context).tr('paymentRecorded'));
     }
   }
 
@@ -162,7 +160,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                         const Icon(
                           Icons.check_circle,
                           size: 64,
-                          color: Colors.green,
+                          color: CaveStatus.success,
                         ),
                         const SizedBox(height: 12),
                         Text(t.tr('noDues')),
@@ -182,19 +180,19 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                       margin: const EdgeInsets.symmetric(horizontal: 24),
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade50,
+                        color: CaveTone.error(Theme.of(context).brightness).bg,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.money_off, color: Colors.red),
+                          const Icon(Icons.money_off, color: CaveStatus.error),
                           const SizedBox(width: 12),
                           Text(
                             '${t.tr('totalOutstanding')}: ${money(totalDue)}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
-                              color: Colors.red,
+                              color: CaveStatus.error,
                             ),
                           ),
                           const Spacer(),
@@ -235,7 +233,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                                           Text(
                                             money(s.dueAmount),
                                             style: const TextStyle(
-                                              color: Colors.red,
+                                              color: CaveStatus.error,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Shows the bulk barcode assignment dialog.
 Future<void> showBulkBarcodeDialog(
@@ -97,13 +99,7 @@ class _BulkBarcodeDialogState extends ConsumerState<_BulkBarcodeDialog> {
       final t = AppLocalizations.of(context);
       final count = _noBarcode.length;
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t.tr('bulkGenerateSuccess').replaceAll('{count}', '$count'),
-          ),
-        ),
-      );
+      CaveToast.show(context, t.tr('bulkGenerateSuccess').replaceAll('{count}', '$count'));
     }
   }
 
@@ -132,7 +128,7 @@ class _BulkBarcodeDialogState extends ConsumerState<_BulkBarcodeDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.check_circle_outline,
-                      size: 48, color: Colors.green),
+                      size: 48, color: CaveStatus.success),
                   const SizedBox(height: 12),
                   Text(
                     t.tr('bulkGenerateNoProducts'),

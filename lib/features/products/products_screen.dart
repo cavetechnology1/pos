@@ -16,6 +16,7 @@ import 'package:cave_pos/features/products/label_print_dialog.dart';
 import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
 import 'quick_add_dialog.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
+import 'package:cave_pos/app/theme.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -358,7 +359,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             color:
                 product.isLowStock
                     ? WidgetStatePropertyAll(
-                      Colors.orange.withValues(alpha: 0.08),
+                      CaveStatus.warning.withValues(alpha: 0.08),
                     )
                     : null,
             cells: [
@@ -413,7 +414,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           child: Icon(
                             Icons.warning,
                             size: 14,
-                            color: Colors.orange,
+                            color: CaveStatus.warning,
                           ),
                         ),
                     ],
@@ -554,7 +555,7 @@ class _ProductCard extends StatelessWidget {
                                   size: 14,
                                   color:
                                       product.isLowStock
-                                          ? Colors.orange
+                                          ? CaveStatus.warning
                                           : Colors.grey,
                                 ),
                                 const SizedBox(width: 4),
@@ -564,7 +565,7 @@ class _ProductCard extends StatelessWidget {
                                     fontSize: 12,
                                     color:
                                         product.isLowStock
-                                            ? Colors.orange
+                                            ? CaveStatus.warning
                                             : null,
                                   ),
                                 ),
@@ -620,7 +621,7 @@ class _ProductCard extends StatelessWidget {
                                         size: 13,
                                         color:
                                             product.isLowStock
-                                                ? Colors.orange
+                                                ? CaveStatus.warning
                                                 : cs.onSurfaceVariant,
                                       ),
                                       const SizedBox(width: 4),
@@ -630,7 +631,7 @@ class _ProductCard extends StatelessWidget {
                                           fontSize: 12,
                                           color:
                                               product.isLowStock
-                                                  ? Colors.orange
+                                                  ? CaveStatus.warning
                                                   : cs.onSurfaceVariant,
                                         ),
                                       ),

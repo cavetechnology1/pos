@@ -11,6 +11,7 @@ import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/shared/skeleton.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Top of Settings > Shop: whether this computer's one shop is connected to
 /// the owner's Cave account. Not connected, the shop lives only here and is
@@ -68,17 +69,9 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
       if (result.success) _choosing = false;
     });
     _invalidate();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
+    CaveToast.show(context, result.success
               ? t.tr('shopLinkedDone')
-              : cloudErrorText(t, result.error),
-        ),
-        backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
-      ),
-    );
+              : cloudErrorText(t, result.error), success: result.success);
   }
 
   Future<void> _use(CloudSyncShop shop) async {

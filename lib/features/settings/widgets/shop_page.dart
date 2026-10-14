@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'settings_shared.dart';
 import 'shop_section.dart';
 import 'whish_payment_section.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Settings > Shop. This computer has exactly one shop:
 /// - not connected to a Cave account, it lives only here and is edited
@@ -113,11 +114,7 @@ class _ShopPageState extends ConsumerState<ShopPage>
                             if (!opened) throw StateError('browser');
                           } catch (_) {
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(t.tr('browserOpenFailed')),
-                                ),
-                              );
+                              CaveToast.show(context, t.tr('browserOpenFailed'));
                             }
                           }
                         },
@@ -296,13 +293,7 @@ class _SaveBar extends StatelessWidget {
 }
 
 void _snack(BuildContext context, String text, {bool error = false}) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(text),
-      backgroundColor:
-          error ? Theme.of(context).colorScheme.error : Colors.green,
-    ),
-  );
+  CaveToast.show(context, text, success: !(error));
 }
 
 // ── Not connected: the shop on this computer only ───────────────────────────

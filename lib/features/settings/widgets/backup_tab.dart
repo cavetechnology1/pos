@@ -9,6 +9,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'settings_shared.dart';
 import 'backup_history_viewer.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class BackupTab extends ConsumerStatefulWidget {
   const BackupTab({super.key});
@@ -150,9 +152,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       debugPrint('[Settings][Backup] DB picker failed: $e');
       debugPrint(st.toString());
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t.tr('backupDbPickFailed'))));
+        CaveToast.show(context, t.tr('backupDbPickFailed'));
       }
       path = await _promptDbPath(t);
       if (path == null || path.isEmpty) return;
@@ -168,11 +168,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       debugPrint('[Settings][Backup] DB preview failed for "$path": $e');
       debugPrint(st.toString());
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${t.tr('backupDbPreviewFailed')} (${e.toString()})'),
-          ),
-        );
+        CaveToast.show(context, '${t.tr('backupDbPreviewFailed')} (${e.toString()})');
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -224,21 +220,13 @@ class _BackupTabState extends ConsumerState<BackupTab> {
             cancellation: _cancellation,
           );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${t.tr('backupCreated')}: $path')),
-        );
+        CaveToast.show(context, '${t.tr('backupCreated')}: $path');
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              t.tr(
+        CaveToast.show(context, t.tr(
                 error is BackupCancelled ? 'backupCancelled' : 'backupFailed',
-              ),
-            ),
-          ),
-        );
+              ));
       }
     } finally {
       _cancellation = null;
@@ -338,9 +326,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       _working = false;
       _progress = null;
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    CaveToast.show(context, message);
     await _loadBackups();
   }
 
@@ -588,7 +574,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
                       Icon(
                         todayDone ? Icons.check_circle : Icons.info_outline,
                         size: 18,
-                        color: todayDone ? Colors.green : cs.primary,
+                        color: todayDone ? CaveStatus.success : cs.primary,
                       ),
                       const SizedBox(width: 6),
                       Expanded(

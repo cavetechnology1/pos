@@ -24,6 +24,8 @@ import 'payment_help_card.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/shared/skeleton.dart';
+import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Settings > Subscription: the shop's one subscription. Everything paid
 /// is a feature of it - this app (DESKTOP_POS), sync (DESKTOP_SYNC), the
@@ -227,13 +229,7 @@ String featureLabel(AppLocalizations t, String key) {
 String subscriptionError(AppLocalizations t, Object e) => cloudErrorText(t, e);
 
 void _snack(BuildContext context, String text, {bool error = false}) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(text),
-      backgroundColor:
-          error ? Theme.of(context).colorScheme.error : Colors.green,
-    ),
-  );
+  CaveToast.show(context, text, success: !(error));
 }
 
 String _planTitle(BuildContext context, ShopPlanOption p) {
@@ -516,7 +512,7 @@ class _PendingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Colors.orange.shade800;
+    final color = CaveStatus.warning;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -797,7 +793,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               ' · '
               '${t.tr('planPerMonth').replaceAll('{amount}', formatMoney(savings.perMonth, null, code: p.currency))}',
               style: TextStyle(
-                color: Colors.green.shade700,
+                color: CaveStatus.success,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -927,7 +923,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                                   style: Theme.of(
                                     context,
                                   ).textTheme.labelSmall?.copyWith(
-                                    color: Colors.green.shade700,
+                                    color: CaveStatus.success,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -961,7 +957,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                                     ? null
                                     : const Icon(
                                       Icons.check_circle,
-                                      color: Colors.green,
+                                      color: CaveStatus.success,
                                     ),
                           ),
                           onSubmitted: (_) => _applyCode(),
@@ -1162,8 +1158,8 @@ class _PaymentHistorySection extends ConsumerWidget {
     }
 
     Color statusColor(String status) => switch (status) {
-      'paid' => Colors.green.shade700,
-      'pending' => Colors.orange.shade800,
+      'paid' => CaveStatus.success,
+      'pending' => CaveStatus.warning,
       'cancelled' || 'refunded' => Theme.of(context).colorScheme.outline,
       _ => Theme.of(context).colorScheme.error,
     };
@@ -1306,7 +1302,7 @@ class _OffersList extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final offers = ref.watch(personalOffersProvider(shopId)).valueOrNull;
     if (offers == null || offers.isEmpty) return const SizedBox.shrink();
-    final green = Colors.green.shade700;
+    final green = CaveStatus.success;
     String date(DateTime d) => '${d.day}/${d.month}/${d.year}';
     return Column(
       children: [
@@ -1413,9 +1409,7 @@ class _InviteSection extends ConsumerWidget {
                       onPressed: () async {
                         await Clipboard.setData(ClipboardData(text: r.link));
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(t.tr('inviteCopied'))),
-                        );
+                        CaveToast.show(context, t.tr('inviteCopied'));
                       },
                       icon: const Icon(Icons.copy, size: 16),
                       label: Text(t.tr('inviteCopy')),

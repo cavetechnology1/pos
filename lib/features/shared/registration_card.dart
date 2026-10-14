@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class RegistrationCard extends ConsumerWidget {
   const RegistrationCard({
@@ -74,11 +75,7 @@ class RegistrationCard extends ConsumerWidget {
                           );
                         } catch (_) {}
                         if (!opened && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(t.tr('registerBrowserFailed')),
-                            ),
-                          );
+                          CaveToast.show(context, t.tr('registerBrowserFailed'));
                         }
                       },
                     ),

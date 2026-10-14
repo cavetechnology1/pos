@@ -10,6 +10,7 @@ import 'package:cave_pos/core/services/recovery_key_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
 import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -175,9 +176,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: id));
                   if (ctx.mounted) {
-                    ScaffoldMessenger.of(
-                      ctx,
-                    ).showSnackBar(SnackBar(content: Text(t.tr('copied'))));
+                    CaveToast.show(ctx, t.tr('copied'));
                   }
                 },
                 icon: const Icon(Icons.copy, size: 16),
@@ -409,11 +408,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ClipboardData(text: confirmedKey),
                                     );
                                     if (resultCtx.mounted) {
-                                      ScaffoldMessenger.of(
-                                        resultCtx,
-                                      ).showSnackBar(
-                                        SnackBar(content: Text(t.tr('copied'))),
-                                      );
+                                      CaveToast.show(resultCtx, t.tr('copied'));
                                     }
                                   },
                                   icon: const Icon(Icons.copy),

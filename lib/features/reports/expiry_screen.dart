@@ -8,6 +8,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/utils/expiry.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/app/theme.dart';
 
 /// Expiry, as on the web and the phone: batches that have expired or are
 /// about to, with the units at risk, and "Receive a batch" (lot, quantity,
@@ -235,7 +236,7 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
               _Tile(
                 t.tr('expirySoon').replaceAll('{count}', '$_soon'),
                 n(soon),
-                soon > 0 ? Colors.orange : null,
+                soon > 0 ? CaveStatus.warning : null,
               ),
               _Tile(t.tr('expiryTracked'), '$tracked', null),
             ],
@@ -295,7 +296,7 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
                               color:
                                   r.batch.state == 'expired'
                                       ? theme.colorScheme.error
-                                      : Colors.orange,
+                                      : CaveStatus.warning,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

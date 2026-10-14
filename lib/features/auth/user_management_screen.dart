@@ -9,6 +9,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/features/settings/widgets/settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Settings > Users & Roles: who can sign in on this computer.
 ///
@@ -57,13 +58,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   void _snack(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor:
-            error ? Theme.of(context).colorScheme.error : Colors.green,
-      ),
-    );
+    CaveToast.show(context, text, success: !(error));
   }
 
   void _openLocalOwner() => Navigator.of(

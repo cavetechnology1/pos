@@ -11,6 +11,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/products/label_print_dialog.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class ProductFormScreen extends ConsumerStatefulWidget {
   const ProductFormScreen({super.key, this.productId});
@@ -148,23 +149,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     } else {
       final result = await svc.create(product);
       if (result.cloudPending && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).tr('localSavedPendingCloud'),
-            ),
-          ),
-        );
+        CaveToast.show(context, AppLocalizations.of(context).tr('localSavedPendingCloud'));
       }
       if (result.limitReached) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context).tr('productLimitReached'),
-              ),
-            ),
-          );
+          CaveToast.show(context, AppLocalizations.of(context).tr('productLimitReached'));
         }
         return;
       }

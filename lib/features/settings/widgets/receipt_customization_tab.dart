@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class ReceiptCustomizationTab extends ConsumerStatefulWidget {
   const ReceiptCustomizationTab({super.key});
@@ -85,13 +86,7 @@ class _ReceiptCustomizationTabState
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context).tr('receiptSettingsSaved'),
-          ),
-        ),
-      );
+      CaveToast.show(context, AppLocalizations.of(context).tr('receiptSettingsSaved'));
     }
   }
 

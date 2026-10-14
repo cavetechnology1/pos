@@ -9,6 +9,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/local_maintenance_service.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class MaintenanceTab extends ConsumerStatefulWidget {
   const MaintenanceTab({super.key});
@@ -58,17 +59,11 @@ class _MaintenanceTabState extends ConsumerState<MaintenanceTab> {
       await action();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              t.tr(
+        CaveToast.show(context, t.tr(
                 error.toString().contains('ARCHIVE_PREVIEW_CHANGED')
                     ? 'archivePreviewChanged'
                     : 'maintenanceFailed',
-              ),
-            ),
-          ),
-        );
+              ));
       }
     } finally {
       if (mounted) {

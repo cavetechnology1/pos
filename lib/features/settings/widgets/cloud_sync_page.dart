@@ -10,6 +10,7 @@ import 'cloud_sync_tab.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_sync_feedback.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/app/theme.dart';
 
 /// Settings > Cloud Sync: the plain-language status card ("everything is
 /// synced", "no internet - 4 changes waiting"...) above the shop link and
@@ -86,7 +87,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 ? const Duration(seconds: 4)
                 : const Duration(seconds: 12),
         backgroundColor:
-            result.success ? Colors.green : Theme.of(context).colorScheme.error,
+            result.success ? CaveStatus.success : Theme.of(context).colorScheme.error,
       ),
     );
   }
@@ -304,7 +305,7 @@ class SyncStatusCard extends StatelessWidget {
         body = t.tr('syncCardNeverBody').replaceAll('{shop}', shopName ?? '');
       case SyncCardKind.noInternet:
         icon = Icons.wifi_off;
-        accent = Colors.orange.shade800;
+        accent = CaveStatus.warning;
         title = t.tr('syncCardNoInternetTitle');
         body =
             pendingCount > 0
@@ -321,7 +322,7 @@ class SyncStatusCard extends StatelessWidget {
         body = t.tr('syncCardUploadingBody');
       case SyncCardKind.synced:
         icon = Icons.cloud_done_outlined;
-        accent = Colors.green.shade700;
+        accent = CaveStatus.success;
         title = t.tr('syncCardSyncedTitle');
         body = t
             .tr('syncCardSyncedBody')

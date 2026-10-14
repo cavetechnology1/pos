@@ -8,6 +8,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'setup_checklist.dart';
+import 'package:cave_pos/app/theme.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -182,7 +183,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     loading: () => '...',
                     error: (_, __) => '–',
                   ),
-                  color: Colors.orange,
+                  color: CaveStatus.warning,
                   onTap:
                       () => Navigator.of(
                         context,
@@ -196,7 +197,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     loading: () => '...',
                     error: (_, __) => '–',
                   ),
-                  color: Colors.red,
+                  color: CaveStatus.error,
                   onTap:
                       () => Navigator.of(
                         context,
@@ -210,7 +211,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     loading: () => '...',
                     error: (_, __) => '–',
                   ),
-                  color: Colors.green,
+                  color: CaveStatus.success,
                   onTap:
                       () => Navigator.of(
                         context,
