@@ -137,22 +137,23 @@ class SettingsStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final fg = positive ? CaveStatus.success : cs.onSurfaceVariant;
+    final b = Theme.of(context).brightness;
+    final tone = positive ? CaveTone.success(b) : CaveTone.neutral(b);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: (positive ? CaveStatus.success : cs.outline).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        color: tone.bg,
+        border: Border.all(color: tone.border),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: fg),
+          Icon(icon, size: 14, color: tone.fg),
           const SizedBox(width: 6),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tone.fg),
           ),
         ],
       ),
