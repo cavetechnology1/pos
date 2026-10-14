@@ -426,6 +426,9 @@ final isOnlineProvider = StreamProvider<bool>((ref) async* {
 
 final cloudSyncServiceProvider = Provider((_) => CloudSyncService());
 
+/// The cloud calls the Add-ons dialog makes (overridden in tests).
+final addonsApiProvider = Provider<AddonsApi>((ref) => CloudAddonsApi(ref.read(cloudSyncServiceProvider)));
+
 final cloudSyncLinkedEmailProvider = FutureProvider<String?>((ref) async {
   return ref.read(cloudSyncServiceProvider).getLinkedEmail();
 });

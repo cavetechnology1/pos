@@ -19,6 +19,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'addons_section.dart';
 import 'cloud_sync_page.dart';
 import 'payment_help_card.dart';
 import 'settings_shared.dart';
@@ -386,6 +387,8 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                       ),
                   ],
                 ),
+                if (sub.isActive)
+                  AddonsSection(shopId: widget.shopId, sub: sub, onChanged: _refresh),
               ],
               if (pendingCash != null) ...[
                 const SizedBox(height: 12),

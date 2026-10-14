@@ -14,6 +14,7 @@ import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/services/review_link.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/addon.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/license_service.dart';
@@ -36,6 +37,7 @@ part 'cloud_sync_purchases.dart';
 part 'cloud_sync_kitchen.dart';
 part 'cloud_sync_notifications.dart';
 part 'cloud_sync_expiry.dart';
+part 'cloud_sync_addons.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -95,12 +97,16 @@ class ShopSubscription {
     required this.status,
     this.endDate,
     this.features = const [],
+    this.addons = const [],
   });
   final String planId;
   final String planName;
   final String status; // active | grace | expired | cancelled ...
   final DateTime? endDate;
   final List<String> features;
+
+  /// Add-ons running on top of the plan (already part of [features]).
+  final List<RunningAddon> addons;
 
   bool get isActive => status == 'active' || status == 'grace';
 }
@@ -1139,8 +1145,18 @@ class CloudSyncService {
     final fields = fieldsOf(current);
     final planId = _getString(fields['planId']) ?? '';
     final plan = planId.isEmpty ? null : await _planFields(planId);
+    // The plan with the add-ons the shop bought, while that copy is current.
+    final copy = await fetchEntitlementsCopy(shopId);
+    final useCopy = copy != null &&
+        planId.isNotEmpty &&
+        copy.isCurrentFor(
+          subscriptionId: (current['name'] as String).split('/').last,
+          planId: planId,
+          planRevision: _getInt(plan?['revision']) ?? 0,
+        );
     return ShopSubscription(
-      features: _getStringList(plan?['features']),
+      features: useCopy ? copy.planFeatures : _getStringList(plan?['features']),
+      addons: useCopy ? copy.addons : const [],
       planId: planId,
       planName:
           _getString(fields['planName']) ?? _getString(plan?['name']) ?? planId,

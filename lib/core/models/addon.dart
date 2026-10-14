@@ -1,0 +1,241 @@
+import '../constants/feature_catalog.dart' as catalog;
+
+/// Something a shop can switch on or scale up on top of its plan
+/// (`addons/{id}`, managed by admins). A `feature` add-on grants features; a
+/// `quantity` add-on adds [allowanceAmount] of one allowance per unit.
+class AddonOption {
+  const AddonOption({
+    required this.id,
+    required this.name,
+    this.nameAr,
+    this.description,
+    this.descriptionAr,
+    this.kind = 'feature',
+    this.category = 'other',
+    this.features = const [],
+    this.requires = const [],
+    this.availableForPlans = const [],
+    this.allowanceKey,
+    this.allowanceAmount = 0,
+    this.minUnits = 1,
+    this.maxUnits = 1,
+    this.unitName,
+    this.unitNameAr,
+    this.price = 0,
+    this.yearlyPrice,
+    this.regularPrice,
+    this.currency = 'USD',
+    this.order = 0,
+    this.isActive = true,
+    this.retired = false,
+  });
+
+  final String id, name, kind, category, currency;
+  final String? nameAr, description, descriptionAr, allowanceKey, unitName, unitNameAr;
+  final List<String> features, requires, availableForPlans;
+  final int allowanceAmount, minUnits, maxUnits, order;
+  final num price;
+  final num? yearlyPrice, regularPrice;
+  final bool isActive, retired;
+
+  bool get isFeature => kind == 'feature';
+
+  /// From a document already decoded with decodeFirestoreFields.
+  factory AddonOption.fromMap(String id, Map<String, dynamic> m) {
+    List<String> strings(dynamic v) => v is List ? v.whereType<String>().toList() : const [];
+    num? number(dynamic v) => v is num ? v : null;
+    final allowance = m['allowance'];
+    return AddonOption(
+      id: id,
+      name: m['name'] as String? ?? '',
+      nameAr: m['nameAr'] as String?,
+      description: m['description'] as String?,
+      descriptionAr: m['descriptionAr'] as String?,
+      kind: m['kind'] == 'quantity' ? 'quantity' : 'feature',
+      category: m['category'] as String? ?? 'other',
+      features: strings(m['features']),
+      requires: strings(m['requires']),
+      availableForPlans: strings(m['availableForPlans']),
+      allowanceKey: allowance is Map ? allowance['key'] as String? : null,
+      allowanceAmount: allowance is Map ? (number(allowance['amount'])?.toInt() ?? 0) : 0,
+      minUnits: number(m['minUnits'])?.toInt() ?? 1,
+      maxUnits: number(m['maxUnits'])?.toInt() ?? 1,
+      unitName: m['unitName'] as String?,
+      unitNameAr: m['unitNameAr'] as String?,
+      price: number(m['price']) ?? 0,
+      yearlyPrice: number(m['yearlyPrice']),
+      regularPrice: number(m['regularPrice']),
+      currency: m['currency'] as String? ?? 'USD',
+      order: number(m['order'])?.toInt() ?? 0,
+      isActive: m['isActive'] != false,
+      retired: m['retired'] == true,
+    );
+  }
+
+  String title(String lang) => lang.startsWith('ar') && (nameAr ?? '').isNotEmpty ? nameAr! : name;
+
+  String detail(String lang) =>
+      (lang.startsWith('ar') && (descriptionAr ?? '').isNotEmpty ? descriptionAr : description) ?? '';
+
+  String unit(String lang, String fallback) {
+    final text = lang.startsWith('ar') && (unitNameAr ?? '').isNotEmpty ? unitNameAr : unitName;
+    return (text ?? '').isEmpty ? fallback : text!;
+  }
+
+  /// What it gives, as short labels: its features and its allowance.
+  List<String> benefits(String lang) => [
+    for (final key in features) catalog.featureLabel(key, lang),
+    if (allowanceKey != null) allowanceName(allowanceKey!, lang),
+  ];
+}
+
+/// One add-on running for a shop.
+class RunningAddon {
+  const RunningAddon({required this.addonId, required this.units, this.endDate});
+  final String addonId;
+  final int units;
+  final DateTime? endDate;
+}
+
+/// `shopEntitlements/{shopId}`: the shop's plan with its bought add-ons,
+/// written by the server. Trusted only while it matches the subscription and
+/// the plan's revision and has not passed [validUntil] (see [isCurrentFor]);
+/// otherwise the plain plan applies, so a stale copy can never grant more.
+class EntitlementsCopy {
+  const EntitlementsCopy({
+    this.subscriptionId,
+    this.planId,
+    this.planRevision = 0,
+    this.validUntil,
+    this.planFeatures = const [],
+    this.addons = const [],
+  });
+
+  final String? subscriptionId, planId;
+  final int planRevision;
+  final DateTime? validUntil;
+  final List<String> planFeatures;
+  final List<RunningAddon> addons;
+
+  factory EntitlementsCopy.fromMap(Map<String, dynamic> m) {
+    final plan = m['plan'];
+    return EntitlementsCopy(
+      subscriptionId: m['subscriptionId'] as String?,
+      planId: m['planId'] as String?,
+      planRevision: (m['planRevision'] as num?)?.toInt() ?? 0,
+      validUntil: m['validUntil'] is DateTime ? m['validUntil'] as DateTime : null,
+      planFeatures: plan is Map && plan['features'] is List ? (plan['features'] as List).whereType<String>().toList() : const [],
+      addons: [
+        for (final raw in (m['addons'] as List?) ?? const [])
+          if (raw is Map && raw['addonId'] is String)
+            RunningAddon(
+              addonId: raw['addonId'] as String,
+              units: (raw['units'] as num?)?.toInt() ?? 1,
+              endDate: raw['endDate'] is DateTime ? raw['endDate'] as DateTime : null,
+            ),
+      ],
+    );
+  }
+
+  bool isCurrentFor({required String subscriptionId, required String planId, required int planRevision, DateTime? now}) {
+    final until = validUntil;
+    if (until == null) return false;
+    return this.subscriptionId == subscriptionId &&
+        this.planId == planId &&
+        this.planRevision == planRevision &&
+        (now ?? DateTime.now()).isBefore(until);
+  }
+}
+
+String allowanceName(String key, String lang) {
+  final meta = catalog.planAllowanceMetadata[key];
+  return meta is Map ? (meta[lang.startsWith('ar') ? 'ar' : 'en'] as String? ?? key) : key;
+}
+
+/// An allowance amount in the unit people read (storage is bytes, shown in GiB).
+num allowanceShown(String key, num amount) {
+  final meta = catalog.planAllowanceMetadata[key];
+  return amount / (meta is Map ? (meta['unit'] as num? ?? 1) : 1);
+}
+
+// ── Pricing: the server prices every order; this shows the total first ──
+
+const int yearlyMonths = 10;
+num _round2(num n) => (n * 100).round() / 100;
+
+num unitPriceOf(AddonOption a, String cycle) =>
+    cycle == 'yearly' ? (a.yearlyPrice ?? _round2(a.price * yearlyMonths)) : a.price;
+
+num? regularUnitPriceOf(AddonOption a, String cycle) {
+  final regular = a.regularPrice;
+  if (regular == null || regular <= a.price) return null;
+  return cycle == 'yearly' ? _round2(regular * yearlyMonths) : regular;
+}
+
+int? addonDiscountPercent(AddonOption a) {
+  final regular = a.regularPrice;
+  if (regular == null || regular <= a.price) return null;
+  return (((regular - a.price) / regular) * 100).round();
+}
+
+({int min, int max}) unitRange(AddonOption a) =>
+    a.isFeature ? (min: 1, max: 1) : (min: a.minUnits < 1 ? 1 : a.minUnits, max: a.maxUnits < 1 ? 1 : a.maxUnits);
+
+class BasketLine {
+  const BasketLine(this.addon, this.units, {this.renew = false});
+  final AddonOption addon;
+  final int units;
+  final bool renew;
+  num total(String cycle) => _round2(unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units));
+}
+
+num basketTotal(Iterable<BasketLine> lines, String cycle) =>
+    _round2(lines.fold<num>(0, (sum, line) => sum + line.total(cycle)));
+
+enum AddonBlockKind { unavailable, active, included, max, requires }
+
+class AddonBlock {
+  const AddonBlock(this.kind, [this.feature]);
+  final AddonBlockKind kind;
+  final String? feature;
+}
+
+/// What stops a shop from buying an add-on now, or null (mirrors the server).
+AddonBlock? addonBlocker(
+  AddonOption a, {
+  required String? planId,
+  required Set<String> features,
+  required Map<String, int> running,
+}) {
+  if (!a.isActive || a.retired) return const AddonBlock(AddonBlockKind.unavailable);
+  if (a.availableForPlans.isNotEmpty && (planId == null || !a.availableForPlans.contains(planId))) {
+    return const AddonBlock(AddonBlockKind.unavailable);
+  }
+  final have = running[a.id] ?? 0;
+  if (a.isFeature) {
+    if (have > 0) return const AddonBlock(AddonBlockKind.active);
+    if (a.features.isNotEmpty && a.features.every(features.contains)) return const AddonBlock(AddonBlockKind.included);
+  } else if (have >= a.maxUnits) {
+    return const AddonBlock(AddonBlockKind.max);
+  }
+  for (final f in a.requires) {
+    if (!features.contains(f)) return AddonBlock(AddonBlockKind.requires, f);
+  }
+  return null;
+}
+
+/// The server's refusal ("MAX_UNITS: ...") as a code and, for REQUIRES, the feature.
+({String? code, String? feature}) addonErrorCode(String? message) {
+  final text = message ?? '';
+  final requires = RegExp(r'REQUIRES:([A-Z_]+)').firstMatch(text);
+  if (requires != null) return (code: 'REQUIRES', feature: requires.group(1));
+  const codes = [
+    'INVALID_ORDER', 'INVALID_CYCLE', 'DUPLICATE_ADDON', 'UNKNOWN_ADDON', 'ADDON_UNAVAILABLE', 'INVALID_UNITS',
+    'MAX_UNITS', 'ALREADY_ACTIVE', 'ALREADY_INCLUDED', 'NOTHING_TO_RENEW', 'MIXED_CURRENCY', 'PLAN_REQUIRED', 'PENDING_PAYMENT',
+  ];
+  for (final code in codes) {
+    if (text.contains(code)) return (code: code, feature: null);
+  }
+  if (RegExp('discount code', caseSensitive: false).hasMatch(text)) return (code: 'DISCOUNT', feature: null);
+  return (code: null, feature: null);
+}
