@@ -89,6 +89,17 @@ Future<void> openDialog(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a failed illustration leaves the original-priced add action usable', (tester) async {
+    const pictured = AddonOption(id: 'pictured', name: 'Illustrated feature', features: ['ANALYTICS'], price: 5, imageUrl: 'https://example.invalid/art.webp');
+    await pump(tester, catalog: const [pictured]);
+    await openDialog(tester);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('add-pictured')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('remove-pictured')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('says there are no add-ons yet and offers the dialog', (tester) async {
     await pump(tester);
     expect(find.text('No add-ons yet.'), findsOneWidget);

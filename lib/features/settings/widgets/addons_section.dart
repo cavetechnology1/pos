@@ -524,6 +524,13 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if ((a.imageUrl ?? '').isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(a.imageUrl!, height: 150, width: double.infinity, fit: BoxFit.contain, excludeFromSemantics: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
                 Expanded(child: Text(a.title(lang), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),

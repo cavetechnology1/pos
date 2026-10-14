@@ -10,6 +10,7 @@ class AddonOption {
     this.nameAr,
     this.description,
     this.descriptionAr,
+    this.imageUrl,
     this.kind = 'feature',
     this.category = 'other',
     this.features = const [],
@@ -31,7 +32,7 @@ class AddonOption {
   });
 
   final String id, name, kind, category, currency;
-  final String? nameAr, description, descriptionAr, allowanceKey, unitName, unitNameAr;
+  final String? nameAr, description, descriptionAr, imageUrl, allowanceKey, unitName, unitNameAr;
   final List<String> features, requires, availableForPlans;
   final int allowanceAmount, minUnits, maxUnits, order;
   final num price;
@@ -51,6 +52,7 @@ class AddonOption {
       nameAr: m['nameAr'] as String?,
       description: m['description'] as String?,
       descriptionAr: m['descriptionAr'] as String?,
+      imageUrl: m['imageUrl'] is String ? m['imageUrl'] as String : null,
       kind: m['kind'] == 'quantity' ? 'quantity' : 'feature',
       category: m['category'] as String? ?? 'other',
       features: strings(m['features']),
