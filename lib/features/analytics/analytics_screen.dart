@@ -288,18 +288,25 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         child: PieChart(
                           PieChartData(
                             sections:
-                                _paymentMix!.map((m) {
+                                _paymentMix!.asMap().entries.map((entry) {
+                                  final m = entry.value;
+                                  final sliceColor = CaveChart.series(
+                                    entry.key,
+                                    Theme.of(context).brightness,
+                                  );
                                   final total =
                                       (m['total'] as num?)?.toDouble() ?? 0;
                                   final method =
                                       m['payment_method']?.toString() ?? '';
                                   return PieChartSectionData(
                                     value: total,
+                                    color: sliceColor,
                                     title:
                                         '$method\n\$${total.toStringAsFixed(0)}',
-                                    titleStyle: const TextStyle(
+                                    titleStyle: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
+                                      color: CaveTokens.on(sliceColor),
                                     ),
                                     radius: 80,
                                   );

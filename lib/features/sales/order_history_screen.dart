@@ -367,12 +367,6 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                             ],
                             rows:
                                 page.rows.map((s) {
-                                  final statusColor =
-                                      s.status == 'due'
-                                          ? CaveStatus.warning
-                                          : s.status == 'refunded'
-                                          ? CaveStatus.error
-                                          : CaveStatus.success;
                                   final isPrinting = _printingSaleId == s.id;
                                   final isWhatsApp = _whatsappSaleId == s.id;
                                   return DataRow(
@@ -453,19 +447,13 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                         ),
                                       ),
                                       DataCell(
-                                        Chip(
-                                          label: Text(
-                                            localizedSaleStatus(t, s.status),
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                          backgroundColor: statusColor
-                                              .withValues(alpha: 0.15),
-                                          labelStyle: TextStyle(
-                                            color: statusColor,
-                                          ),
-                                          visualDensity: VisualDensity.compact,
+                                        CaveBadge(
+                                          localizedSaleStatus(t, s.status),
+                                          kind: switch (s.status) {
+                                            'due' => CaveToneKind.warning,
+                                            'refunded' => CaveToneKind.error,
+                                            _ => CaveToneKind.success,
+                                          },
                                         ),
                                       ),
                                       if (syncEnabled)

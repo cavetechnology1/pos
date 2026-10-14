@@ -54,6 +54,19 @@ class CaveStatus {
   static const info = Color(0xFF3182CE);
 }
 
+/// Categorical chart colours (design system `chart-1` to `chart-4`): at most
+/// four series, told apart by lightness and hue, 3:1 or more on the page in
+/// each theme. Single-series charts use the theme's primary colour.
+class CaveChart {
+  CaveChart._();
+
+  static const _light = [Color(0xFF047283), Color(0xFF8F2462), Color(0xFFA85F49), Color(0xFF182643)];
+  static const _dark = [Color(0xFF3FC7BD), Color(0xFFF08868), Color(0xFFA3C962), Color(0xFFA6EBD8)];
+
+  static Color series(int index, Brightness b) =>
+      (b == Brightness.dark ? _dark : _light)[index % 4];
+}
+
 /// Soft status colours (badges, alerts): background, text, border.
 class CaveTone {
   const CaveTone(this.bg, this.fg, this.border);

@@ -98,6 +98,14 @@ flutter:
           weight: 600
         - asset: assets/fonts/Poppins-Bold.ttf
           weight: 700
+    # Brand-moment display faces: Hero (English) and Blue Ocean (Arabic) have
+    # one weight each, so never request a bold.
+    - family: Hero
+      fonts:
+        - asset: assets/fonts/Hero.otf
+    - family: BlueOcean
+      fonts:
+        - asset: assets/fonts/BlueOcean.ttf
     - family: Almarai
       fonts:
         - asset: assets/fonts/Almarai-Light.ttf

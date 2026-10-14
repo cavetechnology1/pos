@@ -11,6 +11,7 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
 import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
+import 'package:cave_pos/app/theme.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -541,8 +542,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 t.tr('appTitle'),
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(fontWeight: FontWeight.bold),
+                                style: caveDisplayStyle(
+                                  context,
+                                  size: 28,
+                                  color: CaveTokens.title(Theme.of(context).brightness),
+                                ),
                               ),
                               Text(
                                 t.tr('brandShort'),
