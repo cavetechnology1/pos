@@ -9,6 +9,7 @@ import 'package:cave_pos/core/shortcuts/shortcut_keys.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'setup_checklist.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -244,7 +245,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   _chartsLoading
                       ? const Center(child: CircularProgressIndicator())
                       : _dailyData.isEmpty
-                      ? Center(child: Text(t.tr('noOrdersData')))
+                      ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noOrdersData'))
                       : _DailyRevenueChart(
                         money: ref.watch(moneyFormatterProvider),
                         data: _dailyData,
@@ -393,7 +394,7 @@ class _DailyRevenueChart extends StatelessWidget {
     }
 
     if (spots.isEmpty) {
-      return Center(child: Text(AppLocalizations.of(context).tr('noData')));
+      return CaveEmptyState(icon: Icons.inbox_outlined, title: AppLocalizations.of(context).tr('noData'));
     }
 
     final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);

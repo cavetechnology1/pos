@@ -5,6 +5,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class CurrencyTab extends ConsumerStatefulWidget {
   const CurrencyTab({super.key});
@@ -29,12 +30,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
     AppLocalizations t,
   ) async {
     if (currency.code == baseCurrency) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t.tr('cannotDeleteBaseCurrency')),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      CaveToast.show(context, t.tr('cannotDeleteBaseCurrency'), success: false);
       return;
     }
 
@@ -81,14 +77,7 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
       // instead of a raw database exception.
       if (!mounted) return;
       final inUse = '$e'.toLowerCase().contains('foreign key');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            inUse ? t.tr('currencyInUseCannotDelete') : '${t.tr('error')}: $e',
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      CaveToast.show(context, inUse ? t.tr('currencyInUseCannotDelete') : '${t.tr('error')}: $e', success: false);
     }
   }
 
@@ -433,10 +422,10 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
       ),
       body: currenciesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+        error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
         data: (currencies) {
           if (currencies.isEmpty) {
-            return Center(child: Text(t.tr('noCurrencies')));
+            return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noCurrencies'));
           }
           final baseCurrency = shopAsync.valueOrNull?.baseCurrency ?? 'USD';
 

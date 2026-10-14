@@ -17,6 +17,7 @@ import 'package:cave_pos/features/products/bulk_barcode_dialog.dart';
 import 'quick_add_dialog.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -218,12 +219,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           Expanded(
             child: productsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
               data: (products) {
                 final filtered = _sortAndFilter(products);
 
                 if (filtered.isEmpty) {
-                  return Center(child: Text(t.tr('noProducts')));
+                  return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noProducts'));
                 }
                 // A page at a time (25 / 50 / 100), as on the web.
                 final page = pageOf(filtered, _page, _size);

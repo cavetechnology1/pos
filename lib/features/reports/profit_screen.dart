@@ -10,6 +10,7 @@ import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Profit: what was sold, what it cost, and what the shop kept - from this
 /// computer's own sales, so it works offline.
@@ -225,7 +226,7 @@ class _ProfitScreenState extends ConsumerState<ProfitScreen> {
                   if (rows == null || rows.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(32),
-                      child: Center(child: Text(t.tr('profitEmpty'))),
+                      child: CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('profitEmpty')),
                     )
                   else
                     Card(

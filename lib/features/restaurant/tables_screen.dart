@@ -12,6 +12,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/core/services/kitchen_tickets.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Tables (restaurants): every table with its open bill. Tap a table to
 /// add to its bill at the till. Orders customers sent from a table's QR
@@ -159,19 +160,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
         reason: 'added_to_till_bill',
       );
       if (missing.isNotEmpty) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              t
+        CaveToast.showOn(messenger, t
                   .tr('tablesMissingProducts')
-                  .replaceAll('{names}', missing.join(', ')),
-            ),
-          ),
-        );
+                  .replaceAll('{names}', missing.join(', ')));
       }
       await _load();
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(t.tr('tablesQrFailed'))));
+      CaveToast.showOn(messenger, t.tr('tablesQrFailed'));
     } finally {
       if (mounted) setState(() => _busyOrder = null);
     }

@@ -140,12 +140,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
 
     if (result.success) {
       _invalidateProviders();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t.tr('cloudSyncLinkedSuccess')),
-          backgroundColor: CaveStatus.success,
-        ),
-      );
+      CaveToast.show(context, t.tr('cloudSyncLinkedSuccess'), success: true);
 
       // Get the owner's existing local catalog online right away as part
       // of "joining the ecosystem in simple clicks" - without this, it
@@ -189,24 +184,12 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ref.invalidate(shopProfileProvider);
       ref.invalidate(whishSettingsProvider);
       if (!syncResult.success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(t.tr('cloudSyncInitialSyncFailed')),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        CaveToast.show(context, t.tr('cloudSyncInitialSyncFailed'), success: false);
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.error == 'PLAN_LACKS_SYNC'
+      CaveToast.show(context, result.error == 'PLAN_LACKS_SYNC'
                 ? t.tr('cloudSyncUpgradeRequired')
-                : cloudErrorText(t, result.error),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+                : cloudErrorText(t, result.error), success: false);
     }
   }
 
@@ -266,12 +249,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     });
 
     if (!syncResult.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t.tr('cloudSyncUnlinkSyncFailed')),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      CaveToast.show(context, t.tr('cloudSyncUnlinkSyncFailed'), success: false);
       return;
     }
 
@@ -550,17 +528,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(cloudSyncResultText(t, result)),
-        duration:
-            result.success
-                ? const Duration(seconds: 4)
-                : const Duration(seconds: 12),
-        backgroundColor:
-            result.success ? CaveStatus.success : Theme.of(context).colorScheme.error,
-      ),
-    );
+    CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
   }
 
   /// Retries every pending entity type, not just orders - the pending
@@ -590,19 +558,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
           );
       if (!mounted) return;
       _invalidateProviders();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(cloudSyncResultText(t, result)),
-          duration:
-              result.success
-                  ? const Duration(seconds: 4)
-                  : const Duration(seconds: 12),
-          backgroundColor:
-              result.success
-                  ? CaveStatus.success
-                  : Theme.of(context).colorScheme.error,
-        ),
-      );
+      CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
     } finally {
       if (mounted) setState(() => _isRetrying = false);
     }

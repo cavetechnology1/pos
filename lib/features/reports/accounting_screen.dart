@@ -12,6 +12,7 @@ import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/utils/accounting.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Tax & exports, as on the web and the phone: this till's VAT month by
 /// month (when the shop is registered) and its sales, items and expenses
@@ -111,9 +112,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
     if (path == null) return;
     final finalPath = path.toLowerCase().endsWith('.csv') ? path : '$path.csv';
     await File(finalPath).writeAsString(content, encoding: utf8);
-    messenger.showSnackBar(
-      SnackBar(content: Text('${t.tr('accountingSaved')} $finalPath')),
-    );
+    CaveToast.showOn(messenger, '${t.tr('accountingSaved')} $finalPath');
   }
 
   String get _stamp {

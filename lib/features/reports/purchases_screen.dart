@@ -11,7 +11,6 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
-import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Purchases: orders to suppliers, and receiving what arrives - which adds
@@ -368,27 +367,13 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final b = Theme.of(context).brightness;
-    final tone = switch (status) {
-      'received' => CaveTone.success(b),
-      'cancelled' => CaveTone.neutral(b),
-      _ => CaveTone.warning(b),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: tone.bg,
-        border: Border.all(color: tone.border),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        t.tr('purchasesStatus_$status'),
-        style: TextStyle(
-          color: tone.fg,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+    return CaveBadge(
+      t.tr('purchasesStatus_$status'),
+      kind: switch (status) {
+        'received' => CaveToneKind.success,
+        'cancelled' => CaveToneKind.neutral,
+        _ => CaveToneKind.warning,
+      },
     );
   }
 }

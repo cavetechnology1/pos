@@ -17,6 +17,7 @@ import 'package:cave_pos/core/services/loyalty_cache.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
 import 'package:cave_pos/features/sales/online_orders_panel.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class OrderHistoryScreen extends ConsumerStatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -204,7 +205,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
               final syncEnabled = syncEnabledAsync.valueOrNull ?? false;
               return salesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+                error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
                 data: (sales) {
                   // ── Search, period and payment method ──
                   final q = _searchQuery.trim().toLowerCase();

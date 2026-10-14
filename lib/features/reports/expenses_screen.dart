@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Expenses: rent, salaries, bills and the rest, so Profit can show what's
 /// left after them. Kept on this computer (works offline) and synced with
@@ -228,7 +229,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                   if (list.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Center(child: Text(t.tr('expensesEmpty'))),
+                      child: CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('expensesEmpty')),
                     )
                   else
                     Card(

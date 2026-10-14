@@ -11,6 +11,7 @@ import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_sync_feedback.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Settings > Cloud Sync: the plain-language status card ("everything is
 /// synced", "no internet - 4 changes waiting"...) above the shop link and
@@ -79,17 +80,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ref.invalidate(cloudSyncPosSyncEnabledProvider);
     ref.invalidate(cloudSyncEnabledProvider);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(cloudSyncResultText(t, result)),
-        duration:
-            result.success
-                ? const Duration(seconds: 4)
-                : const Duration(seconds: 12),
-        backgroundColor:
-            result.success ? CaveStatus.success : Theme.of(context).colorScheme.error,
-      ),
-    );
+    CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
   }
 
   @override

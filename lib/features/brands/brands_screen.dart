@@ -9,6 +9,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class BrandsScreen extends ConsumerStatefulWidget {
   const BrandsScreen({super.key});
@@ -266,7 +267,7 @@ class _BrandsScreenState extends ConsumerState<BrandsScreen> {
           Expanded(
             child: brandsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
               data: (brands) {
                 final filtered =
                     _search.isEmpty

@@ -40,6 +40,19 @@ class CaveToast {
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
+    showOn(messenger, message, success: success, kind: kind, actionLabel: actionLabel, onAction: onAction);
+  }
+
+  /// Same as [show], for code that captured the messenger before an await.
+  static void showOn(
+    ScaffoldMessengerState messenger,
+    String message, {
+    bool? success,
+    CaveToastKind? kind,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    final context = messenger.context;
     final k = kind ??
         (success == null
             ? CaveToastKind.info
@@ -152,38 +165,51 @@ class CaveEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
-                  borderRadius: BorderRadius.circular(CaveTokens.radiusLg),
-                ),
-                child: Icon(icon, size: 28, color: cs.onPrimaryContainer),
+    return LayoutBuilder(
+      builder: (context, box) {
+        // In a small space (a chart box, a narrow panel) drop the padding and
+        // the extra copy so the placeholder never overflows.
+        final small = box.maxHeight.isFinite && box.maxHeight < 200;
+        return Center(
+          child: Padding(
+            padding: EdgeInsets.all(small ? 8 : 32),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: small ? 32 : 56,
+                    height: small ? 32 : 56,
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(small ? CaveTokens.radiusMd : CaveTokens.radiusLg),
+                    ),
+                    child: Icon(icon, size: small ? 18 : 28, color: cs.onPrimaryContainer),
+                  ),
+                  SizedBox(height: small ? 6 : 16),
+                  Text(
+                    title,
+                    style: small ? text.bodyMedium : text.titleMedium,
+                    textAlign: TextAlign.center,
+                    maxLines: small ? 2 : null,
+                    overflow: small ? TextOverflow.ellipsis : null,
+                  ),
+                  if (message != null && !small) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      message!,
+                      style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (action != null && !small) ...[const SizedBox(height: 16), action!],
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(title, style: text.titleMedium, textAlign: TextAlign.center),
-              if (message != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  message!,
-                  style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              if (action != null) ...[const SizedBox(height: 16), action!],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

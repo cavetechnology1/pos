@@ -622,12 +622,7 @@ class _LocalWhishPaymentSectionState
       _settings = next;
       _saving = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(t.tr('shopProfileSaved')),
-        backgroundColor: CaveStatus.success,
-      ),
-    );
+    CaveToast.show(context, t.tr('shopProfileSaved'), success: true);
   }
 
   @override

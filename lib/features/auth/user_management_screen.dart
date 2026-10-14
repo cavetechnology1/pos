@@ -458,16 +458,9 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.toString().contains('CASHIER_LIMIT_REACHED')
+      CaveToast.show(context, e.toString().contains('CASHIER_LIMIT_REACHED')
                 ? t.tr('cashierLimitReached')
-                : '${t.tr('error')}: $e',
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+                : '${t.tr('error')}: $e', success: false);
     }
   }
 

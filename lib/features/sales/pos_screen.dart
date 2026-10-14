@@ -440,9 +440,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final lines = await _tabs.unsent(table, items);
     if (!mounted) return;
     if (lines.isEmpty) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(t.tr('kitchenNothingNew'))),
-      );
+      CaveToast.showOn(messenger, t.tr('kitchenNothingNew'));
       return;
     }
     final noteCtrl = TextEditingController();
@@ -512,7 +510,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       preferredPrinterName: ref.read(preferredPrinterNameProvider).valueOrNull,
     );
     await _tabs.markSent(table, ref.read(cartProvider));
-    messenger.showSnackBar(SnackBar(content: Text(t.tr('kitchenSent'))));
+    CaveToast.showOn(messenger, t.tr('kitchenSent'));
   }
 
   Widget _tableBar(AppLocalizations t) {
@@ -1098,17 +1096,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (shiftEnabled) {
       final activeShift = ref.read(activeShiftProvider).value;
       if (activeShift == null) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(t.tr('shiftOpenRequired'))),
-        );
+        CaveToast.showOn(messenger, t.tr('shiftOpenRequired'));
         return;
       }
     }
 
     if (_paymentMethod == 'due' && _selectedCustomerId == null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(t.tr('guestDueNotAllowed'))),
-      );
+      CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       return;
     }
 
@@ -1279,9 +1273,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           );
     } on ArgumentError {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(t.tr('guestDueNotAllowed'))),
-        );
+        CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       }
       return;
     }
@@ -1785,13 +1777,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 ),
                             error:
                                 (e, _) =>
-                                    Center(child: Text('${t.tr('error')}: $e')),
+                                    CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
                             data: (products) {
                               final visibleProducts = _visibleProducts(
                                 products,
                               );
                               if (visibleProducts.isEmpty) {
-                                return Center(child: Text(t.tr('noProducts')));
+                                return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noProducts'));
                               }
                               return GridView.builder(
                                 padding: const EdgeInsets.symmetric(
@@ -2053,7 +2045,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         Expanded(
                           child:
                               cart.isEmpty
-                                  ? Center(child: Text(t.tr('cartEmpty')))
+                                  ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('cartEmpty'))
                                   : ListView.builder(
                                     itemCount: cart.length,
                                     itemBuilder: (_, i) {

@@ -9,6 +9,7 @@ import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/core/utils/search_text.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class CustomersScreen extends ConsumerStatefulWidget {
   const CustomersScreen({super.key});
@@ -115,7 +116,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           Expanded(
             child: customersAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
               data: (customers) {
                 final filtered =
                     _search.isEmpty
@@ -127,7 +128,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                             .toList();
 
                 if (filtered.isEmpty) {
-                  return Center(child: Text(t.tr('noCustomers')));
+                  return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noCustomers'));
                 }
 
                 final page = pageOf(filtered, _page, _size);

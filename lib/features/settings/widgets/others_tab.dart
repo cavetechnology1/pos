@@ -6,6 +6,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/update_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'settings_shared.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class OthersTab extends ConsumerWidget {
   const OthersTab({super.key});
@@ -359,9 +360,7 @@ class _BarcodeGeneratorSectionState
                                   ref.invalidate(barcodeGenCounterProvider);
                                   if (mounted) {
                                     setState(() => _resetting = false);
-                                    messenger.showSnackBar(
-                                      SnackBar(content: Text(msg)),
-                                    );
+                                    CaveToast.showOn(messenger, msg);
                                   }
                                 },
                           icon: const Icon(Icons.refresh, size: 16),

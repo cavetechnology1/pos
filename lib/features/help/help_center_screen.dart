@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/help_service.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Help center: the same articles as the web and phone help centre, by
 /// category, with search. Works offline (the copy kept on this computer)
@@ -130,7 +131,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                 groups == null
                     ? const Center(child: CircularProgressIndicator())
                     : groups.isEmpty
-                    ? Center(child: Text(t.tr('helpCenterNothing')))
+                    ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('helpCenterNothing'))
                     : ListView(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
                       children: [

@@ -150,7 +150,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
           Expanded(
             child: duesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('${t.tr('error')}: $e')),
+              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
               data: (sales) {
                 if (sales.isEmpty) {
                   return Center(

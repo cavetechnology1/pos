@@ -10,6 +10,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/utils/receipt_text.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart'
     show shopsWebUrl;
 
@@ -102,9 +103,7 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
         .setOrderTrackingEnabled(value);
     if (ok || !mounted) return;
     setState(() => _trackingOn = !value);
-    messenger.showSnackBar(
-      SnackBar(content: Text(t.tr('onlineTrackingSaveFailed'))),
-    );
+    CaveToast.showOn(messenger, t.tr('onlineTrackingSaveFailed'));
   }
 
   Future<void> _load() async {
@@ -197,9 +196,7 @@ class _OnlineOrdersPanelState extends ConsumerState<OnlineOrdersPanel> {
     setState(() => _busy = null);
     final messenger = ScaffoldMessenger.of(context);
     if (!ok) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(t.tr('onlineNeedsInternet'))),
-      );
+      CaveToast.showOn(messenger, t.tr('onlineNeedsInternet'));
       return;
     }
     ref.invalidate(orderListProvider);

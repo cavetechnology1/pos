@@ -9,6 +9,7 @@ import 'package:cave_pos/core/utils/expiry.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/features/shared/cave_ui.dart';
 
 /// Expiry, as on the web and the phone: batches that have expired or are
 /// about to, with the units at risk, and "Receive a batch" (lot, quantity,
@@ -145,7 +146,7 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
     final q = double.tryParse(qty.text.trim()) ?? 0;
     final messenger = ScaffoldMessenger.of(context);
     if (productId == null || q <= 0 || date == null) {
-      messenger.showSnackBar(SnackBar(content: Text(t.tr('expiryInvalid'))));
+      CaveToast.showOn(messenger, t.tr('expiryInvalid'));
       return;
     }
     final saved = await ref
@@ -157,7 +158,7 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
           expiresAt: isoDayOf(date!),
         );
     if (!saved)
-      messenger.showSnackBar(SnackBar(content: Text(t.tr('expirySaveFailed'))));
+      CaveToast.showOn(messenger, t.tr('expirySaveFailed'));
     await _load();
   }
 
