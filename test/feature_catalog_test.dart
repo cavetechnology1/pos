@@ -5,7 +5,7 @@ void main() {
   test(
     'all paid feature labels and descriptions are complete in both languages',
     () {
-      expect(featureCatalog.length, 28);
+      expect(featureCatalog.length, 29);
       for (final feature in featureCatalog.values) {
         expect(feature.label('en'), isNot(feature.id));
         expect(feature.label('ar'), isNot(feature.id));

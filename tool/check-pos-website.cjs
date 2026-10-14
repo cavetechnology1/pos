@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '../website');
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.json': 'application/json' };
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.ttf': 'font/ttf', '.json': 'application/json' };
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cave-pos-browser-'));
   const output = process.argv[2] || path.join(os.tmpdir(), 'cave-pos-website-preview');
@@ -75,13 +75,15 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       return result.result.value;
     };
     await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
+    // The device is light unless a scenario says otherwise (not the host's own setting).
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     const navigate = async page => {
       await send('Page.navigate', { url: origin + page });
       await evaluate(`new Promise(resolve => { if (document.readyState === 'complete') resolve(); else window.addEventListener('load', resolve, { once: true }); }).then(() => document.fonts.ready).then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
     };
     await navigate('/');
     const check = async (language, theme, width) => {
-      const result = await evaluate(`({language: document.documentElement.lang, direction: document.documentElement.dir, theme: document.documentElement.dataset.theme, width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), heading: document.querySelector('h1').textContent, missing: [...document.querySelectorAll('[data-i18n]')].filter(el => !el.textContent.trim()).length})`);
+      const result = await evaluate(`({language: document.documentElement.lang, direction: document.documentElement.dir, theme: document.documentElement.dataset.shown, width: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), heading: document.querySelector('h1').textContent, missing: [...document.querySelectorAll('[data-i18n]')].filter(el => !el.textContent.trim()).length})`);
       assert.equal(result.language, language); assert.equal(result.direction, language === 'ar' ? 'rtl' : 'ltr'); assert.equal(result.theme, theme);
       assert.ok(result.width <= width + 1, `Page overflow: ${result.width} > ${width}`); assert.equal(result.missing, 0);
       if (language === 'ar') assert.match(result.heading, /[\u0600-\u06FF]/);
@@ -95,14 +97,14 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       }
     };
     let scenarios = 0;
-    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 900, 768, 375]) {
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1280, 900, 768, 375]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
       await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
       await navigate('/'); await check(language, theme, width);
       await evaluate(`document.getElementById('screenshots').scrollIntoView();`);
       const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, src: img.src}))))`);
       assert.equal(images.length, 3);
-      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(image.src.endsWith('-' + language + '.png')); }
+      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(image.src.endsWith('-' + language + '-' + theme + '.webp'), image.src); }
       await evaluate(`document.querySelector('.screenshot-open').click();`);
       assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), true);
       await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
@@ -119,7 +121,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await fs.writeFile(path.join(output, `${name}-editions.png`), Buffer.from(editions.data, 'base64'));
       scenarios++;
     }
-    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 768, 375, 320]) {
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1280, 768, 375, 320]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
       await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
       for (const page of ['/downloads', '/support', '/privacy', '/terms']) {
@@ -145,8 +147,27 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 960, deviceScaleFactor: 1, mobile: false });
     await navigate('/');
     await evaluate(`document.getElementById('lang-toggle').click(); document.getElementById('theme-toggle').click();`);
+    // Dark -> Black; the choice survives navigating to another page.
+    await check('en', 'black', 375);
+    assert.equal(await evaluate(`document.documentElement.dataset.variant`), 'black');
+    await navigate('/support'); await check('en', 'black', 375); scenarios++;
+    // Black -> System -> Light, and System follows the device (a light device here).
+    await evaluate(`document.getElementById('theme-toggle').click();`);
     await check('en', 'light', 375);
-    await navigate('/support'); await check('en', 'light', 375); scenarios++;
+    assert.equal(await evaluate(`localStorage.getItem('cave-pos-theme')`), 'auto');
+    await evaluate(`document.getElementById('theme-toggle').click();`);
+    await check('en', 'light', 375);
+    assert.equal(await evaluate(`localStorage.getItem('cave-pos-theme')`), 'light');
+    scenarios++;
+    // System on a dark device shows the platform's default dark theme.
+    for (const [platform, expected] of [['dark', 'dark'], ['black', 'black']]) {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await evaluate(`localStorage.setItem('cave-pos-theme', 'auto'); localStorage.setItem('cave-pos-default-dark', '${platform}');`);
+      await navigate('/support'); await check('en', expected, 375); scenarios++;
+    }
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await evaluate(`localStorage.removeItem('cave-pos-default-dark'); localStorage.setItem('cave-pos-theme', 'light');`);
+    await navigate('/support'); await check('en', 'light', 375);
     // Stored locale variants must not flip Arabic back to LTR on navigation.
     await evaluate(`localStorage.setItem('cave-pos-lang', 'ar-LB');`);
     await navigate('/'); await check('ar', 'light', 375); scenarios++;

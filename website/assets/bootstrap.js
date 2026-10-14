@@ -1,12 +1,30 @@
 // Set direction and theme before the first paint, including private browsing.
+//
+// The theme is the visitor's choice: light, dark, black, or auto (the default).
+// Auto follows the device; on a dark device it is the platform's default dark
+// theme (dark or black, set by an administrator in Cave Shops > Platform
+// settings, cached here by app.js). Black is a dark theme on a charcoal page,
+// so it is data-theme="dark" with data-variant="black".
 (() => {
-  let language = 'en', theme = 'light';
+  const root = document.documentElement;
+  let language = 'en', choice = 'auto', platformDark = 'dark';
   try {
     const saved = localStorage.getItem('cave-pos-lang');
     language = saved && /^ar(?:[-_]|$)/i.test(saved) ? 'ar' : 'en';
-    theme = localStorage.getItem('cave-pos-theme') === 'dark' ? 'dark' : 'light';
+    const theme = localStorage.getItem('cave-pos-theme');
+    choice = ['light', 'dark', 'black'].includes(theme) ? theme : 'auto';
+    platformDark = localStorage.getItem('cave-pos-default-dark') === 'black' ? 'black' : 'dark';
   } catch (_) { /* Storage may be unavailable; defaults still render correctly. */ }
-  document.documentElement.lang = language;
-  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
-  document.documentElement.dataset.theme = theme;
+  const systemDark = () => Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  // The theme actually shown: 'light', 'dark' or 'black'.
+  const resolve = (pick, dark) => (pick === 'auto' ? (systemDark() ? dark : 'light') : pick);
+  const apply = (shown) => {
+    root.dataset.theme = shown === 'light' ? 'light' : 'dark';
+    if (shown === 'black') root.dataset.variant = 'black'; else delete root.dataset.variant;
+    root.dataset.shown = shown;
+  };
+  window.cavePosTheme = { resolve, apply };
+  root.lang = language;
+  root.dir = language === 'ar' ? 'rtl' : 'ltr';
+  apply(resolve(choice, platformDark));
 })();

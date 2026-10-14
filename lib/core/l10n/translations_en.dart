@@ -495,6 +495,7 @@ const translationsEn = <String, String>{
   'feature_DESKTOP_SYNC': 'Desktop sync',
   'feature_ONLINE_STORE': 'Online store',
   'feature_WHATSAPP_ORDERING': 'WhatsApp ordering',
+  'feature_ORDER_INBOX': 'Orders saved to your dashboard',
   'feature_SHOP_TIMINGS': 'Opening hours',
   'feature_QR_POSTER': 'QR poster',
   'feature_ANALYTICS': 'Analytics',

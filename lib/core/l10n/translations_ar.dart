@@ -495,6 +495,7 @@ const translationsAr = <String, String>{
   'feature_DESKTOP_SYNC': 'مزامنة سطح المكتب',
   'feature_ONLINE_STORE': 'متجر إلكتروني',
   'feature_WHATSAPP_ORDERING': 'الطلب عبر واتساب',
+  'feature_ORDER_INBOX': 'حفظ الطلبات في لوحتك',
   'feature_SHOP_TIMINGS': 'أوقات العمل',
   'feature_QR_POSTER': 'ملصق QR',
   'feature_ANALYTICS': 'التحليلات',

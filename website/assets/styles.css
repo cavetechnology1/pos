@@ -58,6 +58,9 @@
   --border: rgba(255,255,255,.16); --soft: rgba(63,199,189,.14); --shadow: none;
   --header: rgba(38,51,78,.94); --warning-bg: rgba(237,137,54,.14); --warning-text: #FBD38D;
 }
+:root[data-theme='dark'][data-variant='black'] {
+  --bg: #1D1D1B; --panel: #2B2B29; --header: rgba(43,43,41,.94);
+}
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: 120px; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.7 'Poppins',sans-serif; }
@@ -107,6 +110,7 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .btn-primary:hover { background: #01536B; border-color: #01536B; color: #FFF; }
 [data-theme='dark'] .btn-primary { background: #179D9F; border-color: #179D9F; color: #182643; }
 [data-theme='dark'] .btn-primary:hover { background: #3FC7BD; border-color: #3FC7BD; color: #182643; }
+[data-variant='black'] .btn-primary, [data-variant='black'] .btn-primary:hover { color: #1D1D1B; }
 .muted { color: var(--muted); font-size: .85rem; }
 .section { padding-block: 3.5rem; }
 .section-heading { max-width: 760px; margin-bottom: 2rem; }

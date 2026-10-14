@@ -4,7 +4,8 @@
 // icons, English and Arabic). Not part of the test suite:
 //
 //   SCREENS_OUT=/some/dir flutter test tool_screens/main_screens_test.dart
-//   (NAMES=ar for an Arabic catalogue; --name '^pos en' for one screen)
+//   (NAMES=ar for an Arabic catalogue; IMAGES=/dir with cafe/*.jpg for pictures;
+//   --name '^pos en' for one screen)
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -204,8 +205,9 @@ void main() {
       }
     }
     await PreferencesService().setBool('setup_checklist_dismissed', true);
-    // Text cards avoid empty picture placeholders in this sample catalogue.
-    await PreferencesService().setBool('product_images_enabled', false);
+    // With IMAGES (a folder holding cafe/*.jpg) the product cards show pictures;
+    // without it, text cards avoid empty picture placeholders.
+    await PreferencesService().setBool('product_images_enabled', Platform.environment['IMAGES'] != null);
     final cats = <int>[];
     // NAMES=ar: an Arabic shop's catalogue (names are typed in one language).
     final arabic = Platform.environment['NAMES'] == 'ar';

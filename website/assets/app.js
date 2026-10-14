@@ -618,9 +618,7 @@
 
     /* version label */
     renderVersionLabel();
-    document.querySelectorAll('[data-screenshot]').forEach(image => {
-      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}.png`;
-    });
+    applyScreenshots();
     document.querySelectorAll('[data-i18n-label]').forEach(element => {
       element.setAttribute('aria-label', t[element.dataset.i18nLabel]);
     });
@@ -637,25 +635,91 @@
     renderThemeButton();
   }
 
+  /* ─────────────────────────────────────────────────────
+     Theme: light, dark, black or auto
+  ───────────────────────────────────────────────────── */
+  const THEMES = ['light', 'dark', 'black', 'auto'];
+  const THEME_NAMES = {
+    en: { light: 'Light', dark: 'Dark', black: 'Black', auto: 'System' },
+    ar: { light: 'فاتح', dark: 'داكن', black: 'أسود', auto: 'النظام' },
+  };
+  const THEME_ICONS = {
+    light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>',
+    dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z"/></svg>',
+    black: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>',
+    auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  };
+  /* The visitor's choice (auto until they pick) and the platform's default
+     dark theme (an admin setting, cached on this device). */
+  function themeChoice() {
+    try {
+      const saved = localStorage.getItem('cave-pos-theme');
+      return THEMES.includes(saved) ? saved : 'auto';
+    } catch (_) { return 'auto'; }
+  }
+  function platformDarkTheme() {
+    try { return localStorage.getItem('cave-pos-default-dark') === 'black' ? 'black' : 'dark'; } catch (_) { return 'dark'; }
+  }
+  function shownTheme() { return document.documentElement.dataset.shown || 'light'; }
+  function applyTheme() {
+    window.cavePosTheme.apply(window.cavePosTheme.resolve(themeChoice(), platformDarkTheme()));
+    applyScreenshots();
+    renderThemeButton();
+  }
+  /* The screenshots follow the language and the theme shown. */
+  function applyScreenshots() {
+    const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+    const theme = shownTheme();
+    document.querySelectorAll('[data-screenshot]').forEach(image => {
+      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}-${theme}.webp`;
+    });
+    if (typeof screenshotDialog !== 'undefined' && screenshotDialog?.open) updateScreenshot();
+  }
   function renderThemeButton() {
     const button = document.getElementById('theme-toggle');
     if (!button) return;
-    const ar = document.documentElement.lang === 'ar';
-    const dark = document.documentElement.dataset.theme === 'dark';
-    button.innerHTML = dark
-      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 13.2A9 9 0 0 1 10.8 3.2 9 9 0 1 0 20.8 13.2Z"/></svg>';
-    button.setAttribute('aria-label', dark ? (ar ? 'التبديل إلى المظهر الفاتح' : 'Switch to light theme') : (ar ? 'التبديل إلى المظهر الداكن' : 'Switch to dark theme'));
+    const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+    const choice = themeChoice();
+    const next = THEMES[(THEMES.indexOf(choice) + 1) % THEMES.length];
+    const names = THEME_NAMES[lang];
+    button.innerHTML = THEME_ICONS[choice];
+    button.setAttribute('aria-label', lang === 'ar'
+      ? `المظهر: ${names[choice]}. التبديل إلى: ${names[next]}`
+      : `Theme: ${names[choice]}. Switch to ${names[next]}`);
     button.removeAttribute('aria-pressed');
     button.title = button.getAttribute('aria-label');
   }
   const themeButton = document.getElementById('theme-toggle');
   if (themeButton) themeButton.addEventListener('click', () => {
-    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('cave-pos-theme', theme); } catch (_) { /* Private mode. */ }
+    const next = THEMES[(THEMES.indexOf(themeChoice()) + 1) % THEMES.length];
+    try { localStorage.setItem('cave-pos-theme', next); } catch (_) { /* Private mode. */ }
+    // Storage may be blocked: still show the pick for this visit.
+    window.cavePosTheme.apply(window.cavePosTheme.resolve(next, platformDarkTheme()));
+    applyScreenshots();
     renderThemeButton();
   });
+  /* Auto follows the device as it changes. */
+  try {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (themeChoice() === 'auto') applyTheme();
+    });
+  } catch (_) { /* Old browsers. */ }
+  /* The platform's default dark theme, from the public settings document.
+     Cached for next time; a failure leaves the cached (or Dark) default. */
+  (async function loadPlatformDefault() {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch('https://firestore.googleapis.com/v1/projects/cave-shops/databases/(default)/documents/appConfig/public', { signal: controller.signal });
+      clearTimeout(timer);
+      if (!response.ok) return;
+      const value = (await response.json())?.fields?.defaultDarkTheme?.stringValue;
+      const wanted = value === 'black' ? 'black' : 'dark';
+      if (wanted === platformDarkTheme()) return;
+      try { localStorage.setItem('cave-pos-default-dark', wanted); } catch (_) { /* Private mode. */ }
+      if (themeChoice() === 'auto') applyTheme();
+    } catch (_) { /* Offline or blocked: keep the default. */ }
+  })();
 
   /* ─────────────────────────────────────────────────────
      Boot
