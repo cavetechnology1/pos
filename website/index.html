@@ -63,6 +63,7 @@
 
     <script src="/assets/bootstrap.js"></script>
     <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="preload" as="image" href="/assets/images/cave-pos-teal-48e14678959e.webp" />
   </head>
   <body>
     <header class="site-header">
@@ -87,13 +88,13 @@
     </header>
 
     <main>
-      <section class="hero container">
-        <div>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
           <div class="hero-labels">
             <p class="eyebrow" data-i18n="index.eyebrow">Offline Desktop Point of Sale</p>
             <span class="tag tag-beta" data-i18n="index.beta_tag">Public Beta</span>
           </div>
-          <h1 data-i18n="index.h1">Keep your shop moving, even offline.</h1>
+          <h1 id="hero-title" data-i18n="index.h1">Keep your shop moving, even offline.</h1>
           <p class="lead" data-i18n="index.lead">
             Fast checkout, clear customer balances and familiar shop management. Work locally, then connect your shop when you want cloud services.
           </p>
@@ -103,17 +104,6 @@
           </div>
           <p class="muted" id="latest-version-label" data-i18n="index.version_loading">Latest release: Loading…</p>
         </div>
-        <aside class="card preview" aria-label="Checkout overview">
-          <div class="preview-top"><span data-i18n="index.preview_title">At the counter</span><div class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></div></div>
-          <div class="preview-body">
-            <span class="tag" data-i18n="index.preview_saved">Saved on your computer</span>
-            <div class="preview-row"><span data-i18n="index.preview_bread">Bread · 2 items</span><strong><bdi>$3.00</bdi></strong></div>
-            <div class="preview-row"><span data-i18n="index.preview_milk">Milk · 1 item</span><strong><bdi>$2.50</bdi></strong></div>
-            <div class="preview-row"><span data-i18n="index.preview_water">Water · 1 item</span><strong><bdi>$0.50</bdi></strong></div>
-            <div class="preview-total"><span data-i18n="index.preview_total">Total</span><strong><bdi>$6.00</bdi></strong></div>
-            <p class="preview-foot"><span aria-hidden="true">✓</span><span data-i18n="index.preview_offline">Checkout and receipts work offline.</span></p>
-          </div>
-        </aside>
       </section>
 
       <section class="container section" id="screenshots" aria-labelledby="screenshots-title">
