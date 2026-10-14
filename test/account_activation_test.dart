@@ -15,6 +15,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/widgets/account_tab.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -76,6 +77,10 @@ void main() {
   late StreamController<bool> connectivity;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('cave_account_activation_');
+    // A clock of its own per test: the shared one keeps a queue of reads, and
+    // one left pending when a test's database closes would block every later
+    // test that asks the license for its status.
+    TrustedClock.instanceOverride = TrustedClock();
     PathProviderPlatform.instance = _Paths(root.path);
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
@@ -107,6 +112,8 @@ void main() {
     );
   });
   tearDown(() async {
+    TrustedClock.instanceOverride?.stop();
+    TrustedClock.instanceOverride = null;
     container.dispose();
     await connectivity.close();
     await AppDatabase.instance.close();
@@ -163,8 +170,15 @@ void main() {
         findsOneWidget,
       );
       expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      // Activated: no cap on local products. The limits come from the real
+      // license.localLimits() through localCapacityProvider above; calling the
+      // license again from runAsync would wait on the trusted clock's queue,
+      // which still holds reads started inside the fake-async zone.
       expect(
-        await tester.runAsync(() => license.canCreateLocally('products', 1000)),
+        limitAllowsCreation(
+          container.read(localCapacityProvider).valueOrNull?['products'],
+          1000,
+        ),
         isTrue,
       );
       expect(tester.takeException(), isNull);
