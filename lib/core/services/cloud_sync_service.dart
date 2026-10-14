@@ -23,6 +23,7 @@ import 'package:cave_pos/core/utils/expiry.dart';
 import 'package:cave_pos/core/utils/deleted_orders.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
+import 'package:cave_pos/core/services/platform_theme.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
@@ -1412,6 +1413,29 @@ class CloudSyncService {
       debugPrint('[CloudSync] fetchSupportContact: $e');
     }
     return SupportContact.load(prefs);
+  }
+
+  /// The platform's default dark theme (appConfig/public `defaultDarkTheme` -
+  /// public, no sign-in needed). Saved on this computer; offline, the last one
+  /// saved is used. Never throws.
+  Future<String> fetchPlatformDefaultDarkTheme() async {
+    final prefs = _prefs;
+    try {
+      final res = await _get(Uri.parse('$_firestoreBase/appConfig/public'));
+      if (res.statusCode == 200) {
+        final fields =
+            (jsonDecode(res.body) as Map<String, dynamic>)['fields']
+                as Map<String, dynamic>?;
+        final value = PlatformTheme.normalize(
+          decodeFirestoreFields(fields)['defaultDarkTheme'],
+        );
+        await PlatformTheme.save(prefs, value);
+        return value;
+      }
+    } catch (e) {
+      debugPrint('[CloudSync] fetchPlatformDefaultDarkTheme: $e');
+    }
+    return PlatformTheme.load(prefs);
   }
 
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {

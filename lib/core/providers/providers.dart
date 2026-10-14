@@ -33,6 +33,7 @@ import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
+import 'package:cave_pos/core/services/platform_theme.dart';
 
 // ── Service singletons ──────────────────────
 
@@ -205,6 +206,32 @@ final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 /// Black always runs with [themeModeProvider] set to dark; System never
 /// picks it.
 final themeBlackProvider = StateProvider<bool>((ref) => false);
+
+/// True when the platform's default dark theme is Black (Admin > Platform
+/// settings on the web or mobile). It only decides what System means on a dark
+/// device; an explicit Light, Dark or Black choice ignores it. Starts from the
+/// value cached on this computer ([_loadSavedPreferences]) and is refreshed
+/// by [platformDarkThemeRefreshProvider].
+final platformDarkIsBlackProvider = StateProvider<bool>((ref) => false);
+
+/// Fetches the platform's default dark theme once and applies it. Watched by
+/// the app root; offline it leaves the cached value in place.
+final platformDarkThemeRefreshProvider = FutureProvider<void>((ref) async {
+  final value = await ref
+      .read(cloudSyncServiceProvider)
+      .fetchPlatformDefaultDarkTheme();
+  ref.read(platformDarkIsBlackProvider.notifier).state =
+      value == PlatformTheme.black;
+});
+
+/// The Black theme is used when it is chosen, or when the person follows the
+/// device ([ThemeMode.system]) and the platform's default dark theme is Black.
+/// An explicit Dark is always the navy theme.
+final darkSlotIsBlackProvider = Provider<bool>((ref) {
+  final explicit = ref.watch(themeBlackProvider);
+  final system = ref.watch(themeModeProvider) == ThemeMode.system;
+  return explicit || (system && ref.watch(platformDarkIsBlackProvider));
+});
 
 // ── Theme seed color ─────────────────────────
 

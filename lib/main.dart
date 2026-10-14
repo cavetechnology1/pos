@@ -20,6 +20,7 @@ import 'package:cave_pos/core/services/license_maintenance.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:cave_pos/core/services/print_station.dart';
+import 'package:cave_pos/core/services/platform_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -134,6 +135,12 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
     if (themeStr == 'black') {
       overrides.add(themeBlackProvider.overrideWith((ref) => true));
     }
+  }
+
+  // The platform's default dark theme as last fetched (what System means on a
+  // dark device); refreshed in the background once the app is up.
+  if (await PlatformTheme.load(prefs) == PlatformTheme.black) {
+    overrides.add(platformDarkIsBlackProvider.overrideWith((ref) => true));
   }
 
   final fontFamily = await prefs.getString('font_family');

@@ -14,7 +14,10 @@ class PosApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
-    final blackTheme = ref.watch(themeBlackProvider);
+    final explicitBlack = ref.watch(themeBlackProvider);
+    final blackTheme = ref.watch(darkSlotIsBlackProvider);
+    // Fetch the platform's default dark theme once; the cached one applies first.
+    ref.watch(platformDarkThemeRefreshProvider);
     final seedColor = ref.watch(themeColorProvider);
     final fontFamily = ref.watch(fontFamilyProvider);
     final fontSizeOffset = ref.watch(fontSizeOffsetProvider);
@@ -37,7 +40,7 @@ class PosApp extends ConsumerWidget {
         fontSizeOffset: fontSizeOffset,
         fontBold: fontBold,
       ),
-      themeMode: blackTheme ? ThemeMode.dark : themeMode,
+      themeMode: explicitBlack ? ThemeMode.dark : themeMode,
       locale: locale,
       supportedLocales: supportedLocales,
       localizationsDelegates: const [
