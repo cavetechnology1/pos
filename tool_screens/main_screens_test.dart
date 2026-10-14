@@ -3,7 +3,8 @@
 // for a visual review. Was: renders the Settings pages to PNGs for a visual review (real fonts and
 // icons, English and Arabic). Not part of the test suite:
 //
-//   SCREENS_OUT=/some/dir flutter test tool_screens/settings_screens_test.dart
+//   SCREENS_OUT=/some/dir flutter test tool_screens/main_screens_test.dart
+//   (NAMES=ar for an Arabic catalogue; --name '^pos en' for one screen)
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -132,9 +133,18 @@ Future<void> _loadFonts() async {
   await family('MaterialIcons', [
     '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]);
-  await family('NotoSans', [
-    'assets/fonts/NotoSans-Regular.ttf',
-    'assets/fonts/NotoSans-Bold.ttf',
+  // The app's own bundled fonts: Poppins for Latin, Almarai for Arabic.
+  await family('Poppins', [
+    'assets/fonts/Poppins-Light.ttf',
+    'assets/fonts/Poppins-Regular.ttf',
+    'assets/fonts/Poppins-Medium.ttf',
+    'assets/fonts/Poppins-SemiBold.ttf',
+    'assets/fonts/Poppins-Bold.ttf',
+  ]);
+  await family('Almarai', [
+    'assets/fonts/Almarai-Light.ttf',
+    'assets/fonts/Almarai-Regular.ttf',
+    'assets/fonts/Almarai-Bold.ttf',
   ]);
   await family('NotoNaskhArabic', [
     'assets/fonts/NotoNaskhArabic-Regular.ttf',
@@ -244,10 +254,10 @@ void main() {
         addTearDown(tester.view.reset);
         final key = GlobalKey();
         final theme = lang.endsWith('black')
-            ? PosTheme.black(fontFamily: 'NotoSans')
+            ? PosTheme.black()
             : lang.endsWith('dark')
-                ? PosTheme.dark(fontFamily: 'NotoSans')
-                : PosTheme.light(fontFamily: 'NotoSans');
+                ? PosTheme.dark()
+                : PosTheme.light();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -356,12 +366,7 @@ void main() {
               key: key,
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
-                theme: theme.copyWith(
-                  textTheme: theme.textTheme.apply(
-                    fontFamily: 'NotoSans',
-                    fontFamilyFallback: const ['NotoNaskhArabic'],
-                  ),
-                ),
+                theme: theme,
                 locale: Locale(lang.split('-').first),
                 supportedLocales: supportedLocales,
                 localizationsDelegates: const [
@@ -387,9 +392,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         if (page == 'pos') {
-          await tester.tap(find.text('Butter Croissant').first);
+          final arabicNames = Platform.environment['NAMES'] == 'ar';
+          await tester.tap(find.text(arabicNames ? 'كرواسون بالزبدة' : 'Butter Croissant').first);
           await tester.pump(const Duration(milliseconds: 100));
-          await tester.tap(find.text('Cappuccino').first);
+          await tester.tap(find.text(arabicNames ? 'كابتشينو' : 'Cappuccino').first);
           await tester.pump(const Duration(seconds: 1));
         }
         final boundary =
