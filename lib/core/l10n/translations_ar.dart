@@ -1465,6 +1465,7 @@ const translationsAr = <String, String>{
   'inviteCodeLabel': 'كود الدعوة (اختياري)',
   'inviteCodeHint': 'وصلتك دعوة من متجر آخر؟ أدخل الكود.',
   'planSavePercent': 'وفّر {percent}%',
+  'planDiscountPercent': 'خصم {percent}٪',
   'planPerMonth': 'فقط {amount} شهرياً',
 
   // Setup checklist

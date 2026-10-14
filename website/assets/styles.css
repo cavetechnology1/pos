@@ -86,6 +86,15 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .lang-toggle:hover,.theme-toggle:hover { background: var(--soft); border-color: var(--brand); }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; flex-shrink: 0; }
 .theme-toggle svg { width: 21px; height: 21px; }
+.theme-menu-wrap { position: relative; display: inline-flex; }
+.theme-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; min-width: 170px; margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .16); }
+.theme-menu[hidden] { display: none; }
+.theme-menu button { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .55rem .75rem; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: .85rem; text-align: start; cursor: pointer; }
+.theme-menu button:hover, .theme-menu button:focus-visible { background: var(--soft); outline: none; }
+.theme-menu button[aria-checked='true'] { font-weight: 600; color: var(--brand); }
+.theme-menu button svg { width: 18px; height: 18px; flex-shrink: 0; }
+.theme-menu .check { margin-inline-start: auto; visibility: hidden; }
+.theme-menu button[aria-checked='true'] .check { visibility: visible; }
 .screenshot-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.5rem; }
 .screenshot-card { margin: 0; min-width: 0; }
 .screenshot-open { display: block; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); cursor: zoom-in; box-shadow: 0 12px 32px rgb(0 0 0 / .07); }
@@ -152,6 +161,9 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .preview-foot { margin-top: 1rem; display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--brand); }
 .site-footer { border-top: 1px solid var(--border); background: var(--panel); margin-top: 4rem; }
 .footer-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; padding-block: 2rem; }
+.footer-id { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
+.footer-logo { width: 32px; height: 32px; object-fit: contain; }
+.footer-name { font-weight: 700; color: var(--heading); font-size: .95rem; }
 .footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .footer-links a { text-decoration: none; color: var(--muted); font-size: .8rem; }
 .prose { max-width: 82ch; }

@@ -96,6 +96,14 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         if (guest) assert.equal(guest, 'Guest');
       }
     };
+    // The theme control is a menu: open it and pick one.
+    const pickTheme = async (name) => {
+      await evaluate(`document.getElementById('theme-toggle').click();`);
+      assert.equal(await evaluate(`document.getElementById('theme-menu').hidden`), false);
+      assert.equal(await evaluate(`document.querySelectorAll('#theme-menu [role=menuitemradio]').length`), 4);
+      await evaluate(`document.querySelector('#theme-menu [data-theme-choice="${name}"]').click();`);
+      assert.equal(await evaluate(`document.getElementById('theme-menu').hidden`), true);
+    };
     let scenarios = 0;
     for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1280, 900, 768, 375]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
@@ -146,18 +154,27 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     await evaluate(`localStorage.setItem('cave-pos-lang', 'ar'); localStorage.setItem('cave-pos-theme', 'dark');`);
     await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 960, deviceScaleFactor: 1, mobile: false });
     await navigate('/');
-    await evaluate(`document.getElementById('lang-toggle').click(); document.getElementById('theme-toggle').click();`);
-    // Dark -> Black; the choice survives navigating to another page.
+    await evaluate(`document.getElementById('lang-toggle').click();`);
+    await pickTheme('black');
     await check('en', 'black', 375);
     assert.equal(await evaluate(`document.documentElement.dataset.variant`), 'black');
+    assert.equal(await evaluate(`document.querySelector('#theme-menu [aria-checked=true]').dataset.themeChoice`), 'black');
     await navigate('/support'); await check('en', 'black', 375); scenarios++;
-    // Black -> System -> Light, and System follows the device (a light device here).
-    await evaluate(`document.getElementById('theme-toggle').click();`);
+    // System follows the device (a light device here), Light is light.
+    await pickTheme('auto');
     await check('en', 'light', 375);
     assert.equal(await evaluate(`localStorage.getItem('cave-pos-theme')`), 'auto');
-    await evaluate(`document.getElementById('theme-toggle').click();`);
+    await pickTheme('light');
     await check('en', 'light', 375);
     assert.equal(await evaluate(`localStorage.getItem('cave-pos-theme')`), 'light');
+    // The menu closes on Escape and on an outside click.
+    await evaluate(`document.getElementById('theme-toggle').click();`);
+    await evaluate(`document.getElementById('theme-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
+    assert.equal(await evaluate(`document.getElementById('theme-menu').hidden`), true);
+    await evaluate(`document.getElementById('theme-toggle').click(); document.body.click();`);
+    assert.equal(await evaluate(`document.getElementById('theme-menu').hidden`), true);
+    // The footer carries the Cave POS logo, from its own file.
+    assert.equal(await evaluate(`document.querySelector('.footer-logo').getAttribute('src')`), '/assets/logos/cave-pos.png');
     scenarios++;
     // System on a dark device shows the platform's default dark theme.
     for (const [platform, expected] of [['dark', 'dark'], ['black', 'black']]) {

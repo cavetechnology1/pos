@@ -1473,6 +1473,7 @@ const translationsEn = <String, String>{
   'inviteCodeLabel': 'Invite code (optional)',
   'inviteCodeHint': 'Got an invite from another shop? Enter its code.',
   'planSavePercent': 'Save {percent}%',
+  'planDiscountPercent': '{percent}% off',
   'planPerMonth': 'just {amount} a month',
 
   // Setup checklist

@@ -786,7 +786,24 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (p.regularPrice != null && !p.isFree)
+            Text(
+              formatMoney(p.regularPrice!, null, code: p.currency),
+              key: const Key('plan-regular-price'),
+              style: TextStyle(
+                decoration: TextDecoration.lineThrough,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           Text(price, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (p.regularPrice != null && !p.isFree)
+            Text(
+              t.tr('planDiscountPercent').replaceAll(
+                '{percent}',
+                '${(((p.regularPrice! - p.price) / p.regularPrice!) * 100).round()}',
+              ),
+              style: TextStyle(color: CaveStatus.success, fontWeight: FontWeight.w600),
+            ),
           if (savings != null)
             Text(
               '${t.tr('planSavePercent').replaceAll('{percent}', '${savings.percent}')}'

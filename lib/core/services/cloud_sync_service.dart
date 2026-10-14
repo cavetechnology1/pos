@@ -143,6 +143,10 @@ class ShopPayment {
 }
 
 /// A plan the owner can buy for their shop, from the `plans` catalog.
+/// The regular price, only when it is above the price (a discount to show).
+double? _regularPrice(double? regular, double price) =>
+    regular != null && regular > price ? regular : null;
+
 class ShopPlanOption {
   const ShopPlanOption({
     required this.id,
@@ -152,6 +156,7 @@ class ShopPlanOption {
     required this.billingCycle,
     required this.tier,
     this.nameAr,
+    this.regularPrice,
     this.features = const [],
     this.productLimit,
     this.customerLimit,
@@ -168,6 +173,9 @@ class ShopPlanOption {
   final String name;
   final String? nameAr;
   final double price;
+
+  /// The regular price a discounted plan is shown against (display only).
+  final double? regularPrice;
   final String currency;
   final String billingCycle;
   final String tier;
@@ -1466,6 +1474,7 @@ class CloudSyncService {
           nameAr: _getString(fields['nameAr']),
           features: _getStringList(fields['features']),
           price: _getDouble(fields['price']) ?? 0,
+          regularPrice: _regularPrice(_getDouble(fields['regularPrice']), _getDouble(fields['price']) ?? 0),
           currency: _getString(fields['currency']) ?? 'USD',
           billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
           tier: _getString(fields['tier']) ?? 'common',

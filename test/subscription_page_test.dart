@@ -71,6 +71,7 @@ class _FakeCloud extends CloudSyncService {
       id: 'p1',
       name: 'POS Pro',
       price: 29.99,
+      regularPrice: 99.99,
       currency: 'USD',
       billingCycle: 'monthly',
       tier: 'epic',
@@ -282,6 +283,9 @@ void main() {
     await tester.tap(find.text('Renew or change plan'));
     await tester.pumpAndSettle();
     expect(find.text('Includes this desktop app'), findsOneWidget);
+    // A discounted plan shows its regular price struck through, and the discount.
+    expect(find.byKey(const Key('plan-regular-price')), findsOneWidget);
+    expect(find.text('70% off'), findsOneWidget);
     await tester.tap(find.text('POS Pro').last);
     await tester.pumpAndSettle();
     expect(find.text('Whish Pay'), findsOneWidget);

@@ -680,24 +680,75 @@
     if (!button) return;
     const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
     const choice = themeChoice();
-    const next = THEMES[(THEMES.indexOf(choice) + 1) % THEMES.length];
     const names = THEME_NAMES[lang];
     button.innerHTML = THEME_ICONS[choice];
-    button.setAttribute('aria-label', lang === 'ar'
-      ? `المظهر: ${names[choice]}. التبديل إلى: ${names[next]}`
-      : `Theme: ${names[choice]}. Switch to ${names[next]}`);
+    button.setAttribute('aria-label', lang === 'ar' ? `المظهر: ${names[choice]}` : `Theme: ${names[choice]}`);
     button.removeAttribute('aria-pressed');
     button.title = button.getAttribute('aria-label');
+    if (typeof renderThemeMenu === 'function') renderThemeMenu();
   }
-  const themeButton = document.getElementById('theme-toggle');
-  if (themeButton) themeButton.addEventListener('click', () => {
-    const next = THEMES[(THEMES.indexOf(themeChoice()) + 1) % THEMES.length];
+  /* The theme button opens a menu of the four choices, like the Cave Shops
+     website: Light, Dark, Black, System. */
+  function chooseTheme(next) {
     try { localStorage.setItem('cave-pos-theme', next); } catch (_) { /* Private mode. */ }
     // Storage may be blocked: still show the pick for this visit.
     window.cavePosTheme.apply(window.cavePosTheme.resolve(next, platformDarkTheme()));
     applyScreenshots();
     renderThemeButton();
-  });
+    renderThemeMenu();
+  }
+  const themeButton = document.getElementById('theme-toggle');
+  let themeMenu = null;
+  function closeThemeMenu(focusButton) {
+    if (!themeMenu || themeMenu.hidden) return;
+    themeMenu.hidden = true;
+    themeButton.setAttribute('aria-expanded', 'false');
+    if (focusButton) themeButton.focus();
+  }
+  function renderThemeMenu() {
+    if (!themeMenu) return;
+    const lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+    const choice = themeChoice();
+    themeMenu.setAttribute('aria-label', lang === 'ar' ? 'المظهر' : 'Theme');
+    themeMenu.innerHTML = THEMES.map((name) =>
+      `<li role="none"><button type="button" role="menuitemradio" aria-checked="${name === choice}" data-theme-choice="${name}">${THEME_ICONS[name]}<span>${THEME_NAMES[lang][name]}</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></li>`).join('');
+    themeMenu.querySelectorAll('button').forEach((item) => item.addEventListener('click', () => {
+      chooseTheme(item.dataset.themeChoice);
+      closeThemeMenu(true);
+    }));
+  }
+  if (themeButton) {
+    const wrap = document.createElement('div');
+    wrap.className = 'theme-menu-wrap';
+    themeButton.parentNode.insertBefore(wrap, themeButton);
+    wrap.appendChild(themeButton);
+    themeMenu = document.createElement('ul');
+    themeMenu.className = 'theme-menu';
+    themeMenu.id = 'theme-menu';
+    themeMenu.setAttribute('role', 'menu');
+    themeMenu.hidden = true;
+    wrap.appendChild(themeMenu);
+    themeButton.setAttribute('aria-haspopup', 'menu');
+    themeButton.setAttribute('aria-expanded', 'false');
+    themeButton.setAttribute('aria-controls', 'theme-menu');
+    renderThemeMenu();
+    themeButton.addEventListener('click', () => {
+      const opening = themeMenu.hidden;
+      themeMenu.hidden = !opening;
+      themeButton.setAttribute('aria-expanded', String(opening));
+      if (opening) (themeMenu.querySelector('[aria-checked="true"]') || themeMenu.querySelector('button')).focus();
+    });
+    document.addEventListener('click', (event) => { if (!wrap.contains(event.target)) closeThemeMenu(false); });
+    wrap.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { closeThemeMenu(true); return; }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      const items = [...themeMenu.querySelectorAll('button')];
+      if (themeMenu.hidden || !items.length) return;
+      event.preventDefault();
+      const at = items.indexOf(document.activeElement);
+      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    });
+  }
   /* Auto follows the device as it changes. */
   try {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
