@@ -22,7 +22,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     } catch (_) { res.writeHead(404).end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const origin = process.env.POS_WEBSITE_ORIGIN || `http://127.0.0.1:${server.address().port}`;
   const executable = process.env.CHROME_BIN || (process.platform === 'darwin'
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     : process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
@@ -45,9 +45,16 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     let sequence = 0;
     const pending = new Map();
     const exceptions = [];
+    const resourceErrors = [];
     ws.onmessage = event => {
       const message = JSON.parse(event.data);
       if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
+      if (message.method === 'Network.responseReceived' && message.params.response.status >= 400) {
+        resourceErrors.push(`${message.params.response.status} ${message.params.response.url}`);
+      }
+      if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+        exceptions.push(message.params.args.map(arg => arg.value || arg.description).join(' '));
+      }
       if (pending.has(message.id)) {
         const { resolve, reject, timer } = pending.get(message.id); clearTimeout(timer); pending.delete(message.id);
         message.error ? reject(new Error(JSON.stringify(message.error))) : resolve(message.result);
@@ -67,7 +74,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
       return result.result.value;
     };
-    await send('Page.enable'); await send('Runtime.enable');
+    await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
     const navigate = async page => {
       await send('Page.navigate', { url: origin + page });
       await evaluate(`new Promise(resolve => { if (document.readyState === 'complete') resolve(); else window.addEventListener('load', resolve, { once: true }); }).then(() => document.fonts.ready).then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
@@ -112,9 +119,30 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await fs.writeFile(path.join(output, `${name}-editions.png`), Buffer.from(editions.data, 'base64'));
       scenarios++;
     }
-    for (const page of ['/downloads', '/support', '/privacy', '/terms']) {
-      await navigate(page); await check('ar', 'dark', 375); scenarios++;
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark']) for (const width of [1280, 768, 375, 320]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
+      await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
+      for (const page of ['/downloads', '/support', '/privacy', '/terms']) {
+        await navigate(page); await check(language, theme, width);
+        const assets = await evaluate(`Promise.all([...document.querySelectorAll('script[src],link[rel="stylesheet"],link[rel="icon"],link[rel="apple-touch-icon"],img[src]')].map(async el => { const url = el.src || el.href; const response = await fetch(url); return {url, status: response.status}; }))`);
+        assert.ok(assets.every(asset => asset.status === 200), `Missing page assets: ${JSON.stringify(assets.filter(asset => asset.status !== 200))}`);
+        scenarios++;
+      }
     }
+    if (process.env.POS_WEBSITE_ORIGIN) {
+      // Verify the actual hosting server's redirects, rather than the local
+      // convenience server's approximation of clean URLs.
+      for (const page of ['/downloads', '/support', '/privacy', '/terms']) {
+        for (const suffix of ['/', '.html']) {
+          const response = await fetch(origin + page + suffix);
+          assert.equal(response.status, 200, `Broken page alias: ${page}${suffix}`);
+          assert.equal(new URL(response.url).pathname, page);
+        }
+        scenarios++;
+      }
+    }
+    await evaluate(`localStorage.setItem('cave-pos-lang', 'ar'); localStorage.setItem('cave-pos-theme', 'dark');`);
+    await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 960, deviceScaleFactor: 1, mobile: false });
     await navigate('/');
     await evaluate(`document.getElementById('lang-toggle').click(); document.getElementById('theme-toggle').click();`);
     await check('en', 'light', 375);
@@ -127,8 +155,31 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
     await navigate('/'); await check('en', 'light', 375);
     await evaluate(`document.getElementById('lang-toggle').click();`); await check('ar', 'light', 375);
     await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier }); scenarios++;
+    await navigate('/');
+    await evaluate(`localStorage.setItem('cave-pos-lang', 'en'); localStorage.setItem('cave-pos-theme', 'light');`);
+    for (const scenario of ['invalid', 'offline', 'stalled']) {
+      const mock = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const originalFetch = window.fetch;
+        window.fetch = (url, options) => {
+          if (!String(url).endsWith('/updates/latest.json')) return originalFetch(url, options);
+          if ('${scenario}' === 'invalid') return Promise.resolve({ok: true, json: async () => ({version: ''})});
+          if ('${scenario}' === 'offline') return Promise.reject(new TypeError('Offline'));
+          return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {once: true}));
+        };
+      ` });
+      await navigate('/');
+      // A failed update check must not prevent language/theme interaction.
+      await evaluate(`document.getElementById('lang-toggle').click();`);
+      await check('ar', 'light', 375);
+      if (scenario === 'stalled') await evaluate(`new Promise(resolve => setTimeout(resolve, 8200))`);
+      assert.equal(await evaluate(`document.getElementById('latest-version-label').textContent`), 'أحدث إصدار: غير متاح');
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: mock.identifier });
+      await evaluate(`localStorage.setItem('cave-pos-lang', 'en');`);
+      scenarios++;
+    }
     assert.deepEqual(exceptions, [], 'Uncaught website errors');
-    console.log(JSON.stringify({ passed: scenarios, screenshots: output, checked: ['English/Arabic', 'LTR/RTL', 'light/dark', 'mobile/desktop', 'all website pages', 'persisted preferences', 'blocked localStorage'] }));
+    assert.deepEqual(resourceErrors, [], 'Failed website resources');
+    console.log(JSON.stringify({ passed: scenarios, screenshots: output, checked: ['English/Arabic', 'LTR/RTL', 'light/dark', 'mobile/desktop', 'all website pages', 'page assets', 'console errors', 'HTTP errors', 'persisted preferences', 'blocked localStorage'] }));
   } finally {
     if (ws) ws.close();
     chrome.kill('SIGTERM');

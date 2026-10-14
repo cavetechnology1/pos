@@ -554,19 +554,23 @@
 
   const latestLabel = document.getElementById('latest-version-label');
   if (latestLabel) {
-    fetch('updates/latest.json', { cache: 'no-store' })
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    fetch('/updates/latest.json', { cache: 'no-store', signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
       .then((data) => {
-        fetchedVersion = typeof data.version === 'string' ? data.version : 'unknown';
+        fetchedVersion = typeof data.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)*$/.test(data.version.trim())
+          ? data.version.trim() : false;
         renderVersionLabel();
       })
       .catch(() => {
         fetchedVersion = false;
         renderVersionLabel();
-      });
+      })
+      .finally(() => clearTimeout(timeout));
   }
 
   /* ─────────────────────────────────────────────────────
@@ -615,7 +619,7 @@
     /* version label */
     renderVersionLabel();
     document.querySelectorAll('[data-screenshot]').forEach(image => {
-      image.src = `assets/screenshots/${image.dataset.screenshot}-${lang}.png`;
+      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}.png`;
     });
     document.querySelectorAll('[data-i18n-label]').forEach(element => {
       element.setAttribute('aria-label', t[element.dataset.i18nLabel]);

@@ -22,16 +22,15 @@ This directory is a standalone static website package for:
 
 ## Local preview
 
-Run any static server from the `website/` directory.
-
-Example (Python):
+Preview with Firebase Hosting so extensionless page links and redirects behave
+the same way as the published site. Run from the repository root:
 
 ```bash
-cd website
-python3 -m http.server 8080
+firebase emulators:start --only hosting --project demo-cave-pos-preview
 ```
 
-Open: `http://localhost:8080`
+Open the localhost URL printed by the emulator. Python's plain `http.server`
+does not resolve the website's `/downloads` and `/support` clean URLs.
 
 The homepage includes a keyboard-accessible screenshot gallery. Language switches
 both the copy and the screenshots; Arabic branding reads «كهف نقطة مبيع».
@@ -53,7 +52,8 @@ themes, responsive layouts, image loading, dialog keyboard dismissal and persist
 Firebase Hosting serves `website/` through the existing `cave-pos` site and
 project configured in `firebase.json` and `.firebaserc`. Deploy from the repository
 root with `firebase deploy --only hosting`. The deferred Cloudflare configuration
-is not part of this website change.
+also serves `website/` with extensionless URLs. The Flutter `web/` directory is
+an app build template and must not be used as this website's asset directory.
 
 The landing and support pages explain the next desktop release’s Guest,
 Registered Free, Starter and Growth capacities, optional local sign-in, verified
@@ -83,7 +83,9 @@ node tool/check-pos-website.cjs /tmp/cave-pos-website-preview
 Set `CHROME_BIN` if Chrome is installed elsewhere. The checker serves the static
 site on localhost using Firebase-style clean URLs and uses an isolated temporary
 browser profile. It checks all pages, English/Arabic, LTR/RTL, light/dark themes,
-phone/desktop widths, navigation, persisted preferences and blocked localStorage.
+phone/desktop widths, page assets, HTTP/console errors, navigation, persisted
+preferences and blocked localStorage. To check actual hosting redirects, set
+`POS_WEBSITE_ORIGIN` to a running local hosting emulator's origin.
 Screenshots are written outside the repository; the browser profile is removed.
 
 ## Update manifest schema
