@@ -287,17 +287,18 @@ Future<bool> showCaveConfirm(
   return result ?? false;
 }
 
-/// Title style for brand moments only (sign-in, splash): Hero in English, Blue
-/// Ocean in Arabic. Both have a single weight, so no bold is requested; the
-/// Arabic is set a little smaller with more line height because it is heavy.
+/// Title style for brand moments only (sign-in, splash): Hero in English,
+/// Almarai Light in Arabic. Blue Ocean is far heavier than Hero, so the two
+/// languages looked unequal; Almarai Light at about 1.15x the size matches
+/// Hero's colour on the page. Hero has one weight, so no bold is requested.
 TextStyle caveDisplayStyle(BuildContext context, {double size = 30, Color? color}) {
   final arabic = Directionality.of(context) == TextDirection.rtl;
   return TextStyle(
-    fontFamily: arabic ? 'BlueOcean' : 'Hero',
+    fontFamily: arabic ? 'Almarai' : 'Hero',
     fontFamilyFallback: const ['Poppins', 'Almarai'],
-    fontSize: arabic ? size * 0.85 : size,
-    fontWeight: FontWeight.w400,
-    height: arabic ? 1.6 : 1.25,
+    fontSize: arabic ? size * 1.15 : size,
+    fontWeight: arabic ? FontWeight.w300 : FontWeight.w400,
+    height: arabic ? 1.5 : 1.25,
     color: color ?? Theme.of(context).colorScheme.onSurface,
   );
 }

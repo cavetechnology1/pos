@@ -41,7 +41,7 @@ void main() {
       test('text on the fill reads at 4.5:1 for every colour', () {
         for (final c in all) {
           final p = ShopPalette.derive(c, dark: dark);
-          expect(ShopPalette.contrastOf(p.onFill, p.fill), greaterThanOrEqualTo(4.495), reason: '${ShopPalette.hexOf(c)}');
+          expect(ShopPalette.contrastOf(p.onFill, p.fill), greaterThanOrEqualTo(4.495), reason: ShopPalette.hexOf(c));
           expect([ShopPalette.white, ShopPalette.charcoal], contains(p.onFill));
         }
       });

@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Renders the main screens (dashboard, selling, products, orders) to PNGs
 // for a visual review. Was: renders the Settings pages to PNGs for a visual review (real fonts and
 // icons, English and Arabic). Not part of the test suite:
@@ -29,9 +30,7 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
-import 'package:cave_pos/features/settings/settings_screen.dart';
 import 'package:cave_pos/features/sales/online_orders_panel.dart';
-import 'package:cave_pos/core/services/cloud_sync_service.dart' show OnlineOrder;
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -222,7 +221,7 @@ void main() {
         'name': arabic ? arabicNames[i] : items[i][0], 'sku': 'SKU$i', 'barcode': '100$i', 'sell_price': items[i][1],
         'cost_price': (items[i][1] as double) * 0.4, 'stock_qty': 12 + i * 3, 'category_id': cats[items[i][2] as int],
         // Real pictures when IMAGES points at the demo shops' pictures.
-        if (Platform.environment['IMAGES'] != null && pictures[i] != null)
+        if (Platform.environment['IMAGES'] != null)
           'image_path': '${Platform.environment['IMAGES']}/${pictures[i]}',
       });
     }

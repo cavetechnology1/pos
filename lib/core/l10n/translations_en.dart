@@ -840,7 +840,7 @@ const translationsEn = <String, String>{
   'boldTextDesc': 'Make all text bold throughout the app',
   'preview': 'Preview',
   'fontPreviewText': 'The quick brown fox jumps over the lazy dog. 1234567890',
-  'fontPreviewBrandAr': 'كهف - نظام نقطة البيع',
+  'fontPreviewBrandAr': 'كهف - نظام نقطة المبيع',
   'fontPreviewBrandEn': 'Cave POS - Point of Sale System',
 
   // ── Currencies ─────────────────────────────

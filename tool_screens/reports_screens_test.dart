@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // Renders the Profit and Restock screens to PNGs for a visual review (real fonts and
 // icons, English and Arabic). Not part of the test suite:
 //

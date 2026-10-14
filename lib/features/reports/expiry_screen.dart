@@ -157,8 +157,9 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
           qty: q,
           expiresAt: isoDayOf(date!),
         );
-    if (!saved)
+    if (!saved) {
       CaveToast.showOn(messenger, t.tr('expirySaveFailed'));
+    }
     await _load();
   }
 

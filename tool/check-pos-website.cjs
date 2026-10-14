@@ -86,7 +86,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       assert.ok(result.width <= width + 1, `Page overflow: ${result.width} > ${width}`); assert.equal(result.missing, 0);
       if (language === 'ar') assert.match(result.heading, /[\u0600-\u06FF]/);
       const brand = await evaluate(`document.querySelector('[data-i18n="brand.name"]').textContent`);
-      assert.equal(brand, language === 'ar' ? 'كهف نقطة مبيع' : 'Cave POS');
+      assert.equal(brand, language === 'ar' ? 'نقطة مبيع كهف' : 'Cave POS');
       const themeControl = await evaluate(`({icon: !!document.querySelector('#theme-toggle svg'), label: document.getElementById('theme-toggle').getAttribute('aria-label'), text: document.getElementById('theme-toggle').textContent.trim()})`);
       assert.ok(themeControl.icon); assert.ok(themeControl.label); assert.equal(themeControl.text, '');
       if (language === 'en') {

@@ -10,7 +10,7 @@
     "steps": [
       {
         "text": "Go to shops.cave.technology and tap Register. Sign up with your email or Google account. You can also use the Cave mobile app.",
-        "textAr": "ادخل إلى shops.cave.technology واضغط على التسجيل. سجّل ببريدك الإلكتروني أو بحساب Google. يمكنك أيضاً استخدام تطبيق Cave على الهاتف."
+        "textAr": "ادخل إلى shops.cave.technology واضغط على التسجيل. سجّل ببريدك الإلكتروني أو بحساب Google. يمكنك أيضاً استخدام تطبيق كهف على الهاتف."
       },
       {
         "text": "Tap Create your first shop. Enter the shop name in English and Arabic, your WhatsApp number and your address.",
@@ -105,7 +105,7 @@
       },
       {
         "text": "Every order is also saved in Orders, on the web and in the Cave mobile app, which sends you a notification for each new order.",
-        "textAr": "كل طلب يُحفظ أيضاً في «الطلبات» على الويب وفي تطبيق Cave على الهاتف، الذي يرسل لك إشعاراً بكل طلب جديد."
+        "textAr": "كل طلب يُحفظ أيضاً في «الطلبات» على الويب وفي تطبيق كهف على الهاتف، الذي يرسل لك إشعاراً بكل طلب جديد."
       },
       {
         "text": "Open an order to update its status and record the payment when the customer pays.",
@@ -146,7 +146,7 @@
       },
       {
         "text": "At your counter, Cave POS for desktop has a Whish option too: it shows your QR code on screen, even offline.",
-        "textAr": "في المحل، يحتوي Cave POS للكمبيوتر على خيار Whish أيضاً: يعرض رمز QR على الشاشة حتى دون إنترنت."
+        "textAr": "في المحل، يحتوي نقطة مبيع كهف للكمبيوتر على خيار Whish أيضاً: يعرض رمز QR على الشاشة حتى دون إنترنت."
       }
     ]
   },
@@ -173,13 +173,13 @@
       },
       {
         "text": "In Cave, open Settings, then Payments, then Whish Pay, and tap Connect. Paste the keys. Cave checks them with Whish before saving.",
-        "textAr": "في Cave، افتح «الإعدادات» ثم «الدفع» ثم Whish Pay واضغط «ربط». الصق المفاتيح. يتحقق Cave منها مع Whish قبل الحفظ.",
+        "textAr": "في كهف، افتح «الإعدادات» ثم «الدفع» ثم Whish Pay واضغط «ربط». الصق المفاتيح. يتحقق كهف منها مع Whish قبل الحفظ.",
         "imageUrl": "https://shops.cave.technology/help-images/whish-pay-connect-en.jpg",
         "imageUrlAr": "https://shops.cave.technology/help-images/whish-pay-connect-ar.jpg"
       },
       {
         "text": "Customers can now pay online at checkout and the order is marked paid automatically. Whish charges its own fee per payment; Cave never holds your money.",
-        "textAr": "يمكن للزبائن الآن الدفع إلكترونياً ويُسجَّل الطلب مدفوعاً تلقائياً. يتقاضى Whish رسومه على كل دفعة، ولا يحتفظ Cave بأموالك أبداً."
+        "textAr": "يمكن للزبائن الآن الدفع إلكترونياً ويُسجَّل الطلب مدفوعاً تلقائياً. يتقاضى Whish رسومه على كل دفعة، ولا يحتفظ كهف بأموالك أبداً."
       }
     ]
   },
@@ -204,7 +204,7 @@
       },
       {
         "text": "In Cave POS, the cashier taps Discount and enters the code. If it has expired or run out, the app says so.",
-        "textAr": "في Cave POS، يضغط الكاشير «خصم» ويُدخل الكود. إذا انتهت صلاحيته أو نفد، يُظهر التطبيق ذلك."
+        "textAr": "في نقطة مبيع كهف، يضغط الكاشير «خصم» ويُدخل الكود. إذا انتهت صلاحيته أو نفد، يُظهر التطبيق ذلك."
       }
     ]
   },
@@ -242,7 +242,7 @@
     "steps": [
       {
         "text": "Open Subscription (on the web, the mobile app, or in Cave POS under Settings) and choose a plan.",
-        "textAr": "افتح «الاشتراك» (على الويب أو تطبيق الهاتف أو في Cave POS من «الإعدادات») واختر خطة."
+        "textAr": "افتح «الاشتراك» (على الويب أو تطبيق الهاتف أو في نقطة مبيع كهف من «الإعدادات») واختر خطة."
       },
       {
         "text": "Have a discount code? Enter it before paying. The new price shows right away.",
@@ -275,7 +275,7 @@
     "steps": [
       {
         "text": "The Cave mobile app reminds you 7, 3 and 1 days before your plan ends, and on the last day.",
-        "textAr": "يذكّرك تطبيق Cave على الهاتف قبل انتهاء خطتك بـ ٧ و٣ ويوم واحد، وفي اليوم الأخير."
+        "textAr": "يذكّرك تطبيق كهف على الهاتف قبل انتهاء خطتك بـ ٧ و٣ ويوم واحد، وفي اليوم الأخير."
       },
       {
         "text": "After the end date you get a 7-day grace period: your shop stays online so you have time to renew.",
@@ -296,9 +296,9 @@
     "category": "desktop-pos",
     "order": 11,
     "title": "Install Cave POS on your computer",
-    "titleAr": "ثبّت Cave POS على حاسوبك",
+    "titleAr": "ثبّت نقطة مبيع كهف على حاسوبك",
     "summary": "The point-of-sale app for your counter, on Windows, macOS and Linux.",
-    "summaryAr": "تطبيق نقطة البيع لمحلك، على Windows و macOS و Linux.",
+    "summaryAr": "تطبيق نقطة المبيع لمحلك، على Windows و macOS و Linux.",
     "steps": [
       {
         "text": "Go to pos.cave.technology/downloads and download the version for your computer.",
@@ -314,7 +314,7 @@
       },
       {
         "text": "When a new version is out, Cave POS tells you and gives you the download link.",
-        "textAr": "عند صدور نسخة جديدة، يخبرك Cave POS ويعطيك رابط التنزيل."
+        "textAr": "عند صدور نسخة جديدة، يخبرك نقطة مبيع كهف ويعطيك رابط التنزيل."
       }
     ]
   },
@@ -323,13 +323,13 @@
     "category": "desktop-pos",
     "order": 12,
     "title": "Connect Cave POS to your online shop",
-    "titleAr": "اربط Cave POS بمتجرك الإلكتروني",
+    "titleAr": "اربط نقطة مبيع كهف بمتجرك الإلكتروني",
     "summary": "Keep products, customers and sales in sync between your counter and your online shop.",
     "summaryAr": "حافظ على تطابق المنتجات والزبائن والمبيعات بين محلك ومتجرك الإلكتروني.",
     "steps": [
       {
         "text": "In Cave POS, open Settings, then Account, and sign in with your Cave email. With Google, the app shows a code: enter it at shops.cave.technology/link-device.",
-        "textAr": "في Cave POS، افتح «الإعدادات» ثم «الحساب» وسجّل الدخول ببريدك في Cave. مع Google، يعرض التطبيق رمزاً أدخله في shops.cave.technology/link-device."
+        "textAr": "في نقطة مبيع كهف، افتح «الإعدادات» ثم «الحساب» وسجّل الدخول ببريدك في كهف. مع Google، يعرض التطبيق رمزاً أدخله في shops.cave.technology/link-device."
       },
       {
         "text": "Choose your online shop, or create one from the shop on this computer.",
@@ -352,7 +352,7 @@
     "title": "Selling without internet",
     "titleAr": "البيع دون إنترنت",
     "summary": "Cave POS keeps working when the internet is down.",
-    "summaryAr": "يستمر Cave POS في العمل عند انقطاع الإنترنت.",
+    "summaryAr": "يستمر نقطة مبيع كهف في العمل عند انقطاع الإنترنت.",
     "steps": [
       {
         "text": "Everything you need at the counter works offline: selling, receipts, products, customers, dues and reports.",
@@ -364,7 +364,7 @@
       },
       {
         "text": "When the internet is back, Cave POS sends them online by itself. You don't need to do anything.",
-        "textAr": "عند عودة الإنترنت، يرسلها Cave POS تلقائياً. لا تحتاج لفعل أي شيء."
+        "textAr": "عند عودة الإنترنت، يرسلها نقطة مبيع كهف تلقائياً. لا تحتاج لفعل أي شيء."
       },
       {
         "text": "Editing your account, shop or subscription online needs internet. The app tells you when it does.",
@@ -383,7 +383,7 @@
     "steps": [
       {
         "text": "Ask the person to create a free Cave account with their own email.",
-        "textAr": "اطلب من الشخص إنشاء حساب Cave مجاني ببريده الإلكتروني."
+        "textAr": "اطلب من الشخص إنشاء حساب كهف مجاني ببريده الإلكتروني."
       },
       {
         "text": "Web: open Staff. Phone: My Shop > Team. Enter their email, pick a role (manager, cashier, waiter or kitchen) and add them. Only the shop owner can do this.",
@@ -395,7 +395,7 @@
       },
       {
         "text": "For Cave POS on a computer, add users in Settings > Users & Roles, each with a password and an optional PIN for quick switching.",
-        "textAr": "على Cave POS في الكمبيوتر، أضف المستخدمين من الإعدادات > المستخدمون والصلاحيات، لكل منهم كلمة مرور ورمز اختياري للتبديل السريع."
+        "textAr": "على نقطة مبيع كهف في الكمبيوتر، أضف المستخدمين من الإعدادات > المستخدمون والصلاحيات، لكل منهم كلمة مرور ورمز اختياري للتبديل السريع."
       }
     ]
   },
@@ -414,7 +414,7 @@
       },
       {
         "text": "Open the email from Cave and choose a new password. Check your spam folder if you don't see it.",
-        "textAr": "افتح رسالة Cave واختر كلمة مرور جديدة. تحقق من مجلد الرسائل غير المرغوبة إن لم تجدها."
+        "textAr": "افتح رسالة كهف واختر كلمة مرور جديدة. تحقق من مجلد الرسائل غير المرغوبة إن لم تجدها."
       },
       {
         "text": "Signed up with Google? You don't need a password: just tap Continue with Google.",
@@ -429,11 +429,11 @@
     "title": "Add many products at once",
     "titleAr": "أضف منتجات كثيرة دفعة واحدة",
     "summary": "Paste your price list or take a photo of your menu, and Cave fills in the products for you.",
-    "summaryAr": "الصق قائمة أسعارك أو صوّر قائمتك، ويملأ Cave المنتجات عنك.",
+    "summaryAr": "الصق قائمة أسعارك أو صوّر قائمتك، ويملأ كهف المنتجات عنك.",
     "steps": [
       {
         "text": "Open Products and tap Quick add. On the phone app: Products, then the menu (⋮), then Quick add. On Cave POS: Products, then Quick add.",
-        "textAr": "افتح «المنتجات» واضغط «إضافة سريعة». في تطبيق الهاتف: المنتجات، ثم القائمة (⋮)، ثم «إضافة سريعة». في Cave POS: المنتجات، ثم «إضافة سريعة»."
+        "textAr": "افتح «المنتجات» واضغط «إضافة سريعة». في تطبيق الهاتف: المنتجات، ثم القائمة (⋮)، ثم «إضافة سريعة». في نقطة مبيع كهف: المنتجات، ثم «إضافة سريعة»."
       },
       {
         "text": "Paste a list with one product per line and its price, like \"Zaatar 1.5$\". A line without a price starts a new category. Arabic, English, dollars and lira all work.",
@@ -443,7 +443,7 @@
       },
       {
         "text": "Or choose \"Photo of your menu\": upload a photo or take one with the camera. Cave reads the names and prices. A clear, straight photo works best.",
-        "textAr": "أو اختر «صورة القائمة»: ارفع صورة أو التقطها بالكاميرا. يقرأ Cave الأسماء والأسعار. الصورة الواضحة والمستقيمة هي الأفضل."
+        "textAr": "أو اختر «صورة القائمة»: ارفع صورة أو التقطها بالكاميرا. يقرأ كهف الأسماء والأسعار. الصورة الواضحة والمستقيمة هي الأفضل."
       },
       {
         "text": "Check the list, fix any name or price, untick what you don't want, and tap Add. Add photos to the products later if you like.",
@@ -470,7 +470,7 @@
       },
       {
         "text": "Cave shows two records (usually a CNAME and a TXT). Copy each one into the DNS page of your domain provider.",
-        "textAr": "يعرض Cave سجلّين (غالباً CNAME و TXT). انسخ كل واحد منهما إلى صفحة DNS عند مزوّد النطاق.",
+        "textAr": "يعرض كهف سجلّين (غالباً CNAME و TXT). انسخ كل واحد منهما إلى صفحة DNS عند مزوّد النطاق.",
         "imageUrl": "https://shops.cave.technology/help-images/domain-records.jpg"
       },
       {
@@ -496,7 +496,7 @@
       },
       {
         "text": "At the till (Cave POS or the phone app), choose a customer who has a phone number. Every sale adds a stamp to their card. Online orders count once they are paid or delivered.",
-        "textAr": "على الصندوق (Cave POS أو تطبيق الهاتف)، اختر زبوناً لديه رقم هاتف. كل عملية بيع تضيف ختماً إلى بطاقته. الطلبات أونلاين تُحسب عند دفعها أو توصيلها."
+        "textAr": "على الصندوق (نقطة مبيع كهف أو تطبيق الهاتف)، اختر زبوناً لديه رقم هاتف. كل عملية بيع تضيف ختماً إلى بطاقته. الطلبات أونلاين تُحسب عند دفعها أو توصيلها."
       },
       {
         "text": "When the card is full, the till shows \"Reward ready\". Turn on \"Use reward\" and complete the sale. The card starts again.",
@@ -521,7 +521,7 @@
     "steps": [
       {
         "text": "On Cave POS, after a sale, tap \"WhatsApp receipt\" in the message that appears. You can also send one later from Order history.",
-        "textAr": "في Cave POS، بعد البيع، اضغط «إيصال واتساب» في الرسالة التي تظهر. يمكنك أيضاً إرساله لاحقاً من «سجل الطلبات»."
+        "textAr": "في نقطة مبيع كهف، بعد البيع، اضغط «إيصال واتساب» في الرسالة التي تظهر. يمكنك أيضاً إرساله لاحقاً من «سجل الطلبات»."
       },
       {
         "text": "On the phone app, after a sale, tap \"Send receipt on WhatsApp\". On the web, open Orders, then ⋮, then \"Send receipt on WhatsApp\".",
@@ -548,7 +548,7 @@
       },
       {
         "text": "Open Profit (web or phone app) or Profit on Cave POS. Pick a period: today, 7 days, 30 days, this month, last month or all time.",
-        "textAr": "افتح «الأرباح» (الويب أو تطبيق الهاتف) أو «الأرباح» في Cave POS. اختر الفترة: اليوم، ٧ أيام، ٣٠ يوماً، هذا الشهر، الشهر الماضي أو كل الفترات.",
+        "textAr": "افتح «الأرباح» (الويب أو تطبيق الهاتف) أو «الأرباح» في نقطة مبيع كهف. اختر الفترة: اليوم، ٧ أيام، ٣٠ يوماً، هذا الشهر، الشهر الماضي أو كل الفترات.",
         "imageUrl": "https://shops.cave.technology/help-images/profit-en.jpg",
         "imageUrlAr": "https://shops.cave.technology/help-images/profit-ar.jpg"
       },
@@ -598,7 +598,7 @@
       },
       {
         "text": "On each computer with Cave POS, open Settings > Shop > \"This computer's branch\" and pick its branch. Its sales and receipts then carry that branch.",
-        "textAr": "على كل كمبيوتر عليه Cave POS، افتح الإعدادات > المتجر > «فرع هذا الكمبيوتر» واختر فرعه. تحمل مبيعاته وإيصالاته هذا الفرع."
+        "textAr": "على كل كمبيوتر عليه نقطة مبيع كهف، افتح الإعدادات > المتجر > «فرع هذا الكمبيوتر» واختر فرعه. تحمل مبيعاته وإيصالاته هذا الفرع."
       },
       {
         "text": "To count stock per branch, turn on \"Track stock per branch\" and choose the main branch (online orders sell from it). Then open \"Stock by branch\" to type counts or move stock between branches.",
@@ -645,7 +645,7 @@
       },
       {
         "text": "Waiters can take orders on the phone app: in POS pick the table and tap \"Send to kitchen\"; it is paid later.",
-        "textAr": "يمكن للنادلين أخذ الطلبات من تطبيق الهاتف: في نقطة البيع اختر الطاولة واضغط «إرسال للمطبخ»؛ تُدفع لاحقاً."
+        "textAr": "يمكن للنادلين أخذ الطلبات من تطبيق الهاتف: في نقطة المبيع اختر الطاولة واضغط «إرسال للمطبخ»؛ تُدفع لاحقاً."
       }
     ]
   },
@@ -654,13 +654,13 @@
     "category": "desktop-pos",
     "order": 24,
     "title": "Cave POS: table bills and kitchen tickets",
-    "titleAr": "Cave POS: فواتير الطاولات وتذاكر المطبخ",
+    "titleAr": "نقطة مبيع كهف: فواتير الطاولات وتذاكر المطبخ",
     "summary": "Keep an open bill per table, print kitchen tickets, and pay when the table leaves. Works offline.",
     "summaryAr": "احتفظ بفاتورة مفتوحة لكل طاولة، اطبع تذاكر المطبخ، وادفع عند مغادرة الطاولة. يعمل بدون إنترنت.",
     "steps": [
       {
         "text": "Open Tables in Cave POS. It appears on plans that include Restaurant, for restaurants and cafés or when table ordering is on. Tap a table to open its bill at the till.",
-        "textAr": "افتح «الطاولات» في Cave POS. تظهر في الباقات التي تشمل «مطعم»، للمطاعم والمقاهي أو عند تشغيل الطلب من الطاولة. اضغط على طاولة لفتح فاتورتها على الصندوق."
+        "textAr": "افتح «الطاولات» في نقطة مبيع كهف. تظهر في الباقات التي تشمل «مطعم»، للمطاعم والمقاهي أو عند تشغيل الطلب من الطاولة. اضغط على طاولة لفتح فاتورتها على الصندوق."
       },
       {
         "text": "Add dishes as usual. Tap \"Kitchen\" to print a ticket with only the new items and a note (for example \"no onions\"). Choose the kitchen printer in Settings > Hardware.",
@@ -691,7 +691,7 @@
     "steps": [
       {
         "text": "Send receipts on WhatsApp (Cave POS, the phone app or Orders on the web). Each receipt ends with \"Rate us\" and a private link for that order.",
-        "textAr": "أرسل الإيصالات على واتساب (Cave POS أو تطبيق الهاتف أو «الطلبات» على الويب). ينتهي كل إيصال بـ«قيّمنا» ورابط خاص بذلك الطلب."
+        "textAr": "أرسل الإيصالات على واتساب (نقطة مبيع كهف أو تطبيق الهاتف أو «الطلبات» على الويب). ينتهي كل إيصال بـ«قيّمنا» ورابط خاص بذلك الطلب."
       },
       {
         "text": "The customer opens the link, picks 1 to 5 stars and can add a comment. No app or account. Each order can be reviewed once, after it is paid or delivered.",
@@ -722,7 +722,7 @@
     "steps": [
       {
         "text": "Ask the person to sign up for Cave with their own email.",
-        "textAr": "اطلب من الشخص التسجيل في Cave ببريده الإلكتروني."
+        "textAr": "اطلب من الشخص التسجيل في كهف ببريده الإلكتروني."
       },
       {
         "text": "Web: open Staff. Mobile: My Shop > Team. Type their email, pick a role and press Add.",
@@ -734,7 +734,7 @@
       },
       {
         "text": "On Cave POS (desktop), each person can have a 4-6 digit PIN (Settings > Users) to switch users quickly at the till with \"Switch user\".",
-        "textAr": "على Cave POS (الكمبيوتر) يمكن لكل شخص رمز من 4 إلى 6 أرقام (الإعدادات > المستخدمون) للتبديل السريع بـ«تبديل المستخدم»."
+        "textAr": "على نقطة مبيع كهف (الكمبيوتر) يمكن لكل شخص رمز من 4 إلى 6 أرقام (الإعدادات > المستخدمون) للتبديل السريع بـ«تبديل المستخدم»."
       }
     ]
   },
@@ -749,7 +749,7 @@
     "steps": [
       {
         "text": "Open Expenses (web, My Shop on the phone, or Cave POS) and press Add expense.",
-        "textAr": "افتح «المصاريف» (الويب أو متجري على الهاتف أو Cave POS) واضغط «إضافة مصروف»."
+        "textAr": "افتح «المصاريف» (الويب أو متجري على الهاتف أو نقطة مبيع كهف) واضغط «إضافة مصروف»."
       },
       {
         "text": "Pick the category, the amount and the date. For a branch, choose it; otherwise it counts for the whole shop.",
@@ -788,7 +788,7 @@
       },
       {
         "text": "Stock that came without an order: Receive stock. On Cave POS this works offline too; it is added online once when the internet is back.",
-        "textAr": "بضاعة بدون طلبية: «استلام بضاعة». على Cave POS يعمل ذلك بدون إنترنت أيضاً؛ ويُضاف على الإنترنت مرة واحدة عند عودته."
+        "textAr": "بضاعة بدون طلبية: «استلام بضاعة». على نقطة مبيع كهف يعمل ذلك بدون إنترنت أيضاً؛ ويُضاف على الإنترنت مرة واحدة عند عودته."
       }
     ]
   },
@@ -815,7 +815,7 @@
       },
       {
         "text": "Turn on \"Print new orders in the kitchen\", then on the Cave POS computer next to the kitchen printer: Settings > Hardware > \"This computer prints new orders in the kitchen\". Pick a printer for each station.",
-        "textAr": "فعّل «طباعة الطلبات الجديدة في المطبخ»، ثم على كمبيوتر Cave POS قرب طابعة المطبخ: الإعدادات > الأجهزة > «هذا الكمبيوتر يطبع الطلبات الجديدة في المطبخ». اختر طابعة لكل قسم."
+        "textAr": "فعّل «طباعة الطلبات الجديدة في المطبخ»، ثم على كمبيوتر نقطة مبيع كهف قرب طابعة المطبخ: الإعدادات > الأجهزة > «هذا الكمبيوتر يطبع الطلبات الجديدة في المطبخ». اختر طابعة لكل قسم."
       },
       {
         "text": "Table, waiter and online orders then print by themselves, each once. The kitchen board can show one station only.",
@@ -823,7 +823,7 @@
       },
       {
         "text": "On Cave POS, open a table and press Split bill: pay some items now (the rest stays on the table) or see each person's share.",
-        "textAr": "على Cave POS افتح طاولة واضغط «تقسيم الفاتورة»: ادفع بعض الأصناف الآن (يبقى الباقي على الطاولة) أو اعرض حصة كل شخص."
+        "textAr": "على نقطة مبيع كهف افتح طاولة واضغط «تقسيم الفاتورة»: ادفع بعض الأصناف الآن (يبقى الباقي على الطاولة) أو اعرض حصة كل شخص."
       }
     ]
   },
@@ -846,7 +846,7 @@
       },
       {
         "text": "\"Today so far\" shows the day at any time, and the last 30 days stay on the page (and on Cave POS).",
-        "textAr": "«اليوم حتى الآن» يعرض اليوم في أي وقت، وتبقى آخر 30 يوماً على الصفحة (وعلى Cave POS)."
+        "textAr": "«اليوم حتى الآن» يعرض اليوم في أي وقت، وتبقى آخر 30 يوماً على الصفحة (وعلى نقطة مبيع كهف)."
       }
     ]
   },
@@ -889,7 +889,7 @@
       },
       {
         "text": "On your phone: My Shops > Website changes the theme, the layout, the order of the sections, which ones show, and their texts, and publishes. Pictures and featured products are added in the web editor. In Cave POS, Settings > Shop > Website opens it.",
-        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة والتصميم وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في Cave POS، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
+        "textAr": "على هاتفك: «متاجري» > «الموقع» لتغيير السمة والتصميم وترتيب الأقسام وما يظهر منها ونصوصها، والنشر. تُضاف الصور والمنتجات المميزة من محرر الويب. في نقطة مبيع كهف، «الإعدادات» > «المتجر» > «الموقع» يفتحه."
       }
     ]
   },
@@ -1003,7 +1003,7 @@
       },
       {
         "text": "In Cave POS: Orders > Online shows every open online order with the same buttons, including Tell the customer.",
-        "textAr": "في Cave POS: «الطلبات» > «أونلاين» يعرض كل الطلبات الأونلاين المفتوحة بالأزرار نفسها، ومنها «أبلغ الزبون»."
+        "textAr": "في نقطة مبيع كهف: «الطلبات» > «أونلاين» يعرض كل الطلبات الأونلاين المفتوحة بالأزرار نفسها، ومنها «أبلغ الزبون»."
       }
     ],
     "order": 34,
@@ -1067,7 +1067,7 @@
       },
       {
         "text": "Whish Pay charges the fee too. The area and fee show in the order, on receipts and in Cave POS's Online orders.",
-        "textAr": "يحصّل Whish Pay الرسم أيضاً. تظهر المنطقة والرسم في الطلب وعلى الإيصالات وفي الطلبات الأونلاين في Cave POS."
+        "textAr": "يحصّل Whish Pay الرسم أيضاً. تظهر المنطقة والرسم في الطلب وعلى الإيصالات وفي الطلبات الأونلاين في نقطة مبيع كهف."
       },
       {
         "text": "On your phone: My Shops > Settings > Delivery areas.",
@@ -1109,13 +1109,13 @@
     "slug": "pos-online-orders",
     "category": "desktop-pos",
     "title": "Online orders in Cave POS",
-    "titleAr": "الطلبات الأونلاين في Cave POS",
+    "titleAr": "الطلبات الأونلاين في نقطة مبيع كهف",
     "summary": "See and move along every order from your shop page, tables and waiters, next to your till sales.",
     "summaryAr": "اعرض وحرّك كل الطلبات من صفحة متجرك والطاولات والنُدُل، بجانب مبيعات الصندوق.",
     "steps": [
       {
         "text": "Link Cave POS to your online shop (Settings > Cloud sync). Orders then has two tabs: Online and All orders.",
-        "textAr": "اربط Cave POS بمتجرك الإلكتروني («الإعدادات» > «المزامنة السحابية»). يصبح في «الطلبات» تبويبان: «أونلاين» و«كل الطلبات»."
+        "textAr": "اربط نقطة مبيع كهف بمتجرك الإلكتروني («الإعدادات» > «المزامنة السحابية»). يصبح في «الطلبات» تبويبان: «أونلاين» و«كل الطلبات»."
       },
       {
         "text": "Online lists every open order from your shop page, table QR codes and waiters' phones, oldest first, and checks for new ones every 30 seconds. It needs the internet.",

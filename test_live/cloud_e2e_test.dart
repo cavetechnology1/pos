@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 // LIVE end-to-end test against the real Cave backend (cave-shops). Not part
 // of `flutter test` (it lives outside test/). Run with an admin token:
 //
@@ -194,9 +195,7 @@ void main() {
     await PreferencesService().ensureTable();
     cloud = CloudSyncService();
     if (_viaProxy.isNotEmpty) {
-      // ignore: invalid_use_of_visible_for_testing_member
       ApiRoute.proxyForTest = Uri.parse(_viaProxy);
-      // ignore: invalid_use_of_visible_for_testing_member
       ApiRoute.viaProxyForTest = true;
       HttpOverrides.global = _BlockGoogle();
       // ignore: avoid_print
