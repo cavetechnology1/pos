@@ -201,6 +201,11 @@ final localeProvider = StateProvider<Locale>((ref) => const Locale('en'));
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
+/// True when the Black theme is chosen: a dark theme on a near-black ground.
+/// Black always runs with [themeModeProvider] set to dark; System never
+/// picks it.
+final themeBlackProvider = StateProvider<bool>((ref) => false);
+
 // ── Theme seed color ─────────────────────────
 
 final themeColorProvider = StateProvider<Color>(

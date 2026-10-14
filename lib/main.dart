@@ -124,12 +124,16 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
 
   final themeStr = await prefs.getString('theme_mode');
   if (themeStr != null) {
+    // 'black' is the near-black theme: dark, plus the black flag.
     final mode = switch (themeStr) {
-      'dark' => ThemeMode.dark,
+      'dark' || 'black' => ThemeMode.dark,
       'system' => ThemeMode.system,
       _ => ThemeMode.light,
     };
     overrides.add(themeModeProvider.overrideWith((ref) => mode));
+    if (themeStr == 'black') {
+      overrides.add(themeBlackProvider.overrideWith((ref) => true));
+    }
   }
 
   final fontFamily = await prefs.getString('font_family');

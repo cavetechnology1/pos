@@ -20,13 +20,20 @@ class CaveTokens {
   static const gray800 = Color(0xFF26334E); // dark-mode raised surface (white 6% over navy)
   static const gray900 = Color(0xFF182643); // dark-mode page
   static const navy = Color(0xFF182643); // page titles
+
+  // Black: the third theme, on the deck's black ground. Near-black, never pure
+  // black. Cards are white at 6% over it; text on teal fills is charcoal (5.1:1).
+  static const charcoal = Color(0xFF1D1D1B);
+  static const blackRaised = Color(0xFF2B2B29);
   static const lagoon = Color(0xFF047283); // action fill in light mode (white text 5.6:1)
   static const teal = Color(0xFF179D9F); // Cave teal: action fill in dark mode (navy text 4.55:1)
 
-  /// Text on a fill: white or navy, whichever reads better.
-  static Color on(Color bg) {
+  /// Text on a fill: white or dark, whichever reads better. The dark text is
+  /// navy, or charcoal in the Black theme.
+  static Color on(Color bg, {bool black = false}) {
+    final dark = black ? charcoal : ink;
     final l = bg.computeLuminance();
-    return 1.05 / (l + 0.05) >= (l + 0.05) / (ink.computeLuminance() + 0.05) ? Colors.white : ink;
+    return 1.05 / (l + 0.05) >= (l + 0.05) / (dark.computeLuminance() + 0.05) ? Colors.white : dark;
   }
 
   static const radiusSm = 8.0;
@@ -164,7 +171,17 @@ class PosTheme {
   }) =>
       _build(Brightness.dark, seedColor, fontFamily, fontBold);
 
-  static ThemeData _build(Brightness b, Color seed, String? fontFamily, bool fontBold) {
+  /// The near-black theme: a dark theme on charcoal.
+  static ThemeData black({
+    Color seedColor = defaultSeedColor,
+    String? fontFamily,
+    double fontSizeOffset = 0,
+    bool fontBold = false,
+  }) =>
+      _build(Brightness.dark, seedColor, fontFamily, fontBold, black: true);
+
+  static ThemeData _build(Brightness b, Color seed, String? fontFamily, bool fontBold, {bool black = false}) {
+    assert(!black || b == Brightness.dark, 'Black is a dark theme');
     final dark = b == Brightness.dark;
     // In dark mode a deep shop colour is lifted so it stays readable.
     // The Cave default swaps lagoon for brand teal in dark mode.
@@ -175,12 +192,12 @@ class PosTheme {
             ? _lighten(seed, 0.12)
             : seed;
     final brandStrong = _darken(brand, 0.10);
-    final onBrand = CaveTokens.on(brand);
+    final onBrand = CaveTokens.on(brand, black: black);
     final tint = _tint(brand, b);
 
-    final background = dark ? CaveTokens.gray900 : CaveTokens.gray50;
-    final surface = dark ? CaveTokens.gray800 : Colors.white;
-    final surfaceAlt = dark ? const Color(0xFF212F4A) : CaveTokens.gray50;
+    final background = black ? CaveTokens.charcoal : (dark ? CaveTokens.gray900 : CaveTokens.gray50);
+    final surface = black ? CaveTokens.blackRaised : (dark ? CaveTokens.gray800 : Colors.white);
+    final surfaceAlt = black ? const Color(0xFF262624) : (dark ? const Color(0xFF212F4A) : CaveTokens.gray50);
     final border = CaveTokens.border(b);
     final text = dark ? Colors.white : CaveTokens.ink;
     final textMuted = dark ? const Color(0xBDFFFFFF) : const Color(0xBD182643);
@@ -197,11 +214,15 @@ class PosTheme {
       secondaryContainer: tint,
       onSecondaryContainer: dark ? _lighten(brand, 0.2) : brandStrong,
       error: dark ? const Color(0xFFF56565) : const Color(0xFFC53030), // danger
-      onError: dark ? CaveTokens.ink : Colors.white,
+      onError: dark ? (black ? CaveTokens.charcoal : CaveTokens.ink) : Colors.white,
       errorContainer: CaveTone.error(b).bg,
       onErrorContainer: CaveTone.error(b).fg,
-      tertiary: CaveTokens.navy,
-      onTertiary: Colors.white,
+      // Navy on light; a light blue on dark and black, where navy would vanish.
+      tertiary: dark ? const Color(0xFF90CDF4) : CaveTokens.navy,
+      onTertiary: dark ? (black ? CaveTokens.charcoal : CaveTokens.ink) : Colors.white,
+      // The license warnings use these: the warning tone, readable in every theme.
+      tertiaryContainer: CaveTone.warning(b).bg,
+      onTertiaryContainer: CaveTone.warning(b).fg,
       surface: surface,
       onSurface: text,
       onSurfaceVariant: textMuted,
@@ -323,7 +344,7 @@ class PosTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(CaveTokens.radiusLg)),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: dark ? const Color(0xFF33425F) : CaveTokens.ink,
+        backgroundColor: black ? const Color(0xFF3A3A38) : (dark ? const Color(0xFF33425F) : CaveTokens.ink),
         contentTextStyle: ts(14, FontWeight.w400, Colors.white),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: radiusMd),
@@ -416,7 +437,7 @@ class PosTheme {
         ),
       ),
       tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(color: CaveTokens.ink, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
+        decoration: BoxDecoration(color: black ? const Color(0xFF343432) : CaveTokens.ink, borderRadius: BorderRadius.circular(CaveTokens.radiusSm)),
         textStyle: ts(12, FontWeight.w400, Colors.white),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),

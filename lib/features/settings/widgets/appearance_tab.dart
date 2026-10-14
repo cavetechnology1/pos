@@ -26,6 +26,7 @@ class AppearanceTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentMode = ref.watch(themeModeProvider);
+    final isBlack = ref.watch(themeBlackProvider);
     final currentColor = ref.watch(themeColorProvider);
     final productImagesEnabledAsync = ref.watch(productImagesEnabledProvider);
     final productImagesEnabled = productImagesEnabledAsync.value ?? true;
@@ -35,10 +36,13 @@ class AppearanceTab extends ConsumerWidget {
     final showPremium =
         ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
 
+    // Light, Dark, Black and System. Black is a dark theme on a near-black
+    // ground; System follows the device and never picks it.
     final modes = [
-      (ThemeMode.light, t.tr('lightMode'), Icons.light_mode),
-      (ThemeMode.dark, t.tr('darkMode'), Icons.dark_mode),
-      (ThemeMode.system, t.tr('systemMode'), Icons.settings_brightness),
+      (ThemeMode.light, false, t.tr('lightMode'), Icons.light_mode),
+      (ThemeMode.dark, false, t.tr('darkMode'), Icons.dark_mode),
+      (ThemeMode.dark, true, t.tr('blackMode'), Icons.circle),
+      (ThemeMode.system, false, t.tr('systemMode'), Icons.settings_brightness),
     ];
     final canUseWindowManager =
         Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -71,8 +75,8 @@ class AppearanceTab extends ConsumerWidget {
                 child: Column(
                   children:
                       modes.map((entry) {
-                        final (mode, label, icon) = entry;
-                        final isSelected = currentMode == mode;
+                        final (mode, black, label, icon) = entry;
+                        final isSelected = currentMode == mode && isBlack == black;
                         return Card(
                           margin: const EdgeInsets.only(bottom: 8),
                           color:
@@ -108,8 +112,9 @@ class AppearanceTab extends ConsumerWidget {
                                     : null,
                             onTap: () {
                               ref.read(themeModeProvider.notifier).state = mode;
+                              ref.read(themeBlackProvider.notifier).state = black;
                               final modeStr = switch (mode) {
-                                ThemeMode.dark => 'dark',
+                                ThemeMode.dark => black ? 'black' : 'dark',
                                 ThemeMode.system => 'system',
                                 _ => 'light',
                               };

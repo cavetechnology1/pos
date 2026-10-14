@@ -111,7 +111,7 @@ void main() {
         await tester.pumpAndSettle();
         final t = AppLocalizations.of(tester.element(find.byType(ShopPage)));
         expect(
-          find.text(locale == 'en' ? 'Cave Shops' : 'متاجر Cave'),
+          find.text(locale == 'en' ? 'Cave Shops' : 'متاجر كهف'),
           findsOneWidget,
         );
         expect(

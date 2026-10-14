@@ -237,15 +237,18 @@ void main() {
   });
 
   for (final page in ['dashboard', 'pos', 'products', 'orders']) {
-    for (final lang in ['en', 'ar', 'en-dark', 'ar-dark']) {
+    for (final lang in ['en', 'ar', 'en-dark', 'ar-dark', 'en-black', 'ar-black']) {
       testWidgets('$page $lang', (tester) async {
         const size = Size(1440, 900);
         tester.view.devicePixelRatio = double.tryParse(Platform.environment['DPR'] ?? '') ?? 1;
         tester.view.physicalSize = size * tester.view.devicePixelRatio;
         addTearDown(tester.view.reset);
         final key = GlobalKey();
-        final dark = lang.endsWith('dark');
-        final theme = dark ? PosTheme.dark(fontFamily: 'NotoSans') : PosTheme.light(fontFamily: 'NotoSans');
+        final theme = lang.endsWith('black')
+            ? PosTheme.black(fontFamily: 'NotoSans')
+            : lang.endsWith('dark')
+                ? PosTheme.dark(fontFamily: 'NotoSans')
+                : PosTheme.light(fontFamily: 'NotoSans');
         await tester.pumpWidget(
           ProviderScope(
             overrides: [

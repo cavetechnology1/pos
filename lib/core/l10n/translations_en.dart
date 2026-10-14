@@ -827,6 +827,7 @@ const translationsEn = <String, String>{
   // ── Appearance ─────────────────────────────
   'lightMode': 'Light Mode',
   'darkMode': 'Dark Mode',
+  'blackMode': 'Black Mode',
   'systemMode': 'System Default',
 
   // ── Font Settings ──────────────────────────
