@@ -147,6 +147,9 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         // The nav tab is singular in English; the footer is pinned to the bottom of a short page.
         if (language === 'en') assert.equal(await evaluate(`document.querySelector('nav a[data-i18n="nav.downloads"]').textContent`), 'Download');
         assert.ok(await evaluate(`Math.abs(document.querySelector('.site-footer').getBoundingClientRect().bottom + scrollY - document.documentElement.scrollHeight) < 2`), 'Footer is not at the end of the page');
+        // The footer links are evenly spaced: the footer's nav is not styled by the header's nav rules.
+        const gaps = await evaluate(`(() => { const items = [...document.querySelectorAll('.footer-links a')].map(a => a.getBoundingClientRect()); const rows = items.filter(r => Math.abs(r.top - items[0].top) < 4).sort((a, b) => a.left - b.left); return rows.slice(1).map((r, i) => Math.round(r.left - rows[i].right)); })()`);
+        assert.ok(gaps.every(gap => gap >= 22 && gap <= 26), `Footer link gaps should be 24px: ${gaps}`);
         // The link preview is the Cave POS picture, not the Cave mark.
         assert.deepEqual(await evaluate(`['meta[property="og:image"]', 'meta[name="twitter:image"]'].map(q => document.querySelector(q).content)`), ['https://pos.cave.technology/assets/og-cave-pos.png', 'https://pos.cave.technology/assets/og-cave-pos.png']);
         assert.equal(await evaluate(`fetch('/assets/og-cave-pos.png').then(r => r.status)`), 200);
