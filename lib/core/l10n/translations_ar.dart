@@ -1874,6 +1874,6 @@ const translationsAr = <String, String>{
   'addonsErrGeneric': 'تعذّر إتمام الطلب. حاول مرة أخرى.',
   'planIncluded': 'ما تشمله',
   'planIncludedCount': '{count} إضافات مشمولة',
-  'planWorth': 'قيمتها {amount} لو اشتُريت منفردة',
+  'planWorth': 'قيمة الإضافات وحدها {amount} لو اشتُريت منفردة',
   'planUnitsOf': '× {count}',
 };

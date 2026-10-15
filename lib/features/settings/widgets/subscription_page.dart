@@ -800,12 +800,14 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               padding: const EdgeInsets.only(bottom: 8),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
+                // The photos are 3:2; the till window is wide, so crop to a banner around the subject.
                 child: Image.network(
                   p.imageUrl!,
                   key: Key('plan-art-${p.id}'),
-                  height: 120,
+                  height: 150,
                   width: double.infinity,
-                  fit: BoxFit.contain,
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0, -0.3),
                   excludeFromSemantics: true,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),

@@ -1882,6 +1882,6 @@ const translationsEn = <String, String>{
   'addonsErrGeneric': 'We could not place the order. Please try again.',
   'planIncluded': 'What\'s included',
   'planIncludedCount': '{count} add-ons included',
-  'planWorth': 'Worth {amount} bought separately',
+  'planWorth': 'The add-ons alone are worth {amount} bought separately',
   'planUnitsOf': '× {count}',
 };

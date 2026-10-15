@@ -304,7 +304,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sales funnel'), findsOneWidget);
     expect(find.textContaining('Team seats × 3'), findsOneWidget);
-    expect(find.textContaining('Worth'), findsOneWidget);
+    expect(find.textContaining('worth'), findsOneWidget);
   });
 
   testWidgets('the plan picker says whether a plan includes this app', (
