@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'dart:io';
 import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
 import 'dart:async';
 import 'dart:convert';
@@ -117,6 +119,13 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   feature,
 ) {
   if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') == true) {
+    return true;
+  }
+  // Debug builds only: CAVE_DISPLAY_UNLOCK=1 unlocks the customer display for
+  // trying it without a plan. Compiled out of release builds.
+  if (kDebugMode &&
+      feature == 'CUSTOMER_DISPLAY' &&
+      Platform.environment['CAVE_DISPLAY_UNLOCK'] == '1') {
     return true;
   }
   final status = ref.watch(licenseStatusProvider).valueOrNull;
