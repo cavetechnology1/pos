@@ -6,9 +6,10 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 /// Where the Cave mark and name lead.
 final Uri caveWebsite = Uri.parse('https://www.cave.technology');
 
-/// A small "Powered by Cave" line with the Cave mark, for under the product
-/// logo. The mark and the name open cave.technology. The name is `brandShort`
-/// ("Cave" / "كهف").
+/// A small "Powered by Cave" line for under the product logo. One design in
+/// every Cave app and page: a 12 px caption, the 16 px Cave mark and the name in
+/// semibold, 6 px apart. The mark and the name open cave.technology. The name is
+/// `brandShort` ("Cave" / "كهف").
 class PoweredByCave extends StatelessWidget {
   const PoweredByCave({super.key});
 
@@ -24,7 +25,7 @@ class PoweredByCave extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(t.tr('poweredBy'), style: style),
-        const SizedBox(width: 4),
+        const SizedBox(width: 6),
         Semantics(
           link: true,
           label: name,
@@ -34,7 +35,7 @@ class PoweredByCave extends StatelessWidget {
             onTap:
                 () => launchUrl(caveWebsite, mode: LaunchMode.externalApplication),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -43,7 +44,7 @@ class PoweredByCave extends StatelessWidget {
                     width: 16,
                     height: 16,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   Text(
                     name,
                     style: style?.copyWith(fontWeight: FontWeight.w600),

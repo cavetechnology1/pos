@@ -96,6 +96,8 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         if (guest) assert.equal(guest, 'Guest');
       }
     };
+    assert.equal(await evaluate(`document.querySelector('[data-i18n="index.platforms_title"]')`), null);
+    assert.equal(await evaluate(`document.querySelector('.shops-card .shops-logo').getAttribute('src')`), '/assets/logos/cave-shops-v2.png');
     // The theme control is a menu: open it and pick one.
     const pickTheme = async (name) => {
       await evaluate(`document.getElementById('theme-toggle').click();`);
@@ -142,6 +144,9 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         assert.equal(powered.name, language === 'ar' ? 'كهف' : 'Cave');
         assert.equal(powered.href, 'https://www.cave.technology/');
         assert.equal(powered.mark, '/assets/Cave-Logo.png');
+        // The nav tab is singular in English; the footer is pinned to the bottom of a short page.
+        if (language === 'en') assert.equal(await evaluate(`document.querySelector('nav a[data-i18n="nav.downloads"]').textContent`), 'Download');
+        assert.ok(await evaluate(`Math.abs(document.querySelector('.site-footer').getBoundingClientRect().bottom + scrollY - document.documentElement.scrollHeight) < 2`), 'Footer is not at the end of the page');
         // The link preview is the Cave POS picture, not the Cave mark.
         assert.deepEqual(await evaluate(`['meta[property="og:image"]', 'meta[name="twitter:image"]'].map(q => document.querySelector(q).content)`), ['https://pos.cave.technology/assets/og-cave-pos.png', 'https://pos.cave.technology/assets/og-cave-pos.png']);
         assert.equal(await evaluate(`fetch('/assets/og-cave-pos.png').then(r => r.status)`), 200);

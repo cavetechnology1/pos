@@ -5,7 +5,7 @@
   const T = {
     en: {
       /* nav */
-      'nav.downloads': 'Downloads',
+      'nav.downloads': 'Download',
       'nav.support': 'Support',
       'nav.privacy': 'Privacy',
       'nav.terms': 'Terms',
