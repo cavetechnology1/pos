@@ -573,6 +573,7 @@ const translationsAr = <String, String>{
   'setupRecoveryKeySaved': 'لقد حفظته',
   'loginError': 'اسم المستخدم أو كلمة المرور غير صحيحة',
   'brandShort': 'كهف',
+  'poweredBy': 'مدعوم من',
   'brandDisplay': 'كهف',
   'role': 'الدور',
   'owner': 'مالك',

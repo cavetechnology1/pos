@@ -573,6 +573,7 @@ const translationsEn = <String, String>{
   'setupRecoveryKeySaved': 'I saved it',
   'loginError': 'Invalid username or password',
   'brandShort': 'Cave',
+  'poweredBy': 'Powered by',
   'brandDisplay': 'Cave | كهف',
   'role': 'Role',
   'owner': 'Owner',

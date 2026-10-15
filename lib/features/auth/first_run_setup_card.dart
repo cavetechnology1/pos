@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/shared/powered_by_cave.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
@@ -148,6 +149,8 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              const PoweredByCave(),
               const SizedBox(height: 12),
               Text(
                 t.tr('setupWelcomeTitle'),

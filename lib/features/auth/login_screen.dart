@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/features/shared/powered_by_cave.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -548,11 +549,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   color: CaveTokens.title(Theme.of(context).brightness),
                                 ),
                               ),
-                              Text(
-                                t.tr('brandShort'),
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(color: cs.primary),
-                              ),
+                              const PoweredByCave(),
                               const SizedBox(height: 24),
                               if (_employees.length > 1) ...[
                                 Text(t.tr('localSelectUser')),

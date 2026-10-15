@@ -13,6 +13,7 @@
       /* brand */
       'brand.name': 'Cave POS',
       'brand.cave': 'Cave',
+      'brand.poweredBy': 'Powered by',
 
       /* footer */
       'footer.rights': 'Cave. All rights reserved.',
@@ -155,6 +156,7 @@
       /* brand */
       'brand.name': 'نقطة مبيع كهف',
       'brand.cave': 'كهف',
+      'brand.poweredBy': 'مدعوم من',
 
       /* footer */
       'footer.rights': 'كهف. جميع الحقوق محفوظة.',

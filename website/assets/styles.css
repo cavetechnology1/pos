@@ -163,6 +163,8 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .footer-id { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
 .footer-logo { width: 32px; height: 32px; object-fit: contain; }
 .footer-name { font-weight: 700; color: var(--heading); font-size: .95rem; }
+.powered-by { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--muted); }
+.powered-by img { width: 16px; height: 16px; object-fit: contain; }
 .footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .footer-links a { text-decoration: none; color: var(--muted); font-size: .8rem; }
 .prose { max-width: 82ch; }
