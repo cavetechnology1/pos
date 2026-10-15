@@ -24,6 +24,7 @@ import 'widgets/security_tab.dart';
 import 'package:cave_pos/features/shared/premium_feature.dart';
 import 'widgets/receipt_customization_tab.dart';
 import 'widgets/shop_page.dart';
+import 'package:cave_pos/features/customer_display/ui/customer_display_settings_page.dart';
 
 /// Ids other screens can pass as the route argument to open a specific page
 /// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
@@ -45,6 +46,7 @@ abstract final class SettingsPages {
   static const users = 'users';
   static const receipt = 'receipt';
   static const hardware = 'hardware';
+  static const customerDisplay = 'customerDisplay';
   static const language = 'language';
   static const appearance = 'appearance';
   static const fonts = 'fonts';
@@ -145,6 +147,16 @@ final _groups = <_GroupDef>[
       'hardwareSetup',
       Icons.print_outlined,
       () => const HardwareTab(),
+      Permission.manageShopSettings,
+    ),
+    _PageDef(
+      SettingsPages.customerDisplay,
+      'customerDisplay',
+      Icons.desktop_windows_outlined,
+      () => const PremiumFeature(
+        feature: 'CUSTOMER_DISPLAY',
+        child: CustomerDisplaySettingsPage(),
+      ),
       Permission.manageShopSettings,
     ),
   ]),

@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/services/review_link.dart';
+import 'package:cave_pos/features/customer_display/customer_display_flow.dart';
+import 'package:cave_pos/features/customer_display/customer_display_providers.dart';
+import 'package:cave_pos/features/customer_display/display_models.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -1082,6 +1086,98 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         );
   }
 
+  // ---- Customer display: what the customer sees on the second screen.
+
+  List<CartItem> _cdPrevCart = const [];
+  int? _cdChanged;
+
+  bool get _cdOn {
+    if (!ref.read(customerDisplayAvailableProvider)) return false;
+    final settings = ref.read(customerDisplaySettingsProvider);
+    return settings.enabled || settings.tabletEnabled;
+  }
+
+  DisplaySnapshotBuilder _cdBuilder(String Function(double) money) =>
+      DisplaySnapshotBuilder(
+        money: money,
+        showCustomerName:
+            ref.read(customerDisplaySettingsProvider).showCustomerName,
+      );
+
+  String? _cdCustomerName() {
+    final id = _selectedCustomerId;
+    if (id == null) return null;
+    return (ref.read(customerListProvider).valueOrNull ??
+            const <CustomerEntity>[])
+        .where((c) => c.id == id)
+        .firstOrNull
+        ?.name;
+  }
+
+  static bool _sameCart(List<CartItem> a, List<CartItem> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].product.id != b[i].product.id ||
+          a[i].qty != b[i].qty ||
+          a[i].unitPrice != b[i].unitPrice ||
+          a[i].discount != b[i].discount ||
+          a[i].note != b[i].note) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  DisplaySnapshot _cdBill({
+    required List<CartItem> cart,
+    required double subtotal,
+    required double serviceCharge,
+    required double total,
+    required String Function(double) money,
+  }) => _cdBuilder(money).selling(
+    cart: cart,
+    subtotal: subtotal,
+    discount: _discountAmount,
+    tax: _taxAmount,
+    serviceCharge: serviceCharge,
+    total: total,
+    changed: _cdChanged,
+    customerName: _cdCustomerName(),
+  );
+
+  /// Called on every rebuild of the till: tells the display about the bill.
+  void _publishToCustomerDisplay({
+    required List<CartItem> cart,
+    required double subtotal,
+    required double serviceCharge,
+    required double total,
+    required String Function(double) money,
+  }) {
+    if (!_cdOn) return;
+    if (!_sameCart(_cdPrevCart, cart)) {
+      _cdChanged = DisplaySnapshotBuilder.changedIndex(_cdPrevCart, cart);
+      _cdPrevCart = cart;
+    }
+    final bill = _cdBill(
+      cart: cart,
+      subtotal: subtotal,
+      serviceCharge: serviceCharge,
+      total: total,
+      money: money,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(customerDisplayFlowProvider).selling(bill);
+    });
+  }
+
+  static DisplayPayment _cdPayment(String method) => switch (method) {
+    'card' => DisplayPayment.card,
+    'whish' => DisplayPayment.whish,
+    'due' => DisplayPayment.due,
+    'mixed' => DisplayPayment.mixed,
+    _ => DisplayPayment.cash,
+  };
+
   Future<void> _checkout() async {
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -1136,6 +1232,67 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     double paidAmount = total;
     if (_paymentMethod == 'due') paidAmount = 0;
 
+    // The customer screen: what they are paying, until the sale is done or
+    // cancelled.
+    String payMoney(double amount) => displayMoney(
+      amount: amount,
+      baseCode: baseCurrency,
+      displayCode: paymentCurrency,
+      currencies: currencies,
+    );
+    String lineMoney(MoneyLine l) => formatMoney(
+      l.amount,
+      currencyByCode(activeCurrencies, l.currencyCode),
+      code: l.currencyCode,
+    );
+    String joinLines(List<MoneyLine> lines) =>
+        lines.where((l) => l.amount > 0).map(lineMoney).join(' + ');
+    final displayFlow = _cdOn ? ref.read(customerDisplayFlowProvider) : null;
+    final displayBuilder = displayFlow == null ? null : _cdBuilder(payMoney);
+    final displayBill =
+        displayFlow == null
+            ? null
+            : _cdBuilder(payMoney).selling(
+              cart: cart,
+              subtotal: subtotal,
+              discount: _discountAmount,
+              tax: _taxAmount,
+              serviceCharge: serviceCharge,
+              total: total,
+              customerName: _cdCustomerName(),
+            );
+    final displayWhish =
+        displayFlow != null && _paymentMethod == 'whish'
+            ? await ref.read(whishSettingsProvider.future)
+            : null;
+    if (!mounted) return;
+    DisplaySnapshot paying({String? tendered, String? change}) =>
+        displayBuilder!.paying(
+          displayBill!,
+          payment: _cdPayment(_paymentMethod),
+          totalText: payMoney(total),
+          tenderedText: tendered,
+          changeText: change,
+          whishQrPath:
+              displayWhish != null && displayWhish.hasQrFile
+                  ? displayWhish.qrLocalPath
+                  : null,
+          whishPhone:
+              displayWhish != null && displayWhish.phone.trim().isNotEmpty
+                  ? displayWhish.phone.trim()
+                  : null,
+          customerName: _cdCustomerName(),
+        );
+    void backToBill() {
+      if (displayFlow != null && displayBill != null) {
+        displayFlow.cancelPaying(displayBill);
+      }
+    }
+
+    if (displayFlow != null && _paymentMethod != 'due') {
+      displayFlow.paying(paying());
+    }
+
     List<MoneyLine> tenderLines = const [];
     List<MoneyLine> changeLines = const [];
     String effectivePaymentMethod = _paymentMethod;
@@ -1149,8 +1306,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         baseCurrency: baseCurrency,
         defaultCurrency: paymentCurrency,
         currencies: activeCurrencies,
+        onPreview:
+            displayFlow == null
+                ? null
+                : (tenders, change) => displayFlow.paying(
+                  paying(
+                    tendered: joinLines(tenders),
+                    change: joinLines(change),
+                  ),
+                ),
       );
-      if (tenderResult == null) return;
+      if (tenderResult == null) {
+        backToBill();
+        return;
+      }
       if (!mounted) return;
       paidAmount = tenderResult.paidAmountInBase;
       tenderLines = tenderResult.tenders;
@@ -1173,7 +1342,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           currencies: currencies,
         ),
       );
-      if (!received || !mounted) return;
+      if (!received || !mounted) {
+        backToBill();
+        return;
+      }
       paidAmount = total;
     } else {
       // card - the existing single-amount confirmation (no change concept).
@@ -1233,7 +1405,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           );
         },
       );
-      if (result == null) return;
+      if (result == null) {
+        backToBill();
+        return;
+      }
       paidAmount = result;
     }
 
@@ -1272,6 +1447,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
           );
     } on ArgumentError {
+      backToBill();
       if (mounted) {
         CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       }
@@ -1308,6 +1484,31 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (!mounted) return;
 
     ref.read(cartProvider.notifier).clear();
+    if (displayFlow != null) {
+      // Thank the customer: the change, the receipt number, loyalty points and,
+      // when the sale will reach the cloud, a QR code to rate the visit.
+      String? points;
+      final required = _loyalty.stampsRequired;
+      if (cardAfter != null && _loyalty.enabled && required > 0) {
+        points = '${cardAfter.stamps % required}/$required';
+      }
+      String? review;
+      if (ref.read(cloudSyncEnabledProvider).valueOrNull == true) {
+        review = await ReviewLink.linkForSale(
+          sale.id,
+          sale.createdAt,
+          savedId: sale.cloudId,
+        );
+      }
+      displayFlow.thanks(
+        displayBuilder!.thanks(
+          changeText: changeLines.isEmpty ? null : joinLines(changeLines),
+          receiptNumber: sale.receiptNumber,
+          pointsText: points,
+          reviewUrl: review,
+        ),
+      );
+    }
     final rest = _splitRest;
     if (widget.table != null && rest != null && rest.isNotEmpty) {
       // Part of the bill is paid: the rest stays on the table.
@@ -1652,6 +1853,20 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             )
             ? selectedDisplayCurrency
             : baseCurrency;
+
+    _publishToCustomerDisplay(
+      cart: cart,
+      subtotal: subtotal,
+      serviceCharge: serviceCharge,
+      total: total,
+      money:
+          (amount) => displayMoney(
+            amount: amount,
+            baseCode: baseCurrency,
+            displayCode: effectiveDisplayCurrency,
+            currencies: currencies,
+          ),
+    );
 
     return AppShell(
       currentRoute: Routes.pos,

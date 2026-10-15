@@ -265,3 +265,11 @@ main { flex: 1 0 auto; }
 .shops-logo { width: 96px; height: auto; flex-shrink: 0; object-fit: contain; }
 .shops-card h2 { margin-bottom: .75rem; }
 @media(max-width:760px) { .shops-card { flex-direction: column; align-items: flex-start; gap: 1rem; } }
+
+/* Customer display: copy beside a large screenshot. */
+.display-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2.5rem; align-items: center; }
+.display-copy .lead { margin-bottom: 1rem; }
+.checks { list-style: none; margin: 0 0 1.5rem; padding: 0; }
+.checks li { position: relative; margin-block: .6rem; padding-inline-start: 1.6rem; color: var(--muted); }
+.checks li::before { content: '\2713'; position: absolute; inset-inline-start: 0; color: var(--brand); font-weight: 700; }
+@media(max-width:900px) { .display-split { grid-template-columns: 1fr; } }

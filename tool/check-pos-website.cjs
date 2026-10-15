@@ -97,6 +97,9 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       }
     };
     assert.equal(await evaluate(`document.querySelector('[data-i18n="index.platforms_title"]')`), null);
+    // The customer display has its own section, with its screenshot in the gallery's naming.
+    assert.equal(await evaluate(`!!document.querySelector('#customer-display [data-screenshot="display"]')`), true);
+    assert.ok(await evaluate(`document.querySelector('#customer-display h2').textContent.trim().length > 5`));
     assert.equal(await evaluate(`document.querySelector('.shops-card .shops-logo').getAttribute('src')`), '/assets/logos/cave-shops-v2.png');
     // The theme control is a menu: open it and pick one.
     const pickTheme = async (name) => {
@@ -113,7 +116,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await navigate('/'); await check(language, theme, width);
       await evaluate(`document.getElementById('screenshots').scrollIntoView();`);
       const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, src: img.src}))))`);
-      assert.equal(images.length, 3);
+      assert.equal(images.length, 4); // the three gallery screens and the customer display
       for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(image.src.endsWith('-' + language + '-' + theme + '.webp'), image.src); }
       await evaluate(`document.querySelector('.screenshot-open').click();`);
       assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), true);

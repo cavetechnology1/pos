@@ -26,6 +26,7 @@ Future<CashTenderResult?> showCashTenderDialog({
   required String baseCurrency,
   required String defaultCurrency,
   required List<CurrencyEntity> currencies,
+  void Function(List<MoneyLine> tenders, List<MoneyLine> change)? onPreview,
 }) {
   return showDialog<CashTenderResult>(
     context: context,
@@ -35,6 +36,7 @@ Future<CashTenderResult?> showCashTenderDialog({
           baseCurrency: baseCurrency,
           defaultCurrency: defaultCurrency,
           currencies: currencies,
+          onPreview: onPreview,
         ),
   );
 }
@@ -61,12 +63,18 @@ class _CashTenderDialog extends StatefulWidget {
     required this.baseCurrency,
     required this.defaultCurrency,
     required this.currencies,
+    this.onPreview,
   });
 
   final double totalInBase;
   final String baseCurrency;
   final String defaultCurrency;
   final List<CurrencyEntity> currencies;
+
+  /// Told what is being tendered and the change, as the cashier types (the
+  /// customer display shows it).
+  final void Function(List<MoneyLine> tenders, List<MoneyLine> change)?
+  onPreview;
 
   @override
   State<_CashTenderDialog> createState() => _CashTenderDialogState();
@@ -215,6 +223,12 @@ class _CashTenderDialogState extends State<_CashTenderDialog> {
     // empty, or the change Text below would call .first on nothing.
     final changeLines = _changeLines(calc.totalChangeInBase);
     final showChange = changeLines.isNotEmpty;
+    if (widget.onPreview != null) {
+      final tenders = _tenderLines;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onPreview!(tenders, changeLines);
+      });
+    }
 
     return AlertDialog(
       title: Text(t.tr('completeOrder')),

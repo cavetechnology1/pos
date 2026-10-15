@@ -712,6 +712,41 @@
     ]
   },
   {
+    "slug": "customer-display",
+    "category": "desktop-pos",
+    "order": 25,
+    "title": "Cave POS: show the sale to your customer",
+    "titleAr": "نقطة مبيع كهف: اعرض البيع لعميلك",
+    "summary": "Put a second screen in front of your customer: the items as you scan them, the total, the change and a thank-you. On a second monitor or on a tablet.",
+    "summaryAr": "ضع شاشة ثانية أمام عميلك: المشتريات أثناء مسحها والإجمالي والباقي ورسالة شكر. على شاشة ثانية أو على جهاز لوحي.",
+    "steps": [
+      {
+        "text": "Customer display is an add-on included in the POS, Pro and Multi-branch plans. Open Settings, Receipts and devices, then Customer display.",
+        "textAr": "شاشة العميل إضافة مشمولة في باقات «نقطة البيع» و«احترافية» و«متعدد الفروع». افتح الإعدادات ثم الإيصالات والأجهزة ثم شاشة العميل."
+      },
+      {
+        "text": "On a second monitor: connect it to the computer, switch on \"Show on a second monitor\" and pick the monitor (or leave it on automatic). The customer screen opens full screen on it and never takes the keyboard from you. Unplug the monitor and it closes; plug it back and it returns by itself.",
+        "textAr": "على شاشة ثانية: صِلْها بالكمبيوتر وفعّل «العرض على شاشة ثانية» واختر الشاشة (أو اتركها تلقائية). تُفتح شاشة العميل بملء الشاشة ولا تأخذ لوحة المفاتيح منك. إذا فصلت الشاشة تُغلق، وإذا أعدت وصلها تعود تلقائياً."
+      },
+      {
+        "text": "With only one monitor, tap \"Preview in a window\" or \"Show a sample sale\" to see what your customer will see.",
+        "textAr": "إذا كانت لديك شاشة واحدة فقط، اضغط «معاينة في نافذة» أو «عرض عملية بيع تجريبية» لترى ما سيراه عميلك."
+      },
+      {
+        "text": "What the customer sees: the items with their pictures, quantities and prices, the subtotal, discount, tax and total; then, while they pay, the amount due, the cash received and the change, or your Whish code; then a thank-you with the receipt number and a code to rate the visit. Costs, stock, other customers and staff are never shown.",
+        "textAr": "ما يراه العميل: المشتريات بصورها وكمياتها وأسعارها والمجموع الفرعي والخصم والضريبة والإجمالي، ثم أثناء الدفع المبلغ المطلوب والمبلغ المدفوع نقداً والباقي أو رمز ويش الخاص بك، ثم رسالة شكر مع رقم الإيصال ورمز لتقييم الزيارة. لا تُعرض التكلفة ولا المخزون ولا عملاء آخرون ولا الموظفون أبداً."
+      },
+      {
+        "text": "Make it yours: choose English or Arabic, light, dark or black, a welcome message in both languages, up to 8 pictures that play behind your logo when nothing is being sold, and a QR code of your shop page.",
+        "textAr": "اجعلها لك: اختر الإنجليزية أو العربية، والمظهر الفاتح أو الداكن أو الأسود، ورسالة ترحيب باللغتين، وحتى 8 صور تُعرض خلف شعارك عند عدم وجود بيع، ورمز QR لصفحة متجرك."
+      },
+      {
+        "text": "On a tablet or phone: switch on \"Show on a tablet or phone\". Open the address shown (or scan its code) on the tablet, on the same Wi-Fi, and type the code. Change the code to disconnect it. If Windows asks, allow Cave POS on private networks.",
+        "textAr": "على جهاز لوحي أو هاتف: فعّل «العرض على جهاز لوحي أو هاتف». افتح العنوان المعروض (أو امسح رمزه) على الجهاز اللوحي على نفس شبكة الواي فاي وأدخل الرمز. غيّر الرمز لفصله. إذا سأل ويندوز، اسمح لنقطة مبيع كهف على الشبكات الخاصة."
+      }
+    ]
+  },
+  {
     "slug": "customer-reviews",
     "category": "online-shop",
     "order": 25,

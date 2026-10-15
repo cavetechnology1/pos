@@ -43,6 +43,8 @@ class PremiumFeature extends ConsumerWidget {
                   t.tr(
                     feature == 'TABLE_ORDERING'
                         ? 'premiumRestaurantBody'
+                        : feature == 'CUSTOMER_DISPLAY'
+                        ? 'premiumCustomerDisplayBody'
                         : feature == 'THEME_COLORS'
                         ? 'shopThemeColorNeedsPlan'
                         : 'premiumCloudBody',

@@ -19,11 +19,29 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/services/license_maintenance.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:cave_pos/features/customer_display/customer_display_window_app.dart';
 import 'package:cave_pos/core/services/print_station.dart';
 import 'package:cave_pos/core/services/platform_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // The customer display is a second window with its own engine that runs this
+  // same main(): it draws what the till sends and nothing else (no database,
+  // no cloud, no login), so it is started before any of that.
+  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    try {
+      final window = await WindowController.fromCurrentEngine();
+      final display = CustomerDisplayWindowArgs.tryParse(window.arguments);
+      if (display != null) {
+        await runCustomerDisplayWindow(display);
+        return;
+      }
+    } catch (_) {
+      // The main window has no window arguments; carry on as the till.
+    }
+  }
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();

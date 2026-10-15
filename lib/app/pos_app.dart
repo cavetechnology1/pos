@@ -6,6 +6,7 @@ import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/features/customer_display/customer_display_providers.dart';
 
 class PosApp extends ConsumerWidget {
   const PosApp({super.key});
@@ -52,11 +53,13 @@ class PosApp extends ConsumerWidget {
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
         return CloseBackupGuard(
-          child: MediaQuery(
-            data: mediaQuery.copyWith(
-              textScaler: TextScaler.linear(textScale),
+          child: CustomerDisplayLifecycle(
+            child: MediaQuery(
+              data: mediaQuery.copyWith(
+                textScaler: TextScaler.linear(textScale),
+              ),
+              child: child ?? const SizedBox.shrink(),
             ),
-            child: child ?? const SizedBox.shrink(),
           ),
         );
       },
