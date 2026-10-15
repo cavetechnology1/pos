@@ -199,7 +199,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
 
     if (path == null || path.isEmpty) {
       return Image.asset(
-        'assets/images/cave_logo.png',
+        'assets/images/cave_pos_logo.png',
         width: size,
         height: size,
         fit: BoxFit.contain,
@@ -210,7 +210,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     }
     if (!canReadFile(path)) {
       return Image.asset(
-        'assets/images/cave_logo.png',
+        'assets/images/cave_pos_logo.png',
         width: size,
         height: size,
         fit: BoxFit.contain,
@@ -223,7 +223,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
       fit: BoxFit.contain,
       errorBuilder:
           (_, __, ___) => Image.asset(
-            'assets/images/cave_logo.png',
+            'assets/images/cave_pos_logo.png',
             width: size,
             height: size,
             fit: BoxFit.contain,
@@ -409,7 +409,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _logoWidget('assets/images/cave_logo.png', size: 28),
+                        _logoWidget('assets/images/cave_pos_logo.png', size: 28),
                         if (isExtended) ...[
                           const SizedBox(width: 8),
                           Flexible(
