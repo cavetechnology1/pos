@@ -15,6 +15,7 @@ import 'package:cave_pos/features/settings/widgets/subscription_page.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
+import 'package:cave_pos/core/models/addon.dart';
 
 LicenseStatus _status(LicensePayload? license) => evaluateLicense(
   license,
@@ -37,6 +38,21 @@ final _license = LicensePayload(
   expiresAt: DateTime(2027, 1, 1),
   issuedAt: DateTime(2026, 9, 1),
 );
+
+class _FakeAddonsApi implements AddonsApi {
+  @override
+  Future<List<AddonOption>> catalog() async => const [
+    AddonOption(id: 'funnel', name: 'Sales funnel', features: ['SALES_FUNNEL'], price: 3),
+    AddonOption(id: 'team', name: 'Team seats', kind: 'quantity', allowanceKey: 'staffSeats', allowanceAmount: 1, maxUnits: 20, price: 2),
+  ];
+  @override
+  Future<AddonOrderResult> order({required String shopId, required List<Map<String, dynamic>> items, required String cycle, required String method, String? discountCodeId}) async =>
+      const AddonOrderResult(status: 'pending');
+  @override
+  Future<String> verify(String externalId) async => 'pending';
+  @override
+  Future<({DiscountCode? code, String? error})> discount(String text) async => (code: null, error: null);
+}
 
 class _FakeCloud extends CloudSyncService {
   final activationCalls = <({String? code, String? request})>[];
@@ -76,6 +92,8 @@ class _FakeCloud extends CloudSyncService {
       billingCycle: 'monthly',
       tier: 'epic',
       features: ['DESKTOP_POS'],
+      imageUrl: 'https://shops.cave.technology/images/plans/pro.webp',
+      includedAddons: [IncludedAddonRef('funnel', 1), IncludedAddonRef('team', 3), IncludedAddonRef('gone', 1)],
     ),
   ];
 }
@@ -90,6 +108,7 @@ Widget _host({
 }) {
   return ProviderScope(
     overrides: [
+      addonsApiProvider.overrideWithValue(_FakeAddonsApi()),
       cloudSyncLinkedEmailProvider.overrideWith((_) async => email),
       cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
@@ -270,6 +289,22 @@ void main() {
     expect(find.text('Print'), findsOneWidget);
     // Payments are named after their plan.
     expect(find.text('POS Pro'), findsWidgets);
+  });
+
+  testWidgets('the plan picker shows a plan\'s artwork and the add-ons it is made of', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1800));
+    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renew or change plan'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-art-p1')), findsOneWidget);
+    expect(find.byKey(const Key('included-p1')), findsOneWidget);
+    expect(find.textContaining('2 add-ons included'), findsOneWidget); // the add-on that is gone is skipped
+    await tester.tap(find.byKey(const Key('included-p1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sales funnel'), findsOneWidget);
+    expect(find.textContaining('Team seats × 3'), findsOneWidget);
+    expect(find.textContaining('Worth'), findsOneWidget);
   });
 
   testWidgets('the plan picker says whether a plan includes this app', (

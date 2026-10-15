@@ -172,7 +172,15 @@ class ShopPlanOption {
     this.customerLimit,
     this.isTrial = false,
     this.allowancePlan = const {},
+    this.imageUrl,
+    this.includedAddons = const [],
   });
+
+  /// Optional artwork for the plan (an absolute https address).
+  final String? imageUrl;
+
+  /// The add-ons the plan is made of.
+  final List<IncludedAddonRef> includedAddons;
 
   /// A one-time free trial (each shop can use it once).
   final bool isTrial;
@@ -1502,6 +1510,8 @@ class CloudSyncService {
           productLimit: _limitOrNull(_getInt(limitsFields['products'])),
           customerLimit: _limitOrNull(_getInt(limitsFields['customers'])),
           isTrial: _getBool(fields['isTrial']) ?? false,
+          imageUrl: httpsArtwork(_getString(fields['imageUrl'])),
+          includedAddons: parseIncludedAddons(decodeFirestoreFields(fields)['includedAddons']),
         ),
       );
     }

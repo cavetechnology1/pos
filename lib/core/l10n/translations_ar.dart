@@ -1872,4 +1872,8 @@ const translationsAr = <String, String>{
   'addonsErrREQUIRES': 'تحتاج هذه الإضافة إلى {feature} في خطتك أولاً.',
   'addonsErrDISCOUNT': 'رمز الخصم لم يعد صالحاً.',
   'addonsErrGeneric': 'تعذّر إتمام الطلب. حاول مرة أخرى.',
+  'planIncluded': 'ما تشمله',
+  'planIncludedCount': '{count} إضافات مشمولة',
+  'planWorth': 'قيمتها {amount} لو اشتُريت منفردة',
+  'planUnitsOf': '× {count}',
 };

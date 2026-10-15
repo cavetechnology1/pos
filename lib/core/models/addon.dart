@@ -246,3 +246,46 @@ AddonBlock? addonBlocker(
   if (RegExp('discount code', caseSensitive: false).hasMatch(text)) return (code: 'DISCOUNT', feature: null);
   return (code: null, feature: null);
 }
+
+/// One add-on a plan is made of.
+class IncludedAddonRef {
+  const IncludedAddonRef(this.addonId, this.units);
+  final String addonId;
+  final int units;
+}
+
+// ── Plans made of add-ons ──────────────────────────────────────────────
+
+/// An artwork address, only when it is an absolute https URL without login details.
+String? httpsArtwork(String? value) {
+  final uri = Uri.tryParse((value ?? '').trim());
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty ? uri.toString() : null;
+}
+
+/// A plan's `includedAddons` as saved ([{addonId, units}]); malformed entries are skipped.
+List<IncludedAddonRef> parseIncludedAddons(dynamic value) => [
+  for (final raw in (value is List ? value : const []))
+    if (raw is Map && raw['addonId'] is String)
+      IncludedAddonRef(raw['addonId'] as String, ((raw['units'] as num?)?.toInt() ?? 1).clamp(1, 1000)),
+];
+
+/// One line of "What's included".
+class IncludedLine {
+  const IncludedLine(this.addon, this.units);
+  final AddonOption addon;
+  final int units;
+  num worth(String cycle) => unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units);
+}
+
+/// The add-ons a plan is made of, in the plan's order; ones no longer on sale are skipped.
+List<IncludedLine> includedLines(List<IncludedAddonRef> included, Map<String, AddonOption> catalog) => [
+  for (final i in included)
+    if (catalog[i.addonId] != null) IncludedLine(catalog[i.addonId]!, i.units),
+];
+
+/// What the included add-ons cost separately for a billing cycle.
+num includedWorth(List<IncludedAddonRef> included, Map<String, AddonOption> catalog, String billingCycle) {
+  final cycle = billingCycle == 'yearly' ? 'yearly' : 'monthly';
+  final total = includedLines(included, catalog).fold<num>(0, (sum, l) => sum + l.worth(cycle));
+  return (total * 100).round() / 100;
+}

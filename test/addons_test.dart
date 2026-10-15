@@ -122,6 +122,35 @@ void main() {
     });
   });
 
+  group('a plan made of add-ons', () {
+    final catalogMap = {'funnel': funnel, 'branches': branches};
+
+    test('keeps only an absolute https artwork address', () {
+      expect(httpsArtwork('https://shops.cave.technology/images/plans/shop.webp'), 'https://shops.cave.technology/images/plans/shop.webp');
+      for (final bad in ['http://x.com/a.webp', '/images/a.webp', 'javascript:alert(1)', 'https://u:p@x.com/a.webp', '', null]) {
+        expect(httpsArtwork(bad), isNull, reason: '$bad');
+      }
+    });
+
+    test('reads the included add-ons and skips malformed entries', () {
+      final list = parseIncludedAddons([
+        {'addonId': 'funnel', 'units': 1},
+        {'addonId': 'branches', 'units': 3},
+        {'units': 2},
+        'x',
+      ]);
+      expect(list.map((i) => (i.addonId, i.units)), [('funnel', 1), ('branches', 3)]);
+      expect(parseIncludedAddons(null), isEmpty);
+    });
+
+    test('lists what is on sale and adds up what it is worth', () {
+      final included = [const IncludedAddonRef('funnel', 1), const IncludedAddonRef('branches', 3), const IncludedAddonRef('gone', 1)];
+      expect(includedLines(included, catalogMap).map((l) => l.addon.id), ['funnel', 'branches']);
+      expect(includedWorth(included, catalogMap, 'monthly'), 15); // 3 + 3 x 4
+      expect(includedWorth(included, catalogMap, 'yearly'), 138); // 30 + 3 x 36
+    });
+  });
+
   test('the catalog document becomes an add-on', () {
     final a = AddonOption.fromMap('branches', {
       'name': 'Extra branches', 'nameAr': 'فروع', 'kind': 'quantity', 'category': 'capacity',
@@ -149,7 +178,11 @@ void main() {
         reason: key,
       );
     }
-    for (final code in ['INVALID_ORDER', 'MAX_UNITS', 'ALREADY_ACTIVE', 'ALREADY_INCLUDED', 'REQUIRES', 'DISCOUNT', 'PENDING_PAYMENT', 'PLAN_REQUIRED']) {
+    for (final key in ['planIncluded', 'planIncludedCount', 'planWorth', 'planUnitsOf']) {
+    expect(translationsEn[key], isNotNull, reason: key);
+    expect(translationsAr[key], isNotNull, reason: key);
+  }
+  for (final code in ['INVALID_ORDER', 'MAX_UNITS', 'ALREADY_ACTIVE', 'ALREADY_INCLUDED', 'REQUIRES', 'DISCOUNT', 'PENDING_PAYMENT', 'PLAN_REQUIRED']) {
       expect(translationsEn['addonsErr$code'], isNotNull, reason: code);
     }
   });

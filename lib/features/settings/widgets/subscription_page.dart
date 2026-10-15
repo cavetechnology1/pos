@@ -20,6 +20,7 @@ import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'addons_section.dart';
+import 'package:cave_pos/core/models/addon.dart';
 import 'cloud_sync_page.dart';
 import 'payment_help_card.dart';
 import 'settings_shared.dart';
@@ -586,12 +587,17 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   String _method = 'whish';
   bool _busy = false;
   String? _externalId;
+  Map<String, AddonOption> _catalog = {};
   String? _error;
   Timer? _poll;
 
   @override
   void initState() {
     super.initState();
+    // The add-on catalog, to list what each plan is made of (the picker works without it).
+    ref.read(addonsApiProvider).catalog().then((list) {
+      if (mounted) setState(() => _catalog = {for (final a in list) a.id: a});
+    }).catchError((_) {});
     final code = widget.initialCode;
     if (code != null && code.isNotEmpty) {
       _codeCtrl.text = code;
@@ -771,7 +777,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
             ? t.tr(p.isTrial ? 'subFreeTrial' : 'subFree')
             : '${formatMoney(p.price, null, code: p.currency)} / '
                 '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}';
-    return RadioListTile<String>(
+    final tile = RadioListTile<String>(
       value: p.id,
       contentPadding: EdgeInsets.zero,
       title: Row(
@@ -789,6 +795,22 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (p.imageUrl != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  p.imageUrl!,
+                  key: Key('plan-art-${p.id}'),
+                  height: 120,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
           if (p.regularPrice != null && !p.isFree)
             Text(
               formatMoney(p.regularPrice!, null, code: p.currency),
@@ -846,6 +868,66 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                 icon: Icons.info_outline,
                 positive: false,
               ),
+        ],
+      ),
+    );
+    // The included add-ons sit under the tile, not inside it: a radio tile cannot hold another control.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        tile,
+        Padding(padding: const EdgeInsetsDirectional.only(start: 56), child: _includedAddons(t, p)),
+      ],
+    );
+  }
+
+  /// "What's included": the add-ons the plan is made of, with their price, collapsed by default.
+  Widget _includedAddons(AppLocalizations t, ShopPlanOption p) {
+    final lines = includedLines(p.includedAddons, _catalog);
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final lang = t.locale.languageCode;
+    final cycle = p.billingCycle == 'yearly' ? 'yearly' : 'monthly';
+    final worth = includedWorth(p.includedAddons, _catalog, p.billingCycle);
+    String fill(String key, Map<String, Object?> values) {
+      var text = t.tr(key);
+      values.forEach((k, v) => text = text.replaceAll('{$k}', '$v'));
+      return text;
+    }
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        key: Key('included-${p.id}'),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        dense: true,
+        title: Text(
+          '${t.tr('planIncluded')} · ${fill('planIncludedCount', {'count': lines.length})}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in lines)
+            Padding(
+              key: Key('included-${p.id}-${line.addon.id}'),
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      line.addon.title(lang) +
+                          (!line.addon.isFeature && line.units > 1 ? ' ${fill('planUnitsOf', {'count': line.units})}' : ''),
+                    ),
+                  ),
+                  Text(formatMoney(line.worth(cycle).toDouble(), null, code: line.addon.currency), style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          if (worth > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(fill('planWorth', {'amount': formatMoney(worth.toDouble(), null, code: p.currency)}), style: Theme.of(context).textTheme.bodySmall),
+            ),
         ],
       ),
     );

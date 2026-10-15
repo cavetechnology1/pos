@@ -1880,4 +1880,8 @@ const translationsEn = <String, String>{
   'addonsErrREQUIRES': 'This add-on needs {feature} on your plan first.',
   'addonsErrDISCOUNT': 'The discount code is no longer valid.',
   'addonsErrGeneric': 'We could not place the order. Please try again.',
+  'planIncluded': 'What\'s included',
+  'planIncludedCount': '{count} add-ons included',
+  'planWorth': 'Worth {amount} bought separately',
+  'planUnitsOf': '× {count}',
 };
