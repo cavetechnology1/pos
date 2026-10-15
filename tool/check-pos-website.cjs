@@ -142,6 +142,9 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         assert.equal(powered.name, language === 'ar' ? 'كهف' : 'Cave');
         assert.equal(powered.href, 'https://www.cave.technology/');
         assert.equal(powered.mark, '/assets/Cave-Logo.png');
+        // The link preview is the Cave POS picture, not the Cave mark.
+        assert.deepEqual(await evaluate(`['meta[property="og:image"]', 'meta[name="twitter:image"]'].map(q => document.querySelector(q).content)`), ['https://pos.cave.technology/assets/og-cave-pos.png', 'https://pos.cave.technology/assets/og-cave-pos.png']);
+        assert.equal(await evaluate(`fetch('/assets/og-cave-pos.png').then(r => r.status)`), 200);
         if (page === '/downloads') {
           // Each platform carries its own mark.
           const marks = await evaluate(`[...document.querySelectorAll('.os-title use')].map(use => use.getAttribute('href'))`);

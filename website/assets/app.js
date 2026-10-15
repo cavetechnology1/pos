@@ -450,8 +450,8 @@
   "index.connected_cta": "استعرض اشتراكات المتجر",
   "index.capacity_caption": "السعة المتاحة لكل إصدار",
   "index.capacity_label": "السعة",
-  "index.starter_title": "المتصل Starter",
-  "index.growth_title": "المتصل Growth",
+  "index.starter_title": "المتصل - البداية",
+  "index.growth_title": "المتصل - النمو",
   "index.products_label": "المنتجات المحلية",
   "index.unlimited": "بلا حدود",
   "index.cloud_products": "المنتجات السحابية",
@@ -481,6 +481,8 @@
 });
 
   Object.assign(T.en, {"index.local_security_title": "A local account for your till"});
+  Object.assign(T.en, {"index.storage_starter": "1 GiB", "index.storage_growth": "5 GiB"});
+  Object.assign(T.ar, {"index.storage_starter": "1 غيغابايت", "index.storage_growth": "5 غيغابايت"});
   Object.assign(T.en, {"index.local_security_body": "Choose Open shop, a local PIN or a local password. Local accounts stay separate from your Cave account. Owners manage sign-in and recovery in Security."});
   Object.assign(T.en, {"index.maintenance_title": "Archive and optimize when needed"});
   Object.assign(T.en, {"index.maintenance_body": "Preview fully paid receipts, save a verified backup and printable PDF/CSV summary, then confirm archival. Debt, stock and lifetime reports stay intact. Archived receipts remain searchable and can return to active history."});
