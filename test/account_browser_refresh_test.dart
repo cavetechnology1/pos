@@ -81,7 +81,7 @@ void main() {
         await tester.pump();
       }
       expect(cloud.reads, greaterThanOrEqualTo(2));
-      expect(find.text('owner@example.test'), findsOneWidget);
+      expect(find.text('owner@example.test'), findsWidgets);
       expect(cloud.reads, greaterThanOrEqualTo(2));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

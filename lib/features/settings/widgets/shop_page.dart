@@ -13,6 +13,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/utils/image_compress.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
+import 'package:cave_pos/features/shared/profile_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'settings_shared.dart';
 import 'shop_section.dart';
@@ -35,6 +36,7 @@ class ShopPage extends ConsumerStatefulWidget {
 class _ShopPageState extends ConsumerState<ShopPage>
     with WidgetsBindingObserver {
   bool _refreshing = false;
+  int _refreshCount = 0;
   @override
   void initState() {
     super.initState();
@@ -64,7 +66,12 @@ class _ShopPageState extends ConsumerState<ShopPage>
       await ref.read(cloudSyncServiceProvider).syncShopProfile();
       ref.invalidate(shopProfileProvider);
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          _refreshCount++;
+        });
+      }
     }
   }
 
@@ -90,9 +97,17 @@ class _ShopPageState extends ConsumerState<ShopPage>
                 kSettingsSectionGap,
                 const LocalWhishPaymentSection(),
               ] else if (!online)
-                _OfflineShopSummary(note: t.tr('shopEditNeedsInternet'))
+                _ShopProfileView(
+                  key: const ValueKey('shop-profile-offline'),
+                  online: false,
+                  note: t.tr('shopEditNeedsInternet'),
+                )
               else ...[
-                _OfflineShopSummary(note: t.tr('onlineShopBrowserBody')),
+                _ShopProfileView(
+                  key: ValueKey('shop-profile-$_refreshCount'),
+                  online: true,
+                  note: t.tr('onlineShopBrowserBody'),
+                ),
                 kSettingsSectionGap,
                 SettingsSectionCard(
                   title: t.tr('onlineShop'),
@@ -461,58 +476,141 @@ class _LocalShopFormState extends ConsumerState<_LocalShopForm> {
   }
 }
 
-// ── Connected but offline ───────────────────────────────────────────────────
+// ── Connected: the shop's profile ──────────────────────────────────────────
 
-class _OfflineShopSummary extends ConsumerWidget {
-  const _OfflineShopSummary({required this.note});
+/// The connected shop as a profile: its logo and names, status chips, and
+/// its contact, business and online details. Reads the shop from the cloud
+/// when online and what this computer saved when not.
+class _ShopProfileView extends ConsumerStatefulWidget {
+  const _ShopProfileView({super.key, required this.note, required this.online});
   final String note;
+  final bool online;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ShopProfileView> createState() => _ShopProfileViewState();
+}
+
+class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
+  Map<String, dynamic>? _cloud;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.online) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await ref.read(cloudSyncServiceProvider).fetchShopDocument();
+      if (mounted && r.shop != null) setState(() => _cloud = r.shop);
+    } catch (_) {
+      /* Offline or signed out: the saved copy is shown. */
+    }
+  }
+
+  static String? _text(Object? v) =>
+      v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+  /// A translated field of the cloud shop, in the language asked for first.
+  String? _translated(String field, bool arabic) {
+    final tr = _cloud?['translations'];
+    if (tr is! Map) return null;
+    String? read(String lang) =>
+        _text((tr[lang] is Map) ? (tr[lang] as Map)[field] : null);
+    return arabic ? (read('ar') ?? read('en')) : (read('en') ?? read('ar'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    final arabic = t.locale.languageCode == 'ar';
     final profile = ref.watch(shopProfileProvider).valueOrNull;
-    Widget row(IconData icon, String label, String? value) => ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, size: 20),
-      title: Text(label),
-      subtitle: Text(
-        value == null || value.isEmpty ? '—' : value,
-        textDirection:
-            icon == Icons.phone_outlined || icon == Icons.numbers
-                ? TextDirection.ltr
-                : null,
-        textAlign:
-            icon == Icons.phone_outlined || icon == Icons.numbers
-                ? ltrValueAlign(context)
-                : null,
-      ),
-    );
-    return SettingsSectionCard(
-      icon: Icons.storefront_outlined,
-      title: t.tr('shopDetailsTitle'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsOfflineNote(text: note),
-          const SizedBox(height: 12),
-          if (profile != null) ...[
-            _LogoPicker(
-              image: _imageFor(
-                localPath: profile.logoPath,
-                url: profile.cloudLogoUrl,
+    final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
+    final status = ref.watch(licenseStatusProvider).valueOrNull;
+    final license = status != null && !status.softLocked ? status.license : null;
+    final cloud = _cloud;
+
+    final nameEn = _translated('name', false) ?? profile?.name ?? '';
+    final nameAr = _translated('name', true) ?? profile?.nameAr;
+    final title = arabic && (nameAr ?? '').isNotEmpty ? nameAr! : nameEn;
+    final secondary =
+        arabic
+            ? (nameEn != title ? nameEn : null)
+            : (nameAr != null && nameAr != title ? nameAr : null);
+    final address = _translated('address', arabic) ?? profile?.address;
+    final phone = _text(cloud?['phoneNumber']) ?? profile?.phone;
+    final whatsapp = _text(cloud?['whatsappNumber']);
+    final email = _text(cloud?['email']);
+    final taxId = _text(cloud?['taxId']) ?? profile?.taxId;
+    final area = _text(cloud?['area']);
+    final trackStock = cloud?['stockTrackingEnabled'] ?? profile?.trackStock;
+    final link =
+        shopId == null || shopId.isEmpty
+            ? null
+            : 'https://shops.cave.technology/shops/$shopId';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ProfileHeader(
+          avatar: ProfileAvatar(
+            image: _imageFor(localPath: profile?.logoPath, url: profile?.cloudLogoUrl),
+            initials: initialsOf(title),
+            size: 84,
+            square: true,
+          ),
+          title: title.isEmpty ? '—' : title,
+          secondary: secondary,
+          subtitle: _translated('description', arabic),
+          chips: [
+            CaveBadge(t.tr('shopProfileSubtitleCloud'), kind: CaveToneKind.success),
+            if (license != null && license.planName.isNotEmpty)
+              CaveBadge(license.planName, kind: CaveToneKind.info),
+            if (trackStock != null)
+              CaveBadge(
+                '${t.tr('shopStockTracking')}: ${t.tr(trackStock == true ? 'shopOn' : 'shopOff')}',
+                kind: CaveToneKind.neutral,
               ),
-              onPick: null,
-            ),
-            const SizedBox(height: 8),
-            row(Icons.badge_outlined, t.tr('shopName'), profile.name),
-            row(Icons.badge_outlined, t.tr('shopNameAr'), profile.nameAr),
-            row(Icons.location_on_outlined, t.tr('address'), profile.address),
-            row(Icons.phone_outlined, t.tr('phone'), profile.phone),
-            row(Icons.numbers, t.tr('taxId'), profile.taxId),
           ],
+        ),
+        const SizedBox(height: 8),
+        SettingsOfflineNote(text: widget.note),
+        kSettingsSectionGap,
+        ProfileFacts(
+          icon: Icons.contact_phone_outlined,
+          title: t.tr('shopContactTitle'),
+          copiedLabel: t.tr('shopCopied'),
+          facts: [
+            ProfileFact(Icons.phone_outlined, t.tr('phone'), phone, ltr: true),
+            ProfileFact(Icons.chat_outlined, t.tr('shopWhatsapp'), whatsapp, ltr: true),
+            ProfileFact(Icons.alternate_email, t.tr('shopEmailLabel'), email, ltr: true, copy: true),
+            ProfileFact(Icons.location_on_outlined, t.tr('address'), [address, area].whereType<String>().join(', ')),
+          ],
+        ),
+        kSettingsSectionGap,
+        ProfileFacts(
+          icon: Icons.business_center_outlined,
+          title: t.tr('shopBusinessTitle'),
+          copiedLabel: t.tr('shopCopied'),
+          facts: [
+            ProfileFact(Icons.badge_outlined, t.tr('shopName'), nameEn),
+            ProfileFact(Icons.translate, t.tr('shopNameAr'), nameAr),
+            ProfileFact(Icons.numbers, t.tr('taxId'), taxId, ltr: true),
+            ProfileFact(Icons.attach_money, t.tr('shopBaseCurrency'), profile?.baseCurrency, ltr: true),
+          ],
+        ),
+        if (link != null) ...[
+          kSettingsSectionGap,
+          ProfileFacts(
+            icon: Icons.public,
+            title: t.tr('shopOnlineTitle'),
+            copiedLabel: t.tr('shopCopied'),
+            facts: [
+              ProfileFact(Icons.link, t.tr('shopPageLink'), link, ltr: true, copy: true),
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

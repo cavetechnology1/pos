@@ -47,6 +47,13 @@ class _Cloud extends CloudSyncService {
   }
 
   @override
+  Future<AccountIdentity?> fetchAccountIdentity() async => null;
+
+  @override
+  Future<({Map<String, dynamic>? user, String? error})>
+  fetchAccountDetails() async => (user: null, error: 'offline');
+
+  @override
   Future<({bool success, String? displayName, String? photoUrl, String? error})>
   fetchAccountProfile() async => (
     success: true,
@@ -93,6 +100,12 @@ void main() {
     container = ProviderContainer(
       overrides: [
         cloudSyncServiceProvider.overrideWithValue(cloud),
+        // The page shows the license, whose provider keeps a minute timer.
+        licenseStatusProvider.overrideWith((_) => const Stream.empty()),
+        // The connected-shop card reads the profile: no database timers here.
+        shopProfileProvider.overrideWith(
+          (_) async => const ShopProfile(name: 'Test Shop', baseCurrency: 'USD'),
+        ),
         currentUserProvider.overrideWith(
           (_) => const UserSession(
             id: 1,
@@ -161,7 +174,7 @@ void main() {
       );
       await mount(tester);
       expect(cloud.activations, greaterThan(0));
-      expect(find.text('owner@example.test'), findsOneWidget);
+      expect(find.text('owner@example.test'), findsWidgets);
       expect(find.text('Unlock unlimited local records'), findsNothing);
       expect(
         find.text(

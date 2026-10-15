@@ -178,7 +178,7 @@ void main() {
       find.textContaining('Editing your shop needs the internet'),
       findsOneWidget,
     );
-    expect(find.text('Corner Shop'), findsOneWidget);
+    expect(find.text('Corner Shop'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
   });
 }

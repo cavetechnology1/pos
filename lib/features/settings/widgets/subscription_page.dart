@@ -20,6 +20,7 @@ import 'package:cave_pos/core/services/subscription_invoice.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'addons_section.dart';
+import 'registered_plan_view.dart';
 import 'package:cave_pos/core/models/addon.dart';
 import 'cloud_sync_page.dart';
 import 'payment_help_card.dart';
@@ -239,6 +240,26 @@ String _planTitle(BuildContext context, ShopPlanOption p) {
   return isAr && (p.nameAr?.isNotEmpty ?? false) ? p.nameAr! : p.name;
 }
 
+/// The add-on catalog by id (for pictures and names); empty when it cannot be read.
+final _addonCatalogProvider = FutureProvider<Map<String, AddonOption>>((ref) async {
+  final list = await ref.read(addonsApiProvider).catalog().catchError((_) => <AddonOption>[]);
+  return {for (final a in list) a.id: a};
+});
+
+/// Where plans and add-ons are chosen, paid and renewed.
+Future<void> _openPlanOnWeb(BuildContext context, String shopId, {String page = 'subscription'}) async {
+  final t = AppLocalizations.of(context);
+  try {
+    final opened = await launchUrl(
+      Uri.https('shops.cave.technology', '/s/$shopId/$page'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened) throw StateError('browser');
+  } catch (_) {
+    if (context.mounted) CaveToast.show(context, t.tr('browserOpenFailed'));
+  }
+}
+
 /// The shop's plans by id, for naming payments and invoices.
 final _shopPlansProvider = FutureProvider.family<List<ShopPlanOption>, String>(
   (ref, shopId) => ref.read(cloudSyncServiceProvider).fetchShopPlans(shopId),
@@ -258,18 +279,38 @@ class _ShopPlanSection extends ConsumerStatefulWidget {
 class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
   late Future<ShopSubscription?> _future = _load();
   bool _busy = false;
+  bool _refreshing = false;
+  DateTime? _lastChecked;
 
   Future<ShopSubscription?> _load() =>
       ref.read(cloudSyncServiceProvider).fetchShopSubscription(widget.shopId);
 
   Future<void> _refresh() async {
-    setState(() => _future = _load());
-    await ref.read(cloudSyncServiceProvider).refreshShopLicense();
+    final t = AppLocalizations.of(context);
+    setState(() {
+      _future = _load();
+      _refreshing = true;
+    });
+    var ok = true;
+    try {
+      await ref.read(cloudSyncServiceProvider).refreshShopLicense();
+      await _future;
+    } catch (_) {
+      ok = false;
+    }
     ref.invalidate(posLicenseProvider);
     ref.invalidate(licenseStatusProvider);
     ref.invalidate(cloudSyncPosSyncEnabledProvider);
     ref.invalidate(cloudSyncEnabledProvider);
     ref.invalidate(shopPaymentsProvider);
+    ref.invalidate(_shopPlansProvider(widget.shopId));
+    ref.invalidate(_addonCatalogProvider);
+    if (!mounted) return;
+    setState(() {
+      _refreshing = false;
+      if (ok) _lastChecked = DateTime.now();
+    });
+    _snack(context, t.tr(ok ? 'planRefreshed' : 'planRefreshFailed'), error: !ok);
   }
 
   Future<void> _cancel(ShopPayment p) async {
@@ -324,12 +365,7 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
 
     return _Section(
       icon: Icons.workspace_premium_outlined,
-      title: t.tr('subShopPlanTitle'),
-      trailing: IconButton(
-        tooltip: t.tr('refresh'),
-        icon: const Icon(Icons.refresh),
-        onPressed: _refresh,
-      ),
+      title: t.tr('planRegisteredTitle'),
       child: FutureBuilder<ShopSubscription?>(
         future: _future,
         builder: (context, snap) {
@@ -349,46 +385,26 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
               if (sub == null)
                 Text(t.tr('subNoPlan'))
               else ...[
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      sub.planName,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    SettingsStatusChip(
-                      label: t.tr(sub.isActive ? 'subActive' : 'subInactive'),
-                      icon:
-                          sub.isActive
-                              ? Icons.check_circle_outline
-                              : Icons.error_outline,
-                      positive: sub.isActive,
-                    ),
-                    if (sub.endDate != null)
-                      Text(
-                        t
-                            .tr(sub.isActive ? 'subValidUntil' : 'subEndedOn')
-                            .replaceAll('{date}', formatDate(sub.endDate!)),
-                      ),
-                  ],
+                Builder(
+                  builder: (context) {
+                    final plans = ref.watch(_shopPlansProvider(widget.shopId)).valueOrNull ?? const <ShopPlanOption>[];
+                    final plan = plans.where((p) => p.id == sub.planId).firstOrNull;
+                    final byId = ref.watch(_addonCatalogProvider).valueOrNull ?? const <String, AddonOption>{};
+                    final status = ref.watch(licenseStatusProvider).valueOrNull;
+                    return RegisteredPlanView(
+                      sub: sub,
+                      plan: plan,
+                      catalogById: byId,
+                      refreshing: _refreshing,
+                      lastChecked: _lastChecked,
+                      onRefresh: _refresh,
+                      licenseUntil: status != null && !status.softLocked ? status.license?.expiresAt : null,
+                      onManage: planRegistrationOnWeb ? () => _openPlanOnWeb(context, widget.shopId) : null,
+                    );
+                  },
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final f in sub.features)
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(featureLabel(t, f)),
-                      ),
-                  ],
-                ),
-                if (sub.isActive)
+                // The in-app add-on shop, only while plans are registered here.
+                if (!planRegistrationOnWeb && sub.isActive)
                   AddonsSection(shopId: widget.shopId, sub: sub, onChanged: _refresh),
               ],
               if (pendingCash != null) ...[
@@ -430,7 +446,9 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
               _OffersList(
                 shopId: widget.shopId,
                 onUse:
-                    pendingCash != null || _busy
+                    planRegistrationOnWeb
+                        ? (_) => _openPlanOnWeb(context, widget.shopId)
+                        : pendingCash != null || _busy
                         ? null
                         : (code) async {
                           final done = await showDialog<bool>(
@@ -445,30 +463,46 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                           if (done == true && mounted) await _refresh();
                         },
               ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                icon: const Icon(Icons.workspace_premium),
-                label: Text(
-                  t.tr(sub == null ? 'subChoosePlan' : 'subRenewOrChange'),
+              if (planRegistrationOnWeb && sub == null) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const Key('manage-plan-web'),
+                  icon: const Icon(Icons.open_in_browser),
+                  label: Text(t.tr('planManageWeb')),
+                  onPressed: () => _openPlanOnWeb(context, widget.shopId),
                 ),
-                // A cash payment waiting for Cave blocks paying another
-                // way (same rule as the web and mobile app).
-                onPressed:
-                    pendingCash != null || _busy
-                        ? null
-                        : () async {
-                          final done = await showDialog<bool>(
-                            context: context,
-                            builder:
-                                (_) => _PlanDialog(
-                                  shopId: widget.shopId,
-                                  current: sub,
-                                ),
-                          );
-                          if (done == true && mounted) await _refresh();
-                        },
-              ),
-              if (pendingCash != null)
+                const SizedBox(height: 8),
+                Text(
+                  t.tr('planWebOnlyNote'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+              if (!planRegistrationOnWeb) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  icon: const Icon(Icons.workspace_premium),
+                  label: Text(
+                    t.tr(sub == null ? 'subChoosePlan' : 'subRenewOrChange'),
+                  ),
+                  // A cash payment waiting for Cave blocks paying another
+                  // way (same rule as the web and mobile app).
+                  onPressed:
+                      pendingCash != null || _busy
+                          ? null
+                          : () async {
+                            final done = await showDialog<bool>(
+                              context: context,
+                              builder:
+                                  (_) => _PlanDialog(
+                                    shopId: widget.shopId,
+                                    current: sub,
+                                  ),
+                            );
+                            if (done == true && mounted) await _refresh();
+                          },
+                ),
+              ],
+              if (pendingCash != null && !planRegistrationOnWeb)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(

@@ -11,6 +11,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
+import 'package:cave_pos/features/settings/widgets/registered_plan_view.dart';
 import 'package:cave_pos/features/settings/widgets/subscription_page.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
@@ -42,16 +43,38 @@ final _license = LicensePayload(
 class _FakeAddonsApi implements AddonsApi {
   @override
   Future<List<AddonOption>> catalog() async => const [
-    AddonOption(id: 'funnel', name: 'Sales funnel', features: ['SALES_FUNNEL'], price: 3),
-    AddonOption(id: 'team', name: 'Team seats', kind: 'quantity', allowanceKey: 'staffSeats', allowanceAmount: 1, maxUnits: 20, unitName: 'seat', price: 2),
+    AddonOption(
+      id: 'funnel',
+      name: 'Sales funnel',
+      features: ['SALES_FUNNEL'],
+      price: 3,
+    ),
+    AddonOption(
+      id: 'team',
+      name: 'Team seats',
+      kind: 'quantity',
+      allowanceKey: 'staffSeats',
+      allowanceAmount: 1,
+      maxUnits: 20,
+      unitName: 'seat',
+      price: 2,
+    ),
   ];
   @override
-  Future<AddonOrderResult> order({required String shopId, required List<Map<String, dynamic>> items, required String cycle, required String method, String? discountCodeId}) async =>
-      const AddonOrderResult(status: 'pending');
+  Future<AddonOrderResult> order({
+    required String shopId,
+    required List<Map<String, dynamic>> items,
+    required String cycle,
+    required String method,
+    String? discountCodeId,
+  }) async => const AddonOrderResult(status: 'pending');
   @override
   Future<String> verify(String externalId) async => 'pending';
   @override
-  Future<({DiscountCode? code, String? error})> discount(String text) async => (code: null, error: null);
+  Future<({DiscountCode? code, String? error})> discount(String text) async => (
+    code: null,
+    error: null,
+  );
 }
 
 class _FakeCloud extends CloudSyncService {
@@ -66,8 +89,12 @@ class _FakeCloud extends CloudSyncService {
   );
 
   @override
-  Future<void> activateFreePlan({required String shopId, required String planId,
-    String? discountCodeId, String? requestId}) async {
+  Future<void> activateFreePlan({
+    required String shopId,
+    required String planId,
+    String? discountCodeId,
+    String? requestId,
+  }) async {
     activationCalls.add((code: discountCodeId, request: requestId));
     throw StateError('Temporarily unavailable');
   }
@@ -93,8 +120,19 @@ class _FakeCloud extends CloudSyncService {
       tier: 'epic',
       features: ['DESKTOP_POS'],
       imageUrl: 'https://shops.cave.technology/images/plans/pro.webp',
-      featureDescriptions: ['Everything in Menu, plus:', 'One', 'Two', 'Three', 'Four', 'Five'],
-      includedAddons: [IncludedAddonRef('funnel', 1), IncludedAddonRef('team', 3), IncludedAddonRef('gone', 1)],
+      featureDescriptions: [
+        'Everything in Menu, plus:',
+        'One',
+        'Two',
+        'Three',
+        'Four',
+        'Five',
+      ],
+      includedAddons: [
+        IncludedAddonRef('funnel', 1),
+        IncludedAddonRef('team', 3),
+        IncludedAddonRef('gone', 1),
+      ],
     ),
   ];
 }
@@ -146,8 +184,20 @@ Widget _host({
   );
 }
 
+/// The in-app plan dialog and add-on shop sit behind [planRegistrationOnWeb];
+/// these tests keep them working in case it is switched off.
+void _inApp(String name, Future<void> Function(WidgetTester) body) {
+  testWidgets(name, (tester) async {
+    planRegistrationOnWeb = false;
+    addTearDown(() => planRegistrationOnWeb = true);
+    await body(tester);
+  });
+}
+
 void main() {
-  testWidgets('signed out: free tier summary and a sign-in prompt', (tester) async {
+  testWidgets('signed out: free tier summary and a sign-in prompt', (
+    tester,
+  ) async {
     await tester.pumpWidget(_host());
     await tester.pumpAndSettle();
 
@@ -156,14 +206,18 @@ void main() {
     expect(find.text('Payment history'), findsNothing);
   });
 
-  testWidgets('signed in without a shop points to the Shop page', (tester) async {
+  testWidgets('signed in without a shop points to the Shop page', (
+    tester,
+  ) async {
     await tester.pumpWidget(_host(email: 'rita@example.com'));
     await tester.pumpAndSettle();
 
     expect(find.text('Open shop settings'), findsOneWidget);
   });
 
-  testWidgets('offline: the saved license still shows what is allowed', (tester) async {
+  testWidgets('offline: the saved license still shows what is allowed', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(
         email: 'rita@example.com',
@@ -180,7 +234,9 @@ void main() {
     expect(find.text('Connect to the internet to see this.'), findsOneWidget);
   });
 
-  testWidgets('online: the shop payment history is listed, formatted', (tester) async {
+  testWidgets('online: the shop payment history is listed, formatted', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
     await tester.pumpWidget(
       _host(
@@ -217,7 +273,7 @@ void main() {
     expect(find.text('Pending'), findsOneWidget);
   });
 
-  testWidgets('a pending cash payment blocks paying again and can be cancelled', (
+  _inApp('a pending cash payment blocks paying again and can be cancelled', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
@@ -292,35 +348,64 @@ void main() {
     expect(find.text('POS Pro'), findsWidgets);
   });
 
-  testWidgets('the plan picker shows a plan\'s artwork and a few lines, with the add-ons behind See everything', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 2200));
-    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Renew or change plan'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('plan-art-p1')), findsOneWidget);
-    // No feature wall: the curated lines only (the first is the caption).
-    expect(find.text('Everything in Menu, plus:'), findsOneWidget);
-    expect(find.text('• One'), findsOneWidget);
-    expect(find.text('• Five'), findsNothing); // at most four
-    expect(find.byKey(const Key('included-p1-funnel')), findsNothing);
-    await tester.tap(find.byKey(const Key('see-everything-p1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('plan-details')), findsOneWidget);
-    expect(find.text('Included add-ons'), findsOneWidget);
-    expect(find.text('2 add-ons included'), findsOneWidget); // the add-on that is gone is skipped
-    expect(find.byKey(const Key('included-p1-funnel')), findsOneWidget);
-    expect(find.textContaining('+3 seat'), findsOneWidget);
-    expect(find.text('Room and limits'), findsOneWidget);
-    expect(find.textContaining('worth'), findsOneWidget);
-    // Choosing from the details selects the plan in the picker.
-    await tester.tap(find.byKey(const Key('details-choose')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('plan-details')), findsNothing);
-    expect(find.text('Whish Pay'), findsOneWidget);
-  });
+  _inApp(
+    'the plan picker shows a plan\'s artwork and a few lines, with the add-ons behind See everything',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 2200));
+      await tester.pumpWidget(
+        _host(email: 'rita@example.com', shopId: 'shop1', license: _license),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Renew or change plan'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('plan-art-p1')), findsOneWidget);
+      // No feature wall: the curated lines only (the first is the caption).
+      expect(find.text('Everything in Menu, plus:'), findsOneWidget);
+      expect(find.text('• One'), findsOneWidget);
+      expect(find.text('• Five'), findsNothing); // at most four
+      expect(find.byKey(const Key('included-p1-funnel')), findsNothing);
+      await tester.tap(find.byKey(const Key('see-everything-p1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('plan-details')), findsOneWidget);
+      expect(find.text('Included add-ons'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan-details')),
+          matching: find.text('2 add-ons included'),
+        ),
+        findsOneWidget,
+      ); // the add-on that is gone is skipped
+      expect(find.byKey(const Key('included-p1-funnel')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan-details')),
+          matching: find.textContaining('+3 seat'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan-details')),
+          matching: find.text('Room and limits'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('plan-details')),
+          matching: find.textContaining('worth'),
+        ),
+        findsOneWidget,
+      );
+      // Choosing from the details selects the plan in the picker.
+      await tester.tap(find.byKey(const Key('details-choose')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('plan-details')), findsNothing);
+      expect(find.text('Whish Pay'), findsOneWidget);
+    },
+  );
 
-  testWidgets('the plan picker says whether a plan includes this app', (
+  _inApp('the plan picker says whether a plan includes this app', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
@@ -341,7 +426,10 @@ void main() {
     // Help paying: WhatsApp Cave's support number, or email.
     expect(find.text('Need help paying?'), findsOneWidget);
     expect(find.text('WhatsApp us'), findsOneWidget);
-    expect(find.text('Renewing adds a new period after your current one ends.'), findsOneWidget);
+    expect(
+      find.text('Renewing adds a new period after your current one ends.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('offers and the invite card show when the shop has them', (
@@ -353,7 +441,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('An offer for you: 20% off'), findsOneWidget);
-    expect(find.text('Code BACK-7KQ3M, valid until 7/10/2030.'), findsOneWidget);
+    expect(
+      find.text('Code BACK-7KQ3M, valid until 7/10/2030.'),
+      findsOneWidget,
+    );
     expect(find.text('Invite a shop, get a free month'), findsOneWidget);
     expect(find.text('2 joined · 1 free months earned'), findsOneWidget);
     expect(
@@ -361,30 +452,47 @@ void main() {
       findsOneWidget,
     );
   });
-  testWidgets('full coverage removes payment instructions and retries activation safely', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final cloud = _FakeCloud();
-    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license, cloud: cloud));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Renew or change plan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('POS Pro').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'WELCOME');
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
-    expect(find.text('Whish Pay'), findsNothing);
-    expect(find.text('Need help paying?'), findsNothing);
-    expect(find.text('Your discount covers the full price. No payment is required.'), findsOneWidget);
-    await tester.tap(find.text('Activate'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Activate'));
-    await tester.pumpAndSettle();
-    expect(cloud.activationCalls.length, 2);
-    expect(cloud.activationCalls.first.code, 'full');
-    expect(cloud.activationCalls.first.request, isNotNull);
-    expect(cloud.activationCalls.last.request, cloud.activationCalls.first.request);
-  });
-
+  _inApp(
+    'full coverage removes payment instructions and retries activation safely',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final cloud = _FakeCloud();
+      await tester.pumpWidget(
+        _host(
+          email: 'rita@example.com',
+          shopId: 'shop1',
+          license: _license,
+          cloud: cloud,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Renew or change plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('POS Pro').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'WELCOME');
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.text('Whish Pay'), findsNothing);
+      expect(find.text('Need help paying?'), findsNothing);
+      expect(
+        find.text(
+          'Your discount covers the full price. No payment is required.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Activate'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activate'));
+      await tester.pumpAndSettle();
+      expect(cloud.activationCalls.length, 2);
+      expect(cloud.activationCalls.first.code, 'full');
+      expect(cloud.activationCalls.first.request, isNotNull);
+      expect(
+        cloud.activationCalls.last.request,
+        cloud.activationCalls.first.request,
+      );
+    },
+  );
 }

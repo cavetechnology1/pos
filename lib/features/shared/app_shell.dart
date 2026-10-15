@@ -1,3 +1,5 @@
+import 'package:cave_pos/features/shared/profile_ui.dart';
+import 'package:cave_pos/features/shared/powered_by_cave.dart';
 import 'package:cave_pos/app/desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -432,7 +434,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                 if (wideScreen && isExtended)
                   IconButton(
                     tooltip: t.tr('collapseDrawer'),
-                    icon: const Icon(Icons.menu_open, size: 20),
+                    // Icons.menu_open does not mirror by itself: in Arabic the
+                    // drawer is on the right, so the arrow must point the other way.
+                    icon: const MirrorInRtl(child: Icon(Icons.menu_open, size: 20)),
                     onPressed: () => setState(() => _collapsedManually = true),
                   ),
               ],
@@ -717,6 +721,12 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                       ],
                     ),
           ),
+          // ── Powered by Cave (the Cave design system's line) ──
+          if (isExtended)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: PoweredByCave(),
+            ),
         ],
       ),
     );

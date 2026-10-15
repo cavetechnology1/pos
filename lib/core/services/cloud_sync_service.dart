@@ -90,6 +90,40 @@ class CloudUnreachable implements Exception {
   String toString() => code;
 }
 
+/// How the signed-in Cave account signs in, and when: for the Account page.
+class AccountIdentity {
+  const AccountIdentity({
+    this.providers = const [],
+    this.emailVerified = false,
+    this.createdAt,
+    this.lastLoginAt,
+  });
+
+  /// "google.com", "password", ...
+  final List<String> providers;
+  final bool emailVerified;
+  final DateTime? createdAt;
+  final DateTime? lastLoginAt;
+
+  bool get usesGoogle => providers.contains('google.com');
+  bool get usesPassword => providers.contains('password');
+
+  static DateTime? _ms(Object? v) {
+    final n = int.tryParse('${v ?? ''}');
+    return n == null || n <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(n);
+  }
+
+  factory AccountIdentity.fromLookup(Map<String, dynamic> user) => AccountIdentity(
+    providers: [
+      for (final p in (user['providerUserInfo'] as List? ?? const []))
+        if (p is Map && p['providerId'] is String) p['providerId'] as String,
+    ],
+    emailVerified: user['emailVerified'] == true,
+    createdAt: _ms(user['createdAt']),
+    lastLoginAt: _ms(user['lastLoginAt']),
+  );
+}
+
 class ShopSubscription {
   const ShopSubscription({
     required this.planId,
@@ -694,6 +728,28 @@ class CloudSyncService {
         photoUrl: null,
         error: e.toString(),
       );
+    }
+  }
+
+  /// How the account signs in, when it was made and when it last signed in
+  /// (`accounts:lookup`). Null when signed out or offline.
+  Future<AccountIdentity?> fetchAccountIdentity() async {
+    try {
+      final token = await _getValidToken();
+      if (token == null) return null;
+      final res = await _post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': token}),
+      );
+      if (res.statusCode != 200) return null;
+      final users = (jsonDecode(res.body) as Map<String, dynamic>)['users'] as List?;
+      if (users == null || users.isEmpty) return null;
+      return AccountIdentity.fromLookup(Map<String, dynamic>.from(users.first as Map));
+    } catch (_) {
+      return null;
     }
   }
 
