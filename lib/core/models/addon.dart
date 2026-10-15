@@ -157,7 +157,9 @@ String allowanceName(String key, String lang) {
 /// An allowance amount in the unit people read (storage is bytes, shown in GiB).
 num allowanceShown(String key, num amount) {
   final meta = catalog.planAllowanceMetadata[key];
-  return amount / (meta is Map ? (meta['unit'] as num? ?? 1) : 1);
+  final value = amount / (meta is Map ? (meta['unit'] as num? ?? 1) : 1);
+  // Whole amounts print without a decimal point ("+500", not "+500.0").
+  return value == value.roundToDouble() ? value.toInt() : value;
 }
 
 // ── Pricing: the server prices every order; this shows the total first ──
@@ -288,4 +290,53 @@ num includedWorth(List<IncludedAddonRef> included, Map<String, AddonOption> cata
   final cycle = billingCycle == 'yearly' ? 'yearly' : 'monthly';
   final total = includedLines(included, catalog).fold<num>(0, (sum, l) => sum + l.worth(cycle));
   return (total * 100).round() / 100;
+}
+
+/// The few lines a plan shows: its curated lines in [lang], else [fallback]. A first
+/// line ending in a colon ("Everything in Menu, plus:") is the caption, not a bullet.
+({String? caption, List<String> items}) planBulletLines(List<String> en, List<String> ar, String lang, {int max = 4, List<String> fallback = const []}) {
+  final curated = lang.startsWith('ar') && ar.isNotEmpty ? ar : en;
+  final list = curated.isNotEmpty ? curated : fallback;
+  final hasCaption = list.isNotEmpty && RegExp(r'[:：]$').hasMatch(list.first);
+  return (caption: hasCaption ? list.first : null, items: (hasCaption ? list.skip(1) : list).take(max).toList());
+}
+
+/// A plan's room and limits as label and value, from the allowance labels
+/// ("Cloud products: 1,000"), without what the plan does not include.
+List<({String label, String value})> limitRowsOf(List<String> labels, {num? storageBytes}) {
+  final local = catalog.planAllowanceMetadata['employees'];
+  final rows = <({String label, String value})>[];
+  for (final line in labels) {
+    final at = line.lastIndexOf(': ');
+    if (at < 0) continue;
+    final label = line.substring(0, at);
+    final value = line.substring(at + 2);
+    if (value == 'Not included' || value == 'غير مشمول') continue;
+    if (local is Map && (label == local['en'] || label == local['ar'])) continue;
+    if (label.contains('(GiB)')) {
+      // 300 MB or 5 GB, not "0.29 GiB".
+      // The exact byte count when the plan sets one (the label rounds to two decimals).
+      final gib = storageBytes != null ? storageBytes / 1073741824 : double.tryParse(value.replaceAll(',', ''));
+      if (gib != null) {
+        final mb = gib * 1024;
+        final shown = mb < 1024 ? '${mb.round()} MB' : '${gib == gib.roundToDouble() ? gib.toInt() : gib} GB';
+        rows.add((label: label.replaceAll(RegExp(r'\s*\(GiB\)'), ''), value: shown));
+        continue;
+      }
+    }
+    rows.add((label: label, value: value));
+  }
+  return rows;
+}
+
+const _categoryOrder = ['selling', 'orders', 'restaurant', 'team', 'capacity', 'branding', 'insights', 'ai', 'other'];
+
+/// The included add-ons grouped by category in a fixed order; unknown categories go under "other".
+List<({String category, List<IncludedLine> lines})> groupIncluded(List<IncludedLine> lines) {
+  final groups = <String, List<IncludedLine>>{};
+  for (final line in lines) {
+    final key = _categoryOrder.contains(line.addon.category) ? line.addon.category : 'other';
+    groups.putIfAbsent(key, () => []).add(line);
+  }
+  return [for (final c in _categoryOrder) if (groups.containsKey(c)) (category: c, lines: groups[c]!)];
 }

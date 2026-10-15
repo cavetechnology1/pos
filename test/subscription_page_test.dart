@@ -43,7 +43,7 @@ class _FakeAddonsApi implements AddonsApi {
   @override
   Future<List<AddonOption>> catalog() async => const [
     AddonOption(id: 'funnel', name: 'Sales funnel', features: ['SALES_FUNNEL'], price: 3),
-    AddonOption(id: 'team', name: 'Team seats', kind: 'quantity', allowanceKey: 'staffSeats', allowanceAmount: 1, maxUnits: 20, price: 2),
+    AddonOption(id: 'team', name: 'Team seats', kind: 'quantity', allowanceKey: 'staffSeats', allowanceAmount: 1, maxUnits: 20, unitName: 'seat', price: 2),
   ];
   @override
   Future<AddonOrderResult> order({required String shopId, required List<Map<String, dynamic>> items, required String cycle, required String method, String? discountCodeId}) async =>
@@ -93,6 +93,7 @@ class _FakeCloud extends CloudSyncService {
       tier: 'epic',
       features: ['DESKTOP_POS'],
       imageUrl: 'https://shops.cave.technology/images/plans/pro.webp',
+      featureDescriptions: ['Everything in Menu, plus:', 'One', 'Two', 'Three', 'Four', 'Five'],
       includedAddons: [IncludedAddonRef('funnel', 1), IncludedAddonRef('team', 3), IncludedAddonRef('gone', 1)],
     ),
   ];
@@ -291,20 +292,32 @@ void main() {
     expect(find.text('POS Pro'), findsWidgets);
   });
 
-  testWidgets('the plan picker shows a plan\'s artwork and the add-ons it is made of', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 1800));
+  testWidgets('the plan picker shows a plan\'s artwork and a few lines, with the add-ons behind See everything', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 2200));
     await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Renew or change plan'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('plan-art-p1')), findsOneWidget);
-    expect(find.byKey(const Key('included-p1')), findsOneWidget);
-    expect(find.textContaining('2 add-ons included'), findsOneWidget); // the add-on that is gone is skipped
-    await tester.tap(find.byKey(const Key('included-p1')));
+    // No feature wall: the curated lines only (the first is the caption).
+    expect(find.text('Everything in Menu, plus:'), findsOneWidget);
+    expect(find.text('• One'), findsOneWidget);
+    expect(find.text('• Five'), findsNothing); // at most four
+    expect(find.byKey(const Key('included-p1-funnel')), findsNothing);
+    await tester.tap(find.byKey(const Key('see-everything-p1')));
     await tester.pumpAndSettle();
-    expect(find.text('Sales funnel'), findsOneWidget);
-    expect(find.textContaining('Team seats × 3'), findsOneWidget);
+    expect(find.byKey(const Key('plan-details')), findsOneWidget);
+    expect(find.text('Included add-ons'), findsOneWidget);
+    expect(find.text('2 add-ons included'), findsOneWidget); // the add-on that is gone is skipped
+    expect(find.byKey(const Key('included-p1-funnel')), findsOneWidget);
+    expect(find.textContaining('+3 seat'), findsOneWidget);
+    expect(find.text('Room and limits'), findsOneWidget);
     expect(find.textContaining('worth'), findsOneWidget);
+    // Choosing from the details selects the plan in the picker.
+    await tester.tap(find.byKey(const Key('details-choose')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-details')), findsNothing);
+    expect(find.text('Whish Pay'), findsOneWidget);
   });
 
   testWidgets('the plan picker says whether a plan includes this app', (

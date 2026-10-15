@@ -151,6 +151,43 @@ void main() {
     });
   });
 
+  group('the plan card lines', () {
+    test('bullets keep the caption apart and at most four lines, in the reader\'s language', () {
+      final b = planBulletLines(['Everything in Menu, plus:', 'One', 'Two', 'Three', 'Four', 'Five'], ['كل ما في «القائمة»، مع:', 'واحد'], 'en');
+      expect(b.caption, 'Everything in Menu, plus:');
+      expect(b.items, ['One', 'Two', 'Three', 'Four']);
+      expect(planBulletLines(const ['x'], const ['كل ما في «القائمة»، مع:', 'واحد'], 'ar').items, ['واحد']);
+      final f = planBulletLines(const [], const [], 'en', fallback: ['A', 'B', 'C', 'D', 'E']);
+      expect(f.caption, isNull);
+      expect(f.items, ['A', 'B', 'C', 'D']);
+    });
+
+    test('limit rows drop what is not included and the local employee line', () {
+      final rows = limitRowsOf(['Cloud products: 1,000', 'Cloud staff seats (owner separate): Not included', 'Local employees (owner separate): 5', 'Images per product: 3']);
+      expect(rows.map((r) => (r.label, r.value)), [('Cloud products', '1,000'), ('Images per product', '3')]);
+    });
+
+    test('storage shows as MB or GB', () {
+      expect(limitRowsOf(['Cloud media storage (GiB): 0.29'], storageBytes: 314572800).single, (label: 'Cloud media storage', value: '300 MB'));
+      expect(limitRowsOf(['Cloud media storage (GiB): 5']).single, (label: 'Cloud media storage', value: '5 GB'));
+    });
+
+    test('included add-ons are grouped in a fixed order; unknown kinds go last', () {
+      final groups = groupIncluded([
+        const IncludedLine(AddonOption(id: 'a', name: 'A', category: 'weird'), 1),
+        const IncludedLine(AddonOption(id: 'b', name: 'B', category: 'insights'), 1),
+        const IncludedLine(AddonOption(id: 'c', name: 'C', category: 'selling'), 1),
+      ]);
+      expect(groups.map((g) => g.category), ['selling', 'insights', 'other']);
+    });
+
+    test('whole allowance amounts print without a decimal point', () {
+      expect(allowanceShown('branches', 3), 3);
+      expect('+${allowanceShown('branches', 3)}', '+3');
+      expect(allowanceShown('storageBytes', 1536 * 1024 * 1024), 1.5);
+    });
+  });
+
   test('the catalog document becomes an add-on', () {
     final a = AddonOption.fromMap('branches', {
       'name': 'Extra branches', 'nameAr': 'فروع', 'kind': 'quantity', 'category': 'capacity',
@@ -178,7 +215,7 @@ void main() {
         reason: key,
       );
     }
-    for (final key in ['planIncluded', 'planIncludedCount', 'planWorth', 'planUnitsOf']) {
+    for (final key in ['planIncluded', 'planIncludedCount', 'planWorth', 'planUnitsOf', 'planSeeEverything', 'planDetailsIncluded', 'planDetailsRoom', 'planDetailsNeedMore', 'planDetailsGives', 'planDetailsChoose']) {
     expect(translationsEn[key], isNotNull, reason: key);
     expect(translationsAr[key], isNotNull, reason: key);
   }

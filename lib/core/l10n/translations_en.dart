@@ -1884,4 +1884,10 @@ const translationsEn = <String, String>{
   'planIncludedCount': '{count} add-ons included',
   'planWorth': 'The add-ons alone are worth {amount} bought separately',
   'planUnitsOf': '× {count}',
+  'planSeeEverything': 'See everything in {name}',
+  'planDetailsIncluded': 'Included add-ons',
+  'planDetailsRoom': 'Room and limits',
+  'planDetailsNeedMore': 'Need more? Add any add-on to your plan whenever you like.',
+  'planDetailsGives': '+{count} {what}',
+  'planDetailsChoose': 'Choose this plan',
 };

@@ -174,7 +174,13 @@ class ShopPlanOption {
     this.allowancePlan = const {},
     this.imageUrl,
     this.includedAddons = const [],
+    this.featureDescriptions = const [],
+    this.featureDescriptionsAr = const [],
   });
+
+  /// The plan's own short lines (English and Arabic) for its card.
+  final List<String> featureDescriptions;
+  final List<String> featureDescriptionsAr;
 
   /// Optional artwork for the plan (an absolute https address).
   final String? imageUrl;
@@ -1475,6 +1481,8 @@ class CloudSyncService {
     return PlatformTheme.load(prefs);
   }
 
+  static List<String> _stringsOf(dynamic value) => value is List ? value.whereType<String>().toList() : const [];
+
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({
       'from': [
@@ -1512,6 +1520,8 @@ class CloudSyncService {
           isTrial: _getBool(fields['isTrial']) ?? false,
           imageUrl: httpsArtwork(_getString(fields['imageUrl'])),
           includedAddons: parseIncludedAddons(decodeFirestoreFields(fields)['includedAddons']),
+          featureDescriptions: _stringsOf(decodeFirestoreFields(fields)['featureDescriptions']),
+          featureDescriptionsAr: _stringsOf(decodeFirestoreFields(fields)['featureDescriptionsAr']),
         ),
       );
     }

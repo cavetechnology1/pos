@@ -1876,4 +1876,10 @@ const translationsAr = <String, String>{
   'planIncludedCount': '{count} إضافات مشمولة',
   'planWorth': 'قيمة الإضافات وحدها {amount} لو اشتُريت منفردة',
   'planUnitsOf': '× {count}',
+  'planSeeEverything': 'عرض كل ما في {name}',
+  'planDetailsIncluded': 'الإضافات المشمولة',
+  'planDetailsRoom': 'المساحة والحدود',
+  'planDetailsNeedMore': 'تحتاج أكثر؟ أضف أي إضافة إلى خطتك متى شئت.',
+  'planDetailsGives': '+{count} {what}',
+  'planDetailsChoose': 'اختر هذه الخطة',
 };
