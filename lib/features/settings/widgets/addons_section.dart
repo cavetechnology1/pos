@@ -199,6 +199,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
     planId: widget.sub.planId,
     features: widget.sub.features.toSet(),
     running: _running,
+    legacy: widget.sub.entitlementVersion < 2,
   );
 
   String _blockerText(AppLocalizations t, AddonBlock b) => switch (b.kind) {

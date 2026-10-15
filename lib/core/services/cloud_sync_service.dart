@@ -98,6 +98,7 @@ class ShopSubscription {
     this.endDate,
     this.features = const [],
     this.addons = const [],
+    this.entitlementVersion = 1,
   });
   final String planId;
   final String planName;
@@ -107,6 +108,9 @@ class ShopSubscription {
 
   /// Add-ons running on top of the plan (already part of [features]).
   final List<RunningAddon> addons;
+
+  /// 1 for plans made before capacity profiles (they only honour product and customer limits).
+  final int entitlementVersion;
 
   bool get isActive => status == 'active' || status == 'grace';
 }
@@ -1157,6 +1161,7 @@ class CloudSyncService {
     return ShopSubscription(
       features: useCopy ? copy.planFeatures : _getStringList(plan?['features']),
       addons: useCopy ? copy.addons : const [],
+      entitlementVersion: _getInt(plan?['entitlementVersion']) ?? 1,
       planId: planId,
       planName:
           _getString(fields['planName']) ?? _getString(plan?['name']) ?? planId,

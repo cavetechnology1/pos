@@ -208,9 +208,14 @@ AddonBlock? addonBlocker(
   required String? planId,
   required Set<String> features,
   required Map<String, int> running,
+  bool legacy = false,
 }) {
   if (!a.isActive || a.retired) return const AddonBlock(AddonBlockKind.unavailable);
   if (a.availableForPlans.isNotEmpty && (planId == null || !a.availableForPlans.contains(planId))) {
+    return const AddonBlock(AddonBlockKind.unavailable);
+  }
+  // Older plans (entitlementVersion 1) only honour product and customer limits: other extra room would change nothing.
+  if (legacy && !a.isFeature && a.allowanceKey != 'products' && a.allowanceKey != 'customers') {
     return const AddonBlock(AddonBlockKind.unavailable);
   }
   final have = running[a.id] ?? 0;

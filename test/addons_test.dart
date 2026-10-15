@@ -102,6 +102,16 @@ void main() {
       expect(block(const AddonOption(id: 'x', name: 'X', availableForPlans: ['pro'])), isNull);
     });
 
+    test('an older plan is only offered extra room it honours', () {
+      const orders = AddonOption(id: 'orders', name: 'Orders', kind: 'quantity', allowanceKey: 'ordersPerMonth', allowanceAmount: 1000, maxUnits: 5, price: 3);
+      const products = AddonOption(id: 'products', name: 'Products', kind: 'quantity', allowanceKey: 'products', allowanceAmount: 500, maxUnits: 5, price: 3);
+      AddonBlock? legacy(AddonOption a, bool on) => addonBlocker(a, planId: 'p', features: const {'ONLINE_STORE'}, running: const {}, legacy: on);
+      expect(legacy(orders, true)!.kind, AddonBlockKind.unavailable);
+      expect(legacy(products, true), isNull);
+      expect(legacy(funnel, true), isNull);
+      expect(legacy(orders, false), isNull);
+    });
+
     test('read the server’s refusal', () {
       expect(addonErrorCode('MAX_UNITS: nope').code, 'MAX_UNITS');
       final needs = addonErrorCode('REQUIRES:ANALYTICS Your plan needs ANALYTICS first.');

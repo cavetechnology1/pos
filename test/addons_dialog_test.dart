@@ -47,7 +47,7 @@ const funnel = AddonOption(id: 'funnel', name: 'Funnel', features: ['SALES_FUNNE
 const gallery = AddonOption(id: 'gallery', name: 'Gallery', features: ['MULTI_IMAGES'], price: 2);
 
 ShopSubscription subscription({List<String> features = const ['ONLINE_STORE', 'MULTI_IMAGES'], List<RunningAddon> addons = const []}) =>
-    ShopSubscription(planId: 'pro', planName: 'Pro', status: 'active', features: features, addons: addons);
+    ShopSubscription(planId: 'pro', planName: 'Pro', status: 'active', features: features, addons: addons, entitlementVersion: 2);
 
 Future<FakeAddonsApi> pump(
   WidgetTester tester, {
