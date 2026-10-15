@@ -21,11 +21,11 @@
       /* ── Meta titles & descriptions ── */
       'index.meta_title': 'Cave POS — Offline Desktop Point of Sale',
       'index.meta_desc':
-        'Cave POS Desktop is an offline-first point-of-sale system for shops on macOS, Windows, and Linux. Fast checkout, local data, barcode support, and multi-currency display.',
-      'dl.meta_title': 'Downloads | Cave POS',
+        'Cave POS is an offline-first point-of-sale app for shops on macOS and Windows. Fast checkout, barcode support, customer balances and local data. Free to start.',
+      'dl.meta_title': 'Download Cave POS for macOS and Windows',
       'dl.meta_desc':
-        'Download Cave POS Desktop for macOS, Windows, or Linux. Offline-first point-of-sale app for shops built by Cave.',
-      'sup.meta_title': 'Support | Cave POS',
+        'Download Cave POS for macOS or Windows. A free offline point-of-sale app for shops, with fast checkout, barcode support and local backups. Linux is coming soon.',
+      'sup.meta_title': 'Cave POS Support: Troubleshooting, Updates and Contact',
       'sup.meta_desc':
         'Get technical support for Cave POS Desktop. Troubleshooting steps, common actions, update instructions, and contact information.',
       'priv.meta_title': 'Privacy Policy | Cave POS',
@@ -164,11 +164,11 @@
       /* ── Meta titles & descriptions ── */
       'index.meta_title': 'نقطة مبيع كهف — نقطة مبيع مكتبية بدون إنترنت',
       'index.meta_desc':
-        'نقطة مبيع كهف المكتبية هو نظام نقطة مبيع يعمل بدون إنترنت للمحلات على macOS وWindows وLinux. دفع سريع، بيانات محلية، دعم الباركود، وعرض متعدد العملات.',
-      'dl.meta_title': 'التنزيلات | نقطة مبيع كهف',
+        'نقطة مبيع كهف هي تطبيق نقطة مبيع يعمل بدون إنترنت للمحلات على macOS وWindows. دفع سريع ودعم الباركود وأرصدة العملاء وبيانات محلية. مجاني للبدء.',
+      'dl.meta_title': 'تنزيل نقطة مبيع كهف لنظامي macOS وWindows',
       'dl.meta_desc':
-        'حمّل نقطة مبيع كهف المكتبية لـ macOS أو Windows أو Linux. تطبيق نقطة مبيع يعمل بدون إنترنت للمحلات.',
-      'sup.meta_title': 'الدعم | نقطة مبيع كهف',
+        'حمّل نقطة مبيع كهف لنظامي macOS وWindows. تطبيق نقطة مبيع مجاني يعمل بدون إنترنت للمحلات، مع دفع سريع ودعم الباركود ونسخ احتياطية محلية. Linux قريباً.',
+      'sup.meta_title': 'دعم نقطة مبيع كهف: استكشاف الأخطاء والتحديثات والتواصل',
       'sup.meta_desc':
         'احصل على الدعم التقني لنقطة مبيع كهف المكتبية. خطوات استكشاف الأخطاء والإجراءات الشائعة وتعليمات التحديث ومعلومات التواصل.',
       'priv.meta_title': 'سياسة الخصوصية | نقطة مبيع كهف',
