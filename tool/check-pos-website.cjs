@@ -136,6 +136,18 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         await navigate(page); await check(language, theme, width);
         const assets = await evaluate(`Promise.all([...document.querySelectorAll('script[src],link[rel="stylesheet"],link[rel="icon"],link[rel="apple-touch-icon"],img[src]')].map(async el => { const url = el.src || el.href; const response = await fetch(url); return {url, status: response.status}; }))`);
         assert.ok(assets.every(asset => asset.status === 200), `Missing page assets: ${JSON.stringify(assets.filter(asset => asset.status !== 200))}`);
+        // "Powered by Cave": the Cave mark and name are one link to cave.technology, localized.
+        const powered = await evaluate(`({by: document.querySelector('.powered-by > span').textContent, name: document.querySelector('.powered-by-link').textContent, href: document.querySelector('.powered-by-link').href, mark: document.querySelector('.powered-by-link img').getAttribute('src')})`);
+        assert.equal(powered.by, language === 'ar' ? 'مدعوم من' : 'Powered by');
+        assert.equal(powered.name, language === 'ar' ? 'كهف' : 'Cave');
+        assert.equal(powered.href, 'https://www.cave.technology/');
+        assert.equal(powered.mark, '/assets/Cave-Logo.png');
+        if (page === '/downloads') {
+          // Each platform carries its own mark.
+          const marks = await evaluate(`[...document.querySelectorAll('.os-title use')].map(use => use.getAttribute('href'))`);
+          assert.deepEqual(marks, ['/assets/os-icons.svg#apple', '/assets/os-icons.svg#windows', '/assets/os-icons.svg#linux']);
+          assert.equal(await evaluate(`fetch('/assets/os-icons.svg').then(r => r.status)`), 200);
+        }
         scenarios++;
       }
     }

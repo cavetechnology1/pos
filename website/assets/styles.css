@@ -43,6 +43,23 @@
   font-display: swap;
 }
 
+/* Cave display faces (design system), for brand moments only: Hero for English titles,
+   Almarai Light for Arabic titles. Neither has a bold weight, so never request one. */
+@font-face {
+  font-family: 'Hero';
+  src: url('fonts/hero.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Almarai';
+  src: url('fonts/almarai-light.ttf') format('truetype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Cave Shops design tokens: gray canvas, bordered surfaces, navy and teal. */
 :root {
   color-scheme: light;
@@ -159,12 +176,16 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
 .preview-total { padding: 1.1rem; margin-top: 1.4rem; border-radius: 10px; background: var(--soft); display: flex; align-items: center; justify-content: space-between; color: var(--brand-light); }
 .preview-foot { margin-top: 1rem; display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--brand); }
 .site-footer { border-top: 1px solid var(--border); background: var(--panel); margin-top: 4rem; }
-.footer-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; padding-block: 2rem; }
+.footer-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; padding-block: 2rem 1.25rem; }
 .footer-id { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
 .footer-logo { width: 32px; height: 32px; object-fit: contain; }
 .footer-name { font-weight: 700; color: var(--heading); font-size: .95rem; }
-.powered-by { display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--muted); }
-.powered-by img { width: 16px; height: 16px; object-fit: contain; }
+.footer-base { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.5rem; padding-block: 1.1rem 1.6rem; border-top: 1px solid var(--border); }
+.footer-base .muted { font-size: .8rem; }
+.powered-by { display: inline-flex; align-items: center; gap: .55rem; font-size: .8rem; color: var(--muted); }
+.powered-by-link { display: inline-flex; align-items: center; gap: .4rem; padding-block: .3rem; color: var(--heading); font-weight: 600; text-decoration: none; }
+.powered-by-link img { width: 18px; height: 18px; object-fit: contain; }
+.powered-by-link:hover { color: var(--brand); text-decoration: underline; }
 .footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .footer-links a { text-decoration: none; color: var(--muted); font-size: .8rem; }
 .prose { max-width: 82ch; }
@@ -183,7 +204,8 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
   .lang-toggle,.theme-toggle { padding: .35rem .55rem; font-size: .75rem; }
   .grid-3 { grid-template-columns: 1fr; }
   .section { padding-block: 2.5rem; }
-  .footer-row { align-items: flex-start; flex-direction: column; }
+  .footer-row { align-items: flex-start; flex-direction: column; gap: 1rem; }
+  .footer-base { align-items: flex-start; flex-direction: column; }
 }
 @media(max-width:440px) { .grid-4 { grid-template-columns: 1fr; } .nav-end { flex-wrap: wrap; } nav { flex: 1 1 100%; margin-bottom: .35rem; } .edition-card h3 { min-height: 0; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition: none !important; scroll-behavior: auto !important; } }
@@ -224,3 +246,14 @@ nav a:hover,nav a[aria-current='page'] { color: var(--brand); }
   .hero .hero-actions { gap: 12px; width: 100%; }
   .hero-actions .btn { flex: 1 1 auto; text-align: center; }
 }
+
+/* Platform cards: the operating system's own mark beside its name. */
+.os-title { display: flex; align-items: center; gap: .75rem; }
+.os-icon { width: 30px; height: 30px; flex-shrink: 0; fill: currentColor; color: var(--heading); }
+.card-muted .os-icon { opacity: .7; }
+.grid-3 + h2 { margin-top: 3rem; }
+
+/* Hero title: Hero (English) and Almarai Light at about 1.18x (Arabic). */
+.hero h1 { font-family: 'Hero', 'Poppins', sans-serif; font-weight: 400; }
+[dir='rtl'] .hero h1 { font-family: 'Almarai', sans-serif; font-weight: 300; font-size: calc(clamp(42px, 4.2vw, 60px) * 1.18); }
+@media(max-width:899.95px) { .hero h1 { font-size: 36px; } [dir='rtl'] .hero h1 { font-size: 42px; } }
