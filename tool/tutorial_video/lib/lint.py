@@ -69,7 +69,7 @@ def check(spec, tl, dest):
     # no prices, plan names or limits: they change, the video stays
     spoken_text = " ".join(x for sc in tl["scenes"] for x in (s["text"] for s in sc["sents"]))
     card_text = " ".join(str(v) for v in spec.get("outro", {}).values()) + " " + " ".join(c["text"] + c["title"] for c in spec.get("cards", []))
-    money = re.compile(r"[$€£]\s?\d|\d\s?(?:USD|dollars?|euros?)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty|hundred)\s+(?:US\s+)?dollars?\b|(?:a|per|each)\s+month\b|\b(?:Pro|Starter|Business|Menu|Multi-branch)\s+plans?\b", re.I)
+    money = re.compile(r"[$€£]\s?\d|\d\s?(?:USD|dollars?|euros?)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty|hundred)\s+(?:US\s+)?dollars?\b|(?:a|per|each)\s+month\b|\b(?:Pro|Starter|Business|Menu|Multi-branch)\s+plans?\b|\b(?:prices?|pricing|costs?|cheap|free)\b", re.I)
     chapter_text = " ".join(label for _, label in spec["chapters"])
     found = money.findall(" ".join([spec["title"], spec["hook"], spec["learn"], spec["plan_line"], spoken_text, card_text, chapter_text]))
     need(not found, "no price, plan name or limit is stated (point to the live plans instead)" + (f": {found[:3]}" if found else ""))
