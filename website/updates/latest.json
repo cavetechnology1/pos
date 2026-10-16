@@ -42,6 +42,7 @@
   "version": "1.2.0",
   "download_url": "https://pos.cave.technology/downloads",
   "download_url_windows": "https://pos.cave.technology/files/CavePOS-1.2.0-beta-windows-x64-setup.exe",
+  "download_url_macos": "https://pos.cave.technology/files/CavePOS-1.2.0-beta-macos.dmg",
   "notes": "Cave POS 1.2.0 (public beta): Windows installer, plan comparisons, retry-safe cloud catalog sync and signed premium grants. Report issues to info@cave.technology.",
   "min_supported_version": "1.0.0"
 }

@@ -181,13 +181,13 @@ main { flex: 1 0 auto; }
 .footer-stack { display: flex; flex-direction: column; align-items: center; padding-block: 2.25rem 2rem; text-align: center; }
 .footer-logo { display: block; height: 40px; width: auto; object-fit: contain; }
 /* Powered by Cave: one design in every Cave app (a caption, the Cave mark, the name). */
-.powered-by { display: inline-flex; align-items: center; gap: .375rem; margin-top: .6rem; font-size: .75rem; line-height: 1.66; color: var(--muted); }
+.powered-by { display: inline-flex; align-items: center; gap: .375rem; margin-top: 10px; font-size: .75rem; line-height: 1.66; color: var(--muted); }
 .powered-by-link { display: inline-flex; align-items: center; gap: .375rem; color: var(--muted); font-weight: 600; text-decoration: none; }
 .powered-by-link img { width: 16px; height: 16px; object-fit: contain; }
 .powered-by-link:hover { color: var(--muted); text-decoration: underline; }
 .footer-copy { margin: 1rem 0 0; color: var(--muted); font-size: .875rem; line-height: 1.5; }
-.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.5rem; margin: .9rem 0 0; padding: 0; list-style: none; }
-.footer-links a { display: inline-block; padding-block: .2rem; color: var(--muted); font-size: .8rem; font-weight: 500; text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 1.5rem; margin: 14px 0 0; padding: 0; list-style: none; }
+.footer-links a { display: inline-block; padding-block: 3px; color: var(--muted); font-size: .8rem; font-weight: 500; text-decoration: none; }
 .footer-links a:hover { color: var(--brand); text-decoration: underline; }
 .prose { max-width: 82ch; }
 .prose h2 { margin-top: 2rem; font-size: 1.5rem; }

@@ -75,7 +75,7 @@
       'dl.beta_note':
         'This is a public beta release. Please report any issues to info@cave.technology.',
       'dl.macos': 'macOS',
-      'dl.macos_desc': 'Apple Silicon and Intel universal build.',
+      'dl.macos_desc': 'Apple Silicon and Intel universal build (macOS 12 or later). Open the disk image and drag Cave POS to Applications. The beta is not signed by Apple yet: the first time, right-click the app and choose Open.',
       'dl.macos_btn': 'Download for macOS',
       'dl.windows': 'Windows',
       'dl.windows_desc': 'Windows 10/11 (64-bit) installer. The beta is not code-signed yet: if SmartScreen appears, choose More info, then Run anyway.',
@@ -218,7 +218,7 @@
       'dl.beta_note':
         'هذا إصدار تجريبي عام. يُرجى الإبلاغ عن أي مشكلات إلى info@cave.technology.',
       'dl.macos': 'macOS',
-      'dl.macos_desc': 'بناء عالمي لـ Apple Silicon و Intel.',
+      'dl.macos_desc': 'بناء عالمي لـ Apple Silicon و Intel (macOS 12 أو أحدث). افتح ملف القرص واسحب Cave POS إلى التطبيقات. النسخة التجريبية غير موقّعة من Apple بعد: في المرة الأولى انقر بزر الفأرة الأيمن على التطبيق واختر فتح.',
       'dl.macos_btn': 'تحميل لـ macOS',
       'dl.windows': 'Windows',
       'dl.windows_desc': 'مثبّت لنظام Windows 10/11 (64 بت). النسخة التجريبية غير موقّعة بعد: إذا ظهرت شاشة SmartScreen فاختر مزيد من المعلومات ثم تشغيل على أي حال.',
