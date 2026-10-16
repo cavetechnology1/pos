@@ -44,3 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 website/files/*.exe
+website/files/*.dmg
+website/files/*.zip
+.firebase/

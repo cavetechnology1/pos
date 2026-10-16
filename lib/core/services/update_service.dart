@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -28,6 +29,14 @@ class UpdateCheckResult {
 }
 
 class UpdateService {
+  /// The manifest may carry `download_url_windows`, `download_url_macos` and
+  /// `download_url_linux`; `download_url` is the fallback for any platform.
+  static String downloadUrlFor(Map<String, dynamic> payload, String os) {
+    final specific = (payload['download_url_$os'] ?? '').toString().trim();
+    if (specific.isNotEmpty) return specific;
+    return (payload['download_url'] ?? '').toString().trim();
+  }
+
   static const String defaultManifestUrl =
       'https://pos.cave.technology/updates/latest.json';
 
@@ -66,7 +75,7 @@ class UpdateService {
         );
       }
 
-      final downloadUrl = (payload['download_url'] ?? '').toString().trim();
+      final downloadUrl = downloadUrlFor(payload, Platform.operatingSystem);
       final releaseNotes = (payload['notes'] ?? '').toString().trim();
       final minSupportedVersion =
           (payload['min_supported_version'] ?? '').toString().trim();
