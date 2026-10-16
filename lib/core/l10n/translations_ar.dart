@@ -1040,7 +1040,7 @@ const translationsAr = <String, String>{
   'backupDbPickFailed': 'تعذر الوصول للملفات. ألصق مسار قاعدة البيانات.',
   'backupDbPathTitle': 'إدخال مسار قاعدة البيانات',
   'backupDbPathLabel': 'مسار ملف قاعدة البيانات',
-  'backupDbPathHint': '/path/to/pos_desktop.db أو /path/to/backup.zip',
+  'backupDbPathHint': '/path/to/cave_pos.db أو /path/to/backup.zip',
   'autoBackupDbFolder': 'مجلد نسخ قاعدة البيانات التلقائية',
   'openFolderFailed': 'تعذر فتح المجلد.',
   'chooseFolder': 'اختيار مجلد',

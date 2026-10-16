@@ -1044,7 +1044,7 @@ const translationsEn = <String, String>{
   'backupDbPickFailed': 'Unable to access files. Paste the DB path instead.',
   'backupDbPathTitle': 'Enter DB Path',
   'backupDbPathLabel': 'Database file path',
-  'backupDbPathHint': '/path/to/pos_desktop.db or /path/to/backup.zip',
+  'backupDbPathHint': '/path/to/cave_pos.db or /path/to/backup.zip',
   'autoBackupDbFolder': 'Auto DB Backup Folder',
   'openFolderFailed': 'Unable to open folder.',
   'chooseFolder': 'Choose Folder',
