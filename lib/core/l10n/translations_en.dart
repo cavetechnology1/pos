@@ -1078,6 +1078,8 @@ const translationsEn = <String, String>{
   // ── Keyboard Shortcuts ─────────────────────
   'keyboardShortcuts': 'Keyboard Shortcuts',
   'toggleFullscreen': 'Toggle Full Screen',
+  'startFullscreen': 'Open in full screen',
+  'startFullscreenHint': 'Cave POS fills the screen when it starts. Press the full screen button at any time to leave it.',
   'collapseDrawer': 'Collapse Drawer',
   'expandDrawer': 'Expand Drawer',
   'shortcutsHint': 'F12 for shortcuts',

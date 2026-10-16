@@ -1074,6 +1074,8 @@ const translationsAr = <String, String>{
   // ── Keyboard Shortcuts ─────────────────────
   'keyboardShortcuts': 'اختصارات لوحة المفاتيح',
   'toggleFullscreen': 'تبديل وضع ملء الشاشة',
+  'startFullscreen': 'الفتح بملء الشاشة',
+  'startFullscreenHint': 'تملأ نقطة مبيع كهف الشاشة عند التشغيل. اضغط زر ملء الشاشة في أي وقت للخروج منه.',
   'collapseDrawer': 'طي الشريط الجانبي',
   'expandDrawer': 'توسيع الشريط الجانبي',
   'shortcutsHint': 'F12 للاختصارات',

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:cave_pos/app/startup_window.dart';
+import 'package:cave_pos/core/services/preferences_service.dart';
 import 'settings_shared.dart';
 
 class AppearanceTab extends ConsumerWidget {
@@ -76,7 +78,8 @@ class AppearanceTab extends ConsumerWidget {
                   children:
                       modes.map((entry) {
                         final (mode, black, label, icon) = entry;
-                        final isSelected = currentMode == mode && isBlack == black;
+                        final isSelected =
+                            currentMode == mode && isBlack == black;
                         return Card(
                           margin: const EdgeInsets.only(bottom: 8),
                           color:
@@ -112,7 +115,8 @@ class AppearanceTab extends ConsumerWidget {
                                     : null,
                             onTap: () {
                               ref.read(themeModeProvider.notifier).state = mode;
-                              ref.read(themeBlackProvider.notifier).state = black;
+                              ref.read(themeBlackProvider.notifier).state =
+                                  black;
                               final modeStr = switch (mode) {
                                 ThemeMode.dark => black ? 'black' : 'dark',
                                 ThemeMode.system => 'system',
@@ -242,13 +246,23 @@ class AppearanceTab extends ConsumerWidget {
               if (canUseWindowManager) ...[
                 kSettingsSectionGap,
                 SettingsSectionCard(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final isFull = await windowManager.isFullScreen();
-                      await windowManager.setFullScreen(!isFull);
-                    },
-                    icon: const Icon(Icons.fullscreen),
-                    label: Text(t.tr('toggleFullscreen')),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _StartFullScreenSwitch(),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final isFull = await windowManager.isFullScreen();
+                            await windowManager.setFullScreen(!isFull);
+                          },
+                          icon: const Icon(Icons.fullscreen),
+                          label: Text(t.tr('toggleFullscreen')),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -256,6 +270,43 @@ class AppearanceTab extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "Open in full screen" - saved, used the next time the till starts.
+class _StartFullScreenSwitch extends StatefulWidget {
+  const _StartFullScreenSwitch();
+
+  @override
+  State<_StartFullScreenSwitch> createState() => _StartFullScreenSwitchState();
+}
+
+class _StartFullScreenSwitchState extends State<_StartFullScreenSwitch> {
+  final _prefs = PreferencesService();
+  bool _on = true;
+
+  @override
+  void initState() {
+    super.initState();
+    startsFullScreen(_prefs).then((v) {
+      if (mounted) setState(() => _on = v);
+    }, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return SwitchListTile(
+      key: const Key('start-fullscreen'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(t.tr('startFullscreen')),
+      subtitle: Text(t.tr('startFullscreenHint')),
+      value: _on,
+      onChanged: (v) async {
+        setState(() => _on = v);
+        await _prefs.setBool(startFullScreenKey, v);
+      },
     );
   }
 }

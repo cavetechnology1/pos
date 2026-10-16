@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:cave_pos/app/startup_window.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,8 @@ Future<void> main() async {
     final prefs = PreferencesService();
     await prefs.ensureTable();
     final savedPrefs = await _loadSavedPreferences(prefs);
+    // Full screen by default (Settings > Appearance turns it off).
+    await applyStartupWindow(prefs);
     // Through Cave's proxy where Google is blocked (saved from last time;
     // checked again once online).
     await ApiRoute.load(prefs);
@@ -104,7 +107,11 @@ class _StartupErrorApp extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, size: 56, color: CaveStatus.error),
+                const Icon(
+                  Icons.error_outline,
+                  size: 56,
+                  color: CaveStatus.error,
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   "Couldn't open the local database",
