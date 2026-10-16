@@ -48,7 +48,5 @@ website/files/*.dmg
 website/files/*.zip
 .firebase/
 .wrangler/
-tool/tutorial_video/audio/
-tool/tutorial_video/timeline.json
-tool/tutorial_video/narration.wav
-tool/tutorial_video/captions.srt
+tool/tutorial_video/out/
+tool/tutorial_video/**/__pycache__/

@@ -1,0 +1,24 @@
+{
+  "_comment": "The Cave YouTube channel: one source for the tutorial tooling and for the admin page (Admin > Videos). Change it here, then re-seed the admin page.",
+  "name": "Cave",
+  "nameAr": "كهف",
+  "handleOptions": ["@cavetechnology", "@cave.technology", "@cave_tech"],
+  "owner": "Cave (the company). Create the channel from a company Google account (for example one on the cave.technology domain), never from a personal account; add people as Managers in YouTube Studio.",
+  "about": {
+    "en": "Cave builds software for shops: Cave Shops (your online shop and WhatsApp orders) and Cave POS (the till for your counter). Short, clear tutorials, made with the real apps.\n\nCave POS: https://pos.cave.technology\nCave Shops: https://shops.cave.technology\nCompany: https://www.cave.technology",
+    "ar": "كهف تبني برمجيات للمتاجر: متاجر كهف (متجرك على الإنترنت وطلبات واتساب) ونقطة مبيع كهف (الصندوق على طاولتك). شروحات قصيرة وواضحة، مصوّرة من التطبيقات الحقيقية.\n\nنقطة مبيع كهف: https://pos.cave.technology\nمتاجر كهف: https://shops.cave.technology\nالشركة: https://www.cave.technology"
+  },
+  "playlists": [
+    {"id": "cave-pos", "name": "Cave POS", "nameAr": "نقطة مبيع كهف", "description": "Everything about the Cave POS till for Windows and macOS: selling, the customer display, products, reports and more.", "descriptionAr": "كل ما يخص نقطة مبيع كهف لويندوز وماك: البيع وشاشة الزبون والمنتجات والتقارير وغيرها."},
+    {"id": "cave-shops", "name": "Cave Shops", "nameAr": "متاجر كهف", "description": "Open your online shop, share it, and receive orders on WhatsApp.", "descriptionAr": "افتح متجرك على الإنترنت وشاركه واستقبل الطلبات على واتساب."},
+    {"id": "getting-started", "name": "Getting started", "nameAr": "البداية", "description": "Your first hour with Cave: the account, the shop, the till.", "descriptionAr": "أول ساعة مع كهف: الحساب والمتجر والصندوق."},
+    {"id": "tips", "name": "Tips and tricks", "nameAr": "نصائح وحيل", "description": "Short tips that save time at the counter.", "descriptionAr": "نصائح قصيرة توفر الوقت على الصندوق."}
+  ],
+  "defaults": {"category": "Education", "madeForKids": false, "firstVisibility": "unlisted", "license": "Standard YouTube license"},
+  "products": {
+    "cave-pos": {"name": "Cave POS", "nameAr": "نقطة مبيع كهف", "playlist": "cave-pos", "site": "https://pos.cave.technology"},
+    "cave-shops": {"name": "Cave Shops", "nameAr": "متاجر كهف", "playlist": "cave-shops", "site": "https://shops.cave.technology"},
+    "cave": {"name": "Cave", "nameAr": "كهف", "playlist": "getting-started", "site": "https://www.cave.technology"}
+  },
+  "standardLinksFooter": "Powered by Cave - https://www.cave.technology"
+}

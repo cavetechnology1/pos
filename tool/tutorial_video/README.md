@@ -1,33 +1,64 @@
 # Tutorial videos
 
-Builds a how-to video from the real app screens: the screens are rendered by a
-Flutter test (so they are the app's own pixels), the voice is the macOS
-`say` command, and the video is drawn with Python and encoded with ffmpeg.
-Nothing here is shipped; the videos are not in the repo.
+Makes a Cave how-to video and everything needed to upload it. The pictures are
+the real app (rendered by a Flutter test), the voice, music and sounds are made
+here, and the video is drawn in Python and encoded with ffmpeg. Videos are not
+stored in the repo.
 
-First tutorial: **Customer display** (English, about 1:43).
+**Read [STYLE.md](STYLE.md) first.** It is the rulebook; `lint` enforces it.
+The channel (name, playlists, About text) is in [channel.json](channel.json) and
+is managed in the web console under Admin > Videos.
+
+## Make a video
 
 ```bash
-# 1. The real screens (1920x1080 PNGs): the till, the customer display, Settings.
-export FLUTTER_ROOT=/opt/homebrew/Caskroom/flutter/3.29.3/flutter
-SCREENS_OUT=/tmp/tut/frames IMAGES=../shops.cave.technology/docs/demo-shops/images \
-  flutter test tool_screens/tutorial_customer_display_test.dart
+# one time: a Python with the three libraries (a venv is fine)
+python3 -m venv ~/.cave-video && ~/.cave-video/bin/pip install pillow numpy imageio-ffmpeg
+export PY=~/.cave-video/bin/python FLUTTER_ROOT=/opt/homebrew/Caskroom/flutter/3.29.3/flutter
 
-# 2. A Python with Pillow, numpy and imageio-ffmpeg (a venv is fine).
-python3 -m venv /tmp/tut/venv && /tmp/tut/venv/bin/pip install pillow numpy imageio-ffmpeg
-
-# 3. Speak the script and lay out the timeline (writes timeline.json, narration.wav, captions.srt).
-cd tool/tutorial_video && /tmp/tut/venv/bin/python audio.py
-
-# 4. Look at a still, then render the video.
-TUTORIAL_FRAMES=/tmp/tut/frames /tmp/tut/venv/bin/python make_video.py still 40 /tmp/still.png
-TUTORIAL_FRAMES=/tmp/tut/frames /tmp/tut/venv/bin/python make_video.py render /tmp/tutorial.mp4
-TUTORIAL_FRAMES=/tmp/tut/frames /tmp/tut/venv/bin/python make_video.py thumb /tmp/thumb.png
+cd tool/tutorial_video
+$PY build.py customer-display            # frames, audio, video, kit, lint
+$PY build.py customer-display audio video kit lint   # skip the (slow) Flutter frames
+$PY build.py customer-display still 40 /tmp/still.png # one picture, to check a moment
 ```
 
-- The words are in `script_en.py` (one string per sentence). The pictures follow the
-  sentences, so change the words and re-run step 3 and 4.
-- `make_video.py` holds one function per scene. It uses the Cave fonts in `assets/fonts`
-  and the Cave POS logo.
-- Output for YouTube: 1920x1080, 30 fps, H.264 High, AAC 48 kHz, about -16 LUFS.
-- Only the demo shop ("Corner Shop") appears on screen. Never record a real shop.
+Output: `out/<slug>/kit/` (or `TUTORIAL_KIT=...`). It holds the video, the
+voice-only copy, the thumbnail, captions, upload notes, the admin record and the
+script. Needs macOS (the voice is the `say` command).
+
+Environment: `TUTORIAL_OUT` (work folder), `TUTORIAL_KIT` (final folder),
+`TUTORIAL_FRAMES` (reuse a folder of app screens), `FLUTTER_ROOT`.
+
+## Make the next one
+
+1. **Pick one task** a shop owner does, and write the steps (STYLE.md, "The shape").
+2. **Frames.** Copy `tool_screens/tutorial_customer_display_test.dart`, change what
+   it taps and captures. Every screenshot is named (`till-1`, `settings-on` ...) and
+   written as `<name>-<lang>.png`. Use the demo shop only.
+3. **Folder.** Copy `videos/customer_display/` to `videos/<new_slug>/` (use
+   underscores in the folder, hyphens in the `slug`).
+4. **`spec.py`.** Change the metadata (title, hook, learn, links, tags, hashtags,
+   thumbnail), the `narration` (one string per sentence), the `chapters`, the
+   `facts`, and the `SCENES` and `sfx` functions.
+5. **`scenes.py`.** Reuse the pieces in `lib/draw.py` (`Mon`, `header`, `chip`,
+   `ring`, `callout`, `two_screens`, `arrow_chip`, `seq`) and the shared scenes in
+   `lib/common_scenes.py` (`sc_intro`, `sc_cards`, `sc_outro`). Only write what is
+   new to this video.
+6. `build.py <slug> still <seconds> out.png` for the moments you doubt, then the full build.
+7. Fix whatever `lint` reports. Do not change `lib/` or STYLE.md for one video; if
+   a rule is wrong for every video, change it once and say so in the commit.
+
+## Layout
+
+```
+STYLE.md            the rulebook
+channel.json        channel name, handle options, About, playlists, defaults
+build.py            the command line
+lib/draw.py         the look: colours, fonts, monitor frame, pills, rings, header, footer
+lib/common_scenes.py   intro, cards, outro: the same for every video
+lib/audio.py        voice, music, cues, ducking, master (-16 LUFS)
+lib/engine.py       timeline, frames, encoding
+lib/kit.py          thumbnail, title, description, chapters, notes, admin record
+lib/lint.py         the style checks
+videos/<slug>/      spec.py (words + metadata) and scenes.py (this video's pictures)
+```
