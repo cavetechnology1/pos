@@ -99,7 +99,6 @@ time:
 | `thumbnail-1280x720.jpg` | teal split, the Cave POS badge on white, a **three-line** Hero title, a white chip with the video's type, the real screen in a monitor. Under 2 MB |
 | `captions-<lang>.srt` | one cue per sentence, timed to the voice |
 | `youtube-upload-notes.md` | title, description, tags, pinned comment, upload settings, facts to check |
-| `video-record.json` | the same data, to import into Admin > Videos |
 | `script-<lang>.txt` | the narration |
 
 ### Title
@@ -148,4 +147,4 @@ Arabic video.
 2. Watch it once with sound on a phone speaker and once on headphones.
 3. Check every "fact" in `youtube-upload-notes.md` against the live app and site.
 4. Upload as Unlisted. Check the chapters, the captions and the thumbnail.
-5. Add the video to Admin > Videos (status, YouTube link) and make it Public.
+5. Make it Public, then mark the video Published in `VIDEOS.md` with its YouTube link.

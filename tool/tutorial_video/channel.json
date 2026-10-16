@@ -1,5 +1,5 @@
 {
-  "_comment": "The Cave YouTube channel: one source for the tutorial tooling and for the admin page (Admin > Videos). Change it here, then re-seed the admin page.",
+  "_comment": "The Cave YouTube channel: one source for the tutorial tooling. Change it here, then run `python build.py --channel` to rewrite CHANNEL.md.",
   "name": "Cave",
   "nameAr": "كهف",
   "handleOptions": ["@cavetechnology", "@cave.technology", "@cave_tech"],

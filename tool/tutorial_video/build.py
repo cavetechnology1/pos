@@ -3,6 +3,7 @@
 
   python build.py <slug> [stage ...]      stages: frames audio video kit lint  (default: all)
   python build.py <slug> still <seconds> <out.png>
+  python build.py --channel               rewrite CHANNEL.md from channel.json
 
 Environment
   TUTORIAL_OUT      where intermediate files go (default tool/tutorial_video/out)
@@ -21,6 +22,10 @@ from lib import engine, audio, kit, lint  # noqa: E402
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
+    if sys.argv[1] == "--channel":
+        open(os.path.join(HERE, "CHANNEL.md"), "w").write(kit.channel_doc())
+        print("wrote CHANNEL.md")
+        return
     slug = sys.argv[1]
     stages = sys.argv[2:] or ["frames", "audio", "video", "kit", "lint"]
     mod = engine.load_spec(slug)

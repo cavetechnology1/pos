@@ -6,8 +6,9 @@ here, and the video is drawn in Python and encoded with ffmpeg. Videos are not
 stored in the repo.
 
 **Read [STYLE.md](STYLE.md) first.** It is the rulebook; `lint` enforces it.
-The channel (name, playlists, About text) is in [channel.json](channel.json) and
-is managed in the web console under Admin > Videos.
+The channel (name, playlists, About text) is in [channel.json](channel.json), written out
+in [CHANNEL.md](CHANNEL.md). The list of video titles (made and next) is [VIDEOS.md](VIDEOS.md).
+The prompt to ask for a new video is [PROMPT.md](PROMPT.md) (also in the web console, Platform settings).
 
 ## Make a video
 
@@ -28,8 +29,7 @@ $PY build.py customer-display still 40 /tmp/still.png # one picture, to check a 
 ```
 
 Output: `out/<slug>/kit/` (or `TUTORIAL_KIT=...`). It holds the video, the
-voice-only copy, the thumbnail, captions, upload notes, the admin record and the
-script. The English voice is Kokoro (a neural voice, `af_heart`, about 330 MB, local, nothing is
+voice-only copy, the thumbnail, captions, upload notes and the script. The English voice is Kokoro (a neural voice, `af_heart`, about 330 MB, local, nothing is
 sent anywhere); change it per video with `"voice": {"voice": "af_bella"}` in `spec.py`. Arabic uses
 the macOS `say` voice for now, so the build needs a Mac.
 
@@ -59,13 +59,16 @@ Environment: `TUTORIAL_OUT` (work folder), `TUTORIAL_KIT` (final folder),
 
 ```
 STYLE.md            the rulebook
+PROMPT.md           the prompt to ask for a new video (also in the web console)
+VIDEOS.md           the list of video titles: made, published, next
 channel.json        channel name, handle options, About, playlists, defaults
+CHANNEL.md          the channel written out (made from channel.json)
 build.py            the command line
 lib/draw.py         the look: colours, fonts, monitor frame, pills, rings, header, footer
 lib/common_scenes.py   intro, cards, outro: the same for every video
 lib/audio.py        voice, music, cues, ducking, master (-16 LUFS)
 lib/engine.py       timeline, frames, encoding
-lib/kit.py          thumbnail, title, description, chapters, notes, admin record
+lib/kit.py          thumbnail, title, description, chapters, notes, CHANNEL.md
 lib/lint.py         the style checks
 videos/<slug>/      spec.py (words + metadata) and scenes.py (this video's pictures)
 ```

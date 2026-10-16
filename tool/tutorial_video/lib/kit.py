@@ -8,7 +8,6 @@ written by hand and nothing differs between videos. `write_kit` puts it all in o
     thumbnail-1280x720.jpg
     captions-<lang>.srt
     youtube-upload-notes.md     title, description, tags, settings, checklist (paste-ready)
-    video-record.json           the same data, to import into Admin > Videos
     script-<lang>.txt           the narration
 """
 import json, os, shutil
@@ -128,25 +127,51 @@ def notes(spec, tl, files):
     return "\n".join(lines)
 
 
-def record(spec, tl, status="draft"):
-    """The video as the admin page stores it (Admin > Videos > Import)."""
-    p = product(spec)
-    return {
-        "slug": spec["slug"],
-        "number": spec["number"],
-        "language": spec["language"],
-        "product": spec["product"],
-        "playlist": p["playlist"],
-        "title": spec["title"],
-        "description": description(spec, tl),
-        "tags": spec["tags"],
-        "chapters": [{"time": t, "label": label} for t, label in chapters(spec, tl)],
-        "pinnedComment": pinned_comment(spec),
-        "durationSeconds": round(tl["total"]),
-        "facts": spec["facts"],
-        "status": status,
-        "youtubeUrl": "",
-    }
+def channel_doc():
+    """CHANNEL.md, written from channel.json: the channel's name, About text and playlists."""
+    c = CHANNEL
+    lines = [
+        "# The Cave YouTube channel",
+        "",
+        "Generated from `channel.json` by `python build.py --channel`. Edit `channel.json`, not this file.",
+        "",
+        "## Identity",
+        f"- Name: **{c['name']}** (Arabic: {c['nameAr']}). One company channel; every product is a playlist.",
+        f"- Handle, in order of preference: {', '.join(c['handleOptions'])}",
+        f"- Owner: {c['owner']}",
+        f"- Category: {c['defaults']['category']}. Made for kids: {'yes' if c['defaults']['madeForKids'] else 'no'}. First visibility: {c['defaults']['firstVisibility']}.",
+        "",
+        "## About (English)",
+        "",
+        "```",
+        c["about"]["en"],
+        "```",
+        "",
+        "## About (Arabic)",
+        "",
+        "```",
+        c["about"]["ar"],
+        "```",
+        "",
+        "## Playlists",
+    ]
+    for p in c["playlists"]:
+        lines += ["", f"### {p['name']} ({p['nameAr']})", "", p["description"], "", p["descriptionAr"]]
+    lines += [
+        "",
+        "## Set up the channel (once)",
+        "1. A company Google account, on the company domain, with two-step verification.",
+        "2. Create the channel as a brand account named Cave; add the Arabic name under Customization > Basic info.",
+        "3. Claim the first free handle in the list above.",
+        "4. Profile picture (the Cave mark on teal) and banner.",
+        "5. Paste the About text in English and Arabic and add the three website links.",
+        "6. Create the playlists above and paste each description.",
+        "7. Verify the channel by phone (custom thumbnails, long videos).",
+        "8. Add the team as Managers in YouTube Studio (never share the password).",
+        "9. Upload the first video as Unlisted, check it on a phone and a TV, then make it Public.",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def write_kit(spec, tl, out, dest):
@@ -158,7 +183,6 @@ def write_kit(spec, tl, out, dest):
         ("thumbnail-1280x720.jpg", "upload as the custom thumbnail"),
         (f"captions-{lang}.srt", "upload as subtitles"),
         (f"script-{lang}.txt", "the narration, if you want to record your own voice"),
-        ("video-record.json", "import into Admin > Videos"),
     ]
     shutil.copy(os.path.join(out, "video.mp4"), os.path.join(dest, f"{slug}.mp4"))
     nm = os.path.join(out, "video-no-music.mp4")
@@ -168,6 +192,5 @@ def write_kit(spec, tl, out, dest):
     thumbnail(spec, os.path.join(dest, "thumbnail-1280x720.jpg"))
     open(os.path.join(dest, f"script-{lang}.txt"), "w").write(
         "\n\n".join(" ".join(spec["narration"][n]) for n in spec["order"]) + "\n")
-    json.dump(record(spec, tl), open(os.path.join(dest, "video-record.json"), "w"), indent=2, ensure_ascii=False)
     open(os.path.join(dest, "youtube-upload-notes.md"), "w").write(notes(spec, tl, files))
     return dest

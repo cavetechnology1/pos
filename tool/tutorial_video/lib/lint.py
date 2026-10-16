@@ -86,5 +86,4 @@ def check(spec, tl, dest):
     srt = os.path.join(dest, f"captions-{lang}.srt")
     need(os.path.exists(srt) and "-->" in open(srt).read(), "captions file exists")
     need(os.path.exists(os.path.join(dest, "youtube-upload-notes.md")), "upload notes exist")
-    need(os.path.exists(os.path.join(dest, "video-record.json")), "admin record exists")
     return problems, notes
