@@ -1,4 +1,4 @@
-package com.example.pos_desktop
+package technology.cave.pos
 
 import io.flutter.embedding.android.FlutterActivity
 

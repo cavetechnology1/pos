@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:789495883355:android:33ed97950ca35b95a5c17e",
         "android_client_info": {
-          "package_name": "com.example.pos_desktop"
+          "package_name": "technology.cave.pos"
         }
       },
       "oauth_client": [],

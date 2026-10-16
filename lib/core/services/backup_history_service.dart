@@ -36,10 +36,10 @@ class BackupHistorySession {
           'destination': root.path,
         });
       } else {
-        await File(source).copy(p.join(root.path, 'pos_desktop.db'));
+        await File(source).copy(p.join(root.path, 'cave_pos.db'));
       }
       db = await databaseFactoryFfi.openDatabase(
-        p.join(root.path, 'pos_desktop.db'),
+        p.join(root.path, 'cave_pos.db'),
         options: OpenDatabaseOptions(singleInstance: false),
       );
       final integrity = await db.rawQuery('PRAGMA integrity_check');

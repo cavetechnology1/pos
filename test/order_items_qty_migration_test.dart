@@ -36,7 +36,7 @@ void main() {
       PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
-      final dbPath = '${tempDir.path}/pos_desktop.db';
+      final dbPath = '${tempDir.path}/cave_pos.db';
 
       // 1. Open a real v10-shaped database directly (bypassing AppDatabase,
       // which always opens at the current version) and seed it with rows a

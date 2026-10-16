@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 /// opens successfully. Startup rolls back an interrupted replacement.
 class RestoreRecovery {
   static const names = [
+    'cave_pos.db',
     'pos_desktop.db',
     'product_images',
     'logos',
@@ -58,7 +59,7 @@ class RestoreRecovery {
       }
     }
     for (final suffix in ['-wal', '-shm']) {
-      await remove(p.join(root, 'pos_desktop.db$suffix'));
+      await remove(p.join(root, 'cave_pos.db$suffix'));
     }
     await marker.delete();
     if (await Directory(work).exists()) {

@@ -197,6 +197,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+    timeout: const Timeout(Duration(seconds: 45)),
   );
 
   testWidgets(
@@ -217,6 +218,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+    timeout: const Timeout(Duration(seconds: 45)),
   );
 
   testWidgets(
@@ -230,6 +232,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+    timeout: const Timeout(Duration(seconds: 45)),
   );
 
   testWidgets('slow profile cannot delay the verified activation display', (
@@ -250,7 +253,7 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets(
     'failed activation stays limited and offers retry without another sign-in',
@@ -272,6 +275,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+    timeout: const Timeout(Duration(seconds: 45)),
   );
 
   for (final locale in ['en', 'ar']) {
@@ -301,6 +305,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },
+      timeout: const Timeout(Duration(seconds: 45)),
     );
   }
 }

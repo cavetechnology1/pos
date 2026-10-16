@@ -99,7 +99,7 @@ class LocalStorageHealthService {
     final directory = await getApplicationSupportDirectory();
     int databaseBytes = 0, imageBytes = 0;
     for (final suffix in ['', '-wal', '-shm']) {
-      final file = File(p.join(directory.path, 'pos_desktop.db$suffix'));
+      final file = File(p.join(directory.path, 'cave_pos.db$suffix'));
       if (await file.exists()) databaseBytes += await file.length();
     }
     for (final folder in ['product_images', 'logos', 'shop_images']) {

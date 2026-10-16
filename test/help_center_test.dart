@@ -72,6 +72,10 @@ void main() {
         [...first.map((a) => a.order)]..sort(),
       );
     },
+    skip:
+        File('../shops.cave.technology/docs/help-articles.json').existsSync()
+            ? false
+            : 'needs the sibling shops.cave.technology repo',
   );
 
   test('search in English and Arabic', () {

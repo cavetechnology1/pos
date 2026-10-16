@@ -36,7 +36,7 @@ void main() {
       PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
-      final dbPath = '${tempDir.path}/pos_desktop.db';
+      final dbPath = '${tempDir.path}/cave_pos.db';
 
       // 1. Open a real v11-shaped database (no sync_status anywhere on
       // these three tables) and seed rows the way a real pre-v12 install

@@ -41,7 +41,7 @@ void main() {
       try {
         // VACUUM INTO creates a consistent SQLite snapshot, including WAL data.
         await source.execute('VACUUM INTO ?', [
-          p.join(snapshot.path, 'pos_desktop.db'),
+          p.join(snapshot.path, 'cave_pos.db'),
         ]);
       } finally {
         await source.close();

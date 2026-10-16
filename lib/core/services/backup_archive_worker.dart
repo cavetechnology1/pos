@@ -106,7 +106,9 @@ Future<String> backupFileChecksum(String path) async =>
     (await sha256.bind(File(path).openRead()).first).toString();
 String? _safeName(String name) {
   final normalized = p.posix.normalize(name.replaceAll('\\', '/'));
-  if (normalized == 'pos_desktop.db' || normalized == 'backup-manifest.json') {
+  if (normalized == 'cave_pos.db' ||
+      normalized == 'pos_desktop.db' ||
+      normalized == 'backup-manifest.json') {
     return normalized;
   }
   if (normalized.startsWith('/') ||
@@ -144,7 +146,8 @@ Future<Map<String, dynamic>> _extractVerified(
       }
       files[name] = file;
     }
-    if (!files.containsKey('pos_desktop.db')) {
+    if (!files.containsKey('cave_pos.db') &&
+        !files.containsKey('pos_desktop.db')) {
       throw const FormatException('Missing database');
     }
     Map<String, dynamic>? manifest;
@@ -169,7 +172,10 @@ Future<Map<String, dynamic>> _extractVerified(
     final total = files.values.fold<int>(0, (sum, file) => sum + file.size);
     var completed = 0;
     for (final entry in files.entries) {
-      final outputPath = p.joinAll([destination, ...entry.key.split('/')]);
+      // Backups made by beta builds name the database pos_desktop.db.
+      final outputName =
+          entry.key == 'pos_desktop.db' ? 'cave_pos.db' : entry.key;
+      final outputPath = p.joinAll([destination, ...outputName.split('/')]);
       await File(outputPath).parent.create(recursive: true);
       final output = OutputFileStream(outputPath);
       try {
@@ -195,7 +201,10 @@ Future<Map<String, dynamic>> _extractVerified(
     }
     return {
       'manifest': manifest,
-      'files': files.keys.toList(),
+      'files': [
+        for (final name in files.keys)
+          name == 'pos_desktop.db' ? 'cave_pos.db' : name,
+      ],
       'totalBytes': total,
     };
   } finally {
@@ -217,7 +226,7 @@ void _archiveWorker(Map<String, dynamic> job) async {
     }
     final root = job['root'] as String, output = job['output'] as String;
     final entries = <Map<String, dynamic>>[
-      {'path': 'pos_desktop.db', 'source': job['snapshot']},
+      {'path': 'cave_pos.db', 'source': job['snapshot']},
     ];
     for (final folder in ['product_images', 'logos', 'archives']) {
       final directory = Directory(p.join(root, folder));

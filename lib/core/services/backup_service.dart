@@ -220,7 +220,7 @@ class BackupService {
       'cave_pos_snapshot_',
     );
     try {
-      final snapshot = p.join(snapshotDir.path, 'pos_desktop.db');
+      final snapshot = p.join(snapshotDir.path, 'cave_pos.db');
       await _snapshotDatabase(snapshot);
       await validateDatabaseFile(snapshot, stampMetadata: true);
       cancellation?.check();
@@ -381,12 +381,12 @@ class BackupService {
                 'destination': staging.path,
               }, onProgress: onProgress)
               : <String, dynamic>{
-                'files': ['pos_desktop.db'],
+                'files': ['cave_pos.db'],
               };
       if (!path.toLowerCase().endsWith('.zip')) {
-        await File(path).copy(p.join(staging.path, 'pos_desktop.db'));
+        await File(path).copy(p.join(staging.path, 'cave_pos.db'));
       }
-      await validateDatabaseFile(p.join(staging.path, 'pos_desktop.db'));
+      await validateDatabaseFile(p.join(staging.path, 'cave_pos.db'));
       return {...details, 'sha256': await backupFileChecksum(path)};
     } finally {
       await staging.delete(recursive: true);
@@ -676,7 +676,7 @@ class BackupService {
       await previewDir.create(recursive: true);
     }
 
-    final tempDbPath = p.join(previewDir.path, 'preview_pos_desktop.db');
+    final tempDbPath = p.join(previewDir.path, 'preview_cave_pos.db');
     final sourceLower = sourcePath.toLowerCase();
 
     if (sourceLower.endsWith('.zip')) {
@@ -691,8 +691,8 @@ class BackupService {
           'source': sourcePath,
           'destination': work.path,
         });
-        await validateDatabaseFile(p.join(work.path, 'pos_desktop.db'));
-        await File(p.join(work.path, 'pos_desktop.db')).copy(tempDbPath);
+        await validateDatabaseFile(p.join(work.path, 'cave_pos.db'));
+        await File(p.join(work.path, 'cave_pos.db')).copy(tempDbPath);
       } finally {
         await work.delete(recursive: true);
       }
@@ -752,9 +752,9 @@ class BackupService {
           'destination': candidate.path,
         }, onProgress: onProgress);
       } else {
-        await File(backupPath).copy(p.join(candidate.path, 'pos_desktop.db'));
+        await File(backupPath).copy(p.join(candidate.path, 'cave_pos.db'));
       }
-      await validateDatabaseFile(p.join(candidate.path, 'pos_desktop.db'));
+      await validateDatabaseFile(p.join(candidate.path, 'cave_pos.db'));
       final prefs = PreferencesService();
       final settings = await loadSettings(prefs);
       // Keep a complete verified undo backup as well as the traditional DB snapshot.
@@ -768,7 +768,7 @@ class BackupService {
       );
       final manifest = details['manifest'] as Map?;
       final replacing = <String>[
-        'pos_desktop.db',
+        'cave_pos.db',
         if (zip)
           ...RestoreRecovery.names
               .skip(1)
@@ -795,7 +795,7 @@ class BackupService {
       ProductService.invalidateGlobalCache();
       await AppDatabase.instance.close();
       for (final suffix in ['-wal', '-shm']) {
-        await RestoreRecovery.remove(p.join(root, 'pos_desktop.db$suffix'));
+        await RestoreRecovery.remove(p.join(root, 'cave_pos.db$suffix'));
       }
       final temporaryMarker = File('${marker.path}.tmp');
       await temporaryMarker.writeAsString(

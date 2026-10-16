@@ -11,4 +11,4 @@ PRODUCT_NAME = Cave POS
 PRODUCT_BUNDLE_IDENTIFIER = technology.cave.pos
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Cave Technology. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Cave. All rights reserved.

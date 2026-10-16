@@ -391,9 +391,7 @@ void main() {
       final archive = ZipDecoder().decodeBytes(
         await File(zipPath).readAsBytes(),
       );
-      final dbEntry = archive.files.firstWhere(
-        (f) => f.name == 'pos_desktop.db',
-      );
+      final dbEntry = archive.files.firstWhere((f) => f.name == 'cave_pos.db');
       final extractedPath = p.join(tempDir.path, 'extracted.db');
       await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
@@ -525,17 +523,17 @@ void main() {
       expect(item['stock_qty'], 9);
       expect(
         item['image_path'],
-        p.join(tempDir.path, 'product_images/item.png'),
+        p.join(tempDir.path, 'product_images', 'item.png'),
       );
       expect((await restored.query('order_items')).single['order_id'], order);
       expect((await restored.query('due_payments')).single['amount'], 2);
       expect(
         (await restored.query('shop_profile')).single['logo_path'],
-        p.join(tempDir.path, 'logos/shop.png'),
+        p.join(tempDir.path, 'logos', 'shop.png'),
       );
       expect(
         (await WhishSettings.load(prefs)).qrLocalPath,
-        p.join(tempDir.path, 'logos/qr.png'),
+        p.join(tempDir.path, 'logos', 'qr.png'),
       );
       for (final relative in files) {
         expect(await File(p.join(tempDir.path, relative)).readAsBytes(), bytes);
@@ -556,7 +554,7 @@ void main() {
       // WAL file at this point. Before the fix, this reproduced with
       // "no such table: currencies" - not just a missing row, a missing
       // table, since nothing had ever been checkpointed into the main
-      // pos_desktop.db file createBackup() reads raw bytes from.
+      // cave_pos.db file createBackup() reads raw bytes from.
       await AppDatabase.instance.db.insert('currencies', {
         'code': 'GBP',
         'name': 'British Pound',
@@ -568,9 +566,7 @@ void main() {
       final archive = ZipDecoder().decodeBytes(
         await File(zipPath).readAsBytes(),
       );
-      final dbEntry = archive.files.firstWhere(
-        (f) => f.name == 'pos_desktop.db',
-      );
+      final dbEntry = archive.files.firstWhere((f) => f.name == 'cave_pos.db');
       final extractedPath = p.join(tempDir.path, 'extracted_gbp.db');
       await File(extractedPath).writeAsBytes(dbEntry.content as List<int>);
 
@@ -906,7 +902,7 @@ void main() {
     final changed = Archive();
     for (final file in archive) {
       final bytes =
-          file.name == 'pos_desktop.db' ? [1, 2, 3] : file.content as List<int>;
+          file.name == 'cave_pos.db' ? [1, 2, 3] : file.content as List<int>;
       changed.addFile(ArchiveFile(file.name, bytes.length, bytes));
     }
     await File(zip).writeAsBytes(ZipEncoder().encode(changed));
@@ -963,14 +959,14 @@ void main() {
       final work = await tempDir.createTemp('.restore_');
       final previous = Directory(p.join(work.path, 'previous'));
       await previous.create();
-      for (final name in ['pos_desktop.db', 'logos']) {
+      for (final name in ['cave_pos.db', 'logos']) {
         await RestoreRecovery.move(
           p.join(tempDir.path, name),
           p.join(previous.path, name),
         );
       }
       await File(
-        p.join(tempDir.path, 'pos_desktop.db'),
+        p.join(tempDir.path, 'cave_pos.db'),
       ).writeAsString('interrupted replacement');
       await image.parent.create();
       await image.writeAsString('wrong logo');
@@ -979,7 +975,7 @@ void main() {
           'version': 1,
           'work': p.basename(work.path),
           'entries': [
-            {'name': 'pos_desktop.db', 'existed': true},
+            {'name': 'cave_pos.db', 'existed': true},
             {'name': 'logos', 'existed': true},
           ],
         }),

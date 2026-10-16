@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'restore_recovery.dart';
 import 'package:path_provider/path_provider.dart';
@@ -30,13 +31,30 @@ class AppDatabase {
   /// new shop never prints Cave's number on its receipts.
   static const seedPlaceholderPhone = '+96181804403';
 
+  /// Beta builds stored the database as `pos_desktop.db`. Rename it (and its
+  /// WAL sidecars) once so existing shops keep their data.
+  static Future<void> _migrateLegacyDatabase(String root) async {
+    final legacy = File(p.join(root, 'pos_desktop.db'));
+    if (!await legacy.exists() ||
+        await File(p.join(root, 'cave_pos.db')).exists()) {
+      return;
+    }
+    for (final suffix in ['-wal', '-shm', '']) {
+      final old = File(p.join(root, 'pos_desktop.db$suffix'));
+      if (await old.exists()) {
+        await old.rename(p.join(root, 'cave_pos.db$suffix'));
+      }
+    }
+  }
+
   Future<void> init({bool skipRestoreRecovery = false}) async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
     final dir = await getApplicationSupportDirectory();
     if (!skipRestoreRecovery) await RestoreRecovery.recover(dir.path);
-    final dbPath = p.join(dir.path, 'pos_desktop.db');
+    await _migrateLegacyDatabase(dir.path);
+    final dbPath = p.join(dir.path, 'cave_pos.db');
     _databaseFilePath = dbPath;
 
     _db = await databaseFactory.openDatabase(
