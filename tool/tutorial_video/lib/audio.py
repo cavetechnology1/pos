@@ -1,7 +1,8 @@
 """The sound of a tutorial: voice, a quiet music bed, small sound cues, one master.
 
 Everything is made here, so there is nothing to license:
-  voice   the macOS `say` command, one sentence at a time (so the pictures can follow the words)
+  voice   Kokoro, a local neural voice (English), or macOS `say` (Arabic), one sentence at a
+          time (so the pictures can follow the words)
   music   a soft pad, a kalimba-like arpeggio and a low bass in C major, about 64 bpm,
           with a short reverb; it dips under the voice and swells in the gaps
   cues    a pop when an item appears, a tick when a switch flips, a click-and-rise when
@@ -20,15 +21,42 @@ LEAD = 0.55       # silence at the start of a scene before the first word
 GAP = 0.32        # between sentences
 TAIL = 0.9        # after the last word of a scene
 OVERLAP = 0.35    # scenes dissolve into each other for this long
-VOICES = {"en": ("Flo (English (US))", 172), "ar": ("Majed", 165)}
+# English: Kokoro "af_heart", a warm female neural voice (about 30 years old), run locally.
+# Arabic: the built-in macOS voice until a human recording is made (see STYLE.md).
+VOICES = {
+    "en": {"engine": "kokoro", "voice": "af_heart", "speed": 0.9, "lang": "en-us"},
+    "ar": {"engine": "say", "voice": "Majed", "rate": 165},
+}
+MODELS = os.environ.get("KOKORO_DIR") or os.path.expanduser("~/.cave-video/models")
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 
 
 # ---------------------------------------------------------------- voice and timeline
-def _speak(text, path, lang):
-    voice, rate = VOICES[lang]
+_kokoro = None
+
+
+def _pronounce(text):
+    """How the voice should say it (the captions keep the written text)."""
+    text = re.sub(r"\bPOS\b", "P O S", text)
+    return re.sub(r"\bpos dot\b", "P O S dot", text)
+
+
+def _speak(text, path, spec):
+    v = {**VOICES[spec["language"]], **spec.get("voice", {})}
+    if v["engine"] == "kokoro":
+        global _kokoro
+        if _kokoro is None:
+            from kokoro_onnx import Kokoro
+            _kokoro = Kokoro(f"{MODELS}/kokoro-v1.0.onnx", f"{MODELS}/voices-v1.0.bin")
+        import soundfile as sf
+        samples, rate = _kokoro.create(_pronounce(text), voice=v["voice"], speed=v["speed"], lang=v["lang"])
+        raw = path.replace(".wav", ".raw.wav")
+        sf.write(raw, samples, rate)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-i", raw, "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", path], check=True)
+        os.remove(raw)
+        return
     aiff = path.replace(".wav", ".aiff")
-    subprocess.run(["say", "-v", voice, "-r", str(rate), "-o", aiff, text], check=True)
+    subprocess.run(["say", "-v", v["voice"], "-r", str(v["rate"]), "-o", aiff, text], check=True)
     subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{SR}", "-c", "1", aiff, path], check=True)
     os.remove(aiff)
 
@@ -57,7 +85,7 @@ def build_timeline(spec, out_dir):
         sents, cur = [], LEAD
         for i, text in enumerate(narration[name]):
             path = f"{out_dir}/audio/{name}-{i}.wav"
-            _speak(text, path, spec["language"])
+            _speak(text, path, spec)
             a = _load(path)
             dur = len(a) / SR
             sents.append({"text": text, "start": cur + shift, "dur": dur})
@@ -296,7 +324,7 @@ def build_audio(spec, out_dir, sfx_events):
     gain_db = -16.0 - _lufs(raw)
     mix *= 10 ** (gain_db / 20)
     # soft limiter so the true peak stays under -1.5 dBFS
-    ceil = 10 ** (-1.7 / 20)
+    ceil = 10 ** (-3.2 / 20)
     mix = np.where(np.abs(mix) > ceil * 0.8, np.sign(mix) * (ceil * 0.8 + (ceil * 0.2) * np.tanh((np.abs(mix) - ceil * 0.8) / (ceil * 0.2))), mix)
     _write(f"{out_dir}/master.wav", mix)
     os.remove(raw)

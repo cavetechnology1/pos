@@ -55,8 +55,10 @@ steps is plenty.
 
 Three layers, all made in `lib/audio.py`, nothing to license:
 
-1. **Voice** a clear computer voice (English: macOS "Flo"), one sentence at a
-   time, about 2.7 words a second. Each sentence has at most 28 words.
+1. **Voice** a warm, natural female voice of about 30 years (English: Kokoro
+   "af_heart", a neural voice that runs on this Mac), one sentence at a time, about
+   3 words a second. Each sentence has at most 28 words. Spell abbreviations
+   the way they are said ("P O S"): `_pronounce()` in `lib/audio.py`.
 2. **Music** a soft pad, a kalimba-like arpeggio and a light bass, in C major at
    64 bpm. It sits about 11 dB under the voice and dips further while someone is
    speaking, swells in the gaps, fades in over 1 s and out over 3 s.
@@ -132,7 +134,7 @@ One channel, two languages, never mixed in one video. An Arabic video is a new
 folder (`videos/<slug>_ar/`) with its own spec and narration, `language: "ar"`,
 Arabic frames from the frames test (`TUTORIAL_LANG=ar`), the Arabic product
 names, and a human voice recording is preferred (the built-in Arabic voice is
-flat). The lint already rejects Latin product names in Arabic titles and
+flat; a neural Arabic voice can replace it later). The lint already rejects Latin product names in Arabic titles and
 descriptions. The right-to-left layout of the scenes is not built yet: mirror
 `lib/draw.py` and the scenes (left and right swap, arrows flip) before the first
 Arabic video.

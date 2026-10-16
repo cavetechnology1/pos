@@ -116,7 +116,7 @@ def notes(spec, tl, files):
         f"- Audience: {'Not made for kids' if not d['madeForKids'] else 'Made for kids'}",
         f"- Category: {d['category']}",
         f"- Language: {'English' if spec['language'] == 'en' else 'Arabic'}. Add captions-{spec['language']}.srt under Subtitles.",
-        "- Altered or synthetic content: the voice is a computer voice that does not imitate a real person; this is normally answered No, but check YouTube's current wording when you upload.",
+        "- Altered or synthetic content: the voice is an AI voice that does not imitate a real person; this is normally answered No, but check YouTube's current wording when you upload.",
         "- End screen: the last 10-20 seconds (the outro is long enough); link the next tutorial in the playlist.",
         "- Cards: link the help article at the moment it is mentioned.",
         "",

@@ -12,8 +12,13 @@ is managed in the web console under Admin > Videos.
 ## Make a video
 
 ```bash
-# one time: a Python with the three libraries (a venv is fine)
-python3 -m venv ~/.cave-video && ~/.cave-video/bin/pip install pillow numpy imageio-ffmpeg
+# one time: Python 3.12 or newer with the libraries (a venv is fine) and the voice model
+/opt/homebrew/bin/python3.12 -m venv ~/.cave-video
+~/.cave-video/bin/pip install pillow numpy imageio-ffmpeg kokoro-onnx soundfile
+mkdir -p ~/.cave-video/models && cd ~/.cave-video/models
+for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+  curl -L -O https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
+cd -
 export PY=~/.cave-video/bin/python FLUTTER_ROOT=/opt/homebrew/Caskroom/flutter/3.29.3/flutter
 
 cd tool/tutorial_video
@@ -24,7 +29,9 @@ $PY build.py customer-display still 40 /tmp/still.png # one picture, to check a 
 
 Output: `out/<slug>/kit/` (or `TUTORIAL_KIT=...`). It holds the video, the
 voice-only copy, the thumbnail, captions, upload notes, the admin record and the
-script. Needs macOS (the voice is the `say` command).
+script. The English voice is Kokoro (a neural voice, `af_heart`, about 330 MB, local, nothing is
+sent anywhere); change it per video with `"voice": {"voice": "af_bella"}` in `spec.py`. Arabic uses
+the macOS `say` voice for now, so the build needs a Mac.
 
 Environment: `TUTORIAL_OUT` (work folder), `TUTORIAL_KIT` (final folder),
 `TUTORIAL_FRAMES` (reuse a folder of app screens), `FLUTTER_ROOT`.
