@@ -53,6 +53,8 @@ def description(spec, tl):
 
 def pinned_comment(spec):
     p = product(spec)
+    if spec.get("pinned_comment"):
+        return spec["pinned_comment"]
     return f"Download {p['name']} and try it: {p['site']}/downloads  |  Questions? Ask here and we will answer."
 
 

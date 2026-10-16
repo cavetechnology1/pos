@@ -45,8 +45,14 @@ def main():
         env = dict(os.environ, SCREENS_OUT=frames, TUTORIAL_LANG=spec["language"])
         for k, v in spec.get("frames_env", {}).items():
             env[k] = os.path.abspath(os.path.join(pos, v))
-        print("== frames: rendering the real app screens (flutter test)")
-        subprocess.run(["flutter", "test", spec["frames_test"]], cwd=pos, env=env, check=True)
+        if "frames_web" in spec:
+            # the real web app in Chrome against local emulators (shops.cave.technology/tool_screens)
+            shops = os.path.abspath(os.path.join(pos, "..", "shops.cave.technology"))
+            print("== frames: capturing the real web app (emulators + Chrome)")
+            subprocess.run([os.path.join(shops, "tool_screens", "run_tutorial_frames.sh"), spec["frames_web"]], cwd=shops, env=env, check=True)
+        else:
+            print("== frames: rendering the real app screens (flutter test)")
+            subprocess.run(["flutter", "test", spec["frames_test"]], cwd=pos, env=env, check=True)
 
     if "audio" in stages:
         print("== audio: voice, music, cues, master")

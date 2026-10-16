@@ -25,11 +25,19 @@ def out_dir(slug):
     return d
 
 
+# The product's name and logo for the footer, intro and outro (a new product adds one line).
+PRODUCT_LOOK = {
+    "cave-pos": ("Cave POS", lambda: asset(POS_LOGO_REL)),
+    "cave-shops": ("Cave Shops", lambda: os.path.abspath(os.path.join(cfg.pos_dir, "..", "shops.cave.technology", "public", "logos", "cave-shops-v2.png"))),
+}
+
+
 def configure(spec, out):
     cfg.lang = spec["language"]
     cfg.frames_dir = os.environ.get("TUTORIAL_FRAMES") or os.path.join(out, "frames")
-    cfg.product_logo = asset(POS_LOGO_REL)  # Cave POS; other products add their own logo here
-    cfg.footer_text = {"en": "Cave POS  ·  " + spec["title_display"] + " tutorial"}.get(spec["language"], "")
+    name, logo_path = PRODUCT_LOOK[spec["product"]]
+    cfg.product_logo = logo_path()
+    cfg.footer_text = {"en": name + "  ·  " + spec["title_display"] + " tutorial"}.get(spec["language"], "")
     tl = json.load(open(os.path.join(out, "timeline.json")))
     cfg.total = tl["total"]
     return tl

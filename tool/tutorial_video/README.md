@@ -39,8 +39,10 @@ Environment: `TUTORIAL_OUT` (work folder), `TUTORIAL_KIT` (final folder),
 ## Make the next one
 
 1. **Pick one task** a shop owner does, and write the steps (STYLE.md, "The shape").
-2. **Frames.** Copy `tool_screens/tutorial_first_sale_test.dart` (it uses the shared demo shop in
-   `tool_screens/tutorial_harness.dart`), change what it taps and captures. Every screenshot is named (`till-1`, `settings-on` ...) and
+2. **Frames.** Cave POS: copy `tool_screens/tutorial_first_sale_test.dart` (it uses the shared demo shop in
+   `tool_screens/tutorial_harness.dart`), change what it taps and captures. Cave Shops (web): copy
+   `shops.cave.technology/tool_screens/tutorial_create_shop.mjs` (real app in Chrome on local emulators; set
+   `"frames_web"` in the spec, setup in that folder's README). Every screenshot is named (`till-1`, `settings-on` ...) and
    written as `<name>-<lang>.png`. Use the demo shop only.
 3. **Folder.** Copy `videos/customer_display/` to `videos/<new_slug>/` (use
    underscores in the folder, hyphens in the `slug`).
