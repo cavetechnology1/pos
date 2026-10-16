@@ -15,8 +15,8 @@ video without a topic ([PROMPT.md](PROMPT.md)), the **first row marked Next** is
 
 | # | Title | Product | Playlist | Help article | Status | Notes |
 |---|---|---|---|---|---|---|
-| 01 | Cave POS Tutorial: Customer Display on a Second Screen | Cave POS | Cave POS | customer-display | Made |  |
-| 02 | Cave POS Tutorial: Make Your First Sale | Cave POS | Cave POS | install-cave-pos | Next |  |
+| 01 | Cave POS Tutorial: Customer Display on a Second Screen | Cave POS | Cave POS | customer-display | Published |  |
+| 02 | Cave POS Tutorial: Make Your First Sale | Cave POS | Cave POS | install-cave-pos | Made | Built 2026-10-16; not published yet |
 | 03 | Cave Shops Tutorial: Create Your Shop in 5 Minutes | Cave Shops | Cave Shops | create-your-shop | Next |  |
 | 04 | Cave POS Tutorial: Add Your Products and Categories | Cave POS | Cave POS | quick-add-products | Next |  |
 | 05 | Cave Shops Tutorial: Share Your Shop and Get WhatsApp Orders | Cave Shops | Cave Shops | share-your-shop | Next |  |

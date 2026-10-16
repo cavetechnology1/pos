@@ -39,8 +39,8 @@ Environment: `TUTORIAL_OUT` (work folder), `TUTORIAL_KIT` (final folder),
 ## Make the next one
 
 1. **Pick one task** a shop owner does, and write the steps (STYLE.md, "The shape").
-2. **Frames.** Copy `tool_screens/tutorial_customer_display_test.dart`, change what
-   it taps and captures. Every screenshot is named (`till-1`, `settings-on` ...) and
+2. **Frames.** Copy `tool_screens/tutorial_first_sale_test.dart` (it uses the shared demo shop in
+   `tool_screens/tutorial_harness.dart`), change what it taps and captures. Every screenshot is named (`till-1`, `settings-on` ...) and
    written as `<name>-<lang>.png`. Use the demo shop only.
 3. **Folder.** Copy `videos/customer_display/` to `videos/<new_slug>/` (use
    underscores in the folder, hyphens in the `slug`).

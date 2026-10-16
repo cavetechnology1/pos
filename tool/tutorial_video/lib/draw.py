@@ -44,6 +44,7 @@ ICONS = {
     "point_of_sale": 0xE4D8, "desktop_windows": 0xE1C3, "check_circle": 0xE159, "close": 0xE16A,
     "visibility_off": 0xE6BE, "language": 0xE366, "tablet_mac": 0xE63F, "link": 0xE380,
     "edit": 0xE21A, "play_arrow": 0xE4CB, "settings": 0xE57F, "wifi": 0xE6E7, "lock": 0xE3AE,
+    "keyboard": 0xE351, "wifi_off": 0xE6EB, "currency_exchange": 0xF04DC, "payments": 0xE482, "receipt_long": 0xE50D,
 }
 
 
@@ -369,3 +370,68 @@ def card_img(ic, title, text, w, h):
             line = trial
     d.text((pad + 40, y), line, font=f, fill=MUTED + (255,))
     return im
+
+
+# ---------------------------------------------------------------- camera windows
+def cam(keys, t):
+    """Camera position (x0, y0, width) at time t from keys [(time, x0, y0, width), ...]."""
+    if t <= keys[0][0]:
+        return keys[0][1:]
+    for i in range(1, len(keys)):
+        if t <= keys[i][0]:
+            a, b = keys[i - 1], keys[i]
+            x = ease((t - a[0]) / max(b[0] - a[0], 1e-6))
+            return tuple(lerp(a[j], b[j], x) for j in (1, 2, 3))
+    return keys[-1][1:]
+
+
+@lru_cache(maxsize=None)
+def window_mask(w, h, r=26):
+    return ss((w, h), lambda dr, k: dr.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=r * k, fill=(255, 255, 255, 255))).getchannel("A")
+
+
+def camera_window(base, t, src, win, view, appear_at=0.6):
+    """A rounded window showing part of a real app screen (view = x0, y0, width in the
+    picture's own pixels). Returns the function that maps picture points to the video."""
+    vx, vy, vw = view
+    vh = vw * win[3] / win[2]
+    img = src.transform((win[2], win[3]), Image.EXTENT, (vx, vy, vx + vw, vy + vh), Image.BICUBIC)
+    sh, pad = shadow(win[2], win[3], 26)
+    pa = appear(t, appear_at)[0]
+    put(base, sh, (win[0] - pad, win[1] - pad), pa)
+    layer = img.convert("RGBA")
+    layer.putalpha(window_mask(win[2], win[3]))
+    put(base, layer, (win[0], win[1]), pa)
+    return mapper(view, win)[0]
+
+
+def window_rings(base, win, mp, rings, t, pad=8, radius=16):
+    """Pulsing highlights inside a window. rings: [(x0, y0, x1, y1, t_on, t_off)] in the picture's pixels."""
+    over = Image.new("RGB", (W, H))
+    over.paste(base)
+    drew = False
+    for x0, y0, x1, y1, on, off in rings:
+        al = ease((t - on) / 0.3) * (1 - ease((t - off) / 0.4))
+        if al <= 0:
+            continue
+        ax, ay = mp(x0, y0)
+        bx, by = mp(x1, y1)
+        ring(over, ax, ay, bx, by, t, al, pad=pad, radius=radius)
+        drew = True
+    if drew:
+        clip = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(clip).rounded_rectangle((win[0], win[1], win[0] + win[2], win[1] + win[3]), radius=26, fill=255)
+        base.paste(over, (0, 0), clip)
+
+
+def window_label(base, win, labels, t):
+    """The current label under a window, bottom right: labels = [(text, glyph, t_on)]."""
+    cur = None
+    for text, glyph, ts in labels:
+        if t >= ts:
+            cur = (text, glyph, ts)
+    if cur:
+        text, glyph, ts = cur
+        p, dy = appear(t, ts, 0.4)
+        im = pill(text, 26, WHITE, LAGOON, None, 26, 11, "semi", glyph)
+        put(base, im, (win[0] + win[2] - im.width, win[1] + win[3] + 26 + dy), p)
