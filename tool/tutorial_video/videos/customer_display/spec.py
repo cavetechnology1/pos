@@ -101,7 +101,7 @@ SPEC = {
         ("sell", "Step 3: Sell as usual"),
         ("pay", "Steps 4 and 5: Payment and thank you"),
         ("good", "Good to know"),
-        ("outro", "Plans and price"),
+        ("outro", "Plans and add-ons"),
     ],
     # Facts the video states: check them when you publish.
     "facts": [
