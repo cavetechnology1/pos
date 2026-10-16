@@ -12,7 +12,10 @@ video that passes both is on style.
 - **Real screens only.** Every picture of the app is rendered by the app itself
   (the Flutter frames test), never drawn by hand, never a stock photo.
 - **The demo shop only** ("Corner Shop", from `docs/demo-shops`). Never a real
-  customer, shop, phone number, email or price list.
+  customer, shop, phone number, email or price list. **No personal names or emails on
+  screen**, not even invented ones that look real: the demo owner is "Demo Owner", the
+  cashier "Demo Cashier", emails are `owner@example.com` and are never shown (leave an
+  email field empty on screen, or show it masked). Check every frame before you build.
 - **Everyone is "you".** Plain words, present tense, no jargon, no hype.
 
 ## The shape (in this order)

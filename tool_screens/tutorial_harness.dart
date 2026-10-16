@@ -36,7 +36,7 @@ class FakePathProvider extends PathProviderPlatform
 
 class _FakeCloud extends CloudSyncService {
   @override
-  Future<String?> getLinkedEmail() async => 'rita@example.com';
+  Future<String?> getLinkedEmail() async => 'owner@example.com';
   @override
   Future<String?> getLinkedShopId() async => 'shop1';
   @override
@@ -45,7 +45,7 @@ class _FakeCloud extends CloudSyncService {
   Future<({bool success, String? displayName, String? photoUrl, String? error})>
   fetchAccountProfile() async => (
     success: true,
-    displayName: 'Rita Haddad',
+    displayName: 'Demo Owner',
     photoUrl: null,
     error: null,
   );
@@ -53,8 +53,8 @@ class _FakeCloud extends CloudSyncService {
   Future<({Map<String, dynamic>? user, String? error})>
   fetchAccountDetails() async => (
     user: <String, dynamic>{
-      'displayName': 'Rita Haddad',
-      'displayNameAr': 'ريتا حداد',
+      'displayName': 'Demo Owner',
+      'displayNameAr': 'مالك تجريبي',
       'phoneNumber': '+961 70 111 222',
     },
     error: null,
@@ -198,14 +198,14 @@ class TutorialKit {
       await AppDatabase.instance.init();
       await PreferencesService().ensureTable();
       await AuthService().completeFirstRunSetup(
-        displayName: 'Rita Haddad',
-        username: 'rita',
+        displayName: 'Demo Owner',
+        username: 'owner',
         password: 'correct-horse-1',
         shopName: 'Corner Shop',
       );
       await AuthService().createUser(
-        username: 'sami',
-        displayName: 'Sami Cashier',
+        username: 'cashier',
+        displayName: 'Demo Cashier',
         role: 'cashier',
         password: '1234',
       );
@@ -327,13 +327,13 @@ class TutorialKit {
     currentUserProvider.overrideWith(
       (ref) => const UserSession(
         id: 1,
-        username: 'rita',
-        displayName: 'Rita Haddad',
+        username: 'owner',
+        displayName: 'Demo Owner',
         role: 'owner',
       ),
     ),
     cloudSyncServiceProvider.overrideWithValue(_FakeCloud()),
-    cloudSyncLinkedEmailProvider.overrideWith((_) async => 'rita@example.com'),
+    cloudSyncLinkedEmailProvider.overrideWith((_) async => 'owner@example.com'),
     cloudSyncLinkedShopIdProvider.overrideWith((_) async => 'shop1'),
     cloudSyncLinkedShopNameProvider.overrideWith((_) async => 'Corner Shop'),
     cloudSyncEnabledProvider.overrideWith((_) async => false),
