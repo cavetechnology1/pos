@@ -23,7 +23,7 @@ video that passes both is on style.
 | Overview (10 s) | One picture that shows the result before the steps | the video |
 | Steps | "Step 1" ... "Step n": a teal step pill, a title, a one-line subtitle, then the picture | the video, with `header()` |
 | Good to know (10 s, optional) | Up to three icon cards (privacy, languages, devices) | `common_scenes.sc_cards` |
-| Outro (10 to 12 s) | Title, the plan line and price, the website, **Powered by [Cave mark] Cave** | `common_scenes.sc_outro` |
+| Outro (10 to 12 s) | Title, a pointer to the live plans (no price), the website, **Powered by [Cave mark] Cave** | `common_scenes.sc_outro` |
 
 Steps are numbered in the order a person does them. A step is one action. Five
 steps is plenty.
@@ -81,8 +81,11 @@ silence of 2.5 s or more anywhere. Every video also gets a **voice-only** copy
 - **Website** "pos dot cave dot technology".
 - **Names** Cave POS, Cave Shops, Cave (the company and the account). In Arabic:
   نقطة مبيع كهف, متاجر كهف, كهف. Never "Cave POS" in Arabic text.
-- **Never** promise what is not in the app today, quote a price that is not on
-  the website, or mention a competitor.
+- **Never state a price, a plan name or a limit.** They change and the video does
+  not. Say "part of selected plans, or add it to any plan" and send people to the
+  live plans page (shops.cave.technology). The lint rejects currency amounts,
+  "a month" and plan names in the title, description, narration and outro.
+- **Never** promise what is not in the app today, or mention a competitor.
 
 ## The kit (what every video ships with)
 
@@ -110,7 +113,7 @@ because the channel holds several products.
 1. **A hook, one line, 125 characters or fewer.** It is the only part search shows.
 2. **A paragraph** of what the viewer will learn, in the order of the video.
 3. **Chapters** from `0:00`, at least 3, each at least 10 s (YouTube's rule).
-4. **The plan line** (what it costs or which plans include it).
+4. **The plan line** (a pointer to the live plans, never a price or a plan name).
 5. **Links**: download, the help article, the product site, the other product.
 6. **Powered by Cave** with the company link.
 7. **Three hashtags** (YouTube shows the first three).

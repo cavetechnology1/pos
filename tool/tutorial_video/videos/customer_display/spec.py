@@ -23,7 +23,7 @@ SPEC = {
         "monitor or TV, turn it on in Settings, and watch every item, the total, the change and a "
         "thank-you screen appear for your customer as you sell."
     ),
-    "plan_line": "Customer display is included in the POS, Pro and Multi-branch plans, or you can add it for $3 a month.",
+    "plan_line": "Customer display is part of selected Cave plans, and you can add it to any plan. See today's plans: https://shops.cave.technology",
     "links": [
         ("Download Cave POS (Windows and macOS)", "https://pos.cave.technology/downloads"),
         ("Help article", "https://shops.cave.technology/help/customer-display"),
@@ -47,9 +47,9 @@ SPEC = {
         {"icon": "tablet_mac", "title": "Tablet or phone too", "text": "Use any device on your Wi-Fi: open the address, type the code.", "at": [1, 0.55]},
     ],
     "outro": {
-        "plan_title": "Included in the POS, Pro and Multi-branch plans",
-        "plan_sub": "or add it to any plan",
-        "plan_pill": "$3 a month",
+        "plan_title": "Part of selected plans, or add it to any plan",
+        "plan_sub": "See today's plans and add-ons on Cave Shops",
+        "plan_pill": "shops.cave.technology",
         "url": "pos.cave.technology",
     },
     # -- the words (one string per sentence) --------------------------------
@@ -90,8 +90,8 @@ SPEC = {
             "It speaks English or Arabic, and you can also use a tablet or phone on your Wi-Fi.",
         ],
         "outro": [
-            "The customer display is included in the POS, Pro, and Multi-branch plans, or add it for three dollars a month.",
-            "Learn more at pos dot cave dot technology.",
+            "The customer display is part of selected plans, and you can add it to any plan.",
+            "See today's plans at shops dot cave dot technology, and download Cave POS at pos dot cave dot technology.",
         ],
     },
     # YouTube chapters: (first scene of the chapter, label). Each must last 10 s or more.
@@ -105,7 +105,7 @@ SPEC = {
     ],
     # Facts the video states: check them when you publish.
     "facts": [
-        "Customer display is included in the POS, Pro and Multi-branch plans; add-on price $3 a month.",
+        "Customer display is part of selected plans and can be added to any plan (check the live plans on Cave Shops; the video states no price and names no plan).",
         'Settings > Customer display, switch "Show on a second monitor"; buttons "Preview in a window" and "Show a sample sale".',
         "It never shows costs, stock or other customers; English or Arabic; also works on a tablet or phone over Wi-Fi.",
     ],
