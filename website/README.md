@@ -107,7 +107,7 @@ Example:
 ```json
 {
   "version": "1.0.1",
-  "download_url": "https://github.com/Shmaisanymostafa/pos_desktop/releases/tag/v1.0.1",
+  "download_url": "https://example.com/CavePOS-1.0.1-windows-x64-setup.exe",
   "notes": "Minor fixes and performance improvements.",
   "min_supported_version": "1.0.0"
 }

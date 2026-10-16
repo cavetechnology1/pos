@@ -38,8 +38,8 @@
     "  - The manifest is fetched with Cache-Control: no-store (see website/_headers).",
     "    Changes are visible to users within seconds of deploying."
   ],
-  "version": "1.0.0",
-  "download_url": "https://firebasestorage.googleapis.com/v0/b/cave-pos.firebasestorage.app/o/CavePOS-1.0.0-beta1-windows.zip?alt=media&token=230b740d-3dbf-4122-a8ec-a47b5447318a",
-  "notes": "Cave POS Public Beta — First public beta release. Thank you for testing. Please report any issues to info@cave.technology.",
+  "version": "1.2.0",
+  "download_url": "https://pos.cave.technology/files/CavePOS-1.2.0-beta-windows-x64-setup.exe",
+  "notes": "Cave POS 1.2.0 (public beta): Windows installer, plan comparisons, retry-safe cloud catalog sync and signed premium grants. Report issues to info@cave.technology.",
   "min_supported_version": "1.0.0"
 }
