@@ -86,7 +86,10 @@ class _ReceiptCustomizationTabState
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
     if (mounted) {
-      CaveToast.show(context, AppLocalizations.of(context).tr('receiptSettingsSaved'));
+      CaveToast.show(
+        context,
+        AppLocalizations.of(context).tr('receiptSettingsSaved'),
+      );
     }
   }
 

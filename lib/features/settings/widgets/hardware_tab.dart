@@ -137,7 +137,10 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
         preferredPrinterName: _selectedPrinterName,
       );
       if (mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('testPrintSent'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('testPrintSent'),
+        );
       }
     } finally {
       if (mounted) setState(() => _testPrinting = false);
@@ -176,14 +179,16 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                         ),
                         ..._printers.map((p) {
                           final type = _printerType(p);
-                          final typeLabel = type == 'thermal'
-                              ? t.tr('thermalReceiptPrinter')
-                              : type == 'label'
+                          final typeLabel =
+                              type == 'thermal'
+                                  ? t.tr('thermalReceiptPrinter')
+                                  : type == 'label'
                                   ? t.tr('labelPrinter')
                                   : t.tr('standardPrinter');
-                          final typeColor = type == 'thermal'
-                              ? Colors.teal
-                              : type == 'label'
+                          final typeColor =
+                              type == 'thermal'
+                                  ? Colors.teal
+                                  : type == 'label'
                                   ? CaveStatus.info
                                   : Colors.grey;
                           return RadioListTile<String?>(
@@ -200,8 +205,9 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                                     typeLabel,
                                     style: const TextStyle(fontSize: 11),
                                   ),
-                                  backgroundColor:
-                                      typeColor.withValues(alpha: 0.15),
+                                  backgroundColor: typeColor.withValues(
+                                    alpha: 0.15,
+                                  ),
                                   labelStyle: TextStyle(color: typeColor),
                                   visualDensity: VisualDensity.compact,
                                 ),
@@ -232,10 +238,12 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                       for (final p in _printers)
                         DropdownMenuItem(value: p.name, child: Text(p.name)),
                     ],
-                    onChanged: (v) => setState(
-                      () => _kitchenPrinterName =
-                          (v == null || v.isEmpty) ? null : v,
-                    ),
+                    onChanged:
+                        (v) => setState(
+                          () =>
+                              _kitchenPrinterName =
+                                  (v == null || v.isEmpty) ? null : v,
+                        ),
                   ),
                   // A printer per kitchen station (grill, bar...).
                   for (final s in _stations) ...[
@@ -257,10 +265,12 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                         for (final p in _printers)
                           DropdownMenuItem(value: p.name, child: Text(p.name)),
                       ],
-                      onChanged: (v) => setState(
-                        () => _stationPrinters[s.id] =
-                            (v == null || v.isEmpty) ? null : v,
-                      ),
+                      onChanged:
+                          (v) => setState(
+                            () =>
+                                _stationPrinters[s.id] =
+                                    (v == null || v.isEmpty) ? null : v,
+                          ),
                     ),
                   ],
                   const SizedBox(height: 8),
@@ -268,7 +278,8 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                     builder: (context, ref, _) {
                       // Kitchen printing is part of the Restaurant feature.
                       final plan =
-                          ref.watch(restaurantPlanProvider).valueOrNull ?? false;
+                          ref.watch(restaurantPlanProvider).valueOrNull ??
+                          false;
                       return SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         value: _printStation && plan,
@@ -283,7 +294,9 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                           ),
                         ),
                         onChanged:
-                            plan ? (v) => setState(() => _printStation = v) : null,
+                            plan
+                                ? (v) => setState(() => _printStation = v)
+                                : null,
                       );
                     },
                   ),
@@ -293,28 +306,34 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                   children: [
                     FilledButton(
                       onPressed: _saving ? null : _save,
-                      child: _saving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(t.tr('save')),
+                      child:
+                          _saving
+                              ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                              : Text(t.tr('save')),
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed:
-                          (_testPrinting || _printers.isEmpty) ? null : _testPrint,
-                      icon: _testPrinting
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.print, size: 16),
+                          (_testPrinting || _printers.isEmpty)
+                              ? null
+                              : _testPrint,
+                      icon:
+                          _testPrinting
+                              ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                              : const Icon(Icons.print, size: 16),
                       label: Text(t.tr('testPrint')),
                     ),
                     const Spacer(),
@@ -350,7 +369,11 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                 if (hasThermal)
                   Row(
                     children: [
-                      const Icon(Icons.check_circle, color: CaveStatus.success, size: 18),
+                      const Icon(
+                        Icons.check_circle,
+                        color: CaveStatus.success,
+                        size: 18,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         t.tr('cashDrawerPrinterFound'),
@@ -400,15 +423,16 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                   decoration: InputDecoration(
                     labelText: t.tr('testScan'),
                     prefixIcon: const Icon(Icons.qr_code_2),
-                    suffixIcon: _testScanValue.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _scanCtrl.clear();
-                              setState(() => _testScanValue = '');
-                            },
-                          )
-                        : null,
+                    suffixIcon:
+                        _testScanValue.isNotEmpty
+                            ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _scanCtrl.clear();
+                                setState(() => _testScanValue = '');
+                              },
+                            )
+                            : null,
                   ),
                   onChanged: (v) => setState(() => _testScanValue = v),
                 ),
@@ -416,7 +440,11 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.check_circle, color: CaveStatus.success, size: 16),
+                      const Icon(
+                        Icons.check_circle,
+                        color: CaveStatus.success,
+                        size: 16,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         _testScanValue,
@@ -485,7 +513,8 @@ class _ScaleBarcodeConfigSection extends ConsumerWidget {
                             ? Icons.check_circle
                             : Icons.cancel_outlined,
                         size: 18,
-                        color: config.enabled ? CaveStatus.success : Colors.grey,
+                        color:
+                            config.enabled ? CaveStatus.success : Colors.grey,
                       ),
                       const SizedBox(width: 6),
                       Text(

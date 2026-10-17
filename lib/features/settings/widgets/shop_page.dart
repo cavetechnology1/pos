@@ -129,7 +129,10 @@ class _ShopPageState extends ConsumerState<ShopPage>
                             if (!opened) throw StateError('browser');
                           } catch (_) {
                             if (context.mounted) {
-                              CaveToast.show(context, t.tr('browserOpenFailed'));
+                              CaveToast.show(
+                                context,
+                                t.tr('browserOpenFailed'),
+                              );
                             }
                           }
                         },
@@ -527,7 +530,8 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
     final profile = ref.watch(shopProfileProvider).valueOrNull;
     final shopId = ref.watch(cloudSyncLinkedShopIdProvider).valueOrNull;
     final status = ref.watch(licenseStatusProvider).valueOrNull;
-    final license = status != null && !status.softLocked ? status.license : null;
+    final license =
+        status != null && !status.softLocked ? status.license : null;
     final cloud = _cloud;
 
     final nameEn = _translated('name', false) ?? profile?.name ?? '';
@@ -554,7 +558,10 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
       children: [
         ProfileHeader(
           avatar: ProfileAvatar(
-            image: _imageFor(localPath: profile?.logoPath, url: profile?.cloudLogoUrl),
+            image: _imageFor(
+              localPath: profile?.logoPath,
+              url: profile?.cloudLogoUrl,
+            ),
             initials: initialsOf(title),
             size: 84,
             square: true,
@@ -563,7 +570,10 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
           secondary: secondary,
           subtitle: _translated('description', arabic),
           chips: [
-            CaveBadge(t.tr('shopProfileSubtitleCloud'), kind: CaveToneKind.success),
+            CaveBadge(
+              t.tr('shopProfileSubtitleCloud'),
+              kind: CaveToneKind.success,
+            ),
             if (license != null && license.planName.isNotEmpty)
               CaveBadge(license.planName, kind: CaveToneKind.info),
             if (trackStock != null)
@@ -582,9 +592,24 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
           copiedLabel: t.tr('shopCopied'),
           facts: [
             ProfileFact(Icons.phone_outlined, t.tr('phone'), phone, ltr: true),
-            ProfileFact(Icons.chat_outlined, t.tr('shopWhatsapp'), whatsapp, ltr: true),
-            ProfileFact(Icons.alternate_email, t.tr('shopEmailLabel'), email, ltr: true, copy: true),
-            ProfileFact(Icons.location_on_outlined, t.tr('address'), [address, area].whereType<String>().join(', ')),
+            ProfileFact(
+              Icons.chat_outlined,
+              t.tr('shopWhatsapp'),
+              whatsapp,
+              ltr: true,
+            ),
+            ProfileFact(
+              Icons.alternate_email,
+              t.tr('shopEmailLabel'),
+              email,
+              ltr: true,
+              copy: true,
+            ),
+            ProfileFact(
+              Icons.location_on_outlined,
+              t.tr('address'),
+              [address, area].whereType<String>().join(', '),
+            ),
           ],
         ),
         kSettingsSectionGap,
@@ -596,7 +621,12 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
             ProfileFact(Icons.badge_outlined, t.tr('shopName'), nameEn),
             ProfileFact(Icons.translate, t.tr('shopNameAr'), nameAr),
             ProfileFact(Icons.numbers, t.tr('taxId'), taxId, ltr: true),
-            ProfileFact(Icons.attach_money, t.tr('shopBaseCurrency'), profile?.baseCurrency, ltr: true),
+            ProfileFact(
+              Icons.attach_money,
+              t.tr('shopBaseCurrency'),
+              profile?.baseCurrency,
+              ltr: true,
+            ),
           ],
         ),
         if (link != null) ...[
@@ -606,7 +636,13 @@ class _ShopProfileViewState extends ConsumerState<_ShopProfileView> {
             title: t.tr('shopOnlineTitle'),
             copiedLabel: t.tr('shopCopied'),
             facts: [
-              ProfileFact(Icons.link, t.tr('shopPageLink'), link, ltr: true, copy: true),
+              ProfileFact(
+                Icons.link,
+                t.tr('shopPageLink'),
+                link,
+                ltr: true,
+                copy: true,
+              ),
             ],
           ),
         ],

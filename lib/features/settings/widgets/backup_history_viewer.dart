@@ -76,7 +76,10 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       if (mounted && request == _request) setState(() => _rows = rows);
     } catch (_) {
       if (mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('backupDbPreviewFailed'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('backupDbPreviewFailed'),
+        );
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
@@ -107,7 +110,10 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       }
     } catch (_) {
       if (mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('backupExportFailed'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('backupExportFailed'),
+        );
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -124,7 +130,10 @@ class _BackupHistoryViewerState extends State<BackupHistoryViewer> {
       );
     } catch (_) {
       if (mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('backupExportFailed'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('backupExportFailed'),
+        );
       }
     } finally {
       if (mounted) setState(() => _working = false);

@@ -12,13 +12,11 @@ import 'widgets/account_tab.dart';
 import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
-import 'widgets/appearance_tab.dart';
+import 'widgets/app_settings_page.dart';
 import 'widgets/backup_tab.dart';
 import 'widgets/maintenance_tab.dart';
 import 'widgets/currency_tab.dart';
-import 'widgets/font_settings_tab.dart';
 import 'widgets/hardware_tab.dart';
-import 'widgets/language_tab.dart';
 import 'widgets/others_tab.dart';
 import 'widgets/security_tab.dart';
 import 'package:cave_pos/features/shared/premium_feature.dart';
@@ -47,6 +45,10 @@ abstract final class SettingsPages {
   static const receipt = 'receipt';
   static const hardware = 'hardware';
   static const customerDisplay = 'customerDisplay';
+
+  /// The App page: language, appearance, fonts and updates as its tabs. The
+  /// old ids for the first three still open it, on their own tab.
+  static const app = 'app';
   static const language = 'language';
   static const appearance = 'appearance';
   static const fonts = 'fonts';
@@ -82,17 +84,17 @@ class _GroupDef {
 final _groups = <_GroupDef>[
   _GroupDef('settingsGroupAccount', [
     _PageDef(
-      SettingsPages.localOwner,
-      'localOwner',
-      Icons.person_outline,
-      () => const LocalOwnerTab(),
-      Permission.manageUsers,
-    ),
-    _PageDef(
       SettingsPages.account,
       'caveAccount',
       Icons.cloud_outlined,
       () => const AccountTab(),
+      Permission.manageAccountAndCloud,
+    ),
+    _PageDef(
+      SettingsPages.subscription,
+      'settingsPagePlanBilling',
+      Icons.workspace_premium_outlined,
+      () => const SubscriptionPage(),
       Permission.manageAccountAndCloud,
     ),
     _PageDef(
@@ -113,13 +115,6 @@ final _groups = <_GroupDef>[
       Permission.manageShopSettings,
     ),
     _PageDef(
-      SettingsPages.subscription,
-      'subscription',
-      Icons.workspace_premium_outlined,
-      () => const SubscriptionPage(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
       SettingsPages.currencies,
       'currencies',
       Icons.attach_money,
@@ -127,10 +122,33 @@ final _groups = <_GroupDef>[
       Permission.manageShopSettings,
     ),
     _PageDef(
+      SettingsPages.others,
+      'settingsPagePosProducts',
+      Icons.tune,
+      () => const OthersTab(),
+      Permission.manageShopSettings,
+    ),
+  ]),
+  _GroupDef('settingsGroupPeople', [
+    _PageDef(
+      SettingsPages.localOwner,
+      'localOwner',
+      Icons.person_outline,
+      () => const LocalOwnerTab(),
+      Permission.manageUsers,
+    ),
+    _PageDef(
       SettingsPages.users,
       'localEmployees',
       Icons.group_outlined,
       () => const UserManagementScreen(),
+      Permission.manageUsers,
+    ),
+    _PageDef(
+      SettingsPages.security,
+      'securityAccess',
+      Icons.security_outlined,
+      () => const SecurityTab(),
       Permission.manageUsers,
     ),
   ]),
@@ -160,37 +178,18 @@ final _groups = <_GroupDef>[
       Permission.manageShopSettings,
     ),
   ]),
-  _GroupDef('settingsGroupLook', [
+  _GroupDef('settingsGroupApp', [
     _PageDef(
-      SettingsPages.language,
-      'language',
-      Icons.language,
-      () => const LanguageTab(),
-    ),
-    _PageDef(
-      SettingsPages.appearance,
-      'appearance',
+      SettingsPages.app,
+      'settingsPageApp',
       Icons.palette_outlined,
-      () => const AppearanceTab(),
-    ),
-    _PageDef(
-      SettingsPages.fonts,
-      'fontSettings',
-      Icons.text_fields,
-      () => const FontSettingsTab(),
+      () => const AppSettingsPage(),
     ),
   ]),
   _GroupDef('settingsGroupData', [
     _PageDef(
-      SettingsPages.security,
-      'securityAccess',
-      Icons.security_outlined,
-      () => const SecurityTab(),
-      Permission.manageUsers,
-    ),
-    _PageDef(
       SettingsPages.maintenance,
-      'archiveTitle',
+      'settingsPageMaintenance',
       Icons.inventory_2_outlined,
       () => const MaintenanceTab(),
       Permission.manageUsers,
@@ -201,13 +200,6 @@ final _groups = <_GroupDef>[
       Icons.backup_outlined,
       () => const BackupTab(),
       Permission.manageBackup,
-    ),
-    _PageDef(
-      SettingsPages.others,
-      'others',
-      Icons.tune,
-      () => const OthersTab(),
-      Permission.manageShopSettings,
     ),
   ]),
 ];
@@ -229,6 +221,22 @@ List<_GroupDef> _visibleGroups(String? role, {bool hideCloud = false}) => [
       ]),
 ];
 
+/// The page (and, for the App page, the tab) a requested id opens: old ids
+/// land on the page that replaced them.
+({String page, String? appTab}) resolveSettingsPage(String? requested) =>
+    switch (requested) {
+      null => (page: SettingsPages.localOwner, appTab: null),
+      SettingsPages.legacyAccountCloud => (
+        page: SettingsPages.account,
+        appTab: null,
+      ),
+      SettingsPages.legacyBranding => (page: SettingsPages.shop, appTab: null),
+      SettingsPages.language ||
+      SettingsPages.appearance ||
+      SettingsPages.fonts => (page: SettingsPages.app, appTab: requested),
+      _ => (page: requested, appTab: null),
+    };
+
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.initialPage});
 
@@ -241,19 +249,18 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late String _selected;
 
+  /// The App page's tab a deep link asked for (language, appearance, fonts).
+  String? _appTab;
+
   @override
   void initState() {
     super.initState();
     // Clamped to whatever this role can actually see in build() below - a
     // deep link or a stale saved id just falls back to the first visible
     // page instead of showing a page a cashier/manager isn't allowed to see.
-    final requested = widget.initialPage;
-    _selected = switch (requested) {
-      null => SettingsPages.localOwner,
-      SettingsPages.legacyAccountCloud => SettingsPages.account,
-      SettingsPages.legacyBranding => SettingsPages.shop,
-      _ => requested,
-    };
+    final r = resolveSettingsPage(widget.initialPage);
+    _selected = r.page;
+    _appTab = r.appTab;
   }
 
   @override
@@ -261,11 +268,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialPage != null &&
         widget.initialPage != oldWidget.initialPage) {
-      _selected = switch (widget.initialPage) {
-        SettingsPages.legacyAccountCloud => SettingsPages.account,
-        SettingsPages.legacyBranding => SettingsPages.shop,
-        _ => widget.initialPage!,
-      };
+      final r = resolveSettingsPage(widget.initialPage);
+      _selected = r.page;
+      _appTab = r.appTab;
     }
   }
 
@@ -377,7 +382,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       (p) => p.id == _selected,
       orElse: () => _allPages.first,
     );
-    final content = KeyedSubtree(key: ValueKey(page.id), child: page.build());
+    final content = KeyedSubtree(
+      key: ValueKey(page.id == SettingsPages.app ? 'app-$_appTab' : page.id),
+      child:
+          page.id == SettingsPages.app
+              ? AppSettingsPage(initialTab: _appTab)
+              : page.build(),
+    );
 
     return AppShell(
       currentRoute: Routes.settings,

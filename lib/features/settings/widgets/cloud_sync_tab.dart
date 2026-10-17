@@ -184,12 +184,20 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ref.invalidate(shopProfileProvider);
       ref.invalidate(whishSettingsProvider);
       if (!syncResult.success && mounted) {
-        CaveToast.show(context, t.tr('cloudSyncInitialSyncFailed'), success: false);
+        CaveToast.show(
+          context,
+          t.tr('cloudSyncInitialSyncFailed'),
+          success: false,
+        );
       }
     } else {
-      CaveToast.show(context, result.error == 'PLAN_LACKS_SYNC'
-                ? t.tr('cloudSyncUpgradeRequired')
-                : cloudErrorText(t, result.error), success: false);
+      CaveToast.show(
+        context,
+        result.error == 'PLAN_LACKS_SYNC'
+            ? t.tr('cloudSyncUpgradeRequired')
+            : cloudErrorText(t, result.error),
+        success: false,
+      );
     }
   }
 
@@ -249,7 +257,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     });
 
     if (!syncResult.success) {
-      CaveToast.show(context, t.tr('cloudSyncUnlinkSyncFailed'), success: false);
+      CaveToast.show(
+        context,
+        t.tr('cloudSyncUnlinkSyncFailed'),
+        success: false,
+      );
       return;
     }
 
@@ -279,9 +291,13 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 
-    CaveToast.show(context, result.success
-              ? t.tr('cloudSyncProfileSynced')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t.tr('cloudSyncProfileSynced')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncProducts(AppLocalizations t) async {
@@ -313,11 +329,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(productListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncProductsSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncProductsSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncCustomers(AppLocalizations t) async {
@@ -347,11 +367,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(customerListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncCustomersSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncCustomersSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncCurrencies(AppLocalizations t) async {
@@ -381,11 +405,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(currencyListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncCurrenciesSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncCurrenciesSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncCategories(AppLocalizations t) async {
@@ -415,11 +443,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(categoryListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncCategoriesSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncCategoriesSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncBrands(AppLocalizations t) async {
@@ -449,11 +481,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(brandListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncBrandsSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncBrandsSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _syncOrders(AppLocalizations t) async {
@@ -483,11 +519,15 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(orderListProvider);
 
-    CaveToast.show(context, result.success
-              ? t
-                  .tr('cloudSyncOrdersSynced')
-                  .replaceAll('{count}', '${result.count}')
-              : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}', success: result.success);
+    CaveToast.show(
+      context,
+      result.success
+          ? t
+              .tr('cloudSyncOrdersSynced')
+              .replaceAll('{count}', '${result.count}')
+          : '${t.tr("cloudSyncError")}: ${cloudErrorText(t, result.error)}',
+      success: result.success,
+    );
   }
 
   Future<void> _fullSync(AppLocalizations t) async {
@@ -528,7 +568,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 
-    CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
+    CaveToast.show(
+      context,
+      cloudSyncResultText(t, result),
+      success: result.success,
+    );
   }
 
   /// Retries every pending entity type, not just orders - the pending
@@ -558,7 +602,11 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
           );
       if (!mounted) return;
       _invalidateProviders();
-      CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
+      CaveToast.show(
+        context,
+        cloudSyncResultText(t, result),
+        success: result.success,
+      );
     } finally {
       if (mounted) setState(() => _isRetrying = false);
     }

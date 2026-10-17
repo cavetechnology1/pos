@@ -80,7 +80,11 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ref.invalidate(cloudSyncPosSyncEnabledProvider);
     ref.invalidate(cloudSyncEnabledProvider);
 
-    CaveToast.show(context, cloudSyncResultText(t, result), success: result.success);
+    CaveToast.show(
+      context,
+      cloudSyncResultText(t, result),
+      success: result.success,
+    );
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'package:cave_pos/features/shared/nav_menu.dart';
 import 'package:cave_pos/features/shared/profile_ui.dart';
 import 'package:cave_pos/features/shared/powered_by_cave.dart';
 import 'package:cave_pos/app/desktop_workspace.dart';
@@ -277,34 +278,14 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final showPremium =
         ref.watch(showPremiumFeaturesProvider).valueOrNull ?? true;
     final allNavEntries = [
-      (Icons.dashboard, t.tr('navDashboard'), Routes.dashboard),
-      (Icons.summarize_outlined, t.tr('navSummary'), Routes.dailySummary),
-      (Icons.point_of_sale, t.tr('navPos'), Routes.pos),
-      if (restaurant ||
-          (showPremium && user?.role == 'owner') ||
-          user?.role == 'waiter' ||
-          user?.role == 'kitchen')
-        (Icons.table_restaurant, t.tr('navTables'), Routes.tables),
-      if (restaurant ||
-          (showPremium && user?.role == 'owner') ||
-          user?.role == 'waiter' ||
-          user?.role == 'kitchen')
-        (Icons.soup_kitchen_outlined, t.tr('navKitchen'), Routes.kitchen),
-      (Icons.inventory_2, t.tr('navProducts'), Routes.products),
-      (Icons.event_busy_outlined, t.tr('navExpiry'), Routes.expiry),
-      (Icons.category, t.tr('navCategories'), Routes.categories),
-      (Icons.branding_watermark, t.tr('navBrands'), Routes.brands),
-      (Icons.people, t.tr('navCustomers'), Routes.customers),
-      (Icons.receipt_long, t.tr('navOrders'), Routes.orderHistory),
-      (Icons.money_off, t.tr('navDues'), Routes.dues),
-      (Icons.analytics, t.tr('navAnalytics'), Routes.analytics),
-      (Icons.trending_up, t.tr('navProfit'), Routes.profit),
-      (Icons.receipt_long_outlined, t.tr('navAccounting'), Routes.accounting),
-      (Icons.request_quote_outlined, t.tr('navExpenses'), Routes.expenses),
-      (Icons.inventory, t.tr('navRestock'), Routes.restock),
-      (Icons.local_shipping_outlined, t.tr('navPurchases'), Routes.purchases),
-      (Icons.help_outline, t.tr('navGuide'), Routes.featuresGuide),
-      (Icons.settings, t.tr('navSettings'), Routes.settings),
+      for (final g in posNavMenu)
+        for (final i in g.items)
+          if (i.route != Routes.tables && i.route != Routes.kitchen ||
+              restaurant ||
+              (showPremium && user?.role == 'owner') ||
+              user?.role == 'waiter' ||
+              user?.role == 'kitchen')
+            (i.icon, t.tr(i.labelKey), i.route),
     ];
     final navEntries = [
       for (final e in allNavEntries)
@@ -318,35 +299,13 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final selectedIndex = navEntries.indexWhere(
       (e) => e.$3 == widget.currentRoute,
     );
-    // Grouped like the web console's menu.
-    String sectionOf(String route) => switch (route) {
-      Routes.dashboard || Routes.dailySummary => 'navSectionOverview',
-      Routes.pos ||
-      Routes.tables ||
-      Routes.kitchen ||
-      Routes.orderHistory ||
-      Routes.dues => 'navSectionSales',
-      Routes.products ||
-      Routes.expiry ||
-      Routes.categories ||
-      Routes.brands ||
-      Routes.restock ||
-      Routes.purchases => 'navSectionCatalog',
-      Routes.customers => 'navSectionCustomers',
-      Routes.analytics ||
-      Routes.profit ||
-      Routes.accounting ||
-      Routes.expenses => 'navSectionReports',
-      _ => 'navSectionMore',
-    };
-    const sectionOrder = [
-      'navSectionOverview',
-      'navSectionSales',
-      'navSectionCatalog',
-      'navSectionCustomers',
-      'navSectionReports',
-      'navSectionMore',
-    ];
+    // Grouped like the web console's menu (docs/navigation-spec.json); the
+    // groups and their order come from posNavMenu.
+    String sectionOf(String route) =>
+        posNavMenu
+            .firstWhere((g) => g.items.any((i) => i.route == route))
+            .labelKey;
+    final sectionOrder = [for (final g in posNavMenu) g.labelKey];
     final brightness = Theme.of(context).brightness;
     final border = CaveTokens.border(brightness);
     final muted = cs.onSurfaceVariant;
@@ -411,7 +370,10 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _logoWidget('assets/images/cave_pos_logo.png', size: 28),
+                        _logoWidget(
+                          'assets/images/cave_pos_logo.png',
+                          size: 28,
+                        ),
                         if (isExtended) ...[
                           const SizedBox(width: 8),
                           Flexible(
@@ -436,7 +398,9 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                     tooltip: t.tr('collapseDrawer'),
                     // Icons.menu_open does not mirror by itself: in Arabic the
                     // drawer is on the right, so the arrow must point the other way.
-                    icon: const MirrorInRtl(child: Icon(Icons.menu_open, size: 20)),
+                    icon: const MirrorInRtl(
+                      child: Icon(Icons.menu_open, size: 20),
+                    ),
                     onPressed: () => setState(() => _collapsedManually = true),
                   ),
               ],

@@ -153,7 +153,9 @@ class SettingsStatusChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tone.fg),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: tone.fg),
           ),
         ],
       ),

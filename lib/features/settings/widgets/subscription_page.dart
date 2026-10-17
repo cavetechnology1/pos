@@ -241,13 +241,22 @@ String _planTitle(BuildContext context, ShopPlanOption p) {
 }
 
 /// The add-on catalog by id (for pictures and names); empty when it cannot be read.
-final _addonCatalogProvider = FutureProvider<Map<String, AddonOption>>((ref) async {
-  final list = await ref.read(addonsApiProvider).catalog().catchError((_) => <AddonOption>[]);
+final _addonCatalogProvider = FutureProvider<Map<String, AddonOption>>((
+  ref,
+) async {
+  final list = await ref
+      .read(addonsApiProvider)
+      .catalog()
+      .catchError((_) => <AddonOption>[]);
   return {for (final a in list) a.id: a};
 });
 
 /// Where plans and add-ons are chosen, paid and renewed.
-Future<void> _openPlanOnWeb(BuildContext context, String shopId, {String page = 'subscription'}) async {
+Future<void> _openPlanOnWeb(
+  BuildContext context,
+  String shopId, {
+  String page = 'subscription',
+}) async {
   final t = AppLocalizations.of(context);
   try {
     final opened = await launchUrl(
@@ -310,7 +319,11 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
       _refreshing = false;
       if (ok) _lastChecked = DateTime.now();
     });
-    _snack(context, t.tr(ok ? 'planRefreshed' : 'planRefreshFailed'), error: !ok);
+    _snack(
+      context,
+      t.tr(ok ? 'planRefreshed' : 'planRefreshFailed'),
+      error: !ok,
+    );
   }
 
   Future<void> _cancel(ShopPayment p) async {
@@ -387,9 +400,16 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
               else ...[
                 Builder(
                   builder: (context) {
-                    final plans = ref.watch(_shopPlansProvider(widget.shopId)).valueOrNull ?? const <ShopPlanOption>[];
-                    final plan = plans.where((p) => p.id == sub.planId).firstOrNull;
-                    final byId = ref.watch(_addonCatalogProvider).valueOrNull ?? const <String, AddonOption>{};
+                    final plans =
+                        ref
+                            .watch(_shopPlansProvider(widget.shopId))
+                            .valueOrNull ??
+                        const <ShopPlanOption>[];
+                    final plan =
+                        plans.where((p) => p.id == sub.planId).firstOrNull;
+                    final byId =
+                        ref.watch(_addonCatalogProvider).valueOrNull ??
+                        const <String, AddonOption>{};
                     final status = ref.watch(licenseStatusProvider).valueOrNull;
                     return RegisteredPlanView(
                       sub: sub,
@@ -398,14 +418,24 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                       refreshing: _refreshing,
                       lastChecked: _lastChecked,
                       onRefresh: _refresh,
-                      licenseUntil: status != null && !status.softLocked ? status.license?.expiresAt : null,
-                      onManage: planRegistrationOnWeb ? () => _openPlanOnWeb(context, widget.shopId) : null,
+                      licenseUntil:
+                          status != null && !status.softLocked
+                              ? status.license?.expiresAt
+                              : null,
+                      onManage:
+                          planRegistrationOnWeb
+                              ? () => _openPlanOnWeb(context, widget.shopId)
+                              : null,
                     );
                   },
                 ),
                 // The in-app add-on shop, only while plans are registered here.
                 if (!planRegistrationOnWeb && sub.isActive)
-                  AddonsSection(shopId: widget.shopId, sub: sub, onChanged: _refresh),
+                  AddonsSection(
+                    shopId: widget.shopId,
+                    sub: sub,
+                    onChanged: _refresh,
+                  ),
               ],
               if (pendingCash != null) ...[
                 const SizedBox(height: 12),
@@ -474,7 +504,9 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                 const SizedBox(height: 8),
                 Text(
                   t.tr('planWebOnlyNote'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ],
               if (!planRegistrationOnWeb) ...[
@@ -629,9 +661,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   void initState() {
     super.initState();
     // The add-on catalog, to list what each plan is made of (the picker works without it).
-    ref.read(addonsApiProvider).catalog().then((list) {
-      if (mounted) setState(() => _catalog = {for (final a in list) a.id: a});
-    }).catchError((_) {});
+    ref
+        .read(addonsApiProvider)
+        .catalog()
+        .then((list) {
+          if (mounted) {
+            setState(() => _catalog = {for (final a in list) a.id: a});
+          }
+        })
+        .catchError((_) {});
     final code = widget.initialCode;
     if (code != null && code.isNotEmpty) {
       _codeCtrl.text = code;
@@ -859,11 +897,16 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           Text(price, style: const TextStyle(fontWeight: FontWeight.w600)),
           if (p.regularPrice != null && !p.isFree)
             Text(
-              t.tr('planDiscountPercent').replaceAll(
-                '{percent}',
-                '${(((p.regularPrice! - p.price) / p.regularPrice!) * 100).round()}',
+              t
+                  .tr('planDiscountPercent')
+                  .replaceAll(
+                    '{percent}',
+                    '${(((p.regularPrice! - p.price) / p.regularPrice!) * 100).round()}',
+                  ),
+              style: TextStyle(
+                color: CaveStatus.success,
+                fontWeight: FontWeight.w600,
               ),
-              style: TextStyle(color: CaveStatus.success, fontWeight: FontWeight.w600),
             ),
           if (savings != null)
             Text(
@@ -885,7 +928,12 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
             );
             return [
               if (bullets.caption != null)
-                Text(bullets.caption!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+                Text(
+                  bullets.caption!,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
               for (final line in bullets.items)
                 Text('• $line', style: Theme.of(context).textTheme.bodySmall),
             ];
@@ -911,7 +959,10 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         tile,
-        Padding(padding: const EdgeInsetsDirectional.only(start: 40), child: _seeEverything(t, p)),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 40),
+          child: _seeEverything(t, p),
+        ),
       ],
     );
   }
@@ -924,7 +975,11 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
 
   /// The button that opens everything in a plan: the add-on grid and its limits.
   Widget _seeEverything(AppLocalizations t, ShopPlanOption p) {
-    final name = Localizations.localeOf(context).languageCode == 'ar' && (p.nameAr ?? '').isNotEmpty ? p.nameAr! : p.name;
+    final name =
+        Localizations.localeOf(context).languageCode == 'ar' &&
+                (p.nameAr ?? '').isNotEmpty
+            ? p.nameAr!
+            : p.name;
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: TextButton(
@@ -943,95 +998,190 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     final worth = includedWorth(p.includedAddons, _catalog, p.billingCycle);
     final rows = limitRowsOf(
       catalog.planAllowanceLabels(
-        p.allowancePlan.isEmpty ? {'price': p.price, 'isTrial': p.isTrial, 'features': p.features} : p.allowancePlan,
+        p.allowancePlan.isEmpty
+            ? {'price': p.price, 'isTrial': p.isTrial, 'features': p.features}
+            : p.allowancePlan,
         lang,
       ),
-      storageBytes: ((p.allowancePlan['cloudLimits'] as Map?)?['storageBytes']) as num?,
+      storageBytes:
+          ((p.allowancePlan['cloudLimits'] as Map?)?['storageBytes']) as num?,
     );
     final theme = Theme.of(context);
     final choose = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(lang == 'ar' && (p.nameAr ?? '').isNotEmpty ? p.nameAr! : p.name),
-        content: SizedBox(
-          width: 640,
-          child: SingleChildScrollView(
-            key: const Key('plan-details'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (groups.isNotEmpty) ...[
-                  Text(t.tr('planDetailsIncluded'), style: theme.textTheme.titleMedium),
-                  Text(_fill(t, 'planIncludedCount', {'count': lines.length}), style: theme.textTheme.bodySmall),
-                  for (final group in groups) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12, bottom: 6),
-                      child: Text(t.tr('addonsCat${group.category[0].toUpperCase()}${group.category.substring(1)}').toUpperCase(), style: theme.textTheme.labelSmall),
-                    ),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final line in group.lines)
-                          Container(
-                            key: Key('included-${p.id}-${line.addon.id}'),
-                            width: 190,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(border: Border.all(color: theme.colorScheme.outlineVariant), borderRadius: BorderRadius.circular(10)),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if ((line.addon.imageUrl ?? '').isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Image.network(line.addon.imageUrl!, height: 80, width: double.infinity, fit: BoxFit.contain, excludeFromSemantics: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                                    ),
-                                  ),
-                                Text(line.addon.title(lang), style: const TextStyle(fontWeight: FontWeight.w700)),
-                                if (!line.addon.isFeature && line.addon.allowanceKey != null)
-                                  Text(
-                                    _fill(t, 'planDetailsGives', {
-                                      'count': allowanceShown(line.addon.allowanceKey!, line.addon.allowanceAmount * line.units),
-                                      'what': line.addon.unit(lang, allowanceName(line.addon.allowanceKey!, lang)),
-                                    }),
-                                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
-                                  ),
-                                Text(formatMoney(line.worth(cycle).toDouble(), null, code: line.addon.currency), style: theme.textTheme.bodySmall),
-                              ],
-                            ),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(
+              lang == 'ar' && (p.nameAr ?? '').isNotEmpty ? p.nameAr! : p.name,
+            ),
+            content: SizedBox(
+              width: 640,
+              child: SingleChildScrollView(
+                key: const Key('plan-details'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (groups.isNotEmpty) ...[
+                      Text(
+                        t.tr('planDetailsIncluded'),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Text(
+                        _fill(t, 'planIncludedCount', {'count': lines.length}),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      for (final group in groups) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12, bottom: 6),
+                          child: Text(
+                            t
+                                .tr(
+                                  'addonsCat${group.category[0].toUpperCase()}${group.category.substring(1)}',
+                                )
+                                .toUpperCase(),
+                            style: theme.textTheme.labelSmall,
                           ),
+                        ),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            for (final line in group.lines)
+                              Container(
+                                key: Key('included-${p.id}-${line.addon.id}'),
+                                width: 190,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: theme.colorScheme.outlineVariant,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if ((line.addon.imageUrl ?? '').isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 8,
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: Image.network(
+                                            line.addon.imageUrl!,
+                                            height: 80,
+                                            width: double.infinity,
+                                            fit: BoxFit.contain,
+                                            excludeFromSemantics: true,
+                                            errorBuilder:
+                                                (_, __, ___) =>
+                                                    const SizedBox.shrink(),
+                                          ),
+                                        ),
+                                      ),
+                                    Text(
+                                      line.addon.title(lang),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if (!line.addon.isFeature &&
+                                        line.addon.allowanceKey != null)
+                                      Text(
+                                        _fill(t, 'planDetailsGives', {
+                                          'count': allowanceShown(
+                                            line.addon.allowanceKey!,
+                                            line.addon.allowanceAmount *
+                                                line.units,
+                                          ),
+                                          'what': line.addon.unit(
+                                            lang,
+                                            allowanceName(
+                                              line.addon.allowanceKey!,
+                                              lang,
+                                            ),
+                                          ),
+                                        }),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: theme.colorScheme.primary,
+                                            ),
+                                      ),
+                                    Text(
+                                      formatMoney(
+                                        line.worth(cycle).toDouble(),
+                                        null,
+                                        code: line.addon.currency,
+                                      ),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
+                      if (worth > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            _fill(t, 'planWorth', {
+                              'amount': formatMoney(
+                                worth.toDouble(),
+                                null,
+                                code: p.currency,
+                              ),
+                            }),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                    ],
+                    if (rows.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        t.tr('planDetailsRoom'),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      for (final r in rows)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(r.label)),
+                              Text(
+                                r.value,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 16),
+                    Text(
+                      t.tr('planDetailsNeedMore'),
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
-                  if (worth > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(_fill(t, 'planWorth', {'amount': formatMoney(worth.toDouble(), null, code: p.currency)}), style: theme.textTheme.bodySmall),
-                    ),
-                ],
-                if (rows.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  Text(t.tr('planDetailsRoom'), style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  for (final r in rows)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(children: [Expanded(child: Text(r.label)), Text(r.value, style: const TextStyle(fontWeight: FontWeight.w700))]),
-                    ),
-                ],
-                const SizedBox(height: 16),
-                Text(t.tr('planDetailsNeedMore'), style: theme.textTheme.bodySmall),
-              ],
+                ),
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(t.tr('close')),
+              ),
+              FilledButton(
+                key: const Key('details-choose'),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(t.tr('planDetailsChoose')),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(t.tr('close'))),
-          FilledButton(key: const Key('details-choose'), onPressed: () => Navigator.of(ctx).pop(true), child: Text(t.tr('planDetailsChoose'))),
-        ],
-      ),
     );
     if (choose == true && mounted) setState(() => _selected = p);
   }

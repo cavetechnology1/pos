@@ -29,7 +29,8 @@ class PaymentHelpCard extends ConsumerWidget {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final contact =
-        ref.watch(supportContactProvider).valueOrNull ?? SupportContact.defaults;
+        ref.watch(supportContactProvider).valueOrNull ??
+        SupportContact.defaults;
     final message = [
       t
           .tr('supportPayHelpMessage')

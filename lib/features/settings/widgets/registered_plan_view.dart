@@ -75,13 +75,23 @@ class RegisteredPlanView extends StatelessWidget {
     final planName =
         p == null
             ? sub.planName
-            : (lang == 'ar' && (p.nameAr ?? '').isNotEmpty ? p.nameAr! : p.name);
+            : (lang == 'ar' && (p.nameAr ?? '').isNotEmpty
+                ? p.nameAr!
+                : p.name);
     final end = sub.endDate;
     final daysLeft =
         end == null
             ? null
             : DateTime(end.year, end.month, end.day)
-                .difference(DateTime.now().copyWith(hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0))
+                .difference(
+                  DateTime.now().copyWith(
+                    hour: 0,
+                    minute: 0,
+                    second: 0,
+                    millisecond: 0,
+                    microsecond: 0,
+                  ),
+                )
                 .inDays;
     final soon = sub.isActive && daysLeft != null && daysLeft <= 7;
     final validity =
@@ -91,7 +101,10 @@ class RegisteredPlanView extends StatelessWidget {
             ? _fill(t.tr('planEndedOn'), {'date': _ymd(end)})
             : daysLeft != null && daysLeft <= 0
             ? _fill(t.tr('planValidToday'), {'date': _ymd(end)})
-            : _fill(t.tr('planValidDays'), {'date': _ymd(end), 'days': daysLeft});
+            : _fill(t.tr('planValidDays'), {
+              'date': _ymd(end),
+              'days': daysLeft,
+            });
 
     final cycle = p?.billingCycle == 'yearly' ? 'yearly' : 'monthly';
     final price =
@@ -99,21 +112,31 @@ class RegisteredPlanView extends StatelessWidget {
             ? null
             : _fill(t.tr('planPrice'), {
               'price': formatMoney(p.price, null, code: p.currency),
-              'cycle': t.tr(cycle == 'yearly' ? 'planCycleYearly' : 'planCycleMonthly'),
+              'cycle': t.tr(
+                cycle == 'yearly' ? 'planCycleYearly' : 'planCycleMonthly',
+              ),
             });
 
     // What the plan includes, from the add-ons it is made of.
-    final included = p == null ? const <IncludedLine>[] : includedLines(p.includedAddons, catalogById);
+    final included =
+        p == null
+            ? const <IncludedLine>[]
+            : includedLines(p.includedAddons, catalogById);
     final groups = groupIncluded(included);
     final labels = catalog.planAllowanceLabels(
       p == null || p.allowancePlan.isEmpty
-          ? {'price': p?.price ?? 0, 'isTrial': p?.isTrial ?? false, 'features': sub.features}
+          ? {
+            'price': p?.price ?? 0,
+            'isTrial': p?.isTrial ?? false,
+            'features': sub.features,
+          }
           : p.allowancePlan,
       lang,
     );
     final rows = limitRowsOf(
       labels,
-      storageBytes: ((p?.allowancePlan['cloudLimits'] as Map?)?['storageBytes']) as num?,
+      storageBytes:
+          ((p?.allowancePlan['cloudLimits'] as Map?)?['storageBytes']) as num?,
     );
     final extras = sub.addons;
 
@@ -122,7 +145,12 @@ class RegisteredPlanView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(text, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            text,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           if (sub != null) Text(sub, style: theme.textTheme.bodySmall),
         ],
       ),
@@ -160,10 +188,18 @@ class RegisteredPlanView extends StatelessWidget {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(planName, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(
+                        planName,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       CaveBadge(
                         t.tr(sub.isActive ? 'subActive' : 'subInactive'),
-                        kind: sub.isActive ? CaveToneKind.success : CaveToneKind.error,
+                        kind:
+                            sub.isActive
+                                ? CaveToneKind.success
+                                : CaveToneKind.error,
                       ),
                     ],
                   ),
@@ -173,16 +209,24 @@ class RegisteredPlanView extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          soon ? Icons.schedule : Icons.event_available_outlined,
+                          soon
+                              ? Icons.schedule
+                              : Icons.event_available_outlined,
                           size: 16,
-                          color: soon ? CaveTone.warning(theme.brightness).fg : cs.onSurfaceVariant,
+                          color:
+                              soon
+                                  ? CaveTone.warning(theme.brightness).fg
+                                  : cs.onSurfaceVariant,
                         ),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             validity,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: soon ? CaveTone.warning(theme.brightness).fg : null,
+                              color:
+                                  soon
+                                      ? CaveTone.warning(theme.brightness).fg
+                                      : null,
                               fontWeight: soon ? FontWeight.w600 : null,
                             ),
                           ),
@@ -191,13 +235,22 @@ class RegisteredPlanView extends StatelessWidget {
                     ),
                   ],
                   if (price != null)
-                    Text(price, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    Text(
+                      price,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                   if (licenseUntil != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        _fill(t.tr('planLicenseUntil'), {'date': _ymd(licenseUntil!)}),
-                        style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                        _fill(t.tr('planLicenseUntil'), {
+                          'date': _ymd(licenseUntil!),
+                        }),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                 ],
@@ -217,15 +270,23 @@ class RegisteredPlanView extends StatelessWidget {
               onPressed: refreshing ? null : onRefresh,
               icon:
                   refreshing
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                       : const Icon(Icons.refresh),
               label: Text(t.tr(refreshing ? 'planRefreshing' : 'planRefresh')),
             ),
             Text(
               lastChecked == null
                   ? t.tr('planNeverChecked')
-                  : _fill(t.tr('planLastChecked'), {'time': _ago(t, lastChecked!)}),
-              style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  : _fill(t.tr('planLastChecked'), {
+                    'time': _ago(t, lastChecked!),
+                  }),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -240,7 +301,11 @@ class RegisteredPlanView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6, bottom: 6),
               child: Text(
-                t.tr('addonsCat${group.category[0].toUpperCase()}${group.category.substring(1)}').toUpperCase(),
+                t
+                    .tr(
+                      'addonsCat${group.category[0].toUpperCase()}${group.category.substring(1)}',
+                    )
+                    .toUpperCase(),
                 style: theme.textTheme.labelSmall,
               ),
             ),
@@ -256,8 +321,14 @@ class RegisteredPlanView extends StatelessWidget {
                     footer:
                         !line.addon.isFeature && line.addon.allowanceKey != null
                             ? _fill(t.tr('planDetailsGives'), {
-                              'count': allowanceShown(line.addon.allowanceKey!, line.addon.allowanceAmount * line.units),
-                              'what': line.addon.unit(lang, allowanceName(line.addon.allowanceKey!, lang)),
+                              'count': allowanceShown(
+                                line.addon.allowanceKey!,
+                                line.addon.allowanceAmount * line.units,
+                              ),
+                              'what': line.addon.unit(
+                                lang,
+                                allowanceName(line.addon.allowanceKey!, lang),
+                              ),
                             })
                             : null,
                   ),
@@ -309,7 +380,10 @@ class RegisteredPlanView extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: Text(r.label)),
-                  Text(r.value, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    r.value,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ],
               ),
             ),
@@ -328,7 +402,12 @@ class RegisteredPlanView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(t.tr('planWebOnlyNote'), style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          Text(
+            t.tr('planWebOnlyNote'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
         ],
       ],
     );
@@ -337,7 +416,12 @@ class RegisteredPlanView extends StatelessWidget {
 
 /// An add-on with its picture and name (and what it gives).
 class _AddonCard extends StatelessWidget {
-  const _AddonCard({super.key, required this.addon, required this.lang, this.footer});
+  const _AddonCard({
+    super.key,
+    required this.addon,
+    required this.lang,
+    this.footer,
+  });
   final AddonOption addon;
   final String lang;
   final String? footer;
@@ -373,11 +457,22 @@ class _AddonCard extends StatelessWidget {
           else
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Icon(Icons.extension_outlined, color: theme.colorScheme.primary),
+              child: Icon(
+                Icons.extension_outlined,
+                color: theme.colorScheme.primary,
+              ),
             ),
-          Text(addon.title(lang), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(
+            addon.title(lang),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           if (footer != null)
-            Text(footer!, style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary)),
+            Text(
+              footer!,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
         ],
       ),
     );
@@ -403,7 +498,9 @@ class _ExtraAddonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ends = running.endDate;
-    final ending = ends != null && ends.isBefore(DateTime.now().add(const Duration(days: 7)));
+    final ending =
+        ends != null &&
+        ends.isBefore(DateTime.now().add(const Duration(days: 7)));
     final a = addon;
     return Container(
       width: 220,
@@ -449,7 +546,10 @@ class _ExtraAddonCard extends StatelessWidget {
                 if (ends != null) ...[
                   const SizedBox(height: 6),
                   CaveBadge(
-                    _fill(t.tr(ending ? 'addonsExpiresSoon' : 'addonsExpires'), {'date': _ymd(ends)}),
+                    _fill(
+                      t.tr(ending ? 'addonsExpiresSoon' : 'addonsExpires'),
+                      {'date': _ymd(ends)},
+                    ),
                     kind: ending ? CaveToneKind.warning : CaveToneKind.neutral,
                   ),
                 ],

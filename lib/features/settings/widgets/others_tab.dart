@@ -3,87 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
-import 'package:cave_pos/core/services/update_service.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
 
 class OthersTab extends ConsumerWidget {
   const OthersTab({super.key});
-
-  Future<void> _checkForUpdates(BuildContext context, WidgetRef ref) async {
-    final t = AppLocalizations.of(context);
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (ctx) => AlertDialog(
-            content: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 12),
-                Text(t.tr('checkingForUpdates')),
-              ],
-            ),
-          ),
-    );
-
-    final result = await ref.read(updateServiceProvider).checkForUpdates();
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
-    if (!context.mounted) return;
-
-    final title = switch (result.status) {
-      UpdateCheckStatus.upToDate => t.tr('appUpToDate'),
-      UpdateCheckStatus.updateAvailable => t.tr('updateAvailable'),
-      UpdateCheckStatus.updateRequired => t.tr('updateRequired'),
-      UpdateCheckStatus.error => t.tr('updateCheckFailed'),
-    };
-
-    final details = <String>[
-      '${t.tr('currentVersion')}: ${result.currentVersion}',
-      if ((result.latestVersion ?? '').isNotEmpty)
-        '${t.tr('latestVersion')}: ${result.latestVersion}',
-      if ((result.releaseNotes ?? '').isNotEmpty) '',
-      if ((result.releaseNotes ?? '').isNotEmpty)
-        '${t.tr('releaseNotes')}:\n${result.releaseNotes}',
-      if ((result.errorMessage ?? '').isNotEmpty) '',
-      if ((result.errorMessage ?? '').isNotEmpty)
-        '${t.tr('details')}: ${result.errorMessage}',
-    ].join('\n');
-
-    await showDialog(
-      context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text(title),
-            content: SizedBox(width: 420, child: Text(details)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('close')),
-              ),
-              if (result.hasUpdate && (result.downloadUrl ?? '').isNotEmpty)
-                FilledButton.icon(
-                  onPressed: () async {
-                    final uri = Uri.parse(result.downloadUrl!);
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
-                  icon: const Icon(Icons.system_update_alt),
-                  label: Text(t.tr('downloadUpdate')),
-                ),
-            ],
-          ),
-    );
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -168,19 +92,6 @@ class OthersTab extends ConsumerWidget {
               ),
               kSettingsSectionGap,
               const BarcodeGeneratorSection(),
-              kSettingsSectionGap,
-              SettingsSectionCard(
-                title: t.tr('appUpdates'),
-                subtitle: t.tr('appUpdatesDesc'),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _checkForUpdates(context, ref),
-                    icon: const Icon(Icons.system_update_alt),
-                    label: Text(t.tr('checkForUpdates')),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -244,134 +155,140 @@ class _BarcodeGeneratorSectionState
     return SettingsSectionCard(
       title: t.tr('barcodeGenerator'),
       subtitle: t.tr('barcodeGeneratorDesc'),
-      child: !_initialized
-          ? const LinearProgressIndicator()
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  key: ValueKey(_localFormat),
-                  initialValue: _localFormat,
-                  decoration: InputDecoration(
-                    labelText: t.tr('barcodeGenFormat'),
-                    isDense: true,
-                  ),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'ean13',
-                      child: Text(t.tr('barcodeGenFormatEan13')),
+      child:
+          !_initialized
+              ? const LinearProgressIndicator()
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    key: ValueKey(_localFormat),
+                    initialValue: _localFormat,
+                    decoration: InputDecoration(
+                      labelText: t.tr('barcodeGenFormat'),
+                      isDense: true,
                     ),
-                    DropdownMenuItem(
-                      value: 'custom',
-                      child: Text(t.tr('barcodeGenFormatCustom')),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'ean13',
+                        child: Text(t.tr('barcodeGenFormatEan13')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'custom',
+                        child: Text(t.tr('barcodeGenFormatCustom')),
+                      ),
+                    ],
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      await service.setFormat(v);
+                      ref.invalidate(barcodeGenFormatProvider);
+                      setState(() => _localFormat = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  TextField(
+                    controller: _prefixCtrl,
+                    decoration: InputDecoration(
+                      labelText: t.tr('barcodeGenPrefix'),
+                      hintText:
+                          _localFormat == 'ean13'
+                              ? t.tr('barcodeGenPrefixHintEan13')
+                              : t.tr('barcodeGenPrefixHintCustom'),
                     ),
-                  ],
-                  onChanged: (v) async {
-                    if (v == null) return;
-                    await service.setFormat(v);
-                    ref.invalidate(barcodeGenFormatProvider);
-                    setState(() => _localFormat = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                TextField(
-                  controller: _prefixCtrl,
-                  decoration: InputDecoration(
-                    labelText: t.tr('barcodeGenPrefix'),
-                    hintText: _localFormat == 'ean13'
-                        ? t.tr('barcodeGenPrefixHintEan13')
-                        : t.tr('barcodeGenPrefixHintCustom'),
+                    keyboardType:
+                        _localFormat == 'ean13'
+                            ? TextInputType.number
+                            : TextInputType.text,
+                    inputFormatters:
+                        _localFormat == 'ean13'
+                            ? [FilteringTextInputFormatter.digitsOnly]
+                            : [],
+                    onChanged: (v) async {
+                      await service.setPrefix(v);
+                      setState(() => _localPrefix = v);
+                    },
                   ),
-                  keyboardType: _localFormat == 'ean13'
-                      ? TextInputType.number
-                      : TextInputType.text,
-                  inputFormatters: _localFormat == 'ean13'
-                      ? [FilteringTextInputFormatter.digitsOnly]
-                      : [],
-                  onChanged: (v) async {
-                    await service.setPrefix(v);
-                    setState(() => _localPrefix = v);
-                  },
-                ),
-                const SizedBox(height: 12),
+                  const SizedBox(height: 12),
 
-                TextField(
-                  controller: _startCtrl,
-                  decoration: InputDecoration(
-                    labelText: t.tr('barcodeGenStartingNumber'),
+                  TextField(
+                    controller: _startCtrl,
+                    decoration: InputDecoration(
+                      labelText: t.tr('barcodeGenStartingNumber'),
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onEditingComplete: () async {
+                      final n = int.tryParse(_startCtrl.text) ?? 1;
+                      await service.resetCounter(n);
+                      ref.invalidate(barcodeGenCounterProvider);
+                      setState(() {});
+                    },
                   ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onEditingComplete: () async {
-                    final n = int.tryParse(_startCtrl.text) ?? 1;
-                    await service.resetCounter(n);
-                    ref.invalidate(barcodeGenCounterProvider);
-                    setState(() {});
-                  },
-                ),
-                const SizedBox(height: 12),
+                  const SizedBox(height: 12),
 
-                FutureBuilder<String>(
-                  future: service.previewNext(
-                    overrideFormat: _localFormat,
-                    overridePrefix: _localPrefix,
-                  ),
-                  builder: (context, snap) {
-                    final preview = snap.data ?? '…';
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${t.tr('barcodeGenNextPreview')}: ',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(color: cs.outline),
-                                ),
-                                TextSpan(
-                                  text: preview,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: cs.primary,
-                                    fontSize: 13,
+                  FutureBuilder<String>(
+                    future: service.previewNext(
+                      overrideFormat: _localFormat,
+                      overridePrefix: _localPrefix,
+                    ),
+                    builder: (context, snap) {
+                      final preview = snap.data ?? '…';
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${t.tr('barcodeGenNextPreview')}: ',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: cs.outline),
                                   ),
-                                ),
-                              ],
+                                  TextSpan(
+                                    text: preview,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: cs.primary,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: _resetting
-                              ? null
-                              : () async {
-                                  final n =
-                                      int.tryParse(_startCtrl.text) ?? 1;
-                                  final messenger =
-                                      ScaffoldMessenger.of(context);
-                                  final msg = t.tr('barcodeGenCounterReset');
-                                  setState(() => _resetting = true);
-                                  await service.resetCounter(n);
-                                  ref.invalidate(barcodeGenCounterProvider);
-                                  if (mounted) {
-                                    setState(() => _resetting = false);
-                                    CaveToast.showOn(messenger, msg);
-                                  }
-                                },
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: Text(t.tr('barcodeGenResetCounter')),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed:
+                                _resetting
+                                    ? null
+                                    : () async {
+                                      final n =
+                                          int.tryParse(_startCtrl.text) ?? 1;
+                                      final messenger = ScaffoldMessenger.of(
+                                        context,
+                                      );
+                                      final msg = t.tr(
+                                        'barcodeGenCounterReset',
+                                      );
+                                      setState(() => _resetting = true);
+                                      await service.resetCounter(n);
+                                      ref.invalidate(barcodeGenCounterProvider);
+                                      if (mounted) {
+                                        setState(() => _resetting = false);
+                                        CaveToast.showOn(messenger, msg);
+                                      }
+                                    },
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: Text(t.tr('barcodeGenResetCounter')),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
     );
   }
 }

@@ -140,7 +140,10 @@ class _AccountTabState extends ConsumerState<AccountTab>
       if (!opened) throw StateError('browser');
     } catch (_) {
       if (mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('browserOpenFailed'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('browserOpenFailed'),
+        );
       }
     }
   }
@@ -239,9 +242,15 @@ class _AccountTabState extends ConsumerState<AccountTab>
                               : CaveToneKind.neutral,
                     ),
                     if (identity?.usesGoogle == true)
-                      CaveBadge(t.tr('accProviderGoogle'), kind: CaveToneKind.info),
+                      CaveBadge(
+                        t.tr('accProviderGoogle'),
+                        kind: CaveToneKind.info,
+                      ),
                     if (identity?.usesPassword == true)
-                      CaveBadge(t.tr('accProviderPassword'), kind: CaveToneKind.info),
+                      CaveBadge(
+                        t.tr('accProviderPassword'),
+                        kind: CaveToneKind.info,
+                      ),
                     if (identity != null)
                       CaveBadge(
                         t.tr(
@@ -284,8 +293,19 @@ class _AccountTabState extends ConsumerState<AccountTab>
                   facts: [
                     ProfileFact(Icons.badge_outlined, t.tr('accName'), _name),
                     ProfileFact(Icons.translate, t.tr('accNameAr'), _nameAr),
-                    ProfileFact(Icons.alternate_email, t.tr('accEmail'), _email, ltr: true, copy: true),
-                    ProfileFact(Icons.phone_outlined, t.tr('accPhone'), _phone, ltr: true),
+                    ProfileFact(
+                      Icons.alternate_email,
+                      t.tr('accEmail'),
+                      _email,
+                      ltr: true,
+                      copy: true,
+                    ),
+                    ProfileFact(
+                      Icons.phone_outlined,
+                      t.tr('accPhone'),
+                      _phone,
+                      ltr: true,
+                    ),
                     ProfileFact(
                       Icons.login,
                       t.tr('accSignInWith'),
@@ -293,11 +313,20 @@ class _AccountTabState extends ConsumerState<AccountTab>
                           ? null
                           : [
                             if (identity.usesGoogle) t.tr('accProviderGoogle'),
-                            if (identity.usesPassword) t.tr('accProviderPassword'),
+                            if (identity.usesPassword)
+                              t.tr('accProviderPassword'),
                           ].join(' · '),
                     ),
-                    ProfileFact(Icons.event_outlined, t.tr('accMemberSince'), when(identity?.createdAt)),
-                    ProfileFact(Icons.history, t.tr('accLastSignIn'), when(identity?.lastLoginAt)),
+                    ProfileFact(
+                      Icons.event_outlined,
+                      t.tr('accMemberSince'),
+                      when(identity?.createdAt),
+                    ),
+                    ProfileFact(
+                      Icons.history,
+                      t.tr('accLastSignIn'),
+                      when(identity?.lastLoginAt),
+                    ),
                   ],
                 ),
                 kSettingsSectionGap,
@@ -310,7 +339,9 @@ class _AccountTabState extends ConsumerState<AccountTab>
                     ProfileFact(
                       Icons.verified_user_outlined,
                       t.tr('accRegistered'),
-                      t.tr(unlimited ? 'caveLocalRecordsActivated' : 'accGuest'),
+                      t.tr(
+                        unlimited ? 'caveLocalRecordsActivated' : 'accGuest',
+                      ),
                     ),
                     ProfileFact(
                       Icons.workspace_premium_outlined,
@@ -320,9 +351,17 @@ class _AccountTabState extends ConsumerState<AccountTab>
                           : t
                               .tr('accLicenseValid')
                               .replaceAll('{plan}', activeLicense.planName)
-                              .replaceAll('{date}', when(activeLicense.expiresAt)),
+                              .replaceAll(
+                                '{date}',
+                                when(activeLicense.expiresAt),
+                              ),
                     ),
-                    ProfileFact(Icons.info_outline, t.tr('accAppVersion'), _appVersion, ltr: true),
+                    ProfileFact(
+                      Icons.info_outline,
+                      t.tr('accAppVersion'),
+                      _appVersion,
+                      ltr: true,
+                    ),
                   ],
                 ),
               ] else
@@ -365,15 +404,18 @@ class _ConnectedShopCard extends ConsumerWidget {
     final profile = ref.watch(shopProfileProvider).valueOrNull;
     final cloudName = ref.watch(cloudSyncLinkedShopNameProvider).valueOrNull;
     final status = ref.watch(licenseStatusProvider).valueOrNull;
-    final license = status != null && !status.softLocked ? status.license : null;
+    final license =
+        status != null && !status.softLocked ? status.license : null;
     final logo = profile?.logoPath;
     ImageProvider? image;
     if (logo != null && logo.isNotEmpty && File(logo).existsSync()) {
       image = FileImage(File(logo));
-    } else if (profile?.cloudLogoUrl != null && profile!.cloudLogoUrl!.isNotEmpty) {
+    } else if (profile?.cloudLogoUrl != null &&
+        profile!.cloudLogoUrl!.isNotEmpty) {
       image = NetworkImage(ApiRoute.image(profile.cloudLogoUrl!));
     }
-    final name = (cloudName?.isNotEmpty == true ? cloudName : profile?.name) ?? '';
+    final name =
+        (cloudName?.isNotEmpty == true ? cloudName : profile?.name) ?? '';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -400,7 +442,12 @@ class _ConnectedShopCard extends ConsumerWidget {
             else
               Row(
                 children: [
-                  ProfileAvatar(image: image, initials: initialsOf(name), size: 56, square: true),
+                  ProfileAvatar(
+                    image: image,
+                    initials: initialsOf(name),
+                    size: 56,
+                    square: true,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -408,14 +455,18 @@ class _ConnectedShopCard extends ConsumerWidget {
                       children: [
                         Text(
                           name,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 8,
                           children: [
                             if (license != null && license.planName.isNotEmpty)
-                              CaveBadge(license.planName, kind: CaveToneKind.info),
+                              CaveBadge(
+                                license.planName,
+                                kind: CaveToneKind.info,
+                              ),
                           ],
                         ),
                       ],

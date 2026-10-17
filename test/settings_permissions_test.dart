@@ -18,7 +18,9 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/features/settings/settings_screen.dart';
+import 'package:cave_pos/features/shared/app_shell.dart';
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -29,7 +31,7 @@ class _FakePathProvider extends PathProviderPlatform
   Future<String?> getApplicationSupportPath() async => basePath;
 }
 
-Widget _host(String role) {
+Widget _host(String role, {String? page, Widget? home}) {
   return ProviderScope(
     overrides: [
       localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
@@ -52,10 +54,10 @@ Widget _host(String role) {
         ),
       ),
     ],
-    child: const MaterialApp(
-      localizationsDelegates: [AppLocalizations.delegate],
+    child: MaterialApp(
+      localizationsDelegates: const [AppLocalizations.delegate],
       supportedLocales: supportedLocales,
-      home: SettingsScreen(),
+      home: home ?? SettingsScreen(initialPage: page),
     ),
   );
 }
@@ -108,17 +110,18 @@ void main() {
     await tester.pumpWidget(_host('owner'));
     await _settle(tester);
 
-    // Account, Subscription and Cloud Sync are now three separate pages.
-    expect(find.text('Subscription'), findsWidgets);
+    // Account, Plan & billing and Cloud Sync are three separate pages.
+    expect(find.text('Plan & billing'), findsWidgets);
     expect(find.text('Cloud Sync'), findsWidgets);
     for (final label in [
       'Shop',
       'Currencies',
+      'POS & products',
       'Local Employees',
       'Hardware',
-      'Language',
+      'Language & appearance',
       'Security & Access',
-      'Archive and optimize',
+      'Archive & maintenance',
       'Backup & Restore',
     ]) {
       if (find.text(label).evaluate().isEmpty) {
@@ -144,7 +147,7 @@ void main() {
 
     expect(find.text('Shop'), findsOneWidget);
     expect(find.text('Hardware'), findsOneWidget);
-    expect(find.text('Subscription'), findsNothing);
+    expect(find.text('Plan & billing'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
@@ -154,20 +157,24 @@ void main() {
     expect(find.text('Go to Account'), findsNothing);
   });
 
-  testWidgets('cashier only gets Look & language, and lands there directly', (
+  testWidgets('cashier only gets the App page, and lands there directly', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(_host('cashier'));
     await _settle(tester);
 
-    expect(find.text('Subscription'), findsNothing);
+    expect(find.text('Plan & billing'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
     expect(find.text('Shop'), findsNothing);
     expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
-    expect(find.text('Language'), findsOneWidget);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Language & appearance'), findsOneWidget);
+    // The page's tabs: language, appearance, fonts and updates.
+    expect(find.widgetWithText(Tab, 'Language'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Appearance'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Font Settings'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Updates'), findsOneWidget);
   });
 
   testWidgets('narrow window: the dropdown offers only permitted pages', (
@@ -180,6 +187,121 @@ void main() {
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pump();
     expect(find.text('Shop'), findsNothing);
-    expect(find.text('Language'), findsWidgets);
+    expect(find.text('Language & appearance'), findsWidgets);
+  });
+
+  testWidgets('the sidebar groups settings by what they are for', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1400));
+    await tester.pumpWidget(_host('owner'));
+    await _settle(tester);
+
+    final headers = [
+      for (final h in [
+        'ACCOUNT',
+        'SHOP',
+        'PEOPLE & ACCESS',
+        'RECEIPTS & DEVICES',
+        'APP',
+        'DATA',
+      ])
+        (h, tester.getTopLeft(find.text(h)).dy),
+    ];
+    // Each group sits below the one before it.
+    for (var i = 1; i < headers.length; i++) {
+      expect(headers[i].$2, greaterThan(headers[i - 1].$2), reason: headers[i].$1);
+    }
+    // Pages are where the groups say.
+    double y(String label) => tester.getTopLeft(find.text(label)).dy;
+    expect(y('Cave Account'), lessThan(y('Plan & billing')));
+    expect(y('Plan & billing'), lessThan(y('Cloud Sync')));
+    expect(y('Cloud Sync'), lessThan(headers[1].$2));
+    expect(y('Local Employees'), greaterThan(headers[2].$2));
+    expect(y('Security & Access'), lessThan(headers[3].$2));
+    expect(y('POS & products'), lessThan(headers[2].$2));
+  });
+
+  testWidgets('old links to language, appearance and fonts open that tab of the App page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    for (final (page, tab) in [
+      ('language', 'Language'),
+      ('appearance', 'Appearance'),
+      ('fonts', 'Font Settings'),
+    ]) {
+      await tester.pumpWidget(_host('owner', page: page));
+      await _settle(tester);
+      final selected = tester
+          .widget<TabBar>(find.byType(TabBar))
+          .controller ?? DefaultTabController.of(tester.element(find.byType(TabBar)));
+      final index = [
+        'Language',
+        'Appearance',
+        'Font Settings',
+        'Updates',
+      ].indexOf(tab);
+      expect(selected.index, index, reason: page);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the drawer groups the shop menu the same way as the web', (
+    tester,
+  ) async {
+    // AppSidebar decides wide or narrow from the window (MediaQuery), not the
+    // surface: a tall, wide window shows every group's labels.
+    tester.view.physicalSize = const Size(1400, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _host(
+        'owner',
+        home: const Scaffold(
+          body: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [AppSidebar(currentRoute: Routes.dashboard)],
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+
+    double drawerY(String text) {
+      expect(find.text(text), findsOneWidget, reason: text);
+      return tester.getTopLeft(find.text(text)).dy;
+    }
+
+    final order = [
+      'OVERVIEW',
+      'SALES',
+      'CATALOG',
+      'CUSTOMERS',
+      'STOCK',
+      'MONEY & REPORTS',
+      'SHOP',
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(drawerY(order[i]), greaterThan(drawerY(order[i - 1])), reason: order[i]);
+    }
+    // Items sit under their group.
+    expect(drawerY('Orders'), inInclusiveRange(drawerY('SALES'), drawerY('CATALOG')));
+    expect(drawerY('Restock'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
+    expect(drawerY('Expiry'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
+    expect(drawerY('Tax & exports'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
+    expect(drawerY('Expenses'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
+    expect(drawerY('Help center'), greaterThan(drawerY('SHOP')));
+  });
+
+  test('settings ids resolve to the page that holds them', () {
+    expect(resolveSettingsPage(null).page, SettingsPages.localOwner);
+    expect(resolveSettingsPage('accountCloud').page, SettingsPages.account);
+    expect(resolveSettingsPage('branding').page, SettingsPages.shop);
+    expect(resolveSettingsPage('fonts'), (page: SettingsPages.app, appTab: 'fonts'));
+    expect(resolveSettingsPage('language').page, SettingsPages.app);
+    expect(resolveSettingsPage('appearance').appTab, 'appearance');
+    expect(resolveSettingsPage('backup'), (page: 'backup', appTab: null));
+    expect(resolveSettingsPage('others').page, SettingsPages.others);
   });
 }

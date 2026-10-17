@@ -168,7 +168,10 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       debugPrint('[Settings][Backup] DB preview failed for "$path": $e');
       debugPrint(st.toString());
       if (mounted) {
-        CaveToast.show(context, '${t.tr('backupDbPreviewFailed')} (${e.toString()})');
+        CaveToast.show(
+          context,
+          '${t.tr('backupDbPreviewFailed')} (${e.toString()})',
+        );
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -224,9 +227,10 @@ class _BackupTabState extends ConsumerState<BackupTab> {
       }
     } catch (error) {
       if (mounted) {
-        CaveToast.show(context, t.tr(
-                error is BackupCancelled ? 'backupCancelled' : 'backupFailed',
-              ));
+        CaveToast.show(
+          context,
+          t.tr(error is BackupCancelled ? 'backupCancelled' : 'backupFailed'),
+        );
       }
     } finally {
       _cancellation = null;

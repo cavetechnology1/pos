@@ -69,9 +69,11 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
       if (result.success) _choosing = false;
     });
     _invalidate();
-    CaveToast.show(context, result.success
-              ? t.tr('shopLinkedDone')
-              : cloudErrorText(t, result.error), success: result.success);
+    CaveToast.show(
+      context,
+      result.success ? t.tr('shopLinkedDone') : cloudErrorText(t, result.error),
+      success: result.success,
+    );
   }
 
   Future<void> _use(CloudSyncShop shop) async {

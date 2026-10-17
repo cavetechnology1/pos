@@ -59,11 +59,14 @@ class _MaintenanceTabState extends ConsumerState<MaintenanceTab> {
       await action();
     } catch (error) {
       if (mounted) {
-        CaveToast.show(context, t.tr(
-                error.toString().contains('ARCHIVE_PREVIEW_CHANGED')
-                    ? 'archivePreviewChanged'
-                    : 'maintenanceFailed',
-              ));
+        CaveToast.show(
+          context,
+          t.tr(
+            error.toString().contains('ARCHIVE_PREVIEW_CHANGED')
+                ? 'archivePreviewChanged'
+                : 'maintenanceFailed',
+          ),
+        );
       }
     } finally {
       if (mounted) {

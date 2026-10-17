@@ -77,7 +77,11 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
       // instead of a raw database exception.
       if (!mounted) return;
       final inUse = '$e'.toLowerCase().contains('foreign key');
-      CaveToast.show(context, inUse ? t.tr('currencyInUseCannotDelete') : '${t.tr('error')}: $e', success: false);
+      CaveToast.show(
+        context,
+        inUse ? t.tr('currencyInUseCannotDelete') : '${t.tr('error')}: $e',
+        success: false,
+      );
     }
   }
 
@@ -422,10 +426,17 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
       ),
       body: currenciesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
+        error:
+            (e, _) => CaveEmptyState(
+              icon: Icons.error_outline,
+              title: '${t.tr('error')}: $e',
+            ),
         data: (currencies) {
           if (currencies.isEmpty) {
-            return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noCurrencies'));
+            return CaveEmptyState(
+              icon: Icons.inbox_outlined,
+              title: t.tr('noCurrencies'),
+            );
           }
           final baseCurrency = shopAsync.valueOrNull?.baseCurrency ?? 'USD';
 
