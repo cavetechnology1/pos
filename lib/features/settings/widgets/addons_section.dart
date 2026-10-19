@@ -1,3 +1,4 @@
+import 'discount_plan_notice.dart';
 import 'dart:async';
 
 import 'package:cave_pos/app/theme.dart';
@@ -255,6 +256,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
   String _method = 'whish';
   DiscountCode? _discount;
   String? _codeError;
+  bool _planMismatch = false;
   String? _error;
   bool _busy = false;
   String? _externalId;
@@ -322,12 +324,15 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
     setState(() {
       _busy = true;
       _codeError = null;
+      _planMismatch = false;
+      _discount = null;
     });
     try {
       final r = await ref.read(addonsApiProvider).discount(text);
       if (!mounted) return;
-      final reason = r.code?.invalidReason(forShop: widget.shopId);
+      final reason = r.code?.invalidReason(forShop: widget.shopId, checkPlan: true);
       setState(() {
+        _planMismatch = reason == 'otherPlan';
         if (r.code != null &&
             reason == null &&
             r.code!.calculateDiscount(_total) > 0) {
@@ -337,7 +342,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
           _codeError =
               r.error != null
                   ? cloudMessage(t, r.error)
-                  : t.tr(
+                  : reason == 'otherPlan' ? null : t.tr(
                     DiscountCode.reasonKey(
                       reason ?? (r.code == null ? 'invalid' : null),
                     ),
@@ -559,6 +564,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
                     child: TextField(
                       key: const Key('addon-code'),
                       controller: _code,
+                      onChanged: (_) => setState(() { _planMismatch = false; _codeError = null; }),
                       enabled: _discount == null && !_busy,
                       textDirection: TextDirection.ltr,
                       decoration: InputDecoration(
@@ -595,6 +601,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
                 ],
               ),
               const SizedBox(height: 8),
+              if (_planMismatch) DiscountPlanNotice(language: lang, onContinue: () => setState(() { _planMismatch = false; _code.clear(); })),
               if (_discountAmount > 0)
                 _line(t.tr('discount'), _money(-_discountAmount)),
               _line(

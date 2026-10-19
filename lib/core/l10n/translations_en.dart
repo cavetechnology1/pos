@@ -1194,6 +1194,7 @@ const translationsEn = <String, String>{
   'discountCodeNotStarted': "This code isn't active yet.",
   'discountCodeUsedUp': 'This code has reached its usage limit.',
   'discountCodeInactive': 'This code has been turned off.',
+  'discountCodeOtherPlan': 'This offer applies to selected subscription plans. Choose another plan or continue at the regular price.',
   'discountCodeOtherShop': 'This code belongs to another shop.',
   'discountCodeMinAmount': 'Minimum order amount is {amount}',
   'discountCodeCheckConnection': 'Check your connection and try again.',

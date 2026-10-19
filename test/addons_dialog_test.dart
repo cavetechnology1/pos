@@ -184,6 +184,22 @@ void main() {
     ]);
   });
 
+  testWidgets('a subscription-only code shows guidance without discounting add-ons', (tester) async {
+    final api = await pump(tester);
+    api.code = const DiscountCode(id: 'restricted', code: 'PLANONLY', value: 100, eligiblePlanIds: ['pro']);
+    await openDialog(tester);
+    await tester.tap(find.byKey(const Key('add-analytics')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('addon-code')), 'PLANONLY');
+    await tester.tap(find.byKey(const Key('addon-apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('This offer is for a different plan'), findsOneWidget);
+    expect(find.byKey(const Key('addons-free')), findsNothing);
+    await tester.tap(find.text('Continue without code'));
+    await tester.pumpAndSettle();
+    expect(find.text('This offer is for a different plan'), findsNothing);
+  });
+
   testWidgets('an order that costs nothing is activated right away', (tester) async {
     final api = await pump(tester);
     api.result = const AddonOrderResult(status: 'paid');

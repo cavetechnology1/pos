@@ -20,6 +20,7 @@ class DiscountCode {
     this.isActive = true,
     this.shopId,
     this.forShopId,
+    this.eligiblePlanIds = const [],
   });
 
   final String id;
@@ -42,12 +43,13 @@ class DiscountCode {
   /// A personal Cave subscription code (e.g. a win-back offer) that only
   /// this one shop may use; null for codes anyone can use.
   final String? forShopId;
+  final List<String> eligiblePlanIds;
 
   bool isValid() => invalidReason() == null;
 
   /// Why the code can't be used right now, or null if it can:
   /// 'inactive' | 'notStarted' | 'expired' | 'usedUp' | 'otherShop'.
-  String? invalidReason({String? forShop}) {
+  String? invalidReason({String? forShop, String? planId, bool checkPlan = false}) {
     if (forShopId != null && forShop != null && forShopId != forShop) {
       return 'otherShop';
     }
@@ -56,6 +58,7 @@ class DiscountCode {
     if (startDate != null && now.isBefore(startDate!)) return 'notStarted';
     if (endDate != null && now.isAfter(endDate!)) return 'expired';
     if (usageLimit != null && usageCount >= usageLimit!) return 'usedUp';
+    if ((checkPlan || planId != null) && !appliesToPlan(planId)) return 'otherPlan';
     return null;
   }
 
@@ -66,11 +69,14 @@ class DiscountCode {
     'usedUp' => 'discountCodeUsedUp',
     'inactive' => 'discountCodeInactive',
     'otherShop' => 'discountCodeOtherShop',
+    'otherPlan' => 'discountCodeOtherPlan',
     _ => 'discountCodeInvalid',
   };
 
-  num calculateDiscount(num amount) {
-    if (!isValid()) return 0;
+  bool appliesToPlan(String? planId) => eligiblePlanIds.isEmpty || eligiblePlanIds.contains(planId);
+
+  num calculateDiscount(num amount, {String? planId, bool checkPlan = false}) {
+    if (invalidReason(planId: planId, checkPlan: checkPlan) != null) return 0;
     if (amount < minAmount) return 0;
 
     num discount = 0;

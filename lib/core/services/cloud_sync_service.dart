@@ -1858,6 +1858,8 @@ class CloudSyncService {
             isActive: _getBool(fields['isActive']) ?? true,
             shopId: null,
             forShopId: _getString(fields['forShopId']),
+            eligiblePlanIds: (fields['eligiblePlanIds']?['arrayValue']?['values'] as List? ?? const [])
+                .map((value) => _getString(value)).whereType<String>().toList(),
           ),
           error: null,
         );

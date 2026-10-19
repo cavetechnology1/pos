@@ -1,3 +1,4 @@
+import 'discount_plan_notice.dart';
 import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
 import 'dart:async';
 import 'dart:io';
@@ -648,6 +649,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   final _codeCtrl = TextEditingController();
   ShopPlanOption? _selected;
   DiscountCode? _discount;
+  bool _planMismatch = false;
   String? _activationRequestId;
   String? _activationKey;
   String _method = 'whish';
@@ -698,7 +700,8 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           .fetchGlobalDiscountCode(code);
       if (!mounted) return;
       setState(() {
-        final reason = r.code?.invalidReason(forShop: widget.shopId);
+        final reason = r.code?.invalidReason(forShop: widget.shopId, planId: _selected?.id, checkPlan: true);
+        _planMismatch = reason == 'otherPlan';
         if (r.code != null && reason == null) {
           _discount = r.code;
         } else {
@@ -706,7 +709,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           _error =
               r.error != null
                   ? cloudErrorText(t, r.error)
-                  : t.tr(DiscountCode.reasonKey(reason));
+                  : reason == 'otherPlan' ? null : t.tr(DiscountCode.reasonKey(reason));
         }
       });
     } catch (e) {
@@ -715,10 +718,23 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     if (mounted) setState(() => _busy = false);
   }
 
+  void _selectPlan(ShopPlanOption plan) {
+    final recheckOffer = _planMismatch && _codeCtrl.text.trim().isNotEmpty;
+    setState(() {
+      _selected = plan;
+      _error = null;
+      _planMismatch = false;
+      if (_discount != null && !_discount!.appliesToPlan(plan.id)) {
+        _discount = null; _planMismatch = true;
+      }
+    });
+    if (recheckOffer) _applyCode();
+  }
+
   double get _discountAmount =>
       _discount == null || _selected == null
           ? 0
-          : _discount!.calculateDiscount(_selected!.price).toDouble();
+          : _discount!.calculateDiscount(_selected!.price, planId: _selected!.id).toDouble();
 
   bool get _noPaymentRequired =>
       _selected != null &&
@@ -799,7 +815,13 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         if (done || attempts >= 60) timer.cancel();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = subscriptionError(t, e));
+      if (mounted) setState(() {
+        if (e.toString().contains('DISCOUNT_PLAN_MISMATCH') || e.toString().contains('discount code is for selected subscription plans')) {
+          _discount = null; _planMismatch = true; _error = null;
+        } else {
+          _error = subscriptionError(t, e);
+        }
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1183,7 +1205,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
             ],
           ),
     );
-    if (choose == true && mounted) setState(() => _selected = p);
+    if (choose == true && mounted) _selectPlan(p);
   }
 
   @override
@@ -1233,10 +1255,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                 RadioGroup<String>(
                   groupValue: plan?.id,
                   onChanged:
-                      (id) => setState(() {
-                        _selected = plans.firstWhere((p) => p.id == id);
-                        _error = null;
-                      }),
+                      (id) => _selectPlan(plans.firstWhere((p) => p.id == id)),
                   child: Column(
                     children: [for (final p in plans) _planTile(t, p, plans)],
                   ),
@@ -1302,6 +1321,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                       Expanded(
                         child: TextField(
                           controller: _codeCtrl,
+                          onChanged: (_) => setState(() { _planMismatch = false; _error = null; }),
                           textDirection: TextDirection.ltr,
                           decoration: InputDecoration(
                             labelText: t.tr('discountCode'),
@@ -1326,6 +1346,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  if (_planMismatch) DiscountPlanNotice(language: t.locale.languageCode, planName: _planTitle(context, plan), onContinue: () => setState(() { _planMismatch = false; _codeCtrl.clear(); })),
                   if (_discountAmount > 0)
                     _TotalLine(
                       label: t.tr('discount'),

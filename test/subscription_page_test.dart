@@ -79,12 +79,13 @@ class _FakeAddonsApi implements AddonsApi {
 
 class _FakeCloud extends CloudSyncService {
   final activationCalls = <({String? code, String? request})>[];
+  DiscountCode offer = const DiscountCode(id: 'full', code: 'WELCOME', value: 100);
 
   @override
   Future<({bool found, DiscountCode? code, String? error})>
   fetchGlobalDiscountCode(String rawCode) async => (
     found: true,
-    code: const DiscountCode(id: 'full', code: 'WELCOME', value: 100),
+    code: offer,
     error: null,
   );
 
@@ -452,6 +453,28 @@ void main() {
       findsOneWidget,
     );
   });
+  _inApp('an offer for another plan leaves regular-price checkout available', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cloud = _FakeCloud()..offer = const DiscountCode(id: 'scope', code: 'PLANONLY', value: 100, eligiblePlanIds: ['other-plan']);
+    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license, cloud: cloud));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renew or change plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('POS Pro').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'PLANONLY');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('This offer is for a different plan'), findsOneWidget);
+    expect(find.text('Whish Pay'), findsOneWidget);
+    expect(find.text('Your discount covers the full price. No payment is required.'), findsNothing);
+    expect(cloud.activationCalls, isEmpty);
+    await tester.tap(find.text('Continue without code'));
+    await tester.pumpAndSettle();
+    expect(find.text('This offer is for a different plan'), findsNothing);
+  });
+
   _inApp(
     'full coverage removes payment instructions and retries activation safely',
     (tester) async {

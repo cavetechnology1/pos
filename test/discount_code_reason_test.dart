@@ -4,6 +4,17 @@ import 'package:cave_pos/core/l10n/translations_en.dart';
 import 'package:cave_pos/core/models/discount_code.dart';
 
 void main() {
+  test('plan-restricted offers exclude other plans and add-ons with a specific reason', () {
+    const c = DiscountCode(id: 'd', code: 'PRO20', value: 20, eligiblePlanIds: ['pro', 'annual']);
+    expect(c.invalidReason(planId: 'pro'), isNull);
+    expect(c.invalidReason(planId: 'basic'), 'otherPlan');
+    expect(c.invalidReason(checkPlan: true), 'otherPlan');
+    expect(c.calculateDiscount(100, planId: 'basic'), 0);
+    expect(c.calculateDiscount(100, planId: 'annual'), 20);
+    expect(DiscountCode.reasonKey('otherPlan'), 'discountCodeOtherPlan');
+    expect(translationsEn['discountCodeOtherPlan'], isNotNull);
+    expect(translationsAr['discountCodeOtherPlan'], isNotNull);
+  });
   final now = DateTime.now();
   DiscountCode code({DateTime? start, DateTime? end, int? limit, int used = 0, bool active = true}) =>
       DiscountCode(
