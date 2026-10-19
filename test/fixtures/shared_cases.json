@@ -1011,7 +1011,8 @@
           "header": "centered",
           "nav": "tabs",
           "cards": "row",
-          "grouped": true
+          "grouped": true,
+          "headerScroll": "sticky"
         },
         "announcement": {
           "en": "Free delivery over $20",
@@ -1155,7 +1156,8 @@
           "header": "bar",
           "nav": "chips",
           "cards": "tile",
-          "grouped": false
+          "grouped": false,
+          "headerScroll": "sticky"
         },
         "announcement": {},
         "sections": [
