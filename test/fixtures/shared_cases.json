@@ -1,5 +1,5 @@
 {
-  "_about": "Cases the web, mobile and desktop apps must all pass, so their copies of the same rules stay the same. Edit here, then copy to pos.cave.technology/test/fixtures/shared_cases.json and mobile_app/test/fixtures/shared_cases.json (node scripts/sync-shared-cases.mjs).",
+  "_about": "Cases the web, mobile and desktop apps must all pass, so their copies of the same rules stay the same. Edit here, then copy to pos.cave.technology/test/fixtures/shared_cases.json and shops-mobile/test/fixtures/shared_cases.json (node scripts/sync-shared-cases.mjs).",
   "phoneKey": [
     [
       "+961 3 123 456",
