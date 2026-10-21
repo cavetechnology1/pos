@@ -5,6 +5,7 @@ permissions:
 jobs:
   flutter:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -21,4 +22,5 @@ jobs:
           assert hashlib.sha256(source.read_bytes()).hexdigest()==source.with_suffix('.dart.sha256').read_text().strip(), 'Regenerate the shared feature catalog'
           PYCODE
       - run: flutter pub get
+      - run: flutter analyze
       - run: flutter test

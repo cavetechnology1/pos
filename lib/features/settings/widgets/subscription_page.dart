@@ -815,13 +815,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         if (done || attempts >= 60) timer.cancel();
       });
     } catch (e) {
-      if (mounted) setState(() {
-        if (e.toString().contains('DISCOUNT_PLAN_MISMATCH') || e.toString().contains('discount code is for selected subscription plans')) {
-          _discount = null; _planMismatch = true; _error = null;
-        } else {
-          _error = subscriptionError(t, e);
-        }
-      });
+      if (mounted) {
+        setState(() {
+          if (e.toString().contains('DISCOUNT_PLAN_MISMATCH') || e.toString().contains('discount code is for selected subscription plans')) {
+            _discount = null; _planMismatch = true; _error = null;
+          } else {
+            _error = subscriptionError(t, e);
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
