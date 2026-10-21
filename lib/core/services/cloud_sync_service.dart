@@ -4473,7 +4473,7 @@ class CloudSyncService {
   Future<int> retryPendingDuePayments() async {
     if (!await isSyncEnabled()) return 0;
     final rows = await _db.db.rawQuery(
-      "SELECT id, order_id, amount, method, user_id FROM due_payments WHERE sync_status = 'pending' ORDER BY id LIMIT 50",
+      "SELECT id, order_id, amount, method, user_id, paid_at FROM due_payments WHERE sync_status = 'pending' ORDER BY id LIMIT 50",
     );
     var pushed = 0;
     for (final r in rows) {
@@ -4483,6 +4483,7 @@ class CloudSyncService {
         amount: (r['amount'] as num).toDouble(),
         method: r['method'] as String? ?? 'cash',
         userId: r['user_id'] as int? ?? 1,
+        paidAt: r['paid_at'] as String?,
       );
       if (ok) pushed++;
     }
@@ -5009,12 +5010,46 @@ class CloudSyncService {
   /// full order push will already carry the up-to-date local
   /// paid/due/status, so nothing is lost, just not reflected in the
   /// payment-history array until then.
+  /// What the server needs to record one till payment. Pure, for tests.
+  @visibleForTesting
+  static Map<String, dynamic> duePaymentRequest({
+    required String orderDocId,
+    required String installationId,
+    required int localPaymentId,
+    required double amount,
+    required String method,
+    required int userId,
+    String? paidAt,
+  }) {
+    final installation = installationId
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .padRight(12, '0')
+        .substring(0, 12);
+    final cleaned = method.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    // SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
+    final raw = paidAt?.trim() ?? '';
+    final parsed = raw.isEmpty
+        ? null
+        : DateTime.tryParse(
+            raw.contains('T') || raw.endsWith('Z') ? raw : '${raw.replaceFirst(' ', 'T')}Z',
+          );
+    return {
+      'orderId': orderDocId,
+      'paymentId': 'pos_${installation}_$localPaymentId',
+      'amount': amount,
+      'method': RegExp(r'^[a-z][a-z0-9_]{1,39}$').hasMatch(cleaned) ? cleaned : 'other',
+      'cashierLocalId': userId,
+      if (parsed != null) 'paidAt': parsed.toUtc().toIso8601String(),
+    };
+  }
+
   Future<bool> pushDuePaymentToCloud({
     required int orderId,
     required int localPaymentId,
     required double amount,
     required String method,
     required int userId,
+    String? paidAt,
   }) async {
     try {
       final token = await _getValidToken();
@@ -5022,16 +5057,7 @@ class CloudSyncService {
 
       final orderRows = await _db.db.query(
         'orders',
-        columns: [
-          'created_at',
-          'customer_id',
-          'paid_amount',
-          'due_amount',
-          'total_amount',
-          'status',
-          'source',
-          'cloud_id',
-        ],
+        columns: ['created_at', 'cloud_id'],
         where: 'id = ?',
         whereArgs: [orderId],
         limit: 1,
@@ -5070,115 +5096,45 @@ class CloudSyncService {
         return true;
       }
 
-      final paidAmount = (order['paid_amount'] as num?)?.toDouble() ?? 0;
-      final dueAmount = (order['due_amount'] as num?)?.toDouble() ?? 0;
-      final totalAmount = (order['total_amount'] as num?)?.toDouble() ?? 0;
-      final webStatus = _mapOrderStatus('', paidAmount, totalAmount);
-      final now = DateTime.now().toUtc().toIso8601String();
-
       final existingPayments =
           (existing['payments']?['arrayValue']?['values'] as List?) ?? [];
-      // Already there (a retry after a lost answer): nothing to add.
-      final paymentKey = 'pos_$localPaymentId';
+      // Pushed by an earlier version under the old, installation-less ID
+      // (a retry after a lost answer): nothing to add.
+      final legacyKey = 'pos_$localPaymentId';
       if (existingPayments.any(
         (p) =>
             (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
-            paymentKey,
+            legacyKey,
       )) {
         await done();
         return true;
       }
-      final newPayment = {
-        'mapValue': {
-          'fields': {
-            'id': {'stringValue': paymentKey},
-            'amount': {'doubleValue': amount},
-            'method': {'stringValue': method},
-            'paidAt': {'timestampValue': now},
-            'recordedBy':
-                uidFromIdToken(token) == null
-                    ? {'nullValue': null}
-                    : {'stringValue': uidFromIdToken(token)!},
-            'cashierLocalId': {'integerValue': userId.toString()},
-            'notes': {'nullValue': null},
-          },
-        },
-      };
 
-      final res = await _patch(
-        Uri.parse(
-          '$_firestoreBase/orders/$docId'
-          '?updateMask.fieldPaths=payments'
-          '&updateMask.fieldPaths=paidAmount'
-          '&updateMask.fieldPaths=dueAmount'
-          '&updateMask.fieldPaths=status'
-          '&updateMask.fieldPaths=updatedAt',
-        ),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'fields': {
-            'payments': {
-              'arrayValue': {
-                'values': [...existingPayments, newPayment],
-              },
-            },
-            'paidAmount': {'doubleValue': paidAmount},
-            'dueAmount': {'doubleValue': dueAmount},
-            'status': {'stringValue': webStatus},
-            'updatedAt': {'timestampValue': now},
-          },
-        }),
-      );
-      if (res.statusCode != 200) {
-        debugPrint(
-          '[CloudSync] pushDuePaymentToCloud: order update failed '
-          '${res.statusCode} ${res.body}',
+      // The server adds the payment, updates the order's paid/due/status and
+      // lowers the linked customer's balance in one transaction, so another
+      // till paying at the same moment cannot erase this payment. The
+      // installation-scoped ID makes a retry harmless and keeps two tills'
+      // local payment numbers apart.
+      final installation = await LicenseService().installationId();
+      try {
+        await _callFunction(
+          'recordOrderPayment',
+          duePaymentRequest(
+            orderDocId: docId,
+            installationId: installation,
+            localPaymentId: localPaymentId,
+            amount: amount,
+            method: method,
+            userId: userId,
+            paidAt: paidAt,
+          ),
         );
-        return false;
+      } catch (e) {
+        // A cancelled cloud order takes no more payments; retrying forever
+        // would only block the queue. The local record stays.
+        if (!e.toString().contains('ORDER_CLOSED')) rethrow;
       }
-
-      // Decrement the linked customer's cloud balance, same as mobile.
-      final customerId = order['customer_id'] as int?;
-      final customerCloudId = await _resolveCustomerCloudId(customerId);
-      if (customerCloudId != null && amount > 0) {
-        try {
-          final customerFields = await _getDoc(
-            'customers/$customerCloudId',
-            token,
-          );
-          final currentBalance = _getDouble(customerFields?['balance']) ?? 0;
-          final newBalance = (currentBalance - amount).clamp(
-            0,
-            double.infinity,
-          );
-          await _patch(
-            Uri.parse(
-              '$_firestoreBase/customers/$customerCloudId'
-              '?updateMask.fieldPaths=balance'
-              '&updateMask.fieldPaths=lastVisit',
-            ),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode({
-              'fields': {
-                'balance': {'doubleValue': newBalance},
-                'lastVisit': {'timestampValue': now},
-              },
-            }),
-          );
-        } catch (e) {
-          debugPrint(
-            '[CloudSync] pushDuePaymentToCloud: customer balance update '
-            'error $e',
-          );
-        }
-      }
-
+      await done();
       return true;
     } catch (e) {
       debugPrint('[CloudSync] pushDuePaymentToCloud: error $e');
