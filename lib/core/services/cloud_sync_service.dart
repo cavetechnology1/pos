@@ -29,6 +29,7 @@ import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
+import 'package:cave_pos/core/services/secret_store.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 
@@ -477,6 +478,9 @@ class CloudSyncService {
 
   final _db = AppDatabase.instance;
   final _prefs = PreferencesService();
+  // Sign-in tokens live in the operating system's secret storage, not in the
+  // database that backups copy.
+  late final _secrets = SecretStore(prefs: _prefs);
 
   // ── Account linking ────────────────────────────────────────────────────────
 
@@ -519,8 +523,8 @@ class CloudSyncService {
 
       final expiry = DateTime.now().add(Duration(seconds: expiresIn));
       await _prefs.setString(_kEmail, email);
-      await _prefs.setString(_kIdToken, idToken);
-      await _prefs.setString(_kRefreshToken, refreshToken);
+      await _secrets.set(_kIdToken, idToken);
+      await _secrets.set(_kRefreshToken, refreshToken);
       await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
 
       return (success: true, error: null, uid: uid);
@@ -659,14 +663,14 @@ class CloudSyncService {
       final expiresIn =
           int.tryParse(body['expiresIn'] as String? ?? '3600') ?? 3600;
       if (newIdToken != null) {
-        await _prefs.setString(_kIdToken, newIdToken);
+        await _secrets.set(_kIdToken, newIdToken);
         await _prefs.setString(
           _kTokenExpiry,
           DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
         );
       }
       if (newRefreshToken != null) {
-        await _prefs.setString(_kRefreshToken, newRefreshToken);
+        await _secrets.set(_kRefreshToken, newRefreshToken);
       }
       return (success: true, error: null);
     } catch (e) {
@@ -1034,8 +1038,6 @@ class CloudSyncService {
           if (shouldAccept?.call() == false) return;
           for (final entry
               in {
-                _kIdToken: idToken,
-                _kRefreshToken: refreshToken,
                 _kTokenExpiry:
                     DateTime.now()
                         .add(Duration(seconds: expiresIn))
@@ -1052,6 +1054,12 @@ class CloudSyncService {
           }
           stored = true;
         });
+        // Secrets go to the operating system's storage only once the pairing
+        // is committed, so a cancelled one cannot overwrite a newer session.
+        if (stored) {
+          await _secrets.set(_kIdToken, idToken);
+          await _secrets.set(_kRefreshToken, refreshToken);
+        }
         return stored;
       }
       return false;
@@ -2463,8 +2471,7 @@ class CloudSyncService {
     await LicenseService().clearCachedLicense();
     await _prefs.setBool(_kEnabled, false);
     await _prefs.setString(_kEmail, '');
-    await _prefs.setString(_kIdToken, '');
-    await _prefs.setString(_kRefreshToken, '');
+    await _secrets.clearSession();
     await _prefs.setString(_kTokenExpiry, '');
     await _prefs.setString(_kShopId, '');
     await _prefs.setString(_kShopName, '');
@@ -2607,7 +2614,7 @@ class CloudSyncService {
   // ── Token management ───────────────────────────────────────────────────────
 
   Future<String?> _getValidToken() async {
-    final idToken = await _prefs.getString(_kIdToken);
+    final idToken = await _secrets.get(_kIdToken);
     final expiryStr = await _prefs.getString(_kTokenExpiry);
 
     if (idToken != null &&
@@ -2628,7 +2635,7 @@ class CloudSyncService {
   }
 
   Future<String?> _refreshToken() async {
-    final refreshToken = await _prefs.getString(_kRefreshToken);
+    final refreshToken = await _secrets.get(_kRefreshToken);
     if (refreshToken == null || refreshToken.isEmpty) {
       debugPrint('[CloudSync] _refreshToken: no refresh token stored');
       return null;
@@ -2655,8 +2662,8 @@ class CloudSyncService {
           int.tryParse(data['expires_in'] as String? ?? '3600') ?? 3600;
       final expiry = DateTime.now().add(Duration(seconds: expiresIn));
 
-      await _prefs.setString(_kIdToken, newIdToken);
-      await _prefs.setString(_kRefreshToken, newRefreshToken);
+      await _secrets.set(_kIdToken, newIdToken);
+      await _secrets.set(_kRefreshToken, newRefreshToken);
       await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
       debugPrint('[CloudSync] _refreshToken: OK');
       return newIdToken;

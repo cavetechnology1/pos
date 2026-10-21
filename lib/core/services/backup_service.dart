@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
+import 'package:cave_pos/core/services/secret_store.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -401,6 +402,29 @@ class BackupService {
       await db.execute('VACUUM INTO ?', [destination]);
     } else {
       await File(await AppDatabase.instance.databasePath).copy(destination);
+    }
+    await _removeSessionSecrets(destination);
+  }
+
+  /// Backups are shared and stored off the computer, so they never carry the
+  /// cloud sign-in. Older versions kept the tokens in the settings table.
+  Future<void> _removeSessionSecrets(String databasePath) async {
+    final database = await databaseFactoryFfi.openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    try {
+      final tables = await database.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='app_settings'",
+      );
+      if (tables.isEmpty) return;
+      await database.delete(
+        'app_settings',
+        where: 'key IN (${SecretStore.sessionKeys.map((_) => '?').join(', ')})',
+        whereArgs: SecretStore.sessionKeys,
+      );
+    } finally {
+      await database.close();
     }
   }
 
@@ -825,6 +849,11 @@ class BackupService {
       if (zip) await _rebaseRestoredImagePaths(root);
       await marker.delete();
       journalWritten = false;
+      // The restored data may belong to another account, so cloud sync asks
+      // for a fresh sign-in rather than reusing this computer's session.
+      try {
+        await SecretStore().clearSession();
+      } catch (_) {}
       onProgress?.call(const BackupProgress('done'));
     } catch (_) {
       if (journalWritten) {
