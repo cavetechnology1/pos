@@ -1,12 +1,83 @@
-# Cave POS Desktop
+<p align="center">
+  <img src="docs/readme-assets/logo.png" alt="Cave POS official project mark" width="84">
+</p>
 
-Offline-first desktop POS system built with Flutter.
+<h1 align="center">Cave POS</h1>
+
+<p align="center"><strong>Keep the counter moving, even when the connection stops.</strong></p>
+
+<p align="center">
+  <img src="docs/readme-assets/stack.svg" alt="Project technology labels">
+</p>
+
+<p align="center">
+  <a href="https://pos.cave.technology">Website</a> · <a href="#highlights">Highlights</a> · <a href="#get-started">Get started</a> · <a href="#project-map">Project map</a> · <a href="#engineering-reference">Engineering reference</a>
+</p>
+
+---
+
+> In development. Website reachability does not establish a current application release or completed Accounts rollout.
+
+<img src="docs/readme-assets/dashboard-sample.webp" alt="Cave POS dashboard using synthetic sample shop data" width="860">
+
+<sub>Existing application capture with synthetic sample data; not a live customer account.</sub>
+
+## Highlights
+
+| Focus | What is in the source |
+| --- | --- |
+| **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
+| **Connected when useful** | Optional shop linking and cloud sync with the shared Shops backend. |
+| **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
+
+## Get started
+
+```sh
+flutter pub get
+flutter run -d macos
+# Or use the configured Windows / Linux target.
+```
+
+Local owner/staff access is separate from cloud sign-in. Platform toolchains are required; see the engineering reference below.
+
+## Project map
+
+| Location | Purpose |
+| --- | --- |
+| `lib/features/` | Checkout, catalog, reporting and settings |
+| `lib/core/services/` | Local auth, cloud sync, licensing and secret storage |
+| `website/` · `tool/` | Product website, update feed and installer tooling |
+
+[Release guide](docs/RELEASING.md) · [Website](website/README.md) · [Customer display](docs/customer-display.md)
+
+## Engineering reference
+
+<details>
+<summary><strong>Implementation, authentication, verification and release notes</strong></summary>
+
+## Status and verification
+
+As of the 25 October 2026 documentation review, the owner identifies **Cave Shops as the only deployed Cave product**. This repository contains desktop source, release tooling and a configured POS website. Historical release and workspace notes describe hosted artifacts/services; their current availability and installed-client state have not been independently verified here. Cave Marketing has not started; the POS product website in this repository is a separate existing component.
+
+This review inspected committed source only. No application tests/builds, cloud writes, deployments or account changes were performed. Linked test/release records describe their original dates, not fresh verification.
+
+## Authentication and offline operation
+
+**Current source:** local staff access uses password, PIN or the configured open mode. Passwords/PINs are hashed locally. Cloud email/password login and browser device pairing are separate from the local session. Pairing opens the Shops device-link page and receives a custom token for the existing Shops UID; it can use Cave Accounts when the web flow offers it. This does not make POS Accounts-only today.
+
+Cloud Auth, Firestore and Storage use **`cave-shops`**. The `.firebaserc` project **`cave-pos`** is for the POS website; it is not a separate cloud user/data store for the till. Shops retains ownership, staff-role and plan authorization. Local SQLite IDs, pending sync records and signed licenses must remain valid through future sign-in changes.
+
+**Target:** Cave Accounts owns cloud sign-in and account security; local staff access and offline checkout continue to work. Preserve existing product UIDs, shop links and pending work. Prove account switching, cancellation, recovery, session refresh/revocation and offline reconnection before removing any cloud login method. Accounts' optional offline-permission adapter is not currently integrated into this app.
+
+`lib/core/services/secret_store.dart` prefers OS secure storage, but falls back to SQLite settings when it is unavailable; backup logic strips the token keys. Verify storage behavior on signed target-platform builds. Do not assume immediate central sign-out enforcement: the shared Shops authorization layer still has an integration gap.
+
+The workspace data contract is `../shared/docs/shared-data-contract.md` (outside a standalone clone). Shared feature/navigation generators live in the Shops repository and expect the current sibling folder names. The app ID is `technology.cave.pos`; keep that, its signing identity and database/update compatibility independent of GitHub presentation changes.
 
 ## Website (pos.cave.technology)
 
 - A complete deployable static website package is available under `website/`.
 - It includes landing pages, legal pages, support page, and update feed endpoint (`website/updates/latest.json`).
-- Deployment and release-feed instructions: `website/README.md`.
+- Deployment and release-feed instructions: [website README](website/README.md) and [release guide](docs/RELEASING.md).
 
 ## Supported Platforms
 
@@ -47,6 +118,8 @@ Example:
 3. Run tests
 	 - `flutter test`
 
+These commands are documented for development; they were not run during this review. Ordinary Flutter tests do not establish real cloud behavior. `test_live/cloud_e2e_test.dart` uses the real Shops backend and creates/cleans up accounts and data; it requires separate authorization and is not a harmless documentation check.
+
 ### macOS
 
 - Build: `flutter build macos --release`
@@ -69,7 +142,7 @@ Example:
 
 1. Install the app from a trusted release artifact.
 2. Launch app.
-3. Sign in with owner credentials.
+3. Complete local owner setup or sign in using the configured local access mode.
 4. Immediately review:
 	 - Shop profile and base currency
 	 - Backup destination and schedule
@@ -77,11 +150,9 @@ Example:
 
 ## Updating the App
 
-Recommended distribution model:
+The implemented release scripts stage installers in `website/files/` and update `website/updates/latest.json` plus the downloads page. Installed apps read `https://pos.cave.technology/updates/latest.json`; the current manifest uses product-domain download URLs. GitHub Releases was an earlier README recommendation, not the binding implemented by this feed.
 
-- Host binaries in GitHub Releases.
-- Host a lightweight update manifest on `pos.cave.technology`.
-- App checks current version against manifest version.
+Use `tool/build-macos-release.sh` and `tool/build-windows-release.ps1` as documented in the [release guide](docs/RELEASING.md). Unsigned beta and signed/notarized distribution have different requirements. Installers are Git-ignored; a website deployment must retain all referenced platform files. Preserve the feed URL and app identifiers during repository cleanup. Building, signing, publishing and deploying require separate release work and approval.
 
 ### Update Checklist
 
@@ -153,3 +224,9 @@ For each release, document:
 	- controlled reset action
 	- post-reset forced password change
 
+- Keep cloud secrets and customer databases/backups out of source control. Test restore and pending-work ownership before a release or identity transition.
+- Preserve Cave branding, bundled fonts and third-party notices. Repository visibility does not itself grant redistribution rights; review asset licenses and installer signing before distribution.
+
+</details>
+
+<sub>Documentation artwork: [source and usage notice](docs/readme-assets/NOTICE.md). Website links were checked anonymously; reachability does not verify sign-in, a deployed revision or release readiness.</sub>
