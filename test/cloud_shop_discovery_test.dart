@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'shop discovery preserves current and legacy logos when merging account shops',
     () async {
@@ -29,6 +31,7 @@ void main() {
       });
       final prefs = PreferencesService();
       await prefs.ensureTable();
+      FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x'});
       await prefs.setString(
         'cloud_sync_id_token',
         'x.eyJ1c2VyX2lkIjoidTEifQ.x',

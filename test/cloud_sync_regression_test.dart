@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -53,6 +54,7 @@ Map<String, Object?> _doc(
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late _Cloud cloud;
   late Map<String, List<Map<String, Object?>>> docs;
@@ -69,6 +71,7 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'token'});
     await prefs.setString('cloud_sync_shop_id', 's1');
     await prefs.setString('cloud_sync_id_token', 'token');
     await prefs.setString(

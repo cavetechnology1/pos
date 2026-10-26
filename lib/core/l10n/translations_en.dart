@@ -1,4 +1,6 @@
 const translationsEn = <String, String>{
+  'accountContinueWithCave': 'Continue with Cave Accounts',
+  'centralAccountSignInFailed': 'Could not complete sign-in. Try again, or review your account in Cave Accounts.',
   'licenseBannerClockChecking': 'Checking this computer\'s date...',
   'syncIncompleteTitle': 'Sync incomplete',
   'syncIncompleteBody':

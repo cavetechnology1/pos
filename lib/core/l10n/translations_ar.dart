@@ -1,4 +1,6 @@
 const translationsAr = <String, String>{
+  'accountContinueWithCave': 'المتابعة باستخدام حساب كهف',
+  'centralAccountSignInFailed': 'تعذر إكمال الدخول. حاول مجددًا أو راجع حسابك في حساب كهف.',
   'licenseBannerClockChecking': 'جارٍ التحقق من تاريخ هذا الكمبيوتر...',
   'syncIncompleteTitle': 'المزامنة غير مكتملة',
   'syncIncompleteBody':

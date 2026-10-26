@@ -68,38 +68,76 @@ void main() {
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
 
-  test('tokens go to secure storage and leave nothing in the database', () async {
-    final backend = _MemoryBackend();
-    final store = SecretStore(backend: backend, prefs: prefs);
-    await store.set(_idToken, 'id-1');
-    await store.set(_refreshToken, 'refresh-1');
-    expect(backend.values, {_idToken: 'id-1', _refreshToken: 'refresh-1'});
-    expect(await prefs.getString(_idToken), '');
-    expect(await prefs.getString(_refreshToken), '');
-    expect(await store.get(_idToken), 'id-1');
-    await store.set(_idToken, 'id-2');
-    expect(await store.get(_idToken), 'id-2');
-  });
+  test(
+    'tokens go to secure storage and leave nothing in the database',
+    () async {
+      final backend = _MemoryBackend();
+      final store = SecretStore(backend: backend, prefs: prefs);
+      await store.set(_idToken, 'id-1');
+      await store.set(_refreshToken, 'refresh-1');
+      expect(backend.values, {_idToken: 'id-1', _refreshToken: 'refresh-1'});
+      expect(await prefs.getString(_idToken), isNull);
+      expect(await prefs.getString(_refreshToken), isNull);
+      expect(await store.get(_idToken), 'id-1');
+      await store.set(_idToken, 'id-2');
+      expect(await store.get(_idToken), 'id-2');
+    },
+  );
 
-  test('a token saved by an older version moves into secure storage on first use', () async {
-    await prefs.setString(_refreshToken, 'old-refresh');
-    final backend = _MemoryBackend();
-    final store = SecretStore(backend: backend, prefs: prefs);
-    expect(await store.get(_refreshToken), 'old-refresh');
-    expect(backend.values[_refreshToken], 'old-refresh');
-    expect(await prefs.getString(_refreshToken), '');
-    expect(await store.get(_refreshToken), 'old-refresh');
-  });
+  test(
+    'legacy SQLite tokens remain untouched and are never used without migration approval',
+    () async {
+      await prefs.setString(_refreshToken, 'old-refresh');
+      final backend = _MemoryBackend();
+      final store = SecretStore(backend: backend, prefs: prefs);
+      expect(await store.get(_refreshToken), isNull);
+      expect(backend.values, isEmpty);
+      expect(await prefs.getString(_refreshToken), 'old-refresh');
+      await store.set(_refreshToken, 'new-vault-token');
+      expect(await store.get(_refreshToken), 'new-vault-token');
+      expect(await prefs.getString(_refreshToken), 'old-refresh');
+    },
+  );
 
-  test('without a usable keychain, sync keeps working from the settings table', () async {
-    final store = SecretStore(backend: _BrokenBackend(), prefs: prefs);
-    await store.set(_idToken, 'fallback-token');
-    expect(await prefs.getString(_idToken), 'fallback-token');
-    expect(await store.get(_idToken), 'fallback-token');
-    await store.clearSession();
-    expect(await store.get(_idToken), isNull);
-    expect(await prefs.getString(_idToken), '');
-  });
+  test(
+    'without a usable vault new cloud sign-in fails and writes no SQLite token',
+    () async {
+      final store = SecretStore(backend: _BrokenBackend(), prefs: prefs);
+      await expectLater(
+        store.set(_idToken, 'fallback-token'),
+        throwsStateError,
+      );
+      expect(await prefs.getString(_idToken), isNull);
+      expect(await store.get(_idToken), isNull);
+    },
+  );
+
+  test(
+    'explicit off-rollout compatibility retains legacy sessions without moving or deleting tokens',
+    () async {
+      await prefs.setString(_refreshToken, 'legacy-refresh');
+      final backend = _MemoryBackend();
+      final compatible = SecretStore(
+        backend: backend,
+        prefs: prefs,
+        allowLegacyFallback: true,
+      );
+      expect(await compatible.get(_refreshToken), 'legacy-refresh');
+      expect(backend.values, isEmpty);
+      expect(await prefs.getString(_refreshToken), 'legacy-refresh');
+      final unavailable = SecretStore(
+        backend: _BrokenBackend(),
+        prefs: prefs,
+        allowLegacyFallback: true,
+      );
+      await unavailable.set(_idToken, 'legacy-off-mode');
+      expect(await unavailable.get(_idToken), 'legacy-off-mode');
+      final strict = SecretStore(backend: _BrokenBackend(), prefs: prefs);
+      expect(await strict.get(_idToken), isNull);
+      await expectLater(strict.set(_idToken, 'central'), throwsStateError);
+      expect(await prefs.getString(_idToken), 'legacy-off-mode');
+    },
+  );
 
   test('clearing the session removes both tokens everywhere', () async {
     final backend = _MemoryBackend();
@@ -113,32 +151,39 @@ void main() {
     expect(await store.get(_refreshToken), isNull);
   });
 
-  test('backups never contain the cloud sign-in, even one left by an older version', () async {
-    await prefs.setString(_idToken, 'secret-id-token');
-    await prefs.setString(_refreshToken, 'secret-refresh-token');
-    await prefs.setString('cloud_sync_email', 'owner@example.com');
-    final zip = await BackupService().createBackup();
-    final archive = ZipDecoder().decodeBytes(await File(zip).readAsBytes());
-    final database = archive.files.firstWhere((f) => f.name.endsWith('.db'));
-    final copy = File(p.join(tempDir.path, 'extracted.db'));
-    await copy.writeAsBytes(database.content as List<int>);
-    sqfliteFfiInit();
-    final db = await databaseFactoryFfi.openDatabase(copy.path);
-    try {
-      final rows = await db.query('app_settings');
-      final keys = {for (final row in rows) row['key']: row['value']};
-      expect(keys.containsKey(_idToken), isFalse);
-      expect(keys.containsKey(_refreshToken), isFalse);
-      expect(keys['cloud_sync_email'], 'owner@example.com');
-    } finally {
-      await db.close();
-    }
-    for (final file in archive.files.where((f) => f.isFile)) {
-      final bytes = file.content as List<int>;
-      final text = String.fromCharCodes(bytes);
-      expect(text.contains('secret-refresh-token'), isFalse, reason: file.name);
-      expect(text.contains('secret-id-token'), isFalse, reason: file.name);
-    }
-    expect(await prefs.getString(_idToken), 'secret-id-token');
-  });
+  test(
+    'backups never contain the cloud sign-in, even one left by an older version',
+    () async {
+      await prefs.setString(_idToken, 'secret-id-token');
+      await prefs.setString(_refreshToken, 'secret-refresh-token');
+      await prefs.setString('cloud_sync_email', 'owner@example.com');
+      final zip = await BackupService().createBackup();
+      final archive = ZipDecoder().decodeBytes(await File(zip).readAsBytes());
+      final database = archive.files.firstWhere((f) => f.name.endsWith('.db'));
+      final copy = File(p.join(tempDir.path, 'extracted.db'));
+      await copy.writeAsBytes(database.content as List<int>);
+      sqfliteFfiInit();
+      final db = await databaseFactoryFfi.openDatabase(copy.path);
+      try {
+        final rows = await db.query('app_settings');
+        final keys = {for (final row in rows) row['key']: row['value']};
+        expect(keys.containsKey(_idToken), isFalse);
+        expect(keys.containsKey(_refreshToken), isFalse);
+        expect(keys['cloud_sync_email'], 'owner@example.com');
+      } finally {
+        await db.close();
+      }
+      for (final file in archive.files.where((f) => f.isFile)) {
+        final bytes = file.content as List<int>;
+        final text = String.fromCharCodes(bytes);
+        expect(
+          text.contains('secret-refresh-token'),
+          isFalse,
+          reason: file.name,
+        );
+        expect(text.contains('secret-id-token'), isFalse, reason: file.name);
+      }
+      expect(await prefs.getString(_idToken), 'secret-id-token');
+    },
+  );
 }

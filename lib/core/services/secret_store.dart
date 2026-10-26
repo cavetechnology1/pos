@@ -28,17 +28,19 @@ class _PlatformSecretBackend implements SecretBackend {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Keeps sign-in tokens out of the SQLite database, which is copied into
-/// backups. Tokens live in the operating system's secret storage; if that is
-/// unavailable on a computer, they fall back to the settings table so cloud
-/// sync keeps working there (backups strip them either way).
+/// Central mode requires the OS vault. Legacy compatibility is an explicit off-rollout option;
+/// it never silently transfers or removes existing SQLite credentials.
 class SecretStore {
-  SecretStore({SecretBackend? backend, PreferencesService? prefs})
-    : _backend = backend ?? _PlatformSecretBackend(),
-      _prefs = prefs ?? PreferencesService();
+  SecretStore({
+    SecretBackend? backend,
+    PreferencesService? prefs,
+    this.allowLegacyFallback = false,
+  }) : _backend = backend ?? _PlatformSecretBackend(),
+       _prefs = prefs ?? PreferencesService();
 
   final SecretBackend _backend;
   final PreferencesService _prefs;
+  final bool allowLegacyFallback;
 
   /// Settings keys that hold sign-in secrets.
   static const sessionKeys = [
@@ -53,20 +55,17 @@ class SecretStore {
     } catch (e) {
       debugPrint('[SecretStore] secure read failed for $key: $e');
     }
-    // A value written by an older version, or while secure storage was
-    // unavailable. Move it into secure storage when possible.
-    final legacy = await _prefs.getString(key);
-    if (legacy == null || legacy.isEmpty) return null;
-    if (await _writeSecure(key, legacy)) await _prefs.setString(key, '');
-    return legacy;
+    return allowLegacyFallback ? _prefs.getString(key) : null;
   }
 
   Future<void> set(String key, String value) async {
     if (value.isEmpty) return delete(key);
-    if (await _writeSecure(key, value)) {
-      await _prefs.setString(key, '');
-    } else {
-      await _prefs.setString(key, value);
+    if (!await _writeSecure(key, value)) {
+      if (allowLegacyFallback) {
+        await _prefs.setString(key, value);
+        return;
+      }
+      throw StateError('secure_storage_unavailable');
     }
   }
 

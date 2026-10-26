@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -114,15 +116,17 @@ class AccountIdentity {
     return n == null || n <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(n);
   }
 
-  factory AccountIdentity.fromLookup(Map<String, dynamic> user) => AccountIdentity(
-    providers: [
-      for (final p in (user['providerUserInfo'] as List? ?? const []))
-        if (p is Map && p['providerId'] is String) p['providerId'] as String,
-    ],
-    emailVerified: user['emailVerified'] == true,
-    createdAt: _ms(user['createdAt']),
-    lastLoginAt: _ms(user['lastLoginAt']),
-  );
+  factory AccountIdentity.fromLookup(Map<String, dynamic> user) =>
+      AccountIdentity(
+        providers: [
+          for (final p in (user['providerUserInfo'] as List? ?? const []))
+            if (p is Map && p['providerId'] is String)
+              p['providerId'] as String,
+        ],
+        emailVerified: user['emailVerified'] == true,
+        createdAt: _ms(user['createdAt']),
+        lastLoginAt: _ms(user['lastLoginAt']),
+      );
 }
 
 class ShopSubscription {
@@ -341,9 +345,88 @@ class CloudPushResult {
 /// Manages the optional cloud sync feature between the POS (SQLite) and
 /// Firestore (cave-shops project) using the Firebase REST APIs.
 ///
-/// No Firebase Auth SDK is used, so no Keychain access is required on macOS.
-/// All tokens and state are stored in SQLite via [PreferencesService].
+/// Cloud credentials use OS secure storage; the SQLite database and local staff unlock remain independent.
 class CloudSyncService {
+  static const useCentralAccounts = bool.fromEnvironment(
+    'CAVE_ACCOUNTS_ENABLED',
+    defaultValue: false,
+  );
+  CloudSyncService({CaveAccountsClient? accountsClient, bool? centralAccounts})
+    : _accountsOverride = accountsClient,
+      _centralAccountsEnabled = centralAccounts ?? useCentralAccounts;
+  final CaveAccountsClient? _accountsOverride;
+  final bool _centralAccountsEnabled;
+  DateTime? _admissionExpires;
+  int _accountsGeneration = 0;
+  int? _committedAccountsGeneration;
+  late final CaveAccountsClient _accounts =
+      _accountsOverride ??
+      CaveAccountsClient(
+        accountsOrigin: Uri.https('accounts.cave.technology'),
+        productExchange: Uri.https(
+          'shops.cave.technology',
+          '/api/auth/cave/native-exchange',
+        ),
+        clientId: 'cave-pos-desktop',
+        productProjectId: _projectId,
+        firebaseApiKey: _apiKey,
+        beforeAccountSwitch: (oldUid, newUid) async {
+          // Business rows currently share one local shop. Never relabel them under another owner.
+          throw const CaveAuthException('account_switch_requires_review');
+        },
+      );
+
+  Future<({bool success, String? error})> signInWithAccounts() async {
+    if (!_centralAccountsEnabled) {
+      return (success: false, error: 'central_sign_in_unavailable');
+    }
+    final generation = ++_accountsGeneration;
+    CloudSession? attempt;
+    try {
+      final priorUid = await _prefs.getString('cloud_central_product_uid');
+      if ((priorUid == null || priorUid.isEmpty) &&
+          await getLinkedShopId() != null) {
+        throw const CaveAuthException('existing_shop_requires_review');
+      }
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      attempt = await _accounts.signInDesktop();
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      if (priorUid != null &&
+          priorUid.isNotEmpty &&
+          priorUid != attempt.productUid) {
+        throw const CaveAuthException('account_switch_requires_review');
+      }
+      if (attempt.email == null || attempt.email!.isEmpty) {
+        throw const CaveAuthException('identity_lookup_failed');
+      }
+      _committedAccountsGeneration = generation;
+      await _prefs.setString('cloud_central_product_uid', attempt.productUid);
+      await _prefs.setString(_kEmail, attempt.email!);
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      _admissionExpires =
+          null; // Checked before any subsequent cloud operation, never refreshed by an ID token.
+      return (success: true, error: null);
+    } catch (_) {
+      if (attempt != null) await _accounts.discardSession(attempt);
+      if (_committedAccountsGeneration == generation) {
+        await _prefs.setString(_kEmail, '');
+        _committedAccountsGeneration = null;
+      }
+      return (success: false, error: 'central_sign_in_required');
+    }
+  }
+
+  Future<void> cancelAccountsSignIn() async {
+    _accountsGeneration++;
+    await _accounts.cancelSignIn();
+  }
+
   static final shopSettingsRevision = ValueNotifier<int>(0);
   static final activity = ValueNotifier(const CloudSyncActivity());
   static Future<CloudSyncResult>? _fullSyncInFlight;
@@ -480,7 +563,10 @@ class CloudSyncService {
   final _prefs = PreferencesService();
   // Sign-in tokens live in the operating system's secret storage, not in the
   // database that backups copy.
-  late final _secrets = SecretStore(prefs: _prefs);
+  late final _secrets = SecretStore(
+    prefs: _prefs,
+    allowLegacyFallback: !_centralAccountsEnabled,
+  );
 
   // ── Account linking ────────────────────────────────────────────────────────
 
@@ -540,6 +626,9 @@ class CloudSyncService {
     String email,
     String password,
   ) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'central_sign_in_required');
+    }
     final result = await _authenticateAndStoreTokens(email, password);
     if (result.success) {
       await ensureUserProfile();
@@ -602,6 +691,9 @@ class CloudSyncService {
   Future<({bool success, String? error})> sendAccountPasswordReset(
     String email,
   ) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_security_in_accounts');
+    }
     try {
       final res = await _post(
         Uri.parse(
@@ -635,6 +727,9 @@ class CloudSyncService {
     required String currentPassword,
     required String newPassword,
   }) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_security_in_accounts');
+    }
     final reauth = await _authenticateAndStoreTokens(email, currentPassword);
     if (!reauth.success) {
       return (success: false, error: reauth.error);
@@ -749,9 +844,12 @@ class CloudSyncService {
         body: jsonEncode({'idToken': token}),
       );
       if (res.statusCode != 200) return null;
-      final users = (jsonDecode(res.body) as Map<String, dynamic>)['users'] as List?;
+      final users =
+          (jsonDecode(res.body) as Map<String, dynamic>)['users'] as List?;
       if (users == null || users.isEmpty) return null;
-      return AccountIdentity.fromLookup(Map<String, dynamic>.from(users.first as Map));
+      return AccountIdentity.fromLookup(
+        Map<String, dynamic>.from(users.first as Map),
+      );
     } catch (_) {
       return null;
     }
@@ -906,6 +1004,9 @@ class CloudSyncService {
   /// doesn't have.
   Future<({bool success, String? code, String? error})>
   startDevicePairing() async {
+    if (_centralAccountsEnabled) {
+      return (success: false, code: null, error: 'central_sign_in_required');
+    }
     try {
       final res = await _post(
         Uri.parse('$_functionsBase/createDevicePairingRequest'),
@@ -941,6 +1042,9 @@ class CloudSyncService {
     String code, {
     bool Function()? shouldAccept,
   }) async {
+    if (_centralAccountsEnabled) {
+      return (status: 'error', error: 'central_sign_in_required');
+    }
     try {
       final res = await _post(
         Uri.parse('$_functionsBase/checkDevicePairingStatus'),
@@ -1229,7 +1333,8 @@ class CloudSyncService {
     final plan = planId.isEmpty ? null : await _planFields(planId);
     // The plan with the add-ons the shop bought, while that copy is current.
     final copy = await fetchEntitlementsCopy(shopId);
-    final useCopy = copy != null &&
+    final useCopy =
+        copy != null &&
         planId.isNotEmpty &&
         copy.isCurrentFor(
           subscriptionId: (current['name'] as String).split('/').last,
@@ -1545,7 +1650,8 @@ class CloudSyncService {
     return PlatformTheme.load(prefs);
   }
 
-  static List<String> _stringsOf(dynamic value) => value is List ? value.whereType<String>().toList() : const [];
+  static List<String> _stringsOf(dynamic value) =>
+      value is List ? value.whereType<String>().toList() : const [];
 
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({
@@ -1575,7 +1681,10 @@ class CloudSyncService {
           nameAr: _getString(fields['nameAr']),
           features: _getStringList(fields['features']),
           price: _getDouble(fields['price']) ?? 0,
-          regularPrice: _regularPrice(_getDouble(fields['regularPrice']), _getDouble(fields['price']) ?? 0),
+          regularPrice: _regularPrice(
+            _getDouble(fields['regularPrice']),
+            _getDouble(fields['price']) ?? 0,
+          ),
           currency: _getString(fields['currency']) ?? 'USD',
           billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
           tier: _getString(fields['tier']) ?? 'common',
@@ -1583,9 +1692,15 @@ class CloudSyncService {
           customerLimit: _limitOrNull(_getInt(limitsFields['customers'])),
           isTrial: _getBool(fields['isTrial']) ?? false,
           imageUrl: httpsArtwork(_getString(fields['imageUrl'])),
-          includedAddons: parseIncludedAddons(decodeFirestoreFields(fields)['includedAddons']),
-          featureDescriptions: _stringsOf(decodeFirestoreFields(fields)['featureDescriptions']),
-          featureDescriptionsAr: _stringsOf(decodeFirestoreFields(fields)['featureDescriptionsAr']),
+          includedAddons: parseIncludedAddons(
+            decodeFirestoreFields(fields)['includedAddons'],
+          ),
+          featureDescriptions: _stringsOf(
+            decodeFirestoreFields(fields)['featureDescriptions'],
+          ),
+          featureDescriptionsAr: _stringsOf(
+            decodeFirestoreFields(fields)['featureDescriptionsAr'],
+          ),
         ),
       );
     }
@@ -1866,8 +1981,12 @@ class CloudSyncService {
             isActive: _getBool(fields['isActive']) ?? true,
             shopId: null,
             forShopId: _getString(fields['forShopId']),
-            eligiblePlanIds: (fields['eligiblePlanIds']?['arrayValue']?['values'] as List? ?? const [])
-                .map((value) => _getString(value)).whereType<String>().toList(),
+            eligiblePlanIds:
+                (fields['eligiblePlanIds']?['arrayValue']?['values'] as List? ??
+                        const [])
+                    .map((value) => _getString(value))
+                    .whereType<String>()
+                    .toList(),
           ),
           error: null,
         );
@@ -2093,6 +2212,17 @@ class CloudSyncService {
         );
       }
       final previous = await getLinkedShopId();
+      if (_centralAccountsEnabled) {
+        final binding = await _prefs.getString('cloud_central_shop_id');
+        if ((binding != null && binding.isNotEmpty && binding != shopId) ||
+            (previous != null && previous != shopId)) {
+          return const CloudSyncLinkResult(
+            success: false,
+            error: 'shop_switch_requires_review',
+          );
+        }
+        await _prefs.setString('cloud_central_shop_id', shopId);
+      }
       if (previous != null && previous != shopId) {
         await _prefs.setBool(_kEnabled, false);
       }
@@ -2468,6 +2598,9 @@ class CloudSyncService {
 
   /// Clears all stored sync state including the linked email.
   Future<void> unlinkAccount() async {
+    _accountsGeneration++;
+    if (_centralAccountsEnabled) await _accounts.signOut();
+    _admissionExpires = null;
     await LicenseService().clearCachedLicense();
     await _prefs.setBool(_kEnabled, false);
     await _prefs.setString(_kEmail, '');
@@ -2489,7 +2622,12 @@ class CloudSyncService {
     return isPosSyncEnabled();
   }
 
-  Future<String?> getLinkedEmail() => _prefs.getString(_kEmail);
+  Future<String?> getLinkedEmail() async {
+    if (_centralAccountsEnabled && await _accounts.restore() == null) {
+      return null;
+    }
+    return _prefs.getString(_kEmail);
+  }
 
   Future<String?> getLinkedShopId() async {
     final v = await _prefs.getString(_kShopId);
@@ -2614,6 +2752,29 @@ class CloudSyncService {
   // ── Token management ───────────────────────────────────────────────────────
 
   Future<String?> _getValidToken() async {
+    if (_centralAccountsEnabled) {
+      final generation = _accountsGeneration;
+      try {
+        var session = await _accounts.restore();
+        if (session == null ||
+            await _prefs.getString('cloud_central_product_uid') !=
+                session.productUid) {
+          return null;
+        }
+        if (!session.expiresAt.isAfter(
+          DateTime.now().add(const Duration(minutes: 5)),
+        )) {
+          session = await _accounts.renew();
+        }
+        if (_admissionExpires == null ||
+            !_admissionExpires!.isAfter(DateTime.now().toUtc())) {
+          _admissionExpires = await _accounts.admissionLease(session);
+        }
+        return generation == _accountsGeneration ? session.idToken : null;
+      } catch (_) {
+        return null;
+      } // Background sync pauses; it never launches a sign-in browser.
+    }
     final idToken = await _secrets.get(_kIdToken);
     final expiryStr = await _prefs.getString(_kTokenExpiry);
 
@@ -5025,19 +5186,28 @@ class CloudSyncService {
         .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
         .padRight(12, '0')
         .substring(0, 12);
-    final cleaned = method.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    final cleaned = method.trim().toLowerCase().replaceAll(
+      RegExp(r'[\s-]+'),
+      '_',
+    );
     // SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
     final raw = paidAt?.trim() ?? '';
-    final parsed = raw.isEmpty
-        ? null
-        : DateTime.tryParse(
-            raw.contains('T') || raw.endsWith('Z') ? raw : '${raw.replaceFirst(' ', 'T')}Z',
-          );
+    final parsed =
+        raw.isEmpty
+            ? null
+            : DateTime.tryParse(
+              raw.contains('T') || raw.endsWith('Z')
+                  ? raw
+                  : '${raw.replaceFirst(' ', 'T')}Z',
+            );
     return {
       'orderId': orderDocId,
       'paymentId': 'pos_${installation}_$localPaymentId',
       'amount': amount,
-      'method': RegExp(r'^[a-z][a-z0-9_]{1,39}$').hasMatch(cleaned) ? cleaned : 'other',
+      'method':
+          RegExp(r'^[a-z][a-z0-9_]{1,39}$').hasMatch(cleaned)
+              ? cleaned
+              : 'other',
       'cashierLocalId': userId,
       if (parsed != null) 'paidAt': parsed.toUtc().toIso8601String(),
     };
