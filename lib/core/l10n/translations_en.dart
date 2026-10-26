@@ -1,4 +1,19 @@
 const translationsEn = <String, String>{
+  'centralAccountProductName': 'Cave POS',
+  'centralAccountEntryBody':
+      'Sign in and recover your account in Cave Accounts, then return to this till.',
+  'centralAccountSessionHint':
+      'Your existing Cave session can be reused, with any required security checks.',
+  'centralAccountBrowserWaiting': 'Complete sign-in in your browser, then return to Cave POS.',
+  'centralAccountFinishing': 'Finishing sign-in…',
+  'centralAccountCancelling': 'Cancelling sign-in…',
+  'centralAccountCancelled': 'Sign-in cancelled. You can continue whenever you are ready.',
+  'centralAccountCancel': 'Cancel sign-in',
+  'centralAccountRetry': 'Try again with Cave Accounts',
+  'centralAccountOfflineHint': 'Staff PINs and offline selling stay separate on this computer.',
+  'centralAccountDetailsFailed':
+      'You are signed in, but account details could not be refreshed. Try refreshing again.',
+  'centralAccountRefresh': 'Refresh account details',
   'accountContinueWithCave': 'Continue with Cave Accounts',
   'centralAccountSignInFailed': 'Could not complete sign-in. Try again, or review your account in Cave Accounts.',
   'licenseBannerClockChecking': 'Checking this computer\'s date...',

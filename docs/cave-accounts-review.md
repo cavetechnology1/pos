@@ -16,4 +16,12 @@ Synthetic HTTP/vault tests cover original UID, product-client request binding, p
 
 Second-pass regressions cover a late remote logout completing after a new sign-in, corrupt-vault logout, opt-in off-mode legacy compatibility and generation-fenced cloud token requests. Native clear operations are serialized before any new sign-in writes; late network completion cannot delete a newer credential. No existing SQLite token was migrated or removed.
 
-Final second-pass verification: the complete POS suite passed 910 tests with one existing environment-dependent help-article sibling-path skip; Flutter analyze reported no issues. No POS test process remains running.
+Baseline second-pass verification before the branded-entry refinement: the complete POS suite passed 910 tests with one existing environment-dependent help-article sibling-path skip; Flutter analyze reported no issues.
+
+## Branded central entry
+
+The gated cloud entry shows trusted bundled POS artwork and one Continue with Cave Accounts action. English/Arabic copy explains the browser return and separate local staff/PIN access. The selected language reaches the existing browser adapter. Waiting, cancel, error/retry and account-detail refresh states announce status accessibly; large text and keyboard/tap targets are covered by synthetic widget tests. A detail-refresh retry reuses the completed sign-in instead of starting another browser handoff.
+
+The implementation retains the existing system-browser/PKCE flow, cancellation fencing and strict central vault behavior. It adds no product password/provider/MFA/recovery form or factor bypass. Offline staff unlock, business data and existing off-rollout entry remain independent and unchanged.
+
+Widget tests mount localization before image pre-caching and release accessibility handles within the test body. Optional preview output uses synthetic providers and remains outside source control. A debug bundle is compilation only: signed desktop execution, actual browser callback, OS Keychain permission/restart behavior and real MFA/recovery still require a separately authorized device pilot. This review does not enable a client, change rollout settings or deploy the desktop app.

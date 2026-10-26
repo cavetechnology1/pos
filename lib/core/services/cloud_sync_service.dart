@@ -376,7 +376,9 @@ class CloudSyncService {
         },
       );
 
-  Future<({bool success, String? error})> signInWithAccounts() async {
+  Future<({bool success, String? error})> signInWithAccounts({
+    String language = 'en',
+  }) async {
     if (!_centralAccountsEnabled) {
       return (success: false, error: 'central_sign_in_unavailable');
     }
@@ -391,7 +393,7 @@ class CloudSyncService {
       if (generation != _accountsGeneration) {
         throw const CaveAuthException('sign_in_cancelled');
       }
-      attempt = await _accounts.signInDesktop();
+      attempt = await _accounts.signInDesktop(language: language);
       if (generation != _accountsGeneration) {
         throw const CaveAuthException('sign_in_cancelled');
       }

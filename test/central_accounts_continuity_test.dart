@@ -29,8 +29,10 @@ class _Client extends CaveAccountsClient {
   final started = Completer<void>(), answer = Completer<CloudSession>();
   CloudSession? current;
   int discarded = 0;
+  String? language;
   @override
   Future<CloudSession> signInDesktop({String language = 'en'}) async {
+    this.language = language;
     started.complete();
     return current = await answer.future;
   }
@@ -78,8 +80,9 @@ void main() {
     'cancelling an in-flight central sign-in cannot restore cloud state or change local staff',
     () async {
       final staffBefore = await AppDatabase.instance.db.query('users');
-      final result = cloud.signInWithAccounts();
+      final result = cloud.signInWithAccounts(language: 'ar');
       await client.started.future;
+      expect(client.language, 'ar');
       await cloud.cancelAccountsSignIn();
       client.answer.complete(session('original'));
       expect((await result).success, isFalse);
