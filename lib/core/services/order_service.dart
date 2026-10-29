@@ -135,7 +135,9 @@ class OrderService {
           'product_name': item.product.name,
           'qty': item.qty,
           'unit_price': item.unitPrice,
-          'discount': precision.round(item.discount),
+          // Keep both historical calculation inputs unrounded so the saved
+          // quantity/price/discount reproduce the canonical charged line.
+          'discount': item.discount,
           'line_total': precision.round(item.lineTotal),
           'unit_cost': item.product.costPrice,
           'note': item.note,

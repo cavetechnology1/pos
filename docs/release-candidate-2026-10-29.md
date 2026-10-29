@@ -7,12 +7,21 @@ The till now persists canonical shop-base amounts with a currency-precision
 snapshot. New local sales cannot be relabeled by a display/tender selection.
 Foreign-currency catalogue prices/costs are converted before entering the cart.
 Invoice/cart/split subtotals use the same rounded-line/component policy.
+New sale lines retain the original unit price, quantity and discount inputs so
+their canonical rounded total can be reproduced on sync. Percentage service
+quotes use exact decimal multiplication at the base currency's precision after
+the rounded invoice discount; JOD 1.005 at 10% therefore records 0.101.
 Amounts settle in integer minor units; true zero due no longer depends on a
 floating-point comparison. POS and Shops exchange `currencyDecimalPlaces` on
 new orders, and subsequent due payments use the order's snapshot. If the linked
 shop's authoritative precision has changed, first sync is rejected for
 reconciliation; the saved receipt remains local with a clear EN/AR review
 message instead of silently repricing history.
+
+Connected release also requires acceptance of reconciliation between multiple
+tills and of remote settlements/closed orders in the local due list. Those
+existing pull/reconciliation paths are outside this focused money correction;
+do not advertise connected multi-till debt reconciliation as accepted.
 
 Schema 25 adds only nullable `orders.currency_decimal_places` and
 `due_payments.operation_id`, with a unique non-null operation index. Historical
@@ -115,10 +124,13 @@ versioned installer names and retain the previous download and recovery path.
 - Four initial audit regressions failed against the unchanged baseline before
   implementation, then passed with the fixes.
 - Final `flutter analyze --no-pub`: no issues.
-- Final `flutter test --no-pub --reporter expanded`: 941 passed, one existing
+- Final `flutter test --no-pub --reporter expanded`: 945 passed, one existing
   sibling-help-article fixture skip. The backup-history test now waits for
   actual local loading instead of a fixed delay; the navigation test isolates
   unrelated background notification I/O.
+- Follow-up regressions first reproduced lost raw line discounts (plain and
+  converted weighted items) and JOD percentage precision loss. These now pass,
+  alongside decimal ties 10.075/2.135 and an invoice-discount service quote.
 - `RUBYOPT=-rlogger COCOAPODS_DISABLE_STATS=true flutter build macos --release
   --no-pub`: compiled a universal x86_64/arm64 `1.2.1+4` app. CocoaPods refreshed
   local native-spec checksums; Dart dependency versions remain locked.

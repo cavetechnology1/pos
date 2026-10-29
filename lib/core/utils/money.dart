@@ -11,6 +11,30 @@ class MoneyPrecision {
     }
     // The shortest decimal representation preserves operator-entered decimal
     // ties (1.005 USD -> 1.01), unlike a binary-double multiplication alone.
+    final decimal = _decimal(amount);
+    return _rounded(decimal.coefficient, places + decimal.exponent).toInt();
+  }
+
+  /// Compute a percentage from the original decimal inputs, then round once.
+  /// Multiplying doubles first can move a tie below its boundary (for example
+  /// 1.005 * 10 / 100 becomes 0.10049999999999999 instead of 0.1005).
+  double percentage(double amount, double percent) {
+    if (!amount.isFinite || !percent.isFinite) {
+      throw ArgumentError('Invalid monetary percentage');
+    }
+    final base = _decimal(amount);
+    final rate = _decimal(percent);
+    final rounded = _rounded(
+      base.coefficient * rate.coefficient,
+      places + base.exponent + rate.exponent - 2,
+    );
+    if (rounded.abs() > BigInt.from(9007199254740991)) {
+      throw ArgumentError('Invalid monetary amount');
+    }
+    return value(rounded.toInt());
+  }
+
+  static ({BigInt coefficient, int exponent}) _decimal(double amount) {
     final parts = amount.abs().toString().toLowerCase().split('e');
     final mantissa = parts.first;
     final fractional =
@@ -18,14 +42,20 @@ class MoneyPrecision {
             ? mantissa.length - mantissa.indexOf('.') - 1
             : 0;
     final digits = BigInt.parse(mantissa.replaceAll('.', ''));
-    final shift =
-        places + (parts.length == 2 ? int.parse(parts.last) : 0) - fractional;
+    return (
+      coefficient: amount.isNegative ? -digits : digits,
+      exponent: (parts.length == 2 ? int.parse(parts.last) : 0) - fractional,
+    );
+  }
+
+  static BigInt _rounded(BigInt coefficient, int shift) {
     final ten = BigInt.from(10);
+    final digits = coefficient.abs();
     final rounded =
         shift >= 0
             ? digits * ten.pow(shift)
             : (digits + ten.pow(-shift) ~/ BigInt.two) ~/ ten.pow(-shift);
-    return (amount.isNegative ? -rounded : rounded).toInt();
+    return coefficient.isNegative ? -rounded : rounded;
   }
 
   double value(int units) => units / factor;

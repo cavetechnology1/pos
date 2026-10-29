@@ -3,14 +3,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_pos/core/utils/money.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/utils/single_flight_action.dart';
+import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 
 void main() {
+  test('service percentage keeps decimal ties at currency precision', () {
+    expect(serviceChargeFor(1.005, 10, decimalPlaces: 3), 0.101);
+    expect(serviceChargeFor(10.075, 10), 1.01);
+    expect(serviceChargeFor(10.075, 100), 10.08);
+    expect(serviceChargeFor(2.135, 100), 2.14);
+    expect(serviceChargeFor(1.005, 10, decimalPlaces: 4), 0.1005);
+    expect(serviceChargeFor(15, 10, decimalPlaces: 0), 2);
+    expect(serviceChargeFor(1.5, 10, decimalPlaces: 1), 0.2);
+    expect(serviceChargeFor(0, 10, decimalPlaces: 3), 0);
+    expect(serviceChargeFor(1, 0, decimalPlaces: 3), 0);
+    final precision = MoneyPrecision(3);
+    final afterDiscount = precision.round(1.105 - precision.round(0.1));
+    expect(serviceChargeFor(afterDiscount, 10, decimalPlaces: 3), 0.101);
+    expect(MoneyPrecision(3).percentage(-1.005, 10), -0.101);
+    expect(
+      () => MoneyPrecision(3).percentage(1, double.infinity),
+      throwsArgumentError,
+    );
+  });
   test(
     'minor units handle decimal ties, binary residue and three/four places',
     () {
       expect(MoneyPrecision(2).round(1.005), 1.01);
+      expect(MoneyPrecision(2).round(10.075), 10.08);
+      expect(MoneyPrecision(2).round(2.135), 2.14);
       expect(MoneyPrecision(2).round(-1.005), -1.01);
       expect(MoneyPrecision(2).round(0.1 + 0.2), 0.3);
       expect(MoneyPrecision(3).round(1.001), 1.001);

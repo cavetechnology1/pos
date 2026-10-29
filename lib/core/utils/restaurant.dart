@@ -3,10 +3,14 @@
 /// ("serviceCharge", "kitchenTickets").
 library;
 
+import 'package:cave_pos/core/utils/money.dart';
+
 /// The service charge on a dine-in bill: [percent] of what the items cost
-/// after discounts (before tax), to the cent.
-double serviceChargeFor(double base, double percent) =>
-    base > 0 && percent > 0 ? (base * percent).roundToDouble() / 100 : 0;
+/// after discounts (before tax), at the sale currency's precision.
+double serviceChargeFor(double base, double percent, {int decimalPlaces = 2}) =>
+    base > 0 && percent > 0
+        ? MoneyPrecision(decimalPlaces).percentage(base, percent)
+        : 0;
 
 /// A kitchen station (grill, bar...) and the categories it makes.
 class KitchenStation {

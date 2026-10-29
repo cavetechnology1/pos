@@ -128,10 +128,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   /// The service charge on this bill: only for a table.
-  double _serviceChargeFor(double subtotal) =>
-      widget.table == null
-          ? 0
-          : serviceChargeFor(subtotal - _discountAmount, _serviceChargePercent);
+  double _serviceChargeFor(double subtotal) {
+    if (widget.table == null) return 0;
+    final precision = ref.read(cartProvider.notifier).precision;
+    return serviceChargeFor(
+      precision.round(subtotal - precision.round(_discountAmount)),
+      _serviceChargePercent,
+      decimalPlaces: precision.places,
+    );
+  }
 
   /// Back to the whole bill after starting a split.
   void _cancelSplit() {

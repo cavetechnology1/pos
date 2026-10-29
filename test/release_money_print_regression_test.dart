@@ -8,6 +8,9 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/print_service.dart';
 import 'package:cave_pos/core/services/receipt_settings_service.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/utils/money.dart';
+import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:printing/printing.dart';
 import 'package:printing/src/interface.dart';
 import 'package:pdf/pdf.dart';
@@ -344,6 +347,101 @@ void main() {
       expect(order.dueAmount, 0);
       final lines = await OrderService().getItems(order.id);
       expect(lines.map((line) => line.lineTotal), everyElement(0.03));
+    },
+  );
+  for (final convertedWeighted in [false, true]) {
+    test(
+      'raw discount survives ${convertedWeighted ? 'converted weighted' : 'decimal'} line persistence',
+      () async {
+        final saleProduct =
+            convertedWeighted
+                ? productForBaseCurrency(
+                  product: product.copyWith(
+                    sellPrice: 180900,
+                    currencyCode: 'LBP',
+                  ),
+                  baseCurrency: 'USD',
+                  currencies: const [
+                    CurrencyEntity(
+                      code: 'USD',
+                      name: 'Dollar',
+                      symbol: r'$',
+                      rateToBase: 1,
+                    ),
+                    CurrencyEntity(
+                      code: 'LBP',
+                      name: 'Pound',
+                      symbol: 'LBP',
+                      rateToBase: 90000,
+                    ),
+                  ],
+                )
+                : product;
+        final item = CartItem(
+          product: saleProduct,
+          qty: convertedWeighted ? 0.5 : 1,
+          unitPrice: convertedWeighted ? saleProduct.sellPrice : 1.005,
+          discount: 0.004,
+        );
+        final service = OrderService();
+        final order = await service.createOrder(
+          items: [item],
+          userId: userId,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 1,
+          paymentMethod: 'card',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+        );
+        final line = (await service.getItems(order.id)).single;
+        expect(order.totalAmount, 1);
+        expect(order.dueAmount, 0);
+        expect(line.discount, item.discount);
+        expect(line.unitPrice, item.unitPrice);
+        expect(line.lineTotal, 1);
+        // The gateway recomputes the canonical rounded line from the saved
+        // historical inputs; they must reproduce the original charge.
+        expect(
+          MoneyPrecision(
+            order.currencyDecimalPlaces!,
+          ).round(line.unitPrice * line.qty - line.discount),
+          line.lineTotal,
+        );
+      },
+    );
+  }
+  test(
+    'JOD discounted service quote persists its three-decimal total',
+    () async {
+      final db = AppDatabase.instance.db;
+      await db.insert('currencies', {
+        'code': 'JOD',
+        'name': 'Jordanian Dinar',
+        'symbol': 'JOD',
+        'rate_to_base': 1,
+        'decimal_places': 3,
+      });
+      await db.update('shop_profile', {'base_currency': 'JOD'}, where: 'id=1');
+      final precision = MoneyPrecision(3);
+      final base = precision.round(1.105 - precision.round(0.1));
+      final serviceCharge = serviceChargeFor(base, 10, decimalPlaces: 3);
+      final order = await OrderService().createOrder(
+        items: [CartItem(product: product, qty: 1, unitPrice: 1.105)],
+        userId: userId,
+        discountAmount: 0.1,
+        taxAmount: 0,
+        serviceCharge: serviceCharge,
+        serviceChargePercent: 10,
+        paidAmount: 1.106,
+        paymentMethod: 'card',
+        currencyCode: 'JOD',
+        exchangeRate: 1,
+      );
+      expect(order.serviceCharge, 0.101);
+      expect(order.totalAmount, 1.106);
+      expect(order.dueAmount, 0);
+      expect(order.currencyDecimalPlaces, 3);
     },
   );
 }
