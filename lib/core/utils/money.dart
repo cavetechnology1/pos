@@ -34,6 +34,36 @@ class MoneyPrecision {
     return value(rounded.toInt());
   }
 
+  /// Multiply and sum the original decimal inputs, rounding only the total.
+  double productSum(Iterable<({double quantity, double price})> lines) {
+    final products =
+        lines.map((line) {
+          if (!line.quantity.isFinite || !line.price.isFinite) {
+            throw ArgumentError('Invalid monetary amount');
+          }
+          final a = _decimal(line.quantity), b = _decimal(line.price);
+          return (
+            coefficient: a.coefficient * b.coefficient,
+            exponent: a.exponent + b.exponent,
+          );
+        }).toList();
+    final exponent = products.fold(
+      0,
+      (int value, line) => line.exponent < value ? line.exponent : value,
+    );
+    final total = products.fold(
+      BigInt.zero,
+      (sum, line) =>
+          sum +
+          line.coefficient * BigInt.from(10).pow(line.exponent - exponent),
+    );
+    final rounded = _rounded(total, places + exponent);
+    if (rounded.abs() > BigInt.from(9007199254740991)) {
+      throw ArgumentError('Invalid monetary amount');
+    }
+    return value(rounded.toInt());
+  }
+
   static ({BigInt coefficient, int exponent}) _decimal(double amount) {
     final parts = amount.abs().toString().toLowerCase().split('e');
     final mantissa = parts.first;

@@ -293,14 +293,16 @@ final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
   ref,
 ) async {
   final currencies = await ref.watch(currencyListProvider.future);
+  final usable =
+      currencies
+          .where((c) => c.rateToBase.isFinite && c.rateToBase > 0)
+          .toList();
   final raw = await ref
       .read(preferencesServiceProvider)
       .getString('cloud_active_currency_codes');
-  if (raw == null || raw.isEmpty) return currencies;
+  if (raw == null || raw.isEmpty) return usable;
   final selected = (jsonDecode(raw) as List).cast<String>().toSet();
-  return currencies
-      .where((currency) => selected.contains(currency.code))
-      .toList();
+  return usable.where((currency) => selected.contains(currency.code)).toList();
 });
 
 // ── Orders ───────────────────────────────────

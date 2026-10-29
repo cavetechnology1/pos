@@ -30,6 +30,32 @@ double convertAmount({
   return (amount / from.rateToBase) * to.rateToBase;
 }
 
+/// Monetary operations must never use the display helper's unconverted
+/// fallback when a currency/rate is missing or invalid.
+double convertAmountStrict({
+  required double amount,
+  required String fromCode,
+  required String toCode,
+  required List<CurrencyEntity> currencies,
+}) {
+  if (!amount.isFinite) throw ArgumentError('Invalid monetary amount');
+  if (fromCode == toCode) return amount;
+  for (final code in [fromCode, toCode]) {
+    final currency = currencyByCode(currencies, code);
+    if (currency == null ||
+        !currency.rateToBase.isFinite ||
+        currency.rateToBase <= 0) {
+      throw ArgumentError('Currency rate unavailable');
+    }
+  }
+  return convertAmount(
+    amount: amount,
+    fromCode: fromCode,
+    toCode: toCode,
+    currencies: currencies,
+  );
+}
+
 /// Cart line prices/costs are canonical base-currency amounts. Product catalogue
 /// prices may use another currency; refuse an unknown conversion instead of
 /// silently charging the unconverted number under the base label.
@@ -112,16 +138,96 @@ double roundToCurrencyPlaces(double amount, CurrencyEntity? currency) {
 /// currency identically. Rates are only a starting suggestion; the owner
 /// sets the real rate.
 const List<CurrencyEntity> kCurrencyPresets = [
-  CurrencyEntity(code: 'USD', name: 'US Dollar', nameAr: 'دولار أمريكي', symbol: r'$', rateToBase: 1, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'LBP', name: 'Lebanese Pound', nameAr: 'ليرة لبنانية', symbol: 'ل.ل', rateToBase: 89500, decimalPlaces: 0, symbolPosition: 'after'),
-  CurrencyEntity(code: 'EUR', name: 'Euro', nameAr: 'يورو', symbol: '€', rateToBase: 0.92, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'GBP', name: 'British Pound', nameAr: 'جنيه إسترليني', symbol: '£', rateToBase: 0.79, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'AED', name: 'UAE Dirham', nameAr: 'درهم إماراتي', symbol: 'د.إ', rateToBase: 3.67, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'SAR', name: 'Saudi Riyal', nameAr: 'ريال سعودي', symbol: 'ر.س', rateToBase: 3.75, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'TRY', name: 'Turkish Lira', nameAr: 'ليرة تركية', symbol: '₺', rateToBase: 35, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'EGP', name: 'Egyptian Pound', nameAr: 'جنيه مصري', symbol: 'ج.م', rateToBase: 50.85, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'JOD', name: 'Jordanian Dinar', nameAr: 'دينار أردني', symbol: 'د.أ', rateToBase: 0.71, decimalPlaces: 3, symbolPosition: 'after'),
-  CurrencyEntity(code: 'SYP', name: 'Syrian Pound', nameAr: 'ليرة سورية', symbol: 'ل.س', rateToBase: 14500, decimalPlaces: 0, symbolPosition: 'after'),
+  CurrencyEntity(
+    code: 'USD',
+    name: 'US Dollar',
+    nameAr: 'دولار أمريكي',
+    symbol: r'$',
+    rateToBase: 1,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'LBP',
+    name: 'Lebanese Pound',
+    nameAr: 'ليرة لبنانية',
+    symbol: 'ل.ل',
+    rateToBase: 89500,
+    decimalPlaces: 0,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'EUR',
+    name: 'Euro',
+    nameAr: 'يورو',
+    symbol: '€',
+    rateToBase: 0.92,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'GBP',
+    name: 'British Pound',
+    nameAr: 'جنيه إسترليني',
+    symbol: '£',
+    rateToBase: 0.79,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'AED',
+    name: 'UAE Dirham',
+    nameAr: 'درهم إماراتي',
+    symbol: 'د.إ',
+    rateToBase: 3.67,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'SAR',
+    name: 'Saudi Riyal',
+    nameAr: 'ريال سعودي',
+    symbol: 'ر.س',
+    rateToBase: 3.75,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'TRY',
+    name: 'Turkish Lira',
+    nameAr: 'ليرة تركية',
+    symbol: '₺',
+    rateToBase: 35,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'EGP',
+    name: 'Egyptian Pound',
+    nameAr: 'جنيه مصري',
+    symbol: 'ج.م',
+    rateToBase: 50.85,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'JOD',
+    name: 'Jordanian Dinar',
+    nameAr: 'دينار أردني',
+    symbol: 'د.أ',
+    rateToBase: 0.71,
+    decimalPlaces: 3,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'SYP',
+    name: 'Syrian Pound',
+    nameAr: 'ليرة سورية',
+    symbol: 'ل.س',
+    rateToBase: 14500,
+    decimalPlaces: 0,
+    symbolPosition: 'after',
+  ),
 ];
 
 CurrencyEntity? currencyPreset(String code) =>

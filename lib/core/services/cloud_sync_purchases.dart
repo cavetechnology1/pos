@@ -1,12 +1,6 @@
 part of 'cloud_sync_service.dart';
 
-/// Purchases between this computer and the cloud `purchases` collection.
-///
-/// A purchase received here goes up in one commit that also writes
-/// stockReceipts/{id} (which must not exist yet), adds each item to the
-/// product's stock and saves its cost - so its stock is added online
-/// exactly once, even if it was received on another device too (the
-/// web, phone and receivePurchase use the same receipt).
+/// Frozen supplier receipts use the canonical, idempotent stock transaction.
 extension CloudSyncPurchases on CloudSyncService {
   static const _fields = [
     'shopId',
@@ -18,172 +12,180 @@ extension CloudSyncPurchases on CloudSyncService {
     'total',
     'note',
     'source',
-    'createdAt',
     'orderedAt',
     'updatedAt',
+    'currency',
+    'currencyDecimalPlaces',
   ];
 
-  String _docName(String path) =>
-      'projects/${CloudSyncService._projectId}/databases/(default)/documents/$path';
-
-  Map<String, dynamic> _purchaseFields(String shopId, LocalPurchase p) =>
-      encodeFirestoreFields({
+  Future<bool> pushPurchaseToCloud(int localId) async {
+    try {
+      final token = await _getValidToken();
+      final shopId = await getLinkedShopId();
+      final actor = await cachedCloudActorForIntent();
+      if (token == null || shopId == null || actor == null) return false;
+      var rows = await _db.db.query(
+        'purchases',
+        where: 'id=?',
+        whereArgs: [localId],
+      );
+      if (rows.isEmpty) return false;
+      if (rows.single['sync_status'] != 'pending') return true;
+      var p = LocalPurchase.fromMap(rows.single);
+      if (p.currencyCode == null ||
+          p.currencyDecimalPlaces == null ||
+          p.inventoryMode == null ||
+          (p.shopId != null && p.shopId != shopId) ||
+          (p.actorUid != null && p.actorUid != actor) ||
+          (p.inventoryMode == 'branch' && p.branchId == null) ||
+          (p.inventoryMode == 'global' && p.branchId != null)) {
+        throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
+      }
+      // Bind an unlinked local draft once. Resolve local SKU identities once,
+      // before any receipt request; retries never retarget a historical line.
+      await _db.db.transaction((tx) async {
+        final current =
+            (await tx.query(
+              'purchases',
+              where: 'id=?',
+              whereArgs: [localId],
+            )).single;
+        if (jsonEncode(current) != jsonEncode(rows.single)) {
+          throw StateError('SYNC_INCOMPLETE');
+        }
+        final mapped = <Map<String, dynamic>>[];
+        for (final item in p.items) {
+          var productId = item.productId;
+          if (productId.isEmpty && item.localId != null) {
+            final products = await tx.query(
+              'products',
+              columns: ['cloud_id'],
+              where: 'id=?',
+              whereArgs: [item.localId],
+            );
+            productId = products.firstOrNull?['cloud_id'] as String? ?? '';
+          }
+          if (productId.isEmpty) {
+            throw StateError('PURCHASE_PRODUCT_MAPPING_REQUIRED');
+          }
+          mapped.add({...item.toLocalMap(), 'productId': productId});
+        }
+        await tx.update(
+          'purchases',
+          {'shop_id': shopId, 'actor_uid': actor, 'items': jsonEncode(mapped)},
+          where: 'id=?',
+          whereArgs: [localId],
+        );
+      });
+      rows = await _db.db.query(
+        'purchases',
+        where: 'id=?',
+        whereArgs: [localId],
+      );
+      final snapshot = rows.single;
+      p = LocalPurchase.fromMap(snapshot);
+      final items = [for (final it in p.items) it.toMap()];
+      final draft = <String, dynamic>{
         'shopId': shopId,
         'status': p.status,
         'supplierName': p.supplierName,
         'supplierPhone': p.supplierPhone,
         'branchId': p.branchId,
-        'items': [for (final it in p.items) it.toMap()],
+        'items': items,
         'total': p.total,
         'note': p.note,
         'source': p.source,
-        'createdAt': p.createdAt,
-        'orderedAt': p.createdAt,
-        'updatedAt': DateTime.now(),
-      });
-
-  /// Pushes one pending purchase. True when the cloud has it.
-  Future<bool> pushPurchaseToCloud(int localId) async {
-    try {
-      final token = await _getValidToken();
-      if (token == null) return false;
-      final shopId = await getLinkedShopId();
-      if (shopId == null) return false;
-      final p = await PurchaseService().byId(localId);
-      if (p == null || p.syncStatus != 'pending') return p != null;
-      final headers = {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+        'currency': p.currencyCode,
+        'currencyDecimalPlaces': p.currencyDecimalPlaces,
+        'orderedAt': p.createdAt.toUtc().toIso8601String(),
+        if (p.receivedAt != null)
+          'receivedAt': p.receivedAt!.toUtc().toIso8601String(),
       };
-      final docPath = 'purchases/${p.cloudId}';
-
-      if (p.status != 'received') {
-        // An order (or a cancelled one): never undo a receipt made
-        // elsewhere in the meantime.
-        final current = await _get(
-          Uri.parse('${CloudSyncService._firestoreBase}/$docPath'),
-          headers: headers,
-        );
-        if (current.statusCode == 200) {
-          final f = decodeFirestoreFields(
-            (jsonDecode(current.body) as Map)['fields']
-                as Map<String, dynamic>?,
-          );
-          if (f['status'] == 'received') {
-            await _markPurchase(localId, {'status': 'received'});
-            return true;
+      if (p.status == 'received') {
+        final capacity = await _callFunction('getShopCapacity', {
+          'shopId': shopId,
+        });
+        if ((capacity['supportedStockProtocols'] as List?)?.contains(
+              'idempotent-purchase-receipts-v1',
+            ) !=
+            true) {
+          throw StateError('PURCHASE_UPGRADE_REQUIRED');
+        }
+        final result = await _callFunction('receivePurchase', {
+          'shopId': shopId,
+          'purchaseId': p.cloudId,
+          'items': items,
+          'purchase': draft,
+          'expectedActorUid': actor,
+          'expectedCurrency': p.currencyCode,
+          if (p.branchId != null) 'branchId': p.branchId,
+        });
+        final returnedItems = result['items'];
+        if (result['protocol'] != 'idempotent-purchase-receipts-v1' ||
+            result['receiptVersion'] != 1 ||
+            result['purchaseId'] != p.cloudId ||
+            result['shopId'] != shopId ||
+            result['currency'] != p.currencyCode ||
+            result['currencyDecimalPlaces'] != p.currencyDecimalPlaces ||
+            result['branchId'] != p.branchId ||
+            result['total'] != p.total ||
+            returnedItems is! List ||
+            returnedItems.length != items.length) {
+          throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
+        }
+        for (var i = 0; i < items.length; i++) {
+          if (returnedItems[i] is! Map ||
+              items[i].entries.any(
+                (e) => (returnedItems[i] as Map)[e.key] != e.value,
+              )) {
+            throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
           }
         }
-        final res = await _patch(
-          Uri.parse(
-            '${CloudSyncService._firestoreBase}/$docPath?${firestoreUpdateMask(_fields)}',
-          ),
+      } else {
+        final headers = {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        };
+        final url = '${CloudSyncService._firestoreBase}/purchases/${p.cloudId}';
+        final current = await _get(Uri.parse(url), headers: headers);
+        String precondition;
+        if (current.statusCode == 404) {
+          precondition = 'currentDocument.exists=false';
+        } else if (current.statusCode == 200) {
+          final doc = jsonDecode(current.body) as Map;
+          final fields = decodeFirestoreFields(
+            doc['fields'] as Map<String, dynamic>?,
+          );
+          if (fields['shopId'] != shopId ||
+              fields['status'] == 'received' ||
+              doc['updateTime'] is! String) {
+            throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
+          }
+          precondition =
+              'currentDocument.updateTime=${Uri.encodeQueryComponent(doc['updateTime'] as String)}';
+        } else {
+          return false;
+        }
+        draft.remove('receivedAt');
+        final response = await _patch(
+          Uri.parse('$url?${firestoreUpdateMask(_fields)}&$precondition'),
           headers: headers,
-          body: jsonEncode({'fields': _purchaseFields(shopId, p)}),
-        );
-        if (res.statusCode != 200) return false;
-        await _markPurchase(localId, {});
-        return true;
-      }
-
-      // Received: the purchase, its receipt, the stock and the costs, at once.
-      final trackStock =
-          ((await _db.db.query(
-                'shop_profile',
-                columns: ['track_stock'],
-                where: 'id = 1',
-              )).firstOrNull?['track_stock']
-              as int?) ==
-          1;
-      final stockBranchId = await StockPerBranch.activeBranchId();
-      final fields = _purchaseFields(shopId, p)
-        ..['receivedAt'] = encodeFirestoreValue(p.receivedAt ?? DateTime.now());
-      final writes = <Map<String, dynamic>>[
-        {
-          'update': {'name': _docName(docPath), 'fields': fields},
-          'updateMask': {
-            'fieldPaths': [..._fields, 'receivedAt'],
-          },
-        },
-        {
-          'update': {
-            'name': _docName('stockReceipts/${p.cloudId}'),
+          body: jsonEncode({
             'fields': encodeFirestoreFields({
-              'shopId': shopId,
-              'purchaseId': p.cloudId,
-              'at': DateTime.now(),
-              'source': 'desktop',
+              ...draft,
+              'updatedAt': DateTime.now(),
             }),
-          },
-          'currentDocument': {'exists': false},
-        },
-        for (final it in p.items)
-          if (it.productId.isNotEmpty) ...[
-            if (trackStock)
-              {
-                'transform': {
-                  'document': _docName('products/${it.productId}'),
-                  'fieldTransforms': [
-                    {
-                      'fieldPath': 'stockQuantity',
-                      'increment': {'doubleValue': it.qty},
-                    },
-                    if (stockBranchId != null)
-                      {
-                        'fieldPath': 'branchStock.$stockBranchId',
-                        'increment': {'doubleValue': it.qty},
-                      },
-                  ],
-                },
-              },
-            if (it.unitCost > 0)
-              {
-                'update': {
-                  'name': _docName('productCosts/${it.productId}'),
-                  'fields': encodeFirestoreFields({
-                    'shopId': shopId,
-                    'costPrice': it.unitCost,
-                    'updatedAt': DateTime.now(),
-                  }),
-                },
-                'updateMask': {
-                  'fieldPaths': ['shopId', 'costPrice', 'updatedAt'],
-                },
-              },
-          ],
-      ];
-      final res = await _post(
-        Uri.parse('${CloudSyncService._firestoreBase}:commit'),
-        headers: headers,
-        body: jsonEncode({'writes': writes}),
-      );
-      if (res.statusCode == 200) {
-        await _markPurchase(localId, {});
-        return true;
+          }),
+        );
+        if (response.statusCode != 200) return false;
       }
-      // The receipt is already there: received on another device. Its
-      // stock is online already; the next product pull brings it here.
-      if (res.statusCode == 409 || res.body.contains('ALREADY_EXISTS')) {
-        await _markPurchase(localId, {});
-        return true;
-      }
-      debugPrint(
-        '[CloudSync] pushPurchaseToCloud: ${res.statusCode} ${res.body}',
-      );
-      return false;
-    } catch (e) {
-      debugPrint('[CloudSync] pushPurchaseToCloud: error $e');
+      return await _ackCatalogSnapshot('purchases', localId, snapshot);
+    } catch (error) {
+      await _prefs.setString('cloud_purchase_sync_error', '$error');
+      debugPrint('[CloudSync] purchase remains pending: $error');
       return false;
     }
   }
-
-  Future<void> _markPurchase(int id, Map<String, Object?> extra) =>
-      _db.db.update(
-        'purchases',
-        {...extra, 'sync_status': 'synced'},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
 
   Future<CloudSyncResult> pushAllLocalPurchases() async {
     try {
@@ -197,7 +199,11 @@ extension CloudSyncPurchases on CloudSyncService {
       return CloudSyncResult(
         success: count == pending.length,
         count: count,
-        error: count == pending.length ? null : 'SYNC_INCOMPLETE',
+        error:
+            count == pending.length
+                ? null
+                : (await _prefs.getString('cloud_purchase_sync_error') ??
+                    'SYNC_INCOMPLETE'),
       );
     } catch (e) {
       debugPrint('[CloudSync] pushAllLocalPurchases: error $e');
@@ -261,6 +267,14 @@ extension CloudSyncPurchases on CloudSyncService {
           'received_at':
               (f['receivedAt'] as DateTime?)?.toLocal().toIso8601String(),
           'sync_status': 'synced',
+          'currency_code': f['currency'] as String?,
+          'currency_decimal_places':
+              (f['currencyDecimalPlaces'] as num?)?.toInt(),
+          'shop_id': shopId,
+          'inventory_mode':
+              f['branchId'] != null
+                  ? 'branch'
+                  : (await StockPerBranch.enabled() ? null : 'global'),
         };
         if (local.isEmpty) {
           await _db.db.insert('purchases', values);

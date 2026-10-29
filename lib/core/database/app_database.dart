@@ -8,7 +8,36 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 25;
+  static const schemaVersion = 26;
+
+  static const cloudOrderStateTableSql = '''
+    CREATE TABLE IF NOT EXISTS cloud_order_state (
+      cloud_id TEXT PRIMARY KEY,
+      order_id INTEGER,
+      snapshot_json TEXT NOT NULL,
+      receipt_json TEXT,
+      remote_updated_at TEXT,
+      conflict TEXT
+    )
+  ''';
+  static const stockCountBaselineSql = '''
+    CREATE TABLE IF NOT EXISTS stock_count_baselines (
+      product_id INTEGER NOT NULL, shop_id TEXT NOT NULL, branch_id TEXT NOT NULL,
+      quantity REAL, PRIMARY KEY(product_id, shop_id, branch_id)
+    )
+  ''';
+  static const stockCountIntentsSql = '''
+    CREATE TABLE IF NOT EXISTS stock_count_intents (
+      operation_id TEXT PRIMARY KEY, product_id INTEGER NOT NULL,
+      shop_id TEXT NOT NULL, branch_id TEXT NOT NULL,
+      inventory_mode TEXT NOT NULL DEFAULT 'branch',
+      expected_actor_uid TEXT,
+      quantity REAL NOT NULL, expected_quantity REAL,
+      baseline_known INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending', error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  ''';
 
   Database? _db;
   Database get db => _db!;
@@ -76,6 +105,10 @@ class AppDatabase {
       ),
     );
 
+    // Offline services can run before the settings UI has ever opened.
+    await _db!.execute(
+      'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    );
     // Ensure default owner account exists
     await _seedDefaults();
   }
@@ -111,6 +144,11 @@ class AppDatabase {
         supplier_name  TEXT    NOT NULL DEFAULT '',
         supplier_phone TEXT    NOT NULL DEFAULT '',
         branch_id      TEXT,
+        currency_code TEXT,
+        currency_decimal_places INTEGER,
+        shop_id TEXT,
+        actor_uid TEXT,
+        inventory_mode TEXT,
         items          TEXT    NOT NULL DEFAULT '[]',
         total          REAL    NOT NULL DEFAULT 0,
         note           TEXT    NOT NULL DEFAULT '',
@@ -216,6 +254,10 @@ class AppDatabase {
         cost_price          REAL    NOT NULL DEFAULT 0,
         sell_price          REAL    NOT NULL,
         stock_qty           INTEGER NOT NULL DEFAULT 0,
+        initial_stock_mode TEXT,
+        initial_stock_shop_id TEXT,
+        initial_stock_branch_id TEXT,
+        initial_stock_quantity REAL,
         low_stock_threshold INTEGER NOT NULL DEFAULT 5,
         pricing_method      TEXT    NOT NULL DEFAULT 'fixed',
         unit                TEXT,
@@ -264,6 +306,11 @@ class AppDatabase {
       CREATE TABLE orders (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         receipt_number  TEXT    NOT NULL UNIQUE,
+        remote_receipt_number TEXT,
+        branch_id TEXT,
+        branch_name TEXT,
+        branch_address TEXT,
+        branch_phone TEXT,
         customer_id     INTEGER,
         user_id         INTEGER NOT NULL,
         subtotal        REAL    NOT NULL,
@@ -301,6 +348,9 @@ class AppDatabase {
       )
     ''');
     batch.execute(archiveChangeTriggerSql);
+    batch.execute(cloudOrderStateTableSql);
+    batch.execute(stockCountBaselineSql);
+    batch.execute(stockCountIntentsSql);
     batch.execute('CREATE INDEX idx_orders_date ON orders(created_at)');
     batch.execute('CREATE INDEX idx_orders_customer ON orders(customer_id)');
     batch.execute('CREATE INDEX idx_orders_cloud_id ON orders(cloud_id)');
@@ -380,6 +430,7 @@ class AppDatabase {
         id       INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id INTEGER NOT NULL,
         operation_id TEXT,
+        cloud_payment_id TEXT,
         amount   REAL    NOT NULL,
         method   TEXT    NOT NULL DEFAULT 'cash',
         paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -940,6 +991,71 @@ class AppDatabase {
         }
         await db.execute(
           'CREATE UNIQUE INDEX IF NOT EXISTS idx_due_payment_operation ON due_payments(operation_id) WHERE operation_id IS NOT NULL',
+        );
+      }
+    }
+    if (oldVersion < 26) {
+      final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+      if (orderColumns.isNotEmpty &&
+          !orderColumns.any((row) => row['name'] == 'remote_receipt_number')) {
+        await db.execute(
+          'ALTER TABLE orders ADD COLUMN remote_receipt_number TEXT',
+        );
+      }
+      final paymentColumns = await db.rawQuery(
+        'PRAGMA table_info(due_payments)',
+      );
+      if (paymentColumns.isNotEmpty &&
+          !paymentColumns.any((row) => row['name'] == 'cloud_payment_id')) {
+        await db.execute(
+          'ALTER TABLE due_payments ADD COLUMN cloud_payment_id TEXT',
+        );
+      }
+      await db.execute(cloudOrderStateTableSql);
+      for (final name in [
+        'branch_id',
+        'branch_name',
+        'branch_address',
+        'branch_phone',
+      ]) {
+        if (orderColumns.isNotEmpty &&
+            !orderColumns.any((row) => row['name'] == name)) {
+          await db.execute('ALTER TABLE orders ADD COLUMN $name TEXT');
+        }
+      }
+      await db.execute(stockCountBaselineSql);
+      await db.execute(stockCountIntentsSql);
+      final purchaseColumns = await db.rawQuery('PRAGMA table_info(purchases)');
+      for (final entry
+          in {
+            'currency_code': 'TEXT',
+            'currency_decimal_places': 'INTEGER',
+            'shop_id': 'TEXT',
+            'actor_uid': 'TEXT',
+            'inventory_mode': 'TEXT',
+          }.entries) {
+        if (purchaseColumns.isNotEmpty &&
+            !purchaseColumns.any((row) => row['name'] == entry.key)) {
+          await db.execute(
+            'ALTER TABLE purchases ADD COLUMN ${entry.key} ${entry.value}',
+          );
+        }
+      }
+      final productColumns = await db.rawQuery('PRAGMA table_info(products)');
+      for (final name in [
+        'initial_stock_mode',
+        'initial_stock_shop_id',
+        'initial_stock_branch_id',
+      ]) {
+        if (productColumns.isNotEmpty &&
+            !productColumns.any((row) => row['name'] == name)) {
+          await db.execute('ALTER TABLE products ADD COLUMN $name TEXT');
+        }
+      }
+      if (productColumns.isNotEmpty &&
+          !productColumns.any((row) => row['name'] == 'initial_stock_quantity')) {
+        await db.execute(
+          'ALTER TABLE products ADD COLUMN initial_stock_quantity REAL',
         );
       }
     }

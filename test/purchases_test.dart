@@ -152,6 +152,9 @@ void main() {
       'created_at': DateTime.now().toIso8601String(),
       'sync_status': 'synced',
       'source': 'web',
+      'currency_code': 'USD',
+      'currency_decimal_places': 2,
+      'inventory_mode': 'global',
     });
     final web = (await service.list()).firstWhere(
       (p) => p.cloudId == 'webOrder1',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cave_pos/core/utils/single_flight_action.dart';
 
@@ -155,9 +156,16 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
           AppLocalizations.of(context).tr('paymentRecorded'),
         );
       }
-    } on StateError {
+    } on StateError catch (error) {
       ref.invalidate(dueOrdersProvider);
-      if (mounted) CaveToast.show(context, t.tr('paymentBalanceChanged'));
+      if (mounted) {
+        CaveToast.show(
+          context,
+          error.toString().contains('CURRENCY_RECONCILIATION_REQUIRED')
+              ? cloudErrorText(t, error)
+              : t.tr('paymentBalanceChanged'),
+        );
+      }
     } on ArgumentError {
       if (mounted) CaveToast.show(context, t.tr('paymentBalanceChanged'));
     } finally {

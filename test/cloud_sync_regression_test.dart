@@ -16,6 +16,7 @@ import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.path);
@@ -204,6 +205,91 @@ void main() {
       expect(await prefs.getString('product_code_mode'), 'optional');
     },
   );
+  test('common USD-anchor rates normalize to a non-USD shop base', () async {
+    docs['currencies'] = [];
+    currencyConfig = {
+      'baseCurrency': 'JOD',
+      'activeCurrencies': ['JOD', 'USD', 'EUR'],
+      'customRates': {'JOD': 0.71, 'EUR': 0.92},
+    };
+    globalCurrencies = [
+      _doc('globalCurrencies', 'USD', {
+        'code': 'USD',
+        'name': 'Dollar',
+        'defaultExchangeRate': 1.0,
+      }),
+      _doc('globalCurrencies', 'JOD', {
+        'code': 'JOD',
+        'name': 'Dinar',
+        'defaultExchangeRate': 0.709,
+        'decimalPlaces': 3,
+      }),
+      _doc('globalCurrencies', 'EUR', {
+        'code': 'EUR',
+        'name': 'Euro',
+        'defaultExchangeRate': 0.9,
+      }),
+    ];
+    final result = await http.runWithClient(
+      cloud.syncCurrenciesFromCloud,
+      client,
+    );
+    expect(result.success, true, reason: result.error);
+    final rows = await AppDatabase.instance.db.query('currencies');
+    final rates = {
+      for (final row in rows)
+        row['code']: (row['rate_to_base'] as num).toDouble(),
+    };
+    expect(rates['JOD'], 1);
+    expect(rates['USD'], closeTo(1 / 0.71, 1e-12));
+    expect(rates['EUR'], closeTo(0.92 / 0.71, 1e-12));
+    final currencies = rows.map(CurrencyEntity.fromMap).toList();
+    expect(
+      convertAmountStrict(
+        amount: 1,
+        fromCode: 'USD',
+        toCode: 'JOD',
+        currencies: currencies,
+      ),
+      closeTo(0.71, 1e-12),
+    );
+    expect(
+      convertAmountStrict(
+        amount: 1,
+        fromCode: 'USD',
+        toCode: 'EUR',
+        currencies: currencies,
+      ),
+      closeTo(0.92, 1e-12),
+    );
+  });
+  test(
+    'missing common-anchor base rate rejects atomically without changing saved currency basis',
+    () async {
+      docs['currencies'] = [];
+      currencyConfig = {
+        'baseCurrency': 'JOD',
+        'activeCurrencies': ['USD', 'JOD'],
+        'customRates': {'JOD': 0},
+      };
+      globalCurrencies = [
+        _doc('globalCurrencies', 'USD', {
+          'code': 'USD',
+          'defaultExchangeRate': 1,
+        }),
+      ];
+      final before = await AppDatabase.instance.db.query('currencies');
+      final profile = await AppDatabase.instance.db.query('shop_profile');
+      final result = await http.runWithClient(
+        cloud.syncCurrenciesFromCloud,
+        client,
+      );
+      expect(result.success, false);
+      expect(result.error, startsWith('MISSING_CURRENCY:'));
+      expect(await AppDatabase.instance.db.query('currencies'), before);
+      expect(await AppDatabase.instance.db.query('shop_profile'), profile);
+    },
+  );
 
   test(
     'a local edit during profile download survives the cloud response',
@@ -386,7 +472,7 @@ void main() {
         productGate!.complete();
         final results = await Future.wait([first, second]);
         expect(results.every((result) => result.success), isTrue);
-        expect(queries.where((query) => query == 'products'), hasLength(1));
+        expect(queries.where((query) => query == 'products'), hasLength(2));
         expect(progress, contains('products'));
         expect(CloudSyncService.activity.value.running, isFalse);
       }, client);
@@ -535,7 +621,7 @@ void main() {
   );
 
   test(
-    'shop custom currency rates take precedence over global and legacy defaults',
+    'explicit shop-relative currency records take precedence over common-anchor defaults',
     () async {
       currencyConfig = {
         'baseCurrency': 'USD',
@@ -559,7 +645,7 @@ void main() {
           where: 'code = ?',
           whereArgs: ['LBP'],
         )).single['rate_to_base'],
-        90000.0,
+        89500.0,
       );
     },
   );
@@ -611,6 +697,7 @@ void main() {
       docs['orders'] = [
         for (var i = 0; i < 205; i++)
           _doc('orders', 'o$i', {
+            'shopId': 's1',
             'source': 'web',
             'invoiceId': 'WEB$i',
             'createdAt': old,
@@ -792,6 +879,24 @@ void main() {
         paymentMethod: 'card',
         currencyCode: 'USD',
         exchangeRate: 1,
+        tenderRows: const [
+          OrderTenderEntity(
+            id: 0,
+            orderId: 0,
+            kind: 'tender',
+            currencyCode: 'USD',
+            amount: 0.1,
+            amountInBase: 0.1,
+          ),
+          OrderTenderEntity(
+            id: 0,
+            orderId: 0,
+            kind: 'tender',
+            currencyCode: 'LBP',
+            amount: 9000,
+            amountInBase: 0.1,
+          ),
+        ],
       );
       final paymentId = await orders.recordDuePayment(
         orderId: stale.id,
@@ -804,6 +909,7 @@ void main() {
       Map<String, dynamic>? creation;
       var increments = 0;
       var rejectPrecision = false;
+      var loseCreationResponse = true;
       Future<http.Response> handler(http.Request request) async {
         if (request.method == 'GET') {
           if (request.url.path.contains('/orders/') && remote != null) {
@@ -816,6 +922,8 @@ void main() {
         }
         final data = (jsonDecode(request.body) as Map)['data'] as Map;
         if (request.url.path.endsWith('createCapacityOrder')) {
+          expect(data['initialPaymentId'], '${stale.cloudId}_initial');
+          expect(data['initialPaidAmount'], 0.2);
           if (rejectPrecision) {
             return http.Response(
               jsonEncode({
@@ -831,6 +939,10 @@ void main() {
           }
           creation = Map<String, dynamic>.from(data['order'] as Map);
           remote ??= Map<String, dynamic>.from(creation!);
+          if (loseCreationResponse) {
+            loseCreationResponse = false;
+            throw http.ClientException('synthetic lost creation response');
+          }
           return http.Response(
             jsonEncode({
               'result': {
@@ -865,13 +977,20 @@ void main() {
       }
 
       final items = await orders.getItems(stale.id);
+      final tenders = await orders.getTenders(stale.id);
+      final first = await http.runWithClient(
+        () => cloud.pushOrderToCloud(stale, items, tenders),
+        () => MockClient(handler),
+      );
+      expect(first.success, false);
       final sent = await http.runWithClient(
-        () => cloud.pushOrderToCloud(stale, items),
+        () => cloud.pushOrderToCloud(stale, items, tenders),
         () => MockClient(handler),
       );
       expect(sent.success, true);
       expect(creation!['paidAmount'], 1);
       expect(creation!['dueAmount'], 0);
+      expect(creation!['tenderBreakdown'], hasLength(2));
       final history = creation!['payments'] as List;
       expect(history, hasLength(2));
       expect(history.map((row) => (row as Map)['amount']).toSet(), {0.2, 0.8});

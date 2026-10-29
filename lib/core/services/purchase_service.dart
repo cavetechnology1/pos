@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 /// A purchase kept on this computer (see AppDatabase.purchasesTableSql).
 class LocalPurchase {
@@ -20,6 +24,11 @@ class LocalPurchase {
     this.source = 'desktop',
     this.receivedAt,
     this.syncStatus = 'pending',
+    this.currencyCode,
+    this.currencyDecimalPlaces,
+    this.shopId,
+    this.actorUid,
+    this.inventoryMode,
   });
 
   final int id;
@@ -35,6 +44,8 @@ class LocalPurchase {
   final String source;
   final DateTime? receivedAt;
   final String syncStatus;
+  final String? currencyCode, shopId, actorUid, inventoryMode;
+  final int? currencyDecimalPlaces;
 
   factory LocalPurchase.fromMap(Map<String, Object?> m) => LocalPurchase(
     id: m['id'] as int,
@@ -56,6 +67,11 @@ class LocalPurchase {
             ? null
             : DateTime.parse(m['received_at'] as String),
     syncStatus: m['sync_status'] as String? ?? 'pending',
+    currencyCode: m['currency_code'] as String?,
+    currencyDecimalPlaces: m['currency_decimal_places'] as int?,
+    shopId: m['shop_id'] as String?,
+    actorUid: m['actor_uid'] as String?,
+    inventoryMode: m['inventory_mode'] as String?,
   );
 }
 
@@ -66,6 +82,95 @@ class PurchaseService {
   final _db = AppDatabase.instance;
 
   static String _now() => DateTime.now().toIso8601String();
+
+  Future<Map<String, Object?>> _context({
+    int? id,
+    String? branchId,
+    String? currencyCode,
+  }) async {
+    final shop = (await _db.db.query('shop_profile', where: 'id=1')).single;
+    final base = shop['base_currency'] as String;
+    final selected = await ThisBranch.load();
+    final branchMode = await StockPerBranch.enabled();
+    if (id != null) {
+      final row =
+          (await _db.db.query(
+            'purchases',
+            where: 'id=?',
+            whereArgs: [id],
+          )).single;
+      if (row['currency_code'] == null ||
+          row['currency_decimal_places'] == null ||
+          row['inventory_mode'] == null ||
+          row['currency_code'] != base ||
+          (row['inventory_mode'] == 'branch') != branchMode ||
+          (branchMode &&
+              (row['branch_id'] == null || row['branch_id'] != selected?.id))) {
+        throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
+      }
+      return {
+        for (final key in [
+          'branch_id',
+          'currency_code',
+          'currency_decimal_places',
+          'shop_id',
+          'actor_uid',
+          'inventory_mode',
+        ])
+          key: row[key],
+      };
+    }
+    if ((currencyCode != null && currencyCode != base) ||
+        (branchMode &&
+            (selected == null ||
+                (branchId != null && branchId != selected.id)))) {
+      throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
+    }
+    final currencies = await _db.db.query(
+      'currencies',
+      where: 'code=?',
+      whereArgs: [base],
+    );
+    final cloud = CloudSyncService();
+    return {
+      'currency_code': base,
+      'currency_decimal_places':
+          currencies.firstOrNull?['decimal_places'] ??
+          currencyPreset(base)?.decimalPlaces ??
+          2,
+      'shop_id': await cloud.getLinkedShopId(),
+      'actor_uid': await cloud.cachedCloudActorForIntent(),
+      'inventory_mode': branchMode ? 'branch' : 'global',
+      'branch_id': branchMode ? (branchId ?? selected?.id) : null,
+    };
+  }
+
+  Future<void> _validateItems(
+    DatabaseExecutor tx,
+    List<PurchaseItem> items,
+    String currency,
+  ) async {
+    if (items.isEmpty ||
+        items.any(
+          (item) =>
+              !item.qty.isFinite ||
+              item.qty <= 0 ||
+              !item.unitCost.isFinite ||
+              item.unitCost < 0,
+        )) {
+      throw ArgumentError('Invalid purchase items');
+    }
+    for (final item in items) {
+      final rows = await tx.query(
+        'products',
+        where: item.localId != null ? 'id=?' : 'cloud_id=?',
+        whereArgs: [item.localId ?? item.productId],
+      );
+      if (rows.isEmpty || rows.single['currency_code'] != currency) {
+        throw StateError('PURCHASE_PRODUCT_CURRENCY_RECONCILIATION_REQUIRED');
+      }
+    }
+  }
 
   Future<List<LocalPurchase>> list() async {
     final rows = await _db.db.query(
@@ -129,13 +234,29 @@ class PurchaseService {
     required List<PurchaseItem> items,
     String note = '',
     String? branchId,
+    String? currencyCode,
   }) async {
+    final context = await _context(
+      id: id,
+      branchId: branchId,
+      currencyCode: currencyCode,
+    );
     final values = _values(
       supplierName: supplierName,
       supplierPhone: supplierPhone,
       items: items,
       note: note,
       branchId: branchId,
+    );
+    values.addAll(context);
+    values['total'] = purchaseTotal(
+      cleanPurchaseItems(items),
+      decimalPlaces: context['currency_decimal_places'] as int,
+    );
+    await _validateItems(
+      _db.db,
+      cleanPurchaseItems(items),
+      context['currency_code'] as String,
     );
     if (id != null) {
       await _db.db.update(
@@ -171,7 +292,14 @@ class PurchaseService {
     required List<PurchaseItem> items,
     String note = '',
     String? branchId,
+    String? currencyCode,
   }) async {
+    if (id != null && (await byId(id))?.status != 'ordered') return null;
+    final context = await _context(
+      id: id,
+      branchId: branchId,
+      currencyCode: currencyCode,
+    );
     return _db.db.transaction((txn) async {
       if (id != null) {
         final rows = await txn.query(
@@ -183,6 +311,7 @@ class PurchaseService {
         if (rows.isEmpty || rows.first['status'] != 'ordered') return null;
       }
       final clean = cleanPurchaseItems(items);
+      await _validateItems(txn, clean, context['currency_code'] as String);
       final resolved = <PurchaseItem>[];
       for (final it in clean) {
         // A line from an online order knows the product by its cloud id.
@@ -227,7 +356,10 @@ class PurchaseService {
       }
       final values = {
         'items': jsonEncode([for (final it in resolved) it.toLocalMap()]),
-        'total': purchaseTotal(resolved),
+        'total': purchaseTotal(
+          resolved,
+          decimalPlaces: context['currency_decimal_places'] as int,
+        ),
         'status': 'received',
         'received_at': _now(),
         'sync_status': 'pending',
@@ -245,6 +377,7 @@ class PurchaseService {
           branchId: branchId,
         ),
         ...values,
+        ...context,
         'cloud_id': ExpenseService.newCloudId(),
         'created_at': _now(),
       });

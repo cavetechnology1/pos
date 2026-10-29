@@ -26,8 +26,41 @@ String cloudErrorText(AppLocalizations t, Object? error) {
             has('Connection') && has('refused') =>
       'errNoInternet',
     _ when has('CLOUD_ORDER_LIMIT') => 'cloudOrderLimitWarning',
-    _ when has('CURRENCY_PRECISION_RECONCILIATION_REQUIRED') =>
+    _
+        when has('PURCHASE_') &&
+            (has('RECONCILIATION_REQUIRED') || has('CONFLICT')) =>
+      'purchaseReconciliation',
+    _
+        when has('BILLING_UPGRADE_REQUIRED') ||
+            has('PURCHASE_UPGRADE_REQUIRED') =>
+      'billingUpgradeRequired',
+    _ when has('PRODUCT_RECONCILIATION_REQUIRED') =>
+      'syncProductReconciliation',
+    _
+        when has('PAYMENT_QUOTE_RECONCILIATION_REQUIRED') ||
+            has('CASH_QUOTE_RECONCILIATION_REQUIRED') =>
+      'billingQuoteChanged',
+    _
+        when has('PAYMENT_CREATION_UNCERTAIN') ||
+            has('PAYMENT_CREATION_PENDING') ||
+            has('ENTITLEMENT_REFRESH_PENDING') ||
+            has('CASH_REQUEST_RECONCILIATION_REQUIRED') =>
+      'paymentCreationUncertain',
+    _
+        when has('CURRENCY_PRECISION_RECONCILIATION_REQUIRED') ||
+            has('CURRENCY_RECONCILIATION_REQUIRED') =>
       'syncCurrencyReconciliation',
+    _ when has('STOCK_POLICY_RECONCILIATION_REQUIRED') =>
+      'syncStockReconciliation',
+    _
+        when has('STOCK_RECONCILIATION_REQUIRED') ||
+            has('BRANCH_RECONCILIATION_REQUIRED') =>
+      'syncStockReconciliation',
+    _
+        when has('ORDER_RECONCILIATION_REQUIRED') ||
+            has('ORDER_PAYMENT_CONFLICT') ||
+            has('ORDER_DELETED_RECONCILIATION_REQUIRED') =>
+      'syncOrderReconciliation',
     _ when has('PENDING_PAYMENT') => 'subPendingBlocks',
     _ when has('TRIAL_USED') => 'subTrialUsed',
     _ when has('CASH_REQUEST_DENIED') => 'subCashDenied',

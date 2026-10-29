@@ -700,7 +700,11 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           .fetchGlobalDiscountCode(code);
       if (!mounted) return;
       setState(() {
-        final reason = r.code?.invalidReason(forShop: widget.shopId, planId: _selected?.id, checkPlan: true);
+        final reason = r.code?.invalidReason(
+          forShop: widget.shopId,
+          planId: _selected?.id,
+          checkPlan: true,
+        );
         _planMismatch = reason == 'otherPlan';
         if (r.code != null && reason == null) {
           _discount = r.code;
@@ -709,7 +713,9 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           _error =
               r.error != null
                   ? cloudErrorText(t, r.error)
-                  : reason == 'otherPlan' ? null : t.tr(DiscountCode.reasonKey(reason));
+                  : reason == 'otherPlan'
+                  ? null
+                  : t.tr(DiscountCode.reasonKey(reason));
         }
       });
     } catch (e) {
@@ -725,24 +731,27 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       _error = null;
       _planMismatch = false;
       if (_discount != null && !_discount!.appliesToPlan(plan.id)) {
-        _discount = null; _planMismatch = true;
+        _discount = null;
+        _planMismatch = true;
       }
     });
     if (recheckOffer) _applyCode();
   }
 
-  double get _discountAmount =>
-      _discount == null || _selected == null
-          ? 0
-          : _discount!.calculateDiscount(_selected!.price, planId: _selected!.id).toDouble();
-
-  bool get _noPaymentRequired =>
-      _selected != null &&
-      ((_selected!.price - _discountAmount).clamp(0, double.infinity) * 100)
-              .round() ==
-          0;
+  BillingQuote? get _quote =>
+      _selected == null
+          ? null
+          : BillingQuote.from(
+            amount: _selected!.price,
+            currency: _selected!.currency,
+            discount: _discount,
+            planId: _selected!.id,
+          );
+  double get _discountAmount => _quote?.discountAmount ?? 0;
+  bool get _noPaymentRequired => _quote?.total == 0;
 
   Future<void> _confirm() async {
+    if (_busy) return;
     final plan = _selected;
     if (plan == null) return;
     final t = AppLocalizations.of(context);
@@ -764,6 +773,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           planId: plan.id,
           discountCodeId: _discountAmount > 0 ? _discount?.id : null,
           requestId: _activationRequestId,
+          quote: _quote,
         );
         if (!mounted) return;
         Navigator.of(context).pop(true);
@@ -794,8 +804,14 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         shopId: widget.shopId,
         planId: plan.id,
         description: description,
+        quote: _quote,
         discountCodeId: _discountAmount > 0 ? _discount?.id : null,
       );
+      if (payment.status == 'paid') {
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        return;
+      }
       final opened = await launchUrl(
         Uri.parse(payment.collectUrl),
         mode: LaunchMode.externalApplication,
@@ -817,8 +833,13 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          if (e.toString().contains('DISCOUNT_PLAN_MISMATCH') || e.toString().contains('discount code is for selected subscription plans')) {
-            _discount = null; _planMismatch = true; _error = null;
+          if (e.toString().contains('DISCOUNT_PLAN_MISMATCH') ||
+              e.toString().contains(
+                'discount code is for selected subscription plans',
+              )) {
+            _discount = null;
+            _planMismatch = true;
+            _error = null;
           } else {
             _error = subscriptionError(t, e);
           }
@@ -1248,7 +1269,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
           if (snap.hasError) return Text(subscriptionError(t, snap.error!));
           final plans = snap.data ?? const [];
           if (plans.isEmpty) return Text(t.tr('subNoPlans'));
-          final total = plan == null ? 0.0 : plan.price - _discountAmount;
+          final total = _quote?.total ?? 0.0;
           return SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1323,7 +1344,11 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                       Expanded(
                         child: TextField(
                           controller: _codeCtrl,
-                          onChanged: (_) => setState(() { _planMismatch = false; _error = null; }),
+                          onChanged:
+                              (_) => setState(() {
+                                _planMismatch = false;
+                                _error = null;
+                              }),
                           textDirection: TextDirection.ltr,
                           decoration: InputDecoration(
                             labelText: t.tr('discountCode'),
@@ -1348,7 +1373,16 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (_planMismatch) DiscountPlanNotice(language: t.locale.languageCode, planName: _planTitle(context, plan), onContinue: () => setState(() { _planMismatch = false; _codeCtrl.clear(); })),
+                  if (_planMismatch)
+                    DiscountPlanNotice(
+                      language: t.locale.languageCode,
+                      planName: _planTitle(context, plan),
+                      onContinue:
+                          () => setState(() {
+                            _planMismatch = false;
+                            _codeCtrl.clear();
+                          }),
+                    ),
                   if (_discountAmount > 0)
                     _TotalLine(
                       label: t.tr('discount'),

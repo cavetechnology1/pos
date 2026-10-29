@@ -24,27 +24,47 @@ void main() {
       'amount': 15.5,
       'method': 'cash',
       'cashierLocalId': 3,
+      'rejectOverpayment': true,
     });
   });
 
-  test('two tills with the same local payment number get different payment IDs', () {
-    final a = request(installation: 'aaaaaaaa-1111-4111-8111-111111111111');
-    final b = request(installation: 'bbbbbbbb-2222-4222-8222-222222222222');
-    expect(a['paymentId'], isNot(b['paymentId']));
-    expect(request()['paymentId'], request()['paymentId'], reason: 'a retry keeps its ID');
-    expect(request(local: 8)['paymentId'], isNot(request()['paymentId']));
-  });
+  test(
+    'two tills with the same local payment number get different payment IDs',
+    () {
+      final a = request(installation: 'aaaaaaaa-1111-4111-8111-111111111111');
+      final b = request(installation: 'bbbbbbbb-2222-4222-8222-222222222222');
+      expect(a['paymentId'], isNot(b['paymentId']));
+      expect(
+        request()['paymentId'],
+        request()['paymentId'],
+        reason: 'a retry keeps its ID',
+      );
+      expect(request(local: 8)['paymentId'], isNot(request()['paymentId']));
+    },
+  );
 
   test('the payment ID is always a form the server accepts', () {
     final pattern = RegExp(r'^[A-Za-z0-9_.:-]{6,100}$');
     for (final installation in ['', 'x', '!!!---', 'ñ-ß-€', 'a' * 200]) {
-      expect(pattern.hasMatch(request(installation: installation)['paymentId'] as String), isTrue, reason: installation);
+      expect(
+        pattern.hasMatch(
+          request(installation: installation)['paymentId'] as String,
+        ),
+        isTrue,
+        reason: installation,
+      );
     }
   });
 
   test('the time an offline till took the money is kept, in UTC', () {
-    expect(request(paidAt: '2026-10-21 09:15:30')['paidAt'], '2026-10-21T09:15:30.000Z');
-    expect(request(paidAt: '2026-10-21T09:15:30Z')['paidAt'], '2026-10-21T09:15:30.000Z');
+    expect(
+      request(paidAt: '2026-10-21 09:15:30')['paidAt'],
+      '2026-10-21T09:15:30.000Z',
+    );
+    expect(
+      request(paidAt: '2026-10-21T09:15:30Z')['paidAt'],
+      '2026-10-21T09:15:30.000Z',
+    );
     expect(request(paidAt: 'garbage').containsKey('paidAt'), isFalse);
     expect(request(paidAt: '').containsKey('paidAt'), isFalse);
     expect(request().containsKey('paidAt'), isFalse);

@@ -1,5 +1,6 @@
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/utils/money.dart';
 
 /// A currency amount, as entered by the cashier - never negative.
 class MoneyLine {
@@ -20,11 +21,14 @@ class TenderCalculation {
     required this.totalTenderedInBase,
     required this.totalChangeInBase,
     required this.netPaidInBase,
+    this.decimalPlaces = 2,
   });
 
   final double totalDueInBase;
   final double totalTenderedInBase;
   final double totalChangeInBase;
+  final int decimalPlaces;
+  MoneyPrecision get _precision => MoneyPrecision(decimalPlaces);
 
   /// What the order should record as paid: tendered minus change given
   /// back - exactly what a single-amount payment already meant, just now
@@ -32,16 +36,19 @@ class TenderCalculation {
   final double netPaidInBase;
 
   /// Still owed after tender and change are netted out (0 if covered).
-  double get remainingDueInBase =>
-      (totalDueInBase - netPaidInBase) < 0.005
-          ? 0
-          : totalDueInBase - netPaidInBase;
+  double get remainingDueInBase => _precision.value(
+    (_precision.units(totalDueInBase) - _precision.units(netPaidInBase)).clamp(
+      0,
+      9007199254740991,
+    ),
+  );
 
   /// More was handed over than change given back and the total due -
   /// i.e. the till is short-changing the customer. Blocks checkout; the
   /// cashier must add more change or reduce a tender line instead.
   bool get changeOwedButNotGiven =>
-      totalTenderedInBase - totalDueInBase > totalChangeInBase + 0.005;
+      _precision.units(totalTenderedInBase) - _precision.units(totalDueInBase) >
+      _precision.units(totalChangeInBase);
 
   bool get isFullyPaid => remainingDueInBase <= 0 && !changeOwedButNotGiven;
 }
@@ -53,21 +60,36 @@ TenderCalculation calculateTender({
   required List<CurrencyEntity> currencies,
   required String baseCurrencyCode,
 }) {
-  double toBase(MoneyLine line) => convertAmount(
-    amount: line.amount,
-    fromCode: line.currencyCode,
-    toCode: baseCurrencyCode,
-    currencies: currencies,
+  final precision = MoneyPrecision(
+    currencyByCode(currencies, baseCurrencyCode)?.decimalPlaces ??
+        currencyPreset(baseCurrencyCode)?.decimalPlaces ??
+        2,
   );
+  double toBase(MoneyLine line) =>
+      line.amount == 0
+          ? 0
+          : convertAmountStrict(
+            amount: line.amount,
+            fromCode: line.currencyCode,
+            toCode: baseCurrencyCode,
+            currencies: currencies,
+          );
 
-  final tenderedInBase = tenders.fold<double>(0, (sum, l) => sum + toBase(l));
-  final changeInBase = change.fold<double>(0, (sum, l) => sum + toBase(l));
+  final tenderedInBase = precision.round(
+    tenders.fold<double>(0, (sum, l) => sum + toBase(l)),
+  );
+  final changeInBase = precision.round(
+    change.fold<double>(0, (sum, l) => sum + toBase(l)),
+  );
 
   return TenderCalculation(
     totalDueInBase: totalDueInBase,
     totalTenderedInBase: tenderedInBase,
     totalChangeInBase: changeInBase,
-    netPaidInBase: tenderedInBase - changeInBase,
+    netPaidInBase: precision.value(
+      precision.units(tenderedInBase) - precision.units(changeInBase),
+    ),
+    decimalPlaces: precision.places,
   );
 }
 
@@ -82,7 +104,7 @@ List<OrderTenderEntity> buildTenderRows({
   required List<CurrencyEntity> currencies,
   required String baseCurrencyCode,
 }) {
-  double toBase(MoneyLine line) => convertAmount(
+  double toBase(MoneyLine line) => convertAmountStrict(
     amount: line.amount,
     fromCode: line.currencyCode,
     toCode: baseCurrencyCode,

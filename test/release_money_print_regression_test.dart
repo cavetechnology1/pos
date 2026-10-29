@@ -321,7 +321,7 @@ void main() {
         (await AppDatabase.instance.db.rawQuery(
           'PRAGMA user_version',
         )).first.values.first,
-        25,
+        AppDatabase.schemaVersion,
       );
     },
   );

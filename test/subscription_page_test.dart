@@ -67,6 +67,7 @@ class _FakeAddonsApi implements AddonsApi {
     required String cycle,
     required String method,
     String? discountCodeId,
+    BillingQuote? quote,
   }) async => const AddonOrderResult(status: 'pending');
   @override
   Future<String> verify(String externalId) async => 'pending';
@@ -79,7 +80,11 @@ class _FakeAddonsApi implements AddonsApi {
 
 class _FakeCloud extends CloudSyncService {
   final activationCalls = <({String? code, String? request})>[];
-  DiscountCode offer = const DiscountCode(id: 'full', code: 'WELCOME', value: 100);
+  DiscountCode offer = const DiscountCode(
+    id: 'full',
+    code: 'WELCOME',
+    value: 100,
+  );
 
   @override
   Future<({bool found, DiscountCode? code, String? error})>
@@ -94,6 +99,7 @@ class _FakeCloud extends CloudSyncService {
     required String shopId,
     required String planId,
     String? discountCodeId,
+    BillingQuote? quote,
     String? requestId,
   }) async {
     activationCalls.add((code: discountCodeId, request: requestId));
@@ -453,11 +459,27 @@ void main() {
       findsOneWidget,
     );
   });
-  _inApp('an offer for another plan leaves regular-price checkout available', (tester) async {
+  _inApp('an offer for another plan leaves regular-price checkout available', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(900, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final cloud = _FakeCloud()..offer = const DiscountCode(id: 'scope', code: 'PLANONLY', value: 100, eligiblePlanIds: ['other-plan']);
-    await tester.pumpWidget(_host(email: 'rita@example.com', shopId: 'shop1', license: _license, cloud: cloud));
+    final cloud =
+        _FakeCloud()
+          ..offer = const DiscountCode(
+            id: 'scope',
+            code: 'PLANONLY',
+            value: 100,
+            eligiblePlanIds: ['other-plan'],
+          );
+    await tester.pumpWidget(
+      _host(
+        email: 'rita@example.com',
+        shopId: 'shop1',
+        license: _license,
+        cloud: cloud,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Renew or change plan'));
     await tester.pumpAndSettle();
@@ -468,7 +490,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This offer is for a different plan'), findsOneWidget);
     expect(find.text('Whish Pay'), findsOneWidget);
-    expect(find.text('Your discount covers the full price. No payment is required.'), findsNothing);
+    expect(
+      find.text('Your discount covers the full price. No payment is required.'),
+      findsNothing,
+    );
     expect(cloud.activationCalls, isEmpty);
     await tester.tap(find.text('Continue without code'));
     await tester.pumpAndSettle();

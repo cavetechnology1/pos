@@ -1,3 +1,5 @@
+import '../utils/money.dart';
+
 import '../constants/feature_catalog.dart' as catalog;
 
 /// Something a shop can switch on or scale up on top of its plan
@@ -32,7 +34,13 @@ class AddonOption {
   });
 
   final String id, name, kind, category, currency;
-  final String? nameAr, description, descriptionAr, imageUrl, allowanceKey, unitName, unitNameAr;
+  final String? nameAr,
+      description,
+      descriptionAr,
+      imageUrl,
+      allowanceKey,
+      unitName,
+      unitNameAr;
   final List<String> features, requires, availableForPlans;
   final int allowanceAmount, minUnits, maxUnits, order;
   final num price;
@@ -43,7 +51,8 @@ class AddonOption {
 
   /// From a document already decoded with decodeFirestoreFields.
   factory AddonOption.fromMap(String id, Map<String, dynamic> m) {
-    List<String> strings(dynamic v) => v is List ? v.whereType<String>().toList() : const [];
+    List<String> strings(dynamic v) =>
+        v is List ? v.whereType<String>().toList() : const [];
     num? number(dynamic v) => v is num ? v : null;
     final allowance = m['allowance'];
     return AddonOption(
@@ -59,7 +68,8 @@ class AddonOption {
       requires: strings(m['requires']),
       availableForPlans: strings(m['availableForPlans']),
       allowanceKey: allowance is Map ? allowance['key'] as String? : null,
-      allowanceAmount: allowance is Map ? (number(allowance['amount'])?.toInt() ?? 0) : 0,
+      allowanceAmount:
+          allowance is Map ? (number(allowance['amount'])?.toInt() ?? 0) : 0,
       minUnits: number(m['minUnits'])?.toInt() ?? 1,
       maxUnits: number(m['maxUnits'])?.toInt() ?? 1,
       unitName: m['unitName'] as String?,
@@ -74,13 +84,20 @@ class AddonOption {
     );
   }
 
-  String title(String lang) => lang.startsWith('ar') && (nameAr ?? '').isNotEmpty ? nameAr! : name;
+  String title(String lang) =>
+      lang.startsWith('ar') && (nameAr ?? '').isNotEmpty ? nameAr! : name;
 
   String detail(String lang) =>
-      (lang.startsWith('ar') && (descriptionAr ?? '').isNotEmpty ? descriptionAr : description) ?? '';
+      (lang.startsWith('ar') && (descriptionAr ?? '').isNotEmpty
+          ? descriptionAr
+          : description) ??
+      '';
 
   String unit(String lang, String fallback) {
-    final text = lang.startsWith('ar') && (unitNameAr ?? '').isNotEmpty ? unitNameAr : unitName;
+    final text =
+        lang.startsWith('ar') && (unitNameAr ?? '').isNotEmpty
+            ? unitNameAr
+            : unitName;
     return (text ?? '').isEmpty ? fallback : text!;
   }
 
@@ -93,7 +110,11 @@ class AddonOption {
 
 /// One add-on running for a shop.
 class RunningAddon {
-  const RunningAddon({required this.addonId, required this.units, this.endDate});
+  const RunningAddon({
+    required this.addonId,
+    required this.units,
+    this.endDate,
+  });
   final String addonId;
   final int units;
   final DateTime? endDate;
@@ -111,6 +132,7 @@ class EntitlementsCopy {
     this.validUntil,
     this.planFeatures = const [],
     this.addons = const [],
+    this.dirty = false,
   });
 
   final String? subscriptionId, planId;
@@ -118,30 +140,44 @@ class EntitlementsCopy {
   final DateTime? validUntil;
   final List<String> planFeatures;
   final List<RunningAddon> addons;
+  final bool dirty;
 
   factory EntitlementsCopy.fromMap(Map<String, dynamic> m) {
     final plan = m['plan'];
     return EntitlementsCopy(
       subscriptionId: m['subscriptionId'] as String?,
+      dirty: m['dirty'] == true,
       planId: m['planId'] as String?,
       planRevision: (m['planRevision'] as num?)?.toInt() ?? 0,
-      validUntil: m['validUntil'] is DateTime ? m['validUntil'] as DateTime : null,
-      planFeatures: plan is Map && plan['features'] is List ? (plan['features'] as List).whereType<String>().toList() : const [],
+      validUntil:
+          m['validUntil'] is DateTime ? m['validUntil'] as DateTime : null,
+      planFeatures:
+          plan is Map && plan['features'] is List
+              ? (plan['features'] as List).whereType<String>().toList()
+              : const [],
       addons: [
         for (final raw in (m['addons'] as List?) ?? const [])
           if (raw is Map && raw['addonId'] is String)
             RunningAddon(
               addonId: raw['addonId'] as String,
               units: (raw['units'] as num?)?.toInt() ?? 1,
-              endDate: raw['endDate'] is DateTime ? raw['endDate'] as DateTime : null,
+              endDate:
+                  raw['endDate'] is DateTime
+                      ? raw['endDate'] as DateTime
+                      : null,
             ),
       ],
     );
   }
 
-  bool isCurrentFor({required String subscriptionId, required String planId, required int planRevision, DateTime? now}) {
+  bool isCurrentFor({
+    required String subscriptionId,
+    required String planId,
+    required int planRevision,
+    DateTime? now,
+  }) {
     final until = validUntil;
-    if (until == null) return false;
+    if (until == null || dirty) return false;
     return this.subscriptionId == subscriptionId &&
         this.planId == planId &&
         this.planRevision == planRevision &&
@@ -151,7 +187,9 @@ class EntitlementsCopy {
 
 String allowanceName(String key, String lang) {
   final meta = catalog.planAllowanceMetadata[key];
-  return meta is Map ? (meta[lang.startsWith('ar') ? 'ar' : 'en'] as String? ?? key) : key;
+  return meta is Map
+      ? (meta[lang.startsWith('ar') ? 'ar' : 'en'] as String? ?? key)
+      : key;
 }
 
 /// An allowance amount in the unit people read (storage is bytes, shown in GiB).
@@ -165,15 +203,27 @@ num allowanceShown(String key, num amount) {
 // ── Pricing: the server prices every order; this shows the total first ──
 
 const int yearlyMonths = 10;
-num _round2(num n) => (n * 100).round() / 100;
+MoneyPrecision _addonPrecision(String code) => MoneyPrecision(
+  const ['LBP', 'SYP', 'JPY', 'KRW', 'VND', 'CLP'].contains(code)
+      ? 0
+      : const ['JOD', 'KWD', 'BHD', 'OMR', 'TND', 'IQD'].contains(code)
+      ? 3
+      : 2,
+);
+num _addonRound(num n, String currency) =>
+    _addonPrecision(currency).round(n.toDouble());
 
 num unitPriceOf(AddonOption a, String cycle) =>
-    cycle == 'yearly' ? (a.yearlyPrice ?? _round2(a.price * yearlyMonths)) : a.price;
+    cycle == 'yearly'
+        ? (a.yearlyPrice ?? _addonRound(a.price * yearlyMonths, a.currency))
+        : a.price;
 
 num? regularUnitPriceOf(AddonOption a, String cycle) {
   final regular = a.regularPrice;
   if (regular == null || regular <= a.price) return null;
-  return cycle == 'yearly' ? _round2(regular * yearlyMonths) : regular;
+  return cycle == 'yearly'
+      ? _addonRound(regular * yearlyMonths, a.currency)
+      : regular;
 }
 
 int? addonDiscountPercent(AddonOption a) {
@@ -183,18 +233,35 @@ int? addonDiscountPercent(AddonOption a) {
 }
 
 ({int min, int max}) unitRange(AddonOption a) =>
-    a.isFeature ? (min: 1, max: 1) : (min: a.minUnits < 1 ? 1 : a.minUnits, max: a.maxUnits < 1 ? 1 : a.maxUnits);
+    a.isFeature
+        ? (min: 1, max: 1)
+        : (
+          min: a.minUnits < 1 ? 1 : a.minUnits,
+          max: a.maxUnits < 1 ? 1 : a.maxUnits,
+        );
 
 class BasketLine {
   const BasketLine(this.addon, this.units, {this.renew = false});
   final AddonOption addon;
   final int units;
   final bool renew;
-  num total(String cycle) => _round2(unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units));
+  num total(String cycle) => _addonRound(
+    unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units),
+    addon.currency,
+  );
 }
 
-num basketTotal(Iterable<BasketLine> lines, String cycle) =>
-    _round2(lines.fold<num>(0, (sum, line) => sum + line.total(cycle)));
+num basketTotal(Iterable<BasketLine> lines, String cycle) {
+  final list = lines.toList();
+  if (list.isEmpty) return 0;
+  if (list.any((line) => line.addon.currency != list.first.addon.currency)) {
+    throw StateError('MIXED_CURRENCY');
+  }
+  return _addonRound(
+    list.fold<num>(0, (sum, line) => sum + line.total(cycle)),
+    list.first.addon.currency,
+  );
+}
 
 enum AddonBlockKind { unavailable, active, included, max, requires }
 
@@ -212,18 +279,26 @@ AddonBlock? addonBlocker(
   required Map<String, int> running,
   bool legacy = false,
 }) {
-  if (!a.isActive || a.retired) return const AddonBlock(AddonBlockKind.unavailable);
-  if (a.availableForPlans.isNotEmpty && (planId == null || !a.availableForPlans.contains(planId))) {
+  if (!a.isActive || a.retired) {
+    return const AddonBlock(AddonBlockKind.unavailable);
+  }
+  if (a.availableForPlans.isNotEmpty &&
+      (planId == null || !a.availableForPlans.contains(planId))) {
     return const AddonBlock(AddonBlockKind.unavailable);
   }
   // Older plans (entitlementVersion 1) only honour product and customer limits: other extra room would change nothing.
-  if (legacy && !a.isFeature && a.allowanceKey != 'products' && a.allowanceKey != 'customers') {
+  if (legacy &&
+      !a.isFeature &&
+      a.allowanceKey != 'products' &&
+      a.allowanceKey != 'customers') {
     return const AddonBlock(AddonBlockKind.unavailable);
   }
   final have = running[a.id] ?? 0;
   if (a.isFeature) {
     if (have > 0) return const AddonBlock(AddonBlockKind.active);
-    if (a.features.isNotEmpty && a.features.every(features.contains)) return const AddonBlock(AddonBlockKind.included);
+    if (a.features.isNotEmpty && a.features.every(features.contains)) {
+      return const AddonBlock(AddonBlockKind.included);
+    }
   } else if (have >= a.maxUnits) {
     return const AddonBlock(AddonBlockKind.max);
   }
@@ -239,13 +314,26 @@ AddonBlock? addonBlocker(
   final requires = RegExp(r'REQUIRES:([A-Z_]+)').firstMatch(text);
   if (requires != null) return (code: 'REQUIRES', feature: requires.group(1));
   const codes = [
-    'INVALID_ORDER', 'INVALID_CYCLE', 'DUPLICATE_ADDON', 'UNKNOWN_ADDON', 'ADDON_UNAVAILABLE', 'INVALID_UNITS',
-    'MAX_UNITS', 'ALREADY_ACTIVE', 'ALREADY_INCLUDED', 'NOTHING_TO_RENEW', 'MIXED_CURRENCY', 'PLAN_REQUIRED', 'PENDING_PAYMENT',
+    'INVALID_ORDER',
+    'INVALID_CYCLE',
+    'DUPLICATE_ADDON',
+    'UNKNOWN_ADDON',
+    'ADDON_UNAVAILABLE',
+    'INVALID_UNITS',
+    'MAX_UNITS',
+    'ALREADY_ACTIVE',
+    'ALREADY_INCLUDED',
+    'NOTHING_TO_RENEW',
+    'MIXED_CURRENCY',
+    'PLAN_REQUIRED',
+    'PENDING_PAYMENT',
   ];
   for (final code in codes) {
     if (text.contains(code)) return (code: code, feature: null);
   }
-  if (RegExp('discount code', caseSensitive: false).hasMatch(text)) return (code: 'DISCOUNT', feature: null);
+  if (RegExp('discount code', caseSensitive: false).hasMatch(text)) {
+    return (code: 'DISCOUNT', feature: null);
+  }
   return (code: null, feature: null);
 }
 
@@ -261,14 +349,22 @@ class IncludedAddonRef {
 /// An artwork address, only when it is an absolute https URL without login details.
 String? httpsArtwork(String? value) {
   final uri = Uri.tryParse((value ?? '').trim());
-  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty ? uri.toString() : null;
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? uri.toString()
+      : null;
 }
 
 /// A plan's `includedAddons` as saved ([{addonId, units}]); malformed entries are skipped.
 List<IncludedAddonRef> parseIncludedAddons(dynamic value) => [
   for (final raw in (value is List ? value : const []))
     if (raw is Map && raw['addonId'] is String)
-      IncludedAddonRef(raw['addonId'] as String, ((raw['units'] as num?)?.toInt() ?? 1).clamp(1, 1000)),
+      IncludedAddonRef(
+        raw['addonId'] as String,
+        ((raw['units'] as num?)?.toInt() ?? 1).clamp(1, 1000),
+      ),
 ];
 
 /// One line of "What's included".
@@ -276,34 +372,57 @@ class IncludedLine {
   const IncludedLine(this.addon, this.units);
   final AddonOption addon;
   final int units;
-  num worth(String cycle) => unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units);
+  num worth(String cycle) =>
+      unitPriceOf(addon, cycle) * (addon.isFeature ? 1 : units);
 }
 
 /// The add-ons a plan is made of, in the plan's order; ones no longer on sale are skipped.
-List<IncludedLine> includedLines(List<IncludedAddonRef> included, Map<String, AddonOption> catalog) => [
+List<IncludedLine> includedLines(
+  List<IncludedAddonRef> included,
+  Map<String, AddonOption> catalog,
+) => [
   for (final i in included)
     if (catalog[i.addonId] != null) IncludedLine(catalog[i.addonId]!, i.units),
 ];
 
 /// What the included add-ons cost separately for a billing cycle.
-num includedWorth(List<IncludedAddonRef> included, Map<String, AddonOption> catalog, String billingCycle) {
+num includedWorth(
+  List<IncludedAddonRef> included,
+  Map<String, AddonOption> catalog,
+  String billingCycle,
+) {
   final cycle = billingCycle == 'yearly' ? 'yearly' : 'monthly';
-  final total = includedLines(included, catalog).fold<num>(0, (sum, l) => sum + l.worth(cycle));
+  final total = includedLines(
+    included,
+    catalog,
+  ).fold<num>(0, (sum, l) => sum + l.worth(cycle));
   return (total * 100).round() / 100;
 }
 
 /// The few lines a plan shows: its curated lines in [lang], else [fallback]. A first
 /// line ending in a colon ("Everything in Menu, plus:") is the caption, not a bullet.
-({String? caption, List<String> items}) planBulletLines(List<String> en, List<String> ar, String lang, {int max = 4, List<String> fallback = const []}) {
+({String? caption, List<String> items}) planBulletLines(
+  List<String> en,
+  List<String> ar,
+  String lang, {
+  int max = 4,
+  List<String> fallback = const [],
+}) {
   final curated = lang.startsWith('ar') && ar.isNotEmpty ? ar : en;
   final list = curated.isNotEmpty ? curated : fallback;
   final hasCaption = list.isNotEmpty && RegExp(r'[:：]$').hasMatch(list.first);
-  return (caption: hasCaption ? list.first : null, items: (hasCaption ? list.skip(1) : list).take(max).toList());
+  return (
+    caption: hasCaption ? list.first : null,
+    items: (hasCaption ? list.skip(1) : list).take(max).toList(),
+  );
 }
 
 /// A plan's room and limits as label and value, from the allowance labels
 /// ("Cloud products: 1,000"), without what the plan does not include.
-List<({String label, String value})> limitRowsOf(List<String> labels, {num? storageBytes}) {
+List<({String label, String value})> limitRowsOf(
+  List<String> labels, {
+  num? storageBytes,
+}) {
   final local = catalog.planAllowanceMetadata['employees'];
   final rows = <({String label, String value})>[];
   for (final line in labels) {
@@ -312,15 +431,26 @@ List<({String label, String value})> limitRowsOf(List<String> labels, {num? stor
     final label = line.substring(0, at);
     final value = line.substring(at + 2);
     if (value == 'Not included' || value == 'غير مشمول') continue;
-    if (local is Map && (label == local['en'] || label == local['ar'])) continue;
+    if (local is Map && (label == local['en'] || label == local['ar'])) {
+      continue;
+    }
     if (label.contains('(GiB)')) {
       // 300 MB or 5 GB, not "0.29 GiB".
       // The exact byte count when the plan sets one (the label rounds to two decimals).
-      final gib = storageBytes != null ? storageBytes / 1073741824 : double.tryParse(value.replaceAll(',', ''));
+      final gib =
+          storageBytes != null
+              ? storageBytes / 1073741824
+              : double.tryParse(value.replaceAll(',', ''));
       if (gib != null) {
         final mb = gib * 1024;
-        final shown = mb < 1024 ? '${mb.round()} MB' : '${gib == gib.roundToDouble() ? gib.toInt() : gib} GB';
-        rows.add((label: label.replaceAll(RegExp(r'\s*\(GiB\)'), ''), value: shown));
+        final shown =
+            mb < 1024
+                ? '${mb.round()} MB'
+                : '${gib == gib.roundToDouble() ? gib.toInt() : gib} GB';
+        rows.add((
+          label: label.replaceAll(RegExp(r'\s*\(GiB\)'), ''),
+          value: shown,
+        ));
         continue;
       }
     }
@@ -329,14 +459,32 @@ List<({String label, String value})> limitRowsOf(List<String> labels, {num? stor
   return rows;
 }
 
-const _categoryOrder = ['selling', 'orders', 'restaurant', 'team', 'capacity', 'branding', 'insights', 'ai', 'other'];
+const _categoryOrder = [
+  'selling',
+  'orders',
+  'restaurant',
+  'team',
+  'capacity',
+  'branding',
+  'insights',
+  'ai',
+  'other',
+];
 
 /// The included add-ons grouped by category in a fixed order; unknown categories go under "other".
-List<({String category, List<IncludedLine> lines})> groupIncluded(List<IncludedLine> lines) {
+List<({String category, List<IncludedLine> lines})> groupIncluded(
+  List<IncludedLine> lines,
+) {
   final groups = <String, List<IncludedLine>>{};
   for (final line in lines) {
-    final key = _categoryOrder.contains(line.addon.category) ? line.addon.category : 'other';
+    final key =
+        _categoryOrder.contains(line.addon.category)
+            ? line.addon.category
+            : 'other';
     groups.putIfAbsent(key, () => []).add(line);
   }
-  return [for (final c in _categoryOrder) if (groups.containsKey(c)) (category: c, lines: groups[c]!)];
+  return [
+    for (final c in _categoryOrder)
+      if (groups.containsKey(c)) (category: c, lines: groups[c]!),
+  ];
 }

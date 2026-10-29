@@ -4,6 +4,9 @@ import 'package:cave_pos/core/services/product_service.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/utils/money.dart';
+import 'dart:convert';
+import 'package:cave_pos/core/utils/firestore_value.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
 
 class OrderService {
   final _db = AppDatabase.instance;
@@ -103,10 +106,28 @@ class OrderService {
     final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
     final status = dueUnits > 0 ? 'due' : 'completed';
     final receiptNumber = _receiptNumber();
+    final branch = await ThisBranch.load();
+    if (await StockPerBranch.enabled() && branch == null) {
+      throw StateError('BRANCH_RECONCILIATION_REQUIRED');
+    }
 
     final orderId = await _db.db.transaction<int>((txn) async {
+      for (final item in items) {
+        final missing = await txn.query(
+          'app_settings',
+          where: 'key=?',
+          whereArgs: ['cloud_product_missing_${item.product.id}'],
+        );
+        if (missing.isNotEmpty) {
+          throw StateError('PRODUCT_RECONCILIATION_REQUIRED');
+        }
+      }
       final id = await txn.insert('orders', {
         'cloud_id': 'pos_${_uuid.v4()}',
+        'branch_id': branch?.id,
+        'branch_name': branch?.localizedName(arabic: false),
+        'branch_address': branch?.address,
+        'branch_phone': branch?.phone,
         'stock_applied': trackStock ? 1 : 0,
         'receipt_number': receiptNumber,
         'customer_id': customerId,
@@ -216,6 +237,45 @@ class OrderService {
   }
 
   Future<List<OrderItemEntity>> getItems(int orderId) async {
+    final orders = await _db.db.query(
+      'orders',
+      where: 'id=?',
+      whereArgs: [orderId],
+    );
+    if (orders.firstOrNull?['source'] == 'web') {
+      final states = await _db.db.query(
+        'cloud_order_state',
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      final receipt = states.firstOrNull?['receipt_json'] as String?;
+      if (receipt != null) {
+        final fields = decodeFirestoreFields(
+          Map<String, dynamic>.from(jsonDecode(receipt) as Map),
+        );
+        final lines = fields['items'] as List? ?? [];
+        return [
+          for (var index = 0; index < lines.length; index++)
+            OrderItemEntity(
+              id: -(index + 1),
+              orderId: orderId,
+              productId: 0,
+              productName:
+                  (lines[index] as Map)['productName'] as String? ?? '',
+              qty: ((lines[index] as Map)['quantity'] as num?)?.toDouble() ?? 0,
+              unitPrice:
+                  ((lines[index] as Map)['unitPrice'] as num?)?.toDouble() ?? 0,
+              discount:
+                  ((lines[index] as Map)['discount'] as num?)?.toDouble() ?? 0,
+              lineTotal:
+                  ((lines[index] as Map)['total'] as num?)?.toDouble() ?? 0,
+              unitCost:
+                  ((lines[index] as Map)['cost'] as num?)?.toDouble() ?? 0,
+              note: (lines[index] as Map)['note'] as String?,
+            ),
+        ];
+      }
+    }
     final rows = await _db.db.query(
       'order_items',
       where: 'order_id = ?',
@@ -297,11 +357,36 @@ class OrderService {
       final paidUnits = precision.units(
         (order['paid_amount'] as num).toDouble(),
       );
+      final currentShop =
+          (await txn.query(
+            'shop_profile',
+            columns: ['base_currency'],
+            where: 'id=1',
+          )).firstOrNull;
+      if (currentShop?['base_currency'] != null &&
+          currentShop!['base_currency'] != currency) {
+        throw StateError('CURRENCY_RECONCILIATION_REQUIRED');
+      }
       final totalUnits = precision.units(
         (order['total_amount'] as num).toDouble(),
       );
       final remaining = totalUnits - paidUnits;
-      if (['refunded', 'cancelled', 'voided'].contains(order['status']) ||
+      final conflicts = await txn.query(
+        'cloud_order_state',
+        columns: ['cloud_id'],
+        where: 'order_id=? AND conflict IS NOT NULL',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (conflicts.isNotEmpty ||
+          ['cancelled', 'canceled'].contains(order['fulfillment_status']) ||
+          [
+            'refunded',
+            'cancelled',
+            'canceled',
+            'voided',
+            'void',
+          ].contains(order['status']) ||
           remaining <= 0 ||
           amountUnits > remaining) {
         throw StateError(
@@ -314,6 +399,7 @@ class OrderService {
         'method': method,
         'user_id': userId,
         'operation_id': operationId,
+        'cloud_payment_id': 'pospay_${_uuid.v4()}',
       });
       await txn.update(
         'orders',
@@ -333,7 +419,8 @@ class OrderService {
   Future<List<OrderEntity>> listDueOrders() async {
     final rows = await _db.db.query(
       'orders',
-      where: 'due_amount > 0',
+      where:
+          "due_amount > 0 AND status NOT IN ('refunded', 'cancelled', 'canceled', 'voided', 'void') AND COALESCE(fulfillment_status,'') NOT IN ('cancelled','canceled') AND id NOT IN (SELECT order_id FROM cloud_order_state WHERE conflict IS NOT NULL AND order_id IS NOT NULL)",
       orderBy: 'created_at ASC',
     );
     return rows.map(OrderEntity.fromMap).toList();

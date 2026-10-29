@@ -26,6 +26,9 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
   int _soon = 30;
   List<ExpiryProduct>? _products;
   bool _offline = false;
+  bool _receiving = false;
+  List<PendingExpiryBatch> _pending = const [];
+  bool _pendingNeedsReview = false;
 
   @override
   void initState() {
@@ -38,14 +41,52 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
     final products = await ref
         .read(cloudSyncServiceProvider)
         .fetchExpiryProducts(arabic: arabic);
+    var pending = _pending;
+    var needsReview = false;
+    try {
+      pending = await ref.read(cloudSyncServiceProvider).pendingExpiryBatches();
+    } catch (_) {
+      needsReview = true;
+    }
     if (!mounted) return;
     setState(() {
+      _pending = pending;
+      _pendingNeedsReview = needsReview;
       _offline = products == null;
       _products = products ?? _products;
     });
   }
 
   Future<void> _receive() async {
+    if (_receiving) return;
+    setState(() => _receiving = true);
+    try {
+      await _receiveDialog();
+    } finally {
+      if (mounted) setState(() => _receiving = false);
+    }
+  }
+
+  Future<void> _retry(String operationId) async {
+    if (_receiving) return;
+    setState(() => _receiving = true);
+    try {
+      final saved = await ref
+          .read(cloudSyncServiceProvider)
+          .retryExpiryBatch(operationId);
+      if (mounted && !saved) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('expiryPendingReview'),
+        );
+      }
+      await _load();
+    } finally {
+      if (mounted) setState(() => _receiving = false);
+    }
+  }
+
+  Future<void> _receiveDialog() async {
     final t = AppLocalizations.of(context);
     final products = _products ?? const [];
     String? productId;
@@ -142,8 +183,11 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
                 ),
           ),
     );
-    if (ok != true || !mounted) return;
     final q = double.tryParse(qty.text.trim()) ?? 0;
+    final lotValue = lot.text.trim();
+    lot.dispose();
+    qty.dispose();
+    if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (productId == null || q <= 0 || date == null) {
       CaveToast.showOn(messenger, t.tr('expiryInvalid'));
@@ -153,12 +197,12 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
         .read(cloudSyncServiceProvider)
         .receiveBatch(
           productId: productId!,
-          lot: lot.text.trim(),
+          lot: lotValue,
           qty: q,
           expiresAt: isoDayOf(date!),
         );
     if (!saved) {
-      CaveToast.showOn(messenger, t.tr('expirySaveFailed'));
+      CaveToast.showOn(messenger, t.tr('expiryPendingReview'));
     }
     await _load();
   }
@@ -204,6 +248,27 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
         children: [
           Text(t.tr('expirySubtitle'), style: theme.textTheme.bodyMedium),
+          if (_pendingNeedsReview)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(t.tr('expiryPendingReview')),
+              ),
+            ),
+          for (final attempt in _pending)
+            Card(
+              child: ListTile(
+                title: Text(
+                  '${attempt.lot} · ${attempt.quantity} · ${attempt.expiresAt}',
+                ),
+                subtitle: Text(t.tr('expiryPendingReview')),
+                trailing: TextButton(
+                  onPressed:
+                      _receiving ? null : () => _retry(attempt.operationId),
+                  child: Text(t.tr('expiryRetrySaved')),
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -327,7 +392,13 @@ class _ExpiryScreenState extends ConsumerState<ExpiryScreen> {
               FilledButton.icon(
                 icon: const Icon(Icons.add),
                 label: Text(t.tr('expiryReceive')),
-                onPressed: _products == null ? null : _receive,
+                onPressed:
+                    _products == null ||
+                            _receiving ||
+                            _pendingNeedsReview ||
+                            _pending.isNotEmpty
+                        ? null
+                        : _receive,
               ),
             ],
           ),

@@ -627,10 +627,20 @@ class OrderEntity {
     this.origin,
     this.customerPhone,
     this.reviewToken,
+    this.localReceiptKey,
+    this.branchId,
+    this.branchName,
+    this.branchAddress,
+    this.branchPhone,
   });
 
   final int id;
   final String receiptNumber;
+
+  /// Internal uniqueness key for an imported invoice whose display label may
+  /// also be used by another till. Existing local receipt labels never change.
+  final String? localReceiptKey;
+  final String? branchId, branchName, branchAddress, branchPhone;
   final int? customerId;
   final String? customerName;
   final int userId;
@@ -683,7 +693,16 @@ class OrderEntity {
 
   factory OrderEntity.fromMap(Map<String, Object?> map) => OrderEntity(
     id: map['id'] as int,
-    receiptNumber: map['receipt_number'] as String,
+    receiptNumber:
+        (map['remote_receipt_number'] ?? map['receipt_number']) as String,
+    localReceiptKey:
+        map['remote_receipt_number'] == null
+            ? null
+            : map['receipt_number'] as String,
+    branchId: map['branch_id'] as String?,
+    branchName: map['branch_name'] as String?,
+    branchAddress: map['branch_address'] as String?,
+    branchPhone: map['branch_phone'] as String?,
     customerId: map['customer_id'] as int?,
     customerName: map['customer_name'] as String?,
     userId: map['user_id'] as int,
@@ -719,7 +738,12 @@ class OrderEntity {
 
   Map<String, Object?> toMap() => {
     'id': id,
-    'receipt_number': receiptNumber,
+    'receipt_number': localReceiptKey ?? receiptNumber,
+    'remote_receipt_number': localReceiptKey == null ? null : receiptNumber,
+    'branch_id': branchId,
+    'branch_name': branchName,
+    'branch_address': branchAddress,
+    'branch_phone': branchPhone,
     'customer_id': customerId,
     'customer_name': customerName,
     'user_id': userId,

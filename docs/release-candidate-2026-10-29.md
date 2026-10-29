@@ -1,6 +1,6 @@
 # POS release candidate — 29 October 2026
 
-Source version `1.2.1+4`, schema 25. Review branch only. Do not deploy Hosting, enable the central client, or publish
+Source version `1.2.1+5`, schema 26. Review branch only. Do not deploy Hosting, enable the central client, or publish
 an installer until the approval and device acceptance below are complete.
 
 The till now persists canonical shop-base amounts with a currency-precision
@@ -13,23 +13,71 @@ quotes use exact decimal multiplication at the base currency's precision after
 the rounded invoice discount; JOD 1.005 at 10% therefore records 0.101.
 Amounts settle in integer minor units; true zero due no longer depends on a
 floating-point comparison. POS and Shops exchange `currencyDecimalPlaces` on
-new orders, and subsequent due payments use the order's snapshot. If the linked
+new orders, and subsequent due payments use the order's snapshot. New local collection is blocked
+when the known shop base differs; money already collected remains queued for
+owner reconciliation, with no conversion or historical relabeling. If the linked
 shop's authoritative precision has changed, first sync is rejected for
 reconciliation; the saved receipt remains local with a clear EN/AR review
 message instead of silently repricing history.
 
-Connected release also requires acceptance of reconciliation between multiple
-tills and of remote settlements/closed orders in the local due list. Those
-existing pull/reconciliation paths are outside this focused money correction;
-do not advertise connected multi-till debt reconciliation as accepted.
-
-Schema 25 adds only nullable `orders.currency_decimal_places` and
-`due_payments.operation_id`, with a unique non-null operation index. Historical
-amounts/currency labels are deliberately unchanged: older ambiguous mixed-
-currency receipts need an owner reconciliation decision, never an automatic
-financial rewrite. Back up before upgrade; an older binary must not open a
-schema-25 working database. Roll back using the prior binary and an appropriate
+Schema 26 adds reconciliation snapshots, nullable receipt/branch metadata,
+stable payment IDs, stock-count baselines and stock-count intent history.
+Existing receipt amounts, item rows, tenders, staff and cloud IDs are retained.
+The original precision/operation-ID migration remains additive. Historical
+ambiguous currency labels need an owner reconciliation decision, never an
+automatic financial rewrite. Back up before upgrade; an older binary must not
+open a schema-26 working database. Recover with the prior binary and a suitable
 pre-upgrade backup in a separate profile, retaining any newer unsynced work.
+
+Orders import from other tills by their exact cloud ID. Two tills may display
+the same invoice label while local uniqueness keys stay distinct. Imported
+receipt lines use their first immutable snapshot even if a catalogue product
+has since disappeared; no fake product or stock rows are created. Remote payment
+history is stored separately and only the local pending operations missing from
+that history are overlaid. Lost responses/restarts reuse stable IDs. Closed,
+contradictory, deleted or overpaid order states stay available for review while
+collection is blocked. Tombstones retain local receipts and pending money.
+
+Catalogue acknowledgement checks the uploaded snapshot. An edit made during a
+request remains pending; an interrupted create recovers its stable mapping and
+requires the update path before acknowledging newer data. Every named sale,
+including fully paid sales, needs its customer's own cloud mapping first.
+Currency imports normalize common-USD catalogue/custom rates to the shop base;
+explicit shop-relative rates take priority. Missing/invalid rates fail without
+partly changing the local currency basis or historical money.
+
+Absolute stock counts have their own immutable operation ID, original observed
+quantity, actor, shop and optional branch. Existing-product metadata uploads
+never write stock. Counts use the paired canonical global/branch RPCs; sales
+and purchases use their own canonical operations. Unknown baselines, changed
+counts/actors or an unresolved local sale quarantine the count instead of
+calculating an absolute value from uncertain stock. Pending received purchases
+also quarantine an absolute count. Operators must sync and resolve pending sales
+and supplier receipts before taking a fresh physical count. Historical count
+conflicts require owner review; an automatic dependency/watermark workflow is
+outside this release. An observed untracked global quantity remains an explicit
+null precondition rather than guessed zero.
+
+New sales and new-product initial stock retain their creation branch, independent
+of the branch selected later. Branch mode requires a saved selection. Older
+unbound branch receipts/products remain pending for reconciliation. Offline
+local POS without branch mode remains available. After successful order and supplier-receipt replay,
+a final catalogue pull refreshes acknowledged canonical stock. A known-cloud SKU
+update requires the remote record to exist; a deleted SKU cannot be recreated by
+stale metadata. Complete catalogue reads quarantine missing products from scans
+and checkout while retaining their history and pending edits.
+
+New supplier receipts snapshot their original currency, precision, shop, actor,
+inventory mode and branch. Received purchases use the paired
+`idempotent-purchase-receipts-v1` capability and canonical `receivePurchase`
+transaction, with the same receipt ID/body after a lost response or restart.
+Exact receipt contents must match before local acknowledgement; no direct stock
+transforms or receipt-conflict acknowledgement remain. Old purchases missing
+currency/precision or branch ownership require review before receiving, and
+mixed-currency purchasing requires an explicit future FX contract. Expiry batches
+use the separate canonical `receiveStockBatch` API and persist their original
+operation/body; the expiry screen exposes saved receipts for retry or review.
+No stock is incremented again merely because a receipt response is retried.
 
 Local due collection rejects invalid/nonfinite amounts, overpayment and stale
 settled/closed orders atomically. Reusing one operation ID returns its original
@@ -51,6 +99,23 @@ balance is no longer pulled into the local credit-limit field. Actual local due
 amounts remain derived from order/payment rows. Existing ambiguous values are
 not automatically rewritten; review previously synced credit limits separately.
 
+Billing creation retries persist their request ID and original body before the
+network request. An unresolved outcome blocks a changed purchase; confirmed paid
+or cancelled receipts release the attempt. Cash approval requests use the canonical server RPC with a stable request ID
+and immutable expected actor/amount/currency. No direct payment creation is used. Dirty entitlement
+projections are never accepted as current. A projection refresh failure retains
+the original request rather than creating another purchase.
+
+New legacy sign-ins and token refreshes stage a complete token pair under a fresh
+OS-vault key, verify readback, then atomically activate its nonsecret pointer and
+metadata. Vault failure cannot write new plaintext tokens or activate a mixed
+pair. Logout disables app credential reads before best-effort vault cleanup;
+failed deletion cannot resurrect a session. Replaced/staged app keys are tracked
+for cleanup, and late authentication responses cannot replace a newer owner.
+Existing legacy credential rows remain unchanged by migration attempts;
+a successful vault session retires ordinary plaintext fallback. Explicit
+sign-out still clears its session. Backups continue to exclude legacy tokens.
+
 ## Central Accounts contract and activation gate
 
 The compile-time `CAVE_ACCOUNTS_ENABLED` default remains **false**. No registry,
@@ -71,11 +136,34 @@ The paired Shops review branch implements the product gateway contract:
 Before compiling a central-enabled distribution, approve a staging/pilot client
 registration for `cave-pos-desktop` targeting Firebase **cave-shops**, its bounded
 loopback callback `/cave/callback`, appropriate product admission policy and the
-gateway's allowed native-client configuration. The current live registry/client
+gateway's allowed native-client configuration. For an existing linked profile, migration validates the old product UID through
+Firebase lookup (optionally using an existing refresh token only in memory),
+requires exact equality with the candidate's validated UID, checks the product
+lease and the same linked shop's owner/admin membership, then commits the
+binding atomically. Email is never ownership proof. Offline, missing/revoked
+proof, a changed shop/UID, denied lease or vault failure preserves local work
+and requires recovery review. Cancellation is fenced across the binding commit.
+
+The current live registry/client
 state was not changed. Deploy and verify the paired server/rules contract first.
 Test wrong project/UID, denied/expired/revoked lease, account/shop switching with
 pending work, browser return/cancel/retry and OS-vault restart behavior on signed
 macOS and Windows builds. No live-account acceptance was performed here.
+
+## Paired connected-service rollout
+
+Before connected acceptance, stage the matching Shops functions and rules bundle
+with `createCapacityOrder` canonical bookkeeping, `recordOrderPayment` stable-ID
+conflict handling, `setProductStockCount`, `setBranchStockCount`,
+`receivePurchase`, `receiveStockBatch`, and idempotent cash/Whish/add-on/free
+billing. `getShopCapacity` must advertise `idempotent-billing-v1` and
+`idempotent-purchase-receipts-v1` before these maintained purchase paths run.
+Older backends fail before creating a new purchase. Coordinate installed writer
+upgrades before stricter rules activate; this review branch changes neither the
+live backend nor installed clients. Reconcile old queued purchases with missing
+currency/branch snapshots, stock counts overlapping pending movements, and
+historical dues after a base-currency change before connected use. Retain the
+original receipt and operation identity during recovery.
 
 ## Distribution and owner acceptance
 
@@ -121,19 +209,22 @@ versioned installer names and retain the previous download and recovery path.
 
 ## Local verification
 
-- Four initial audit regressions failed against the unchanged baseline before
-  implementation, then passed with the fixes.
 - Final `flutter analyze --no-pub`: no issues.
-- Final `flutter test --no-pub --reporter expanded`: 945 passed, one existing
-  sibling-help-article fixture skip. The backup-history test now waits for
-  actual local loading instead of a fixed delay; the navigation test isolates
-  unrelated background notification I/O.
-- Follow-up regressions first reproduced lost raw line discounts (plain and
-  converted weighted items) and JOD percentage precision loss. These now pass,
-  alongside decimal ties 10.075/2.135 and an invoice-discount service quote.
+- Final `flutter test --no-pub --reporter expanded`: **1,038 passed**, one existing
+  help-article fixture skip requiring the historical sibling repository path.
+  The suite includes EN/AR desktop screens, disposable two-till databases,
+  reconciliation, backups, vault/auth races, exact money, billing and stock
+  receipt retries. No `test_live` tests were run.
+- Focused billing: 71 passed; expiry: 13 passed. Initial external reproductions
+  caught two-till/catalogue issues, prelink stock loss, weak billing receipt
+  acknowledgement and JOD precision loss. The final regressions pass. The first
+  broad run also caught expiry network-loss classification; the corrected source
+  passed the complete rerun above.
 - `RUBYOPT=-rlogger COCOAPODS_DISABLE_STATS=true flutter build macos --release
-  --no-pub`: compiled a universal x86_64/arm64 `1.2.1+4` app. CocoaPods refreshed
-  local native-spec checksums; Dart dependency versions remain locked.
-- The read-only distribution gate rejected the ad hoc app as intended. No
-  Developer ID/notarized or Windows artifact, real OS-vault restart, printer,
-  scanner, display-device or real-account acceptance is claimed.
+  --no-pub`: built a 74.4 MB universal x86_64/arm64 app, version `1.2.1`, build `5`,
+  identifier `technology.cave.pos`. Dart dependencies and native lockfiles remain
+  unchanged by this pass.
+- `codesign -dv --verbose=2` reports **ad hoc**, with no TeamIdentifier. This is
+  compilation evidence, not distribution signing/notarization. No Windows build,
+  actual OS-vault restart, real-account, printer, scanner, cash drawer or customer
+  display acceptance is claimed. Those gates remain above.

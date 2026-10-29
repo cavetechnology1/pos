@@ -19,6 +19,48 @@ final _currencies = [
 ];
 
 void main() {
+  test(
+    'JOD tender compares exact minor units without a half-cent tolerance',
+    () {
+      const currencies = [
+        CurrencyEntity(
+          code: 'JOD',
+          name: 'Dinar',
+          symbol: 'JOD',
+          rateToBase: 1,
+          decimalPlaces: 3,
+        ),
+      ];
+      final short = calculateTender(
+        totalDueInBase: 1.004,
+        tenders: const [MoneyLine(currencyCode: 'JOD', amount: 1)],
+        change: const [],
+        currencies: currencies,
+        baseCurrencyCode: 'JOD',
+      );
+      expect(short.remainingDueInBase, 0.004);
+      expect(short.isFullyPaid, false);
+      final extra = calculateTender(
+        totalDueInBase: 1,
+        tenders: const [MoneyLine(currencyCode: 'JOD', amount: 1.001)],
+        change: const [],
+        currencies: currencies,
+        baseCurrencyCode: 'JOD',
+      );
+      expect(extra.changeOwedButNotGiven, true);
+      expect(extra.isFullyPaid, false);
+      expect(
+        () => calculateTender(
+          totalDueInBase: 1,
+          tenders: const [MoneyLine(currencyCode: 'EUR', amount: 1)],
+          change: const [],
+          currencies: currencies,
+          baseCurrencyCode: 'JOD',
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
   group('calculateTender', () {
     test('pay 10 USD, total is 7 USD, change given as 270,000 LBP', () {
       // 1 USD = 90,000 LBP; $3 change = 270,000 LBP.
@@ -76,20 +118,23 @@ void main() {
       expect(result.isFullyPaid, isFalse);
     });
 
-    test('change given exceeds what is owed back - blocked as short-changing', () {
-      // Tendered $10 against a $7 total ($3 owed back), but 5 LBP-worth
-      // handed back as "change" - that is short-changing the till itself,
-      // not the customer, and must not silently net out.
-      final result = calculateTender(
-        totalDueInBase: 7,
-        tenders: const [MoneyLine(currencyCode: 'USD', amount: 10)],
-        change: const [MoneyLine(currencyCode: 'USD', amount: 5)],
-        currencies: _currencies,
-        baseCurrencyCode: 'USD',
-      );
-      expect(result.netPaidInBase, 5);
-      expect(result.changeOwedButNotGiven, isFalse); // 10-7=3 <= 5 given
-    });
+    test(
+      'change given exceeds what is owed back - blocked as short-changing',
+      () {
+        // Tendered $10 against a $7 total ($3 owed back), but 5 LBP-worth
+        // handed back as "change" - that is short-changing the till itself,
+        // not the customer, and must not silently net out.
+        final result = calculateTender(
+          totalDueInBase: 7,
+          tenders: const [MoneyLine(currencyCode: 'USD', amount: 10)],
+          change: const [MoneyLine(currencyCode: 'USD', amount: 5)],
+          currencies: _currencies,
+          baseCurrencyCode: 'USD',
+        );
+        expect(result.netPaidInBase, 5);
+        expect(result.changeOwedButNotGiven, isFalse); // 10-7=3 <= 5 given
+      },
+    );
 
     test('rounding noise under half a cent counts as fully paid', () {
       final result = calculateTender(
@@ -102,17 +147,20 @@ void main() {
       expect(result.isFullyPaid, isTrue);
     });
 
-    test('no tender at all (a due/credit sale) is simply unpaid, not an error', () {
-      final result = calculateTender(
-        totalDueInBase: 20,
-        tenders: const [],
-        change: const [],
-        currencies: _currencies,
-        baseCurrencyCode: 'USD',
-      );
-      expect(result.netPaidInBase, 0);
-      expect(result.remainingDueInBase, 20);
-    });
+    test(
+      'no tender at all (a due/credit sale) is simply unpaid, not an error',
+      () {
+        final result = calculateTender(
+          totalDueInBase: 20,
+          tenders: const [],
+          change: const [],
+          currencies: _currencies,
+          baseCurrencyCode: 'USD',
+        );
+        expect(result.netPaidInBase, 0);
+        expect(result.remainingDueInBase, 20);
+      },
+    );
   });
 
   group('buildTenderRows', () {
@@ -152,10 +200,9 @@ void main() {
   group('isMixedCurrencyTender', () {
     test('single currency throughout is not mixed', () {
       expect(
-        isMixedCurrencyTender(
-          const [MoneyLine(currencyCode: 'USD', amount: 10)],
-          const [],
-        ),
+        isMixedCurrencyTender(const [
+          MoneyLine(currencyCode: 'USD', amount: 10),
+        ], const []),
         isFalse,
       );
     });
@@ -172,13 +219,10 @@ void main() {
 
     test('two tender currencies together also counts as mixed', () {
       expect(
-        isMixedCurrencyTender(
-          const [
-            MoneyLine(currencyCode: 'USD', amount: 5),
-            MoneyLine(currencyCode: 'LBP', amount: 450000),
-          ],
-          const [],
-        ),
+        isMixedCurrencyTender(const [
+          MoneyLine(currencyCode: 'USD', amount: 5),
+          MoneyLine(currencyCode: 'LBP', amount: 450000),
+        ], const []),
         isTrue,
       );
     });

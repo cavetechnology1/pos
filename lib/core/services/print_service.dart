@@ -131,6 +131,15 @@ class StatementTexts {
 /// Generates and prints thermal-style receipts via the OS print dialog,
 /// network ESC/POS, or PDF export.
 class PrintService {
+  ShopBranch? _receiptBranch(OrderEntity sale) =>
+      sale.branchId == null
+          ? null
+          : ShopBranch(
+            id: sale.branchId!,
+            nameEn: sale.branchName ?? '',
+            address: sale.branchAddress ?? '',
+            phone: sale.branchPhone ?? '',
+          );
   bool lastUsedFallback = false;
   String? lastFallbackPdfPath;
   String? lastFallbackImagePath;
@@ -384,7 +393,7 @@ class PrintService {
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
       currencies: await _loadCurrencies(),
-      branch: await ThisBranch.load(),
+      branch: _receiptBranch(sale),
     );
     final pdfBytes = await doc.save();
 
@@ -454,7 +463,7 @@ class PrintService {
       texts: receiptTexts ?? const ReceiptTexts(),
       brandingLogo: logo,
       currencies: await _loadCurrencies(),
-      branch: await ThisBranch.load(),
+      branch: _receiptBranch(sale),
     );
     return doc.save();
   }
@@ -664,7 +673,8 @@ class PrintService {
           currencyByCode(currencies, code),
           code: code,
           withSymbol: symbol,
-          decimalPlaces: code == sale.currencyCode ? sale.currencyDecimalPlaces : null,
+          decimalPlaces:
+              code == sale.currencyCode ? sale.currencyDecimalPlaces : null,
         );
     pw.Widget line(String label, String value, {bool bold = false}) =>
         _keyValueLine(
