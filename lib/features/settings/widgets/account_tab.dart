@@ -134,7 +134,9 @@ class _AccountTabState extends ConsumerState<AccountTab>
   Future<void> _openAccount() async {
     try {
       final opened = await launchUrl(
-        Uri.https('shops.cave.technology', '/account'),
+        CloudSyncService.useCentralAccounts
+            ? Uri.https('accounts.cave.technology', '/account')
+            : Uri.https('shops.cave.technology', '/account'),
         mode: LaunchMode.externalApplication,
       );
       if (!opened) throw StateError('browser');
@@ -152,21 +154,20 @@ class _AccountTabState extends ConsumerState<AccountTab>
     final t = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder:
-          (ctx) => AlertDialog(
-            title: Text(t.tr('accountSignOut')),
-            content: Text(t.tr('caveSignOutBody')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(t.tr('confirm')),
-              ),
-            ],
+      builder: (ctx) => AlertDialog(
+        title: Text(t.tr('accountSignOut')),
+        content: Text(t.tr('caveSignOutBody')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t.tr('cancel')),
           ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t.tr('confirm')),
+          ),
+        ],
+      ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _signingOut = true);
@@ -330,6 +331,10 @@ class _AccountTabState extends ConsumerState<AccountTab>
                   ],
                 ),
                 kSettingsSectionGap,
+                if (CloudSyncService.useCentralAccounts) ...[
+                  CaveBrowserSignIn(onSignedIn: _refresh, enabled: online),
+                  kSettingsSectionGap,
+                ],
                 const _ConnectedShopCard(),
                 kSettingsSectionGap,
                 ProfileFacts(
@@ -429,9 +434,8 @@ class _ConnectedShopCard extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     t.tr('accConnectedShop'),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -482,11 +486,8 @@ class _ConnectedShopCard extends ConsumerWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.storefront_outlined),
                   label: Text(t.tr('accOpenShopPage')),
-                  onPressed:
-                      () => Navigator.of(context).pushReplacementNamed(
-                        Routes.settings,
-                        arguments: 'shop',
-                      ),
+                  onPressed: () => Navigator.of(context)
+                      .pushReplacementNamed(Routes.settings, arguments: 'shop'),
                 ),
                 if (linked)
                   OutlinedButton.icon(

@@ -1,10 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:cave_pos/core/models/entities.dart';
 
-CurrencyEntity? currencyByCode(
-  List<CurrencyEntity> currencies,
-  String code,
-) {
+CurrencyEntity? currencyByCode(List<CurrencyEntity> currencies, String code) {
   for (final currency in currencies) {
     if (currency.code == code) return currency;
   }
@@ -33,14 +30,89 @@ double convertAmount({
   return (amount / from.rateToBase) * to.rateToBase;
 }
 
+/// Monetary operations must never use the display helper's unconverted
+/// fallback when a currency/rate is missing or invalid.
+double convertAmountStrict({
+  required double amount,
+  required String fromCode,
+  required String toCode,
+  required List<CurrencyEntity> currencies,
+}) {
+  if (!amount.isFinite) throw ArgumentError('Invalid monetary amount');
+  if (fromCode == toCode) return amount;
+  for (final code in [fromCode, toCode]) {
+    final currency = currencyByCode(currencies, code);
+    if (currency == null ||
+        !currency.rateToBase.isFinite ||
+        currency.rateToBase <= 0) {
+      throw ArgumentError('Currency rate unavailable');
+    }
+  }
+  return convertAmount(
+    amount: amount,
+    fromCode: fromCode,
+    toCode: toCode,
+    currencies: currencies,
+  );
+}
+
+/// Cart line prices/costs are canonical base-currency amounts. Product catalogue
+/// prices may use another currency; refuse an unknown conversion instead of
+/// silently charging the unconverted number under the base label.
+ProductEntity productForBaseCurrency({
+  required ProductEntity product,
+  required String baseCurrency,
+  required List<CurrencyEntity> currencies,
+}) {
+  if (product.currencyCode == baseCurrency) return product;
+  final from = currencyByCode(currencies, product.currencyCode);
+  final to = currencyByCode(currencies, baseCurrency);
+  if (from == null ||
+      to == null ||
+      !from.rateToBase.isFinite ||
+      !to.rateToBase.isFinite ||
+      from.rateToBase <= 0 ||
+      to.rateToBase <= 0) {
+    throw ArgumentError('Currency rate unavailable');
+  }
+  return product.copyWith(
+    sellPrice: convertAmount(
+      amount: product.sellPrice,
+      fromCode: product.currencyCode,
+      toCode: baseCurrency,
+      currencies: currencies,
+    ),
+    discountPrice:
+        product.discountPrice == null
+            ? null
+            : convertAmount(
+              amount: product.discountPrice!,
+              fromCode: product.currencyCode,
+              toCode: baseCurrency,
+              currencies: currencies,
+            ),
+    costPrice: convertAmount(
+      amount: product.costPrice,
+      fromCode: product.currencyCode,
+      toCode: baseCurrency,
+      currencies: currencies,
+    ),
+    currencyCode: baseCurrency,
+  );
+}
+
 /// Formats [amount] to the number of decimal places that currency's own
 /// settings specify (Settings > Currencies - e.g. 0 for a currency like LBP
 /// that isn't subdivided in practice) instead of always assuming 2. A
 /// currency that can't be found (deleted, or not yet loaded) falls back to
 /// 2 rather than crashing - the caller decides separately whether to also
 /// warn that the currency itself is unknown (see convertAmount).
-String formatAmount(double amount, {CurrencyEntity? currency}) {
-  final places = (currency?.decimalPlaces ?? 2).clamp(0, 4);
+String formatAmount(
+  double amount, {
+  CurrencyEntity? currency,
+  int? decimalPlaces,
+}) {
+  final places = (decimalPlaces ?? currency?.decimalPlaces ?? 2).clamp(0, 4);
   return amount.toStringAsFixed(places);
 }
 
@@ -66,16 +138,96 @@ double roundToCurrencyPlaces(double amount, CurrencyEntity? currency) {
 /// currency identically. Rates are only a starting suggestion; the owner
 /// sets the real rate.
 const List<CurrencyEntity> kCurrencyPresets = [
-  CurrencyEntity(code: 'USD', name: 'US Dollar', nameAr: 'دولار أمريكي', symbol: r'$', rateToBase: 1, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'LBP', name: 'Lebanese Pound', nameAr: 'ليرة لبنانية', symbol: 'ل.ل', rateToBase: 89500, decimalPlaces: 0, symbolPosition: 'after'),
-  CurrencyEntity(code: 'EUR', name: 'Euro', nameAr: 'يورو', symbol: '€', rateToBase: 0.92, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'GBP', name: 'British Pound', nameAr: 'جنيه إسترليني', symbol: '£', rateToBase: 0.79, decimalPlaces: 2, symbolPosition: 'before'),
-  CurrencyEntity(code: 'AED', name: 'UAE Dirham', nameAr: 'درهم إماراتي', symbol: 'د.إ', rateToBase: 3.67, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'SAR', name: 'Saudi Riyal', nameAr: 'ريال سعودي', symbol: 'ر.س', rateToBase: 3.75, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'TRY', name: 'Turkish Lira', nameAr: 'ليرة تركية', symbol: '₺', rateToBase: 35, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'EGP', name: 'Egyptian Pound', nameAr: 'جنيه مصري', symbol: 'ج.م', rateToBase: 50.85, decimalPlaces: 2, symbolPosition: 'after'),
-  CurrencyEntity(code: 'JOD', name: 'Jordanian Dinar', nameAr: 'دينار أردني', symbol: 'د.أ', rateToBase: 0.71, decimalPlaces: 3, symbolPosition: 'after'),
-  CurrencyEntity(code: 'SYP', name: 'Syrian Pound', nameAr: 'ليرة سورية', symbol: 'ل.س', rateToBase: 14500, decimalPlaces: 0, symbolPosition: 'after'),
+  CurrencyEntity(
+    code: 'USD',
+    name: 'US Dollar',
+    nameAr: 'دولار أمريكي',
+    symbol: r'$',
+    rateToBase: 1,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'LBP',
+    name: 'Lebanese Pound',
+    nameAr: 'ليرة لبنانية',
+    symbol: 'ل.ل',
+    rateToBase: 89500,
+    decimalPlaces: 0,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'EUR',
+    name: 'Euro',
+    nameAr: 'يورو',
+    symbol: '€',
+    rateToBase: 0.92,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'GBP',
+    name: 'British Pound',
+    nameAr: 'جنيه إسترليني',
+    symbol: '£',
+    rateToBase: 0.79,
+    decimalPlaces: 2,
+    symbolPosition: 'before',
+  ),
+  CurrencyEntity(
+    code: 'AED',
+    name: 'UAE Dirham',
+    nameAr: 'درهم إماراتي',
+    symbol: 'د.إ',
+    rateToBase: 3.67,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'SAR',
+    name: 'Saudi Riyal',
+    nameAr: 'ريال سعودي',
+    symbol: 'ر.س',
+    rateToBase: 3.75,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'TRY',
+    name: 'Turkish Lira',
+    nameAr: 'ليرة تركية',
+    symbol: '₺',
+    rateToBase: 35,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'EGP',
+    name: 'Egyptian Pound',
+    nameAr: 'جنيه مصري',
+    symbol: 'ج.م',
+    rateToBase: 50.85,
+    decimalPlaces: 2,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'JOD',
+    name: 'Jordanian Dinar',
+    nameAr: 'دينار أردني',
+    symbol: 'د.أ',
+    rateToBase: 0.71,
+    decimalPlaces: 3,
+    symbolPosition: 'after',
+  ),
+  CurrencyEntity(
+    code: 'SYP',
+    name: 'Syrian Pound',
+    nameAr: 'ليرة سورية',
+    symbol: 'ل.س',
+    rateToBase: 14500,
+    decimalPlaces: 0,
+    symbolPosition: 'after',
+  ),
 ];
 
 CurrencyEntity? currencyPreset(String code) =>
@@ -94,9 +246,10 @@ String formatMoney(
   CurrencyEntity? currency, {
   String? code,
   bool withSymbol = true,
+  int? decimalPlaces,
 }) {
   final c = currency ?? (code == null ? null : currencyPreset(code));
-  final places = (c?.decimalPlaces ?? 2).clamp(0, 4);
+  final places = (decimalPlaces ?? c?.decimalPlaces ?? 2).clamp(0, 4);
   final fmt = _grouped.putIfAbsent(
     places,
     () =>

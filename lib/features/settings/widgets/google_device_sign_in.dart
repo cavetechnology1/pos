@@ -1,3 +1,7 @@
+import 'central_browser_sign_in.dart';
+
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,8 +63,9 @@ class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
 
   Future<void> _start(AppLocalizations t, {bool create = false}) async {
     setState(() => _starting = true);
-    final result =
-        await ref.read(cloudSyncServiceProvider).startDevicePairing();
+    final result = await ref
+        .read(cloudSyncServiceProvider)
+        .startDevicePairing();
     if (!mounted) return;
     setState(() => _starting = false);
 
@@ -132,6 +137,12 @@ class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
 
   @override
   Widget build(BuildContext context) {
+    if (CloudSyncService.useCentralAccounts) {
+      return CentralBrowserSignIn(
+        onSignedIn: widget.onSignedIn,
+        enabled: widget.enabled,
+      );
+    }
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
 
@@ -203,9 +214,8 @@ class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
               Flexible(
                 child: Text(
                   t.tr('googleSignInWaiting'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
@@ -215,11 +225,8 @@ class _CaveBrowserSignInState extends ConsumerState<CaveBrowserSignIn> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
-                onPressed:
-                    () => launchUrl(
-                      _linkUri,
-                      mode: LaunchMode.externalApplication,
-                    ),
+                onPressed: () =>
+                    launchUrl(_linkUri, mode: LaunchMode.externalApplication),
                 child: Text(t.tr('googleSignInOpenBrowser')),
               ),
               TextButton(onPressed: _reset, child: Text(t.tr('cancel'))),

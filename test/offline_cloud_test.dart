@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // With no internet at all, a signed-in, shop-linked computer keeps
 // selling, and every online-only action fails with the one "no internet"
 // result the app shows in the owner's language - never a crash or a raw
@@ -36,6 +37,7 @@ class _Offline extends HttpOverrides {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late CloudSyncService cloud;
 
@@ -46,6 +48,7 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x', 'cloud_sync_refresh_token': 'r'});
     // Signed in and linked earlier, while online.
     await prefs.setString('cloud_sync_email', 'rita@example.com');
     await prefs.setString('cloud_sync_id_token', 'x.eyJ1c2VyX2lkIjoidTEifQ.x');
@@ -104,6 +107,8 @@ void main() {
     await ar.load();
     expect(cloudErrorText(en, CloudUnreachable.code), contains('No internet'));
     expect(cloudErrorText(ar, CloudUnreachable.code), contains('الإنترنت'));
+    expect(cloudErrorText(en, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('stay saved'));
+    expect(cloudErrorText(ar, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('محفوظة'));
     expect(
       cloudErrorText(en, 'Incorrect email or password.'),
       'Incorrect email or password.',

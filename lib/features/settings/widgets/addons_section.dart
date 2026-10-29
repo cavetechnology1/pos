@@ -46,6 +46,11 @@ String addonText(
 
 /// The server's refusal in the owner's language.
 String addonErrorText(AppLocalizations t, Object? error) {
+  if ('$error'.contains('PAYMENT_CREATION_UNCERTAIN') ||
+      '$error'.contains('PAYMENT_CREATION_PENDING') ||
+      '$error'.contains('ENTITLEMENT_REFRESH_PENDING')) {
+    return t.tr('paymentCreationUncertain');
+  }
   final e = addonErrorCode('$error');
   final feature =
       e.feature == null
@@ -273,12 +278,14 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
     for (final r in widget.sub.addons) r.addonId: r.units,
   };
   num get _total => basketTotal(_basket.values, _cycle);
-  num get _discountAmount =>
-      _discount?.calculateDiscount(_total).toDouble() ?? 0;
-  num get _final =>
-      ((_total - _discountAmount).clamp(0, double.infinity) * 100).round() /
-      100;
-  bool get _free => _basket.isNotEmpty && (_final * 100).round() == 0;
+  BillingQuote get _quote => BillingQuote.from(
+    amount: _total,
+    currency: _currency,
+    discount: _discount,
+  );
+  num get _discountAmount => _quote.discountAmount;
+  num get _final => _quote.total;
+  bool get _free => _basket.isNotEmpty && _quote.total == 0;
   String get _currency => _basket.values.firstOrNull?.addon.currency ?? 'USD';
   bool get _waiting => _externalId != null;
 
@@ -330,7 +337,10 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
     try {
       final r = await ref.read(addonsApiProvider).discount(text);
       if (!mounted) return;
-      final reason = r.code?.invalidReason(forShop: widget.shopId, checkPlan: true);
+      final reason = r.code?.invalidReason(
+        forShop: widget.shopId,
+        checkPlan: true,
+      );
       setState(() {
         _planMismatch = reason == 'otherPlan';
         if (r.code != null &&
@@ -342,7 +352,9 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
           _codeError =
               r.error != null
                   ? cloudMessage(t, r.error)
-                  : reason == 'otherPlan' ? null : t.tr(
+                  : reason == 'otherPlan'
+                  ? null
+                  : t.tr(
                     DiscountCode.reasonKey(
                       reason ?? (r.code == null ? 'invalid' : null),
                     ),
@@ -361,6 +373,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
           : t.tr('discountCodeInvalid');
 
   Future<void> _confirm() async {
+    if (_busy) return;
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
@@ -374,6 +387,7 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
           .read(addonsApiProvider)
           .order(
             shopId: widget.shopId,
+            quote: _quote,
             cycle: _cycle,
             method: method,
             discountCodeId: _discountAmount > 0 ? _discount?.id : null,
@@ -564,7 +578,11 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
                     child: TextField(
                       key: const Key('addon-code'),
                       controller: _code,
-                      onChanged: (_) => setState(() { _planMismatch = false; _codeError = null; }),
+                      onChanged:
+                          (_) => setState(() {
+                            _planMismatch = false;
+                            _codeError = null;
+                          }),
                       enabled: _discount == null && !_busy,
                       textDirection: TextDirection.ltr,
                       decoration: InputDecoration(
@@ -601,7 +619,15 @@ class _AddonsDialogState extends ConsumerState<AddonsDialog> {
                 ],
               ),
               const SizedBox(height: 8),
-              if (_planMismatch) DiscountPlanNotice(language: lang, onContinue: () => setState(() { _planMismatch = false; _code.clear(); })),
+              if (_planMismatch)
+                DiscountPlanNotice(
+                  language: lang,
+                  onContinue:
+                      () => setState(() {
+                        _planMismatch = false;
+                        _code.clear();
+                      }),
+                ),
               if (_discountAmount > 0)
                 _line(t.tr('discount'), _money(-_discountAmount)),
               _line(

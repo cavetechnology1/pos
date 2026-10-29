@@ -2,7 +2,13 @@ part of 'cloud_sync_service.dart';
 
 /// What the server answers to an add-on order.
 class AddonOrderResult {
-  const AddonOrderResult({required this.status, this.amount = 0, this.collectUrl, this.externalId, this.paymentId});
+  const AddonOrderResult({
+    required this.status,
+    this.amount = 0,
+    this.collectUrl,
+    this.externalId,
+    this.paymentId,
+  });
 
   /// `paid` (activated now, e.g. nothing to pay) or `pending` (waiting for Whish or an admin).
   final String status;
@@ -42,11 +48,15 @@ extension CloudSyncAddons on CloudSyncService {
       final token = await _getValidToken();
       if (token == null) return null;
       final res = await _get(
-        Uri.parse('${CloudSyncService._firestoreBase}/shopEntitlements/$shopId'),
+        Uri.parse(
+          '${CloudSyncService._firestoreBase}/shopEntitlements/$shopId',
+        ),
         headers: {'Authorization': 'Bearer $token'},
       );
       if (res.statusCode != 200) return null;
-      final fields = (jsonDecode(res.body) as Map<String, dynamic>)['fields'] as Map<String, dynamic>?;
+      final fields =
+          (jsonDecode(res.body) as Map<String, dynamic>)['fields']
+              as Map<String, dynamic>?;
       return EntitlementsCopy.fromMap(decodeFirestoreFields(fields));
     } catch (_) {
       return null; // unreadable: the plain plan applies
@@ -60,14 +70,30 @@ extension CloudSyncAddons on CloudSyncService {
     required String cycle,
     required String method,
     String? discountCodeId,
+    BillingQuote? quote,
   }) async {
-    final result = await _callFunction('createAddonOrder', {
+    final canonicalItems =
+        items.map((item) => Map<String, dynamic>.from(item)).toList()
+          ..sort((a, b) => '${a['addonId']}'.compareTo('${b['addonId']}'));
+    final intent = <String, dynamic>{
       'shopId': shopId,
-      'items': items,
+      ...?quote?.preconditions,
+      'items': canonicalItems,
       'cycle': cycle,
       'method': method,
       if (discountCodeId != null) 'discountCodeId': discountCodeId,
-    });
+    };
+    final attempt = await _billingAttempt('addon', intent);
+    final result = await _submitBilling(
+      'createAddonOrder',
+      attempt.key,
+      attempt.requestId,
+      attempt.payload,
+    );
+    await _billingAnswer(attempt.key, attempt.requestId, result);
+    if (result['status'] != 'paid' && result['status'] != 'pending') {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
+    }
     return AddonOrderResult(
       status: result['status'] as String? ?? 'pending',
       amount: result['amount'] as num? ?? 0,
@@ -87,6 +113,7 @@ abstract class AddonsApi {
     required String cycle,
     required String method,
     String? discountCodeId,
+    BillingQuote? quote,
   });
 
   /// 'paid', 'pending' or a failure status.
@@ -110,10 +137,19 @@ class CloudAddonsApi implements AddonsApi {
     required String cycle,
     required String method,
     String? discountCodeId,
-  }) => _service.createAddonOrder(shopId: shopId, items: items, cycle: cycle, method: method, discountCodeId: discountCodeId);
+    BillingQuote? quote,
+  }) => _service.createAddonOrder(
+    shopId: shopId,
+    items: items,
+    cycle: cycle,
+    method: method,
+    discountCodeId: discountCodeId,
+    quote: quote,
+  );
 
   @override
-  Future<String> verify(String externalId) => _service.verifyShopPlanPayment(externalId);
+  Future<String> verify(String externalId) =>
+      _service.verifyShopPlanPayment(externalId);
 
   @override
   Future<({DiscountCode? code, String? error})> discount(String text) async {

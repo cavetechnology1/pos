@@ -11,6 +11,7 @@ import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/utils/money.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
@@ -118,7 +119,8 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
-  if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') == true) {
+  if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') ==
+      true) {
     return true;
   }
   // Debug builds only: CAVE_DISPLAY_UNLOCK=1 unlocks the customer display for
@@ -226,9 +228,8 @@ final platformDarkIsBlackProvider = StateProvider<bool>((ref) => false);
 /// Fetches the platform's default dark theme once and applies it. Watched by
 /// the app root; offline it leaves the cached value in place.
 final platformDarkThemeRefreshProvider = FutureProvider<void>((ref) async {
-  final value = await ref
-      .read(cloudSyncServiceProvider)
-      .fetchPlatformDefaultDarkTheme();
+  final value =
+      await ref.read(cloudSyncServiceProvider).fetchPlatformDefaultDarkTheme();
   ref.read(platformDarkIsBlackProvider.notifier).state =
       value == PlatformTheme.black;
 });
@@ -292,14 +293,16 @@ final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
   ref,
 ) async {
   final currencies = await ref.watch(currencyListProvider.future);
+  final usable =
+      currencies
+          .where((c) => c.rateToBase.isFinite && c.rateToBase > 0)
+          .toList();
   final raw = await ref
       .read(preferencesServiceProvider)
       .getString('cloud_active_currency_codes');
-  if (raw == null || raw.isEmpty) return currencies;
+  if (raw == null || raw.isEmpty) return usable;
   final selected = (jsonDecode(raw) as List).cast<String>().toSet();
-  return currencies
-      .where((currency) => selected.contains(currency.code))
-      .toList();
+  return usable.where((currency) => selected.contains(currency.code)).toList();
 });
 
 // ── Orders ───────────────────────────────────
@@ -436,7 +439,9 @@ final isOnlineProvider = StreamProvider<bool>((ref) async* {
 final cloudSyncServiceProvider = Provider((_) => CloudSyncService());
 
 /// The cloud calls the Add-ons dialog makes (overridden in tests).
-final addonsApiProvider = Provider<AddonsApi>((ref) => CloudAddonsApi(ref.read(cloudSyncServiceProvider)));
+final addonsApiProvider = Provider<AddonsApi>(
+  (ref) => CloudAddonsApi(ref.read(cloudSyncServiceProvider)),
+);
 
 final cloudSyncLinkedEmailProvider = FutureProvider<String?>((ref) async {
   return ref.read(cloudSyncServiceProvider).getLinkedEmail();
@@ -633,11 +638,26 @@ final restaurantModeProvider = FutureProvider<bool>((ref) async {
 });
 
 final cartProvider = StateNotifierProvider<CartNotifier, List<CartItem>>((ref) {
-  return CartNotifier();
+  return CartNotifier(
+    decimalPlaces: () {
+      final base =
+          ref.read(shopProfileProvider).valueOrNull?.baseCurrency ?? 'USD';
+      return currencyByCode(
+            ref.read(currencyListProvider).valueOrNull ?? const [],
+            base,
+          )?.decimalPlaces ??
+          currencyPreset(base)?.decimalPlaces ??
+          2;
+    },
+  );
 });
 
 class CartNotifier extends StateNotifier<List<CartItem>> {
-  CartNotifier() : super([]);
+  CartNotifier({int Function()? decimalPlaces})
+    : _decimalPlaces = decimalPlaces ?? (() => 2),
+      super([]);
+  final int Function() _decimalPlaces;
+  MoneyPrecision get precision => MoneyPrecision(_decimalPlaces());
 
   /// [validateStock] — when true, caps the cart quantity at [product.stockQty].
   /// Returns `false` if the item was blocked by stock validation, `true` otherwise.
@@ -722,7 +742,21 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
   /// Replaces the whole cart (e.g. loading a table's open bill).
   void replaceAll(List<CartItem> items) => state = List.of(items);
 
-  double get subtotal => state.fold(0, (s, i) => s + i.lineTotal);
+  double subtotalFor(Iterable<CartItem> items) => precision.value(
+    items.fold<int>(0, (sum, item) => sum + precision.units(item.lineTotal)),
+  );
+  double get subtotal => subtotalFor(state);
+  double total({
+    double? subtotal,
+    double discount = 0,
+    double tax = 0,
+    double serviceCharge = 0,
+  }) => precision.value(
+    precision.units(subtotal ?? this.subtotal) -
+        precision.units(discount) +
+        precision.units(tax) +
+        precision.units(serviceCharge),
+  );
 }
 
 /// Signed local allowances, including the permanent Free fallback.

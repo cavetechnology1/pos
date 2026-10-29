@@ -4,6 +4,8 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/utils/restaurant.dart';
+import 'package:cave_pos/core/utils/money.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 
 /// Table ordering settings. The cloud list (shop.restaurant, set on the
 /// web or mobile) wins when there is one; a computer that isn't linked can
@@ -134,6 +136,22 @@ class TableTabService {
 
   Future<Map<String, TableTabSummary>> openTabs() async {
     final rows = await _db.db.query('table_tabs');
+    final profile = await _db.db.query(
+      'shop_profile',
+      columns: ['base_currency'],
+      limit: 1,
+    );
+    final base = profile.firstOrNull?['base_currency'] as String? ?? 'USD';
+    final currencies = await _db.db.query(
+      'currencies',
+      where: 'code=?',
+      whereArgs: [base],
+    );
+    final precision = MoneyPrecision(
+      (currencies.firstOrNull?['decimal_places'] as int?) ??
+          currencyPreset(base)?.decimalPlaces ??
+          2,
+    );
     final out = <String, TableTabSummary>{};
     for (final r in rows) {
       final items = _decodeItems(r['items'] as String?);
@@ -141,7 +159,12 @@ class TableTabService {
       final table = r['table_name'] as String;
       out[table] = TableTabSummary(
         table: table,
-        total: items.fold(0, (a, i) => a + i.lineTotal),
+        total: precision.value(
+          items.fold<int>(
+            0,
+            (sum, item) => sum + precision.units(item.lineTotal),
+          ),
+        ),
         items: items.fold(0, (a, i) => a + i.qty),
         openedAt: DateTime.tryParse('${r['opened_at']}Z')?.toLocal(),
       );
@@ -293,7 +316,9 @@ class TableTabService {
     for (final i in rest)
       if ((sent['${i.product.id}'] ?? 0) > 0)
         '${i.product.id}':
-            (sent['${i.product.id}']! < i.qty ? sent['${i.product.id}']! : i.qty),
+            (sent['${i.product.id}']! < i.qty
+                ? sent['${i.product.id}']!
+                : i.qty),
   };
 
   /// Splits [items] into what's paid now ([take]: product id -> qty) and

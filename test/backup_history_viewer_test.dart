@@ -36,12 +36,19 @@ void main() {
     await root.delete(recursive: true);
   });
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 12; i++) {
+    // SQLite/file work runs outside the fake widget clock. Wait for its real
+    // loading state, rather than assuming every CI host finishes within 300ms.
+    for (var i = 0; i < 400; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
       await tester.pump();
+      // Text-field cursor animation may keep scheduling frames after loading.
+      if (find.byType(LinearProgressIndicator).evaluate().isEmpty) {
+        return;
+      }
     }
+    fail('Backup history did not finish its local loading operation');
   }
 
   for (final language in ['en', 'ar']) {

@@ -7,6 +7,9 @@ import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/scale_barcode_parser.dart';
 import 'package:cave_pos/core/utils/product_csv.dart';
+import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/stock_count_intents.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show ConflictAlgorithm;
 
 /// A successful local save remains available when cloud synchronization is full.
 class ProductCreateResult {
@@ -79,7 +82,8 @@ class ProductService {
     final generation = _cacheGeneration;
     final rows = await _db.db.query(
       'products',
-      where: 'is_active = 1',
+      where:
+          "is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)",
       orderBy: 'name',
     );
     final products = rows.map(ProductEntity.fromMap).toList(growable: false);
@@ -235,7 +239,10 @@ class ProductService {
     }
 
     final generation = _cacheGeneration;
-    final where = activeOnly ? 'is_active = 1' : null;
+    final where =
+        activeOnly
+            ? "is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)"
+            : null;
     final rows = await _db.db.query('products', where: where, orderBy: 'name');
     final products = rows.map(ProductEntity.fromMap).toList();
     if (activeOnly && generation == _cacheGeneration) {
@@ -265,7 +272,8 @@ class ProductService {
 
     final rows = await _db.db.query(
       'products',
-      where: 'barcode = ? AND is_active = 1',
+      where:
+          "barcode = ? AND is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)",
       whereArgs: [normalized],
     );
     return rows.isEmpty ? null : ProductEntity.fromMap(rows.first);
@@ -287,7 +295,8 @@ class ProductService {
 
     final rows = await _db.db.query(
       'products',
-      where: "barcode = ? AND pricing_method = 'weight' AND is_active = 1",
+      where:
+          "barcode = ? AND pricing_method = 'weight' AND is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)",
       whereArgs: [decoded.plu],
     );
     if (rows.isEmpty) return null;
@@ -323,7 +332,8 @@ class ProductService {
   Future<ProductEntity?> findBySku(String sku) async {
     final rows = await _db.db.query(
       'products',
-      where: 'sku = ? AND is_active = 1',
+      where:
+          "sku = ? AND is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)",
       whereArgs: [sku],
     );
     return rows.isEmpty ? null : ProductEntity.fromMap(rows.first);
@@ -332,7 +342,8 @@ class ProductService {
   Future<List<ProductEntity>> search(String query) async {
     final rows = await _db.db.query(
       'products',
-      where: '(name LIKE ? OR sku LIKE ? OR barcode LIKE ?) AND is_active = 1',
+      where:
+          "(name LIKE ? OR sku LIKE ? OR barcode LIKE ?) AND is_active = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'cloud_product_missing_' || products.id)",
       whereArgs: ['%$query%', '%$query%', '%$query%'],
     );
     return rows.map(ProductEntity.fromMap).toList();
@@ -347,6 +358,15 @@ class ProductService {
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    final branchMode = await StockPerBranch.enabled();
+    final branchId = await StockPerBranch.activeBranchId();
+    if (branchMode && branchId == null) {
+      throw StateError('BRANCH_RECONCILIATION_REQUIRED');
+    }
+    map['initial_stock_mode'] = branchMode ? 'branch' : 'global';
+    map['initial_stock_branch_id'] = branchId;
+    map['initial_stock_shop_id'] = await _cloudSync.getLinkedShopId();
+    map['initial_stock_quantity'] = p.stockQty;
     final id = await _db.db.transaction<int?>((txn) async {
       final rows = await txn.rawQuery(
         'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
@@ -372,6 +392,11 @@ class ProductService {
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
     final online = await _cloudSync.isSyncEnabled();
     final limit = (await _licenseService.localLimits())['products'];
+    final branchMode = await StockPerBranch.enabled();
+    final branchId = await StockPerBranch.activeBranchId();
+    final shopId = await _cloudSync.getLinkedShopId();
+    final actorUid =
+        shopId == null ? null : await _cloudSync.cachedCloudActorForIntent();
     await _db.db.transaction((txn) async {
       final existing = await txn.query(
         'products',
@@ -391,7 +416,47 @@ class ProductService {
           throw StateError('PRODUCT_LIMIT_REACHED');
         }
       }
+      if (shopId == null &&
+          existing.isNotEmpty &&
+          (existing.single['cloud_id'] as String?)?.isNotEmpty != true &&
+          (existing.single['stock_qty'] as num).toDouble() != p.stockQty) {
+        final sales = await txn.rawQuery(
+          "SELECT 1 FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=? AND o.stock_applied=1 LIMIT 1",
+          [p.id],
+        );
+        final receipts = await txn.query(
+          'purchases',
+          columns: ['items'],
+          where: "status='received'",
+        );
+        final hasReceipt = receipts.any(
+          (row) => (jsonDecode(row['items'] as String) as List).any(
+            (raw) => (raw as Map)['localId'] == p.id,
+          ),
+        );
+        if (sales.isEmpty && !hasReceipt) {
+          map['initial_stock_quantity'] = p.stockQty;
+        } else {
+          await txn.insert('app_settings', {
+            'key': 'cloud_initial_stock_review_${p.id}',
+            'value': 'STOCK_RECONCILIATION_REQUIRED',
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
       await txn.update('products', map, where: 'id = ?', whereArgs: [p.id]);
+      if (shopId != null &&
+          existing.isNotEmpty &&
+          (existing.single['stock_qty'] as num).toDouble() != p.stockQty) {
+        await StockCountIntents.capture(
+          txn,
+          productId: p.id,
+          shopId: shopId,
+          branchId: branchId ?? '',
+          branchMode: branchMode,
+          actorUid: actorUid,
+          quantity: p.stockQty,
+        );
+      }
     });
     _invalidateCache();
 

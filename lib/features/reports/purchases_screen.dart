@@ -12,6 +12,8 @@ import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/features/shared/cloud_error.dart';
 
 /// Purchases: orders to suppliers, and receiving what arrives - which adds
 /// it to the stock here right away (works offline) and updates each
@@ -77,6 +79,20 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
     List<PurchaseItem>? items,
   }) async {
     final t = AppLocalizations.of(context);
+    final profile = await ref.read(shopServiceProvider).getProfile();
+    final currencies = await ref.read(currencyListProvider.future);
+    final currency = purchase?.currencyCode ?? profile.baseCurrency;
+    if (purchase != null &&
+        (purchase.currencyCode == null ||
+            purchase.currencyCode != profile.baseCurrency)) {
+      if (mounted) CaveToast.show(context, t.tr('purchaseReconciliation'));
+      return;
+    }
+    final places =
+        purchase?.currencyDecimalPlaces ??
+        currencyByCode(currencies, currency)?.decimalPlaces ??
+        currencyPreset(currency)?.decimalPlaces ??
+        2;
     final suppliers = await _service.suppliers();
     if (!mounted) return;
     final result = await showDialog<_EditorResult>(
@@ -88,40 +104,54 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
             items: items ?? purchase?.items ?? const [],
             products: _products,
             suppliers: suppliers,
-            money: (v) => ref.read(moneyFormatterProvider)(v),
+            money:
+                (v) => formatMoney(
+                  v,
+                  currencyByCode(currencies, currency),
+                  code: currency,
+                  decimalPlaces: places,
+                ),
+            currencyCode: currency,
+            decimalPlaces: places,
           ),
     );
     if (result == null) return;
-    final branch = (await ThisBranch.load())?.id;
-    String message;
-    if (mode == 'receive' || result.receiveNow) {
-      final id = await _service.receive(
-        id: purchase?.id,
-        supplierName: result.supplierName,
-        supplierPhone: result.supplierPhone,
-        items: result.items,
-        note: result.note,
-        branchId: purchase?.branchId ?? branch,
-      );
-      message = id == null ? 'purchasesAlreadyReceived' : 'purchasesReceived';
-      // The products' stock and cost changed here.
-      ref.invalidate(productListProvider);
-      _products = await ref.read(productServiceProvider).listProducts();
-    } else {
-      await _service.saveOrder(
-        id: purchase?.id,
-        supplierName: result.supplierName,
-        supplierPhone: result.supplierPhone,
-        items: result.items,
-        note: result.note,
-        branchId: purchase?.branchId ?? branch,
-      );
-      message = 'purchasesSaved';
-    }
-    await _load();
-    _pushSoon();
-    if (mounted) {
-      CaveToast.show(context, t.tr(message));
+    try {
+      final branch = (await ThisBranch.load())?.id;
+      String message;
+      if (mode == 'receive' || result.receiveNow) {
+        final id = await _service.receive(
+          id: purchase?.id,
+          supplierName: result.supplierName,
+          supplierPhone: result.supplierPhone,
+          items: result.items,
+          note: result.note,
+          branchId: purchase?.branchId ?? branch,
+          currencyCode: currency,
+        );
+        message = id == null ? 'purchasesAlreadyReceived' : 'purchasesReceived';
+        // The products' stock and cost changed here.
+        ref.invalidate(productListProvider);
+        _products = await ref.read(productServiceProvider).listProducts();
+      } else {
+        await _service.saveOrder(
+          id: purchase?.id,
+          supplierName: result.supplierName,
+          supplierPhone: result.supplierPhone,
+          items: result.items,
+          note: result.note,
+          branchId: purchase?.branchId ?? branch,
+          currencyCode: currency,
+        );
+        message = 'purchasesSaved';
+      }
+      await _load();
+      _pushSoon();
+      if (mounted) {
+        CaveToast.show(context, t.tr(message));
+      }
+    } catch (error) {
+      if (mounted) CaveToast.show(context, cloudErrorText(t, error));
     }
   }
 
@@ -170,7 +200,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final money = ref.watch(moneyFormatterProvider);
+    final currencies =
+        ref.watch(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final theme = Theme.of(context);
     final all = _purchases;
     final shown =
@@ -317,7 +348,14 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
                               ),
                             ),
                             Text(
-                              money(p.total),
+                              p.currencyCode == null
+                                  ? '${formatAmount(p.total, decimalPlaces: 3)} ${t.tr('purchaseCurrencyUnknown')}'
+                                  : formatMoney(
+                                    p.total,
+                                    currencyByCode(currencies, p.currencyCode!),
+                                    code: p.currencyCode,
+                                    decimalPlaces: p.currencyDecimalPlaces,
+                                  ),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -420,9 +458,13 @@ class _PurchaseDialog extends StatefulWidget {
     required this.products,
     required this.suppliers,
     required this.money,
+    required this.currencyCode,
+    required this.decimalPlaces,
   });
 
   final String Function(double) money;
+  final String currencyCode;
+  final int decimalPlaces;
   final String mode;
   final LocalPurchase? purchase;
   final List<PurchaseItem> items;
@@ -446,7 +488,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
   late final List<_Line> _lines = [
     for (final it in widget.items)
       _Line(
-        it.unitCost > 0
+        widget.purchase != null || it.unitCost > 0
             ? it
             : PurchaseItem(
               productId: it.productId,
@@ -478,6 +520,13 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
   }
 
   void _addProduct(ProductEntity p) {
+    if (p.currencyCode != widget.currencyCode) {
+      CaveToast.show(
+        context,
+        AppLocalizations.of(context).tr('purchaseReconciliation'),
+      );
+      return;
+    }
     setState(
       () => _lines.add(
         _Line(
@@ -511,7 +560,10 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final total = purchaseTotal(cleanPurchaseItems(_lines.map((l) => l.value)));
+    final total = purchaseTotal(
+      cleanPurchaseItems(_lines.map((l) => l.value)),
+      decimalPlaces: widget.decimalPlaces,
+    );
     final numbers = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     const border = OutlineInputBorder();
     return AlertDialog(

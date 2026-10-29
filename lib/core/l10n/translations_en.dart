@@ -1,4 +1,21 @@
 const translationsEn = <String, String>{
+  'centralAccountProductName': 'Cave POS',
+  'centralAccountEntryBody':
+      'Sign in and recover your account in Cave Accounts, then return to this till.',
+  'centralAccountSessionHint':
+      'Your existing Cave session can be reused, with any required security checks.',
+  'centralAccountBrowserWaiting': 'Complete sign-in in your browser, then return to Cave POS.',
+  'centralAccountFinishing': 'Finishing sign-in…',
+  'centralAccountCancelling': 'Cancelling sign-in…',
+  'centralAccountCancelled': 'Sign-in cancelled. You can continue whenever you are ready.',
+  'centralAccountCancel': 'Cancel sign-in',
+  'centralAccountRetry': 'Try again with Cave Accounts',
+  'centralAccountOfflineHint': 'Staff PINs and offline selling stay separate on this computer.',
+  'centralAccountDetailsFailed':
+      'You are signed in, but account details could not be refreshed. Try refreshing again.',
+  'centralAccountRefresh': 'Refresh account details',
+  'accountContinueWithCave': 'Continue with Cave Accounts',
+  'centralAccountSignInFailed': 'Could not complete sign-in. Try again, or review your account in Cave Accounts.',
   'licenseBannerClockChecking': 'Checking this computer\'s date...',
   'syncIncompleteTitle': 'Sync incomplete',
   'syncIncompleteBody':
@@ -904,6 +921,17 @@ const translationsEn = <String, String>{
   'outstanding': 'Outstanding',
   'amountToPay': 'Amount to Pay',
   'pay': 'Pay',
+  'currencyRateUnavailable': 'Currency rates are not ready. Check currency settings and try again.',
+  'invalidOrderAmounts': 'Check the item quantities and payment amounts, then try again.',
+  'syncCurrencyReconciliation': 'Some receipts use different currency settings from the linked shop. They stay saved on this computer. Review the settings and receipts before retrying.',
+  'syncStockReconciliation': 'Some offline receipts use a different stock policy from the linked shop. They remain saved here. Review the receipts and stock settings before retrying.',
+  'paymentCreationUncertain': 'This payment request is still being checked. Its saved request will be reused when you retry. Check payment history before starting a different purchase.',
+  'purchaseReconciliation': 'Review this purchase’s original currency, product costs and branch before receiving or syncing it. Its saved history remains unchanged.',
+  'purchaseCurrencyUnknown': '(currency needs review)',
+  'billingUpgradeRequired': 'Purchases are paused until the server supports this app’s purchase protocol. Check again after the release is activated.',
+  'billingQuoteChanged': 'The price has changed and no request was created. Reload the current price and confirm it before trying again.',
+  'syncOrderReconciliation': 'A cloud order or payment needs review. Local receipts and pending payments remain saved here. Compare payment history before collecting more or retrying.',
+  'paymentBalanceChanged': 'Payment not recorded. Refresh and check the amount and remaining balance.',
   'paymentRecorded': 'Payment recorded',
 
   // ── Analytics ──────────────────────────────
@@ -1398,6 +1426,9 @@ const translationsEn = <String, String>{
   'navExpiry': 'Expiry',
   'expiryTitle': 'Expiry',
   'expirySubtitle': 'Products that have expired or are about to, so nothing sells past its date. For groceries, dairy and pharmacies.',
+  'expiryPendingReview': 'This receipt is saved for retry or review. Check the original receipt before receiving more stock; retries reuse it.',
+  'expiryRetrySaved': 'Check saved receipt',
+  'syncProductReconciliation': 'This product is no longer available online. Keep the saved receipt and review the catalogue before selling it again.',
   'expiryReceive': 'Receive a batch',
   'expiryWithin': 'Show what expires within',
   'expiryDays': '{count} days',

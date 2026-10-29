@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'cancelling while a device token is redeemed cannot store an account session',
     () async {
@@ -31,6 +33,7 @@ void main() {
       });
       final prefs = PreferencesService();
       await prefs.ensureTable();
+      FlutterSecureStorage.setMockInitialValues({});
       var accept = true;
       final client = MockClient((request) async {
         if (request.url.toString().contains('checkDevicePairingStatus')) {

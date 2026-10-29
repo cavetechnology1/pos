@@ -1,8 +1,11 @@
+import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:uuid/uuid.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show ConflictAlgorithm;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show ConflictAlgorithm, DatabaseExecutor;
 import 'package:cave_pos/core/utils/cloud_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -20,15 +23,17 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
-import 'package:cave_pos/core/utils/expiry.dart';
 import 'package:cave_pos/core/utils/deleted_orders.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
+import 'package:cave_pos/core/utils/money.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/services/platform_theme.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
+import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/secret_store.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
@@ -39,6 +44,9 @@ part 'cloud_sync_kitchen.dart';
 part 'cloud_sync_notifications.dart';
 part 'cloud_sync_expiry.dart';
 part 'cloud_sync_addons.dart';
+part 'cloud_sync_orders_reconciliation.dart';
+part 'cloud_sync_stock_counts.dart';
+part 'cloud_sync_billing_attempts.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -114,15 +122,17 @@ class AccountIdentity {
     return n == null || n <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(n);
   }
 
-  factory AccountIdentity.fromLookup(Map<String, dynamic> user) => AccountIdentity(
-    providers: [
-      for (final p in (user['providerUserInfo'] as List? ?? const []))
-        if (p is Map && p['providerId'] is String) p['providerId'] as String,
-    ],
-    emailVerified: user['emailVerified'] == true,
-    createdAt: _ms(user['createdAt']),
-    lastLoginAt: _ms(user['lastLoginAt']),
-  );
+  factory AccountIdentity.fromLookup(Map<String, dynamic> user) =>
+      AccountIdentity(
+        providers: [
+          for (final p in (user['providerUserInfo'] as List? ?? const []))
+            if (p is Map && p['providerId'] is String)
+              p['providerId'] as String,
+        ],
+        emailVerified: user['emailVerified'] == true,
+        createdAt: _ms(user['createdAt']),
+        lastLoginAt: _ms(user['lastLoginAt']),
+      );
 }
 
 class ShopSubscription {
@@ -336,14 +346,221 @@ class CloudPushResult {
   final String? cloudId;
 }
 
+class CloudCallableException implements Exception {
+  const CloudCallableException(
+    this.message, {
+    this.reason,
+    this.details = const {},
+  });
+  final String message;
+  final String? reason;
+  final Map<String, dynamic> details;
+  @override
+  String toString() =>
+      'Exception: ${reason == null ? '' : '$reason: '}$message';
+}
+
 // ── Service ──────────────────────────────────────────────────────────────────
 
 /// Manages the optional cloud sync feature between the POS (SQLite) and
 /// Firestore (cave-shops project) using the Firebase REST APIs.
 ///
-/// No Firebase Auth SDK is used, so no Keychain access is required on macOS.
-/// All tokens and state are stored in SQLite via [PreferencesService].
+/// Cloud credentials use OS secure storage; the SQLite database and local staff unlock remain independent.
 class CloudSyncService {
+  static const useCentralAccounts = bool.fromEnvironment(
+    'CAVE_ACCOUNTS_ENABLED',
+    defaultValue: false,
+  );
+  CloudSyncService({
+    CaveAccountsClient? accountsClient,
+    bool? centralAccounts,
+    SecretStore? secretStore,
+  }) : _accountsOverride = accountsClient,
+       _secretsOverride = secretStore,
+       _centralAccountsEnabled = centralAccounts ?? useCentralAccounts;
+  final CaveAccountsClient? _accountsOverride;
+  final SecretStore? _secretsOverride;
+  final bool _centralAccountsEnabled;
+  DateTime? _admissionExpires;
+  int _accountsGeneration = 0;
+  static int _legacyCredentialsGeneration = 0;
+  int? _pairingCredentialsGeneration;
+  int? _committedAccountsGeneration;
+  late final CaveAccountsClient _accounts =
+      _accountsOverride ??
+      CaveAccountsClient(
+        accountsOrigin: Uri.https('accounts.cave.technology'),
+        productExchange: Uri.https(
+          'shops.cave.technology',
+          '/api/auth/cave/native-exchange',
+        ),
+        clientId: 'cave-pos-desktop',
+        productProjectId: _projectId,
+        firebaseApiKey: _apiKey,
+        beforeAccountSwitch: (oldUid, newUid) async {
+          // Business rows currently share one local shop. Never relabel them under another owner.
+          throw const CaveAuthException('account_switch_requires_review');
+        },
+      );
+
+  Future<({bool success, String? error})> signInWithAccounts({
+    String language = 'en',
+  }) async {
+    if (!_centralAccountsEnabled) {
+      return (success: false, error: 'central_sign_in_unavailable');
+    }
+    final generation = ++_accountsGeneration;
+    final legacyGeneration = ++_legacyCredentialsGeneration;
+    final legacyRevision = await _prefs.getString(
+      SecretStore.credentialRevisionKey,
+    );
+    CloudSession? attempt;
+    try {
+      final priorUid = await _prefs.getString('cloud_central_product_uid');
+      final linkedShop = await getLinkedShopId();
+      final priorShopBinding = await _prefs.getString('cloud_central_shop_id');
+      String? legacyUid;
+      if ((priorUid == null || priorUid.isEmpty) && linkedShop != null) {
+        // Dedicated migration proof; never use decoded JWT/email as identity,
+        // and never persist a refreshed proof token to the legacy database.
+        legacyUid = await _proveLegacyProductUid();
+        if (legacyUid == null) {
+          throw const CaveAuthException('existing_shop_requires_review');
+        }
+      }
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      attempt = await _accounts.signInDesktop(language: language);
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      if (priorUid != null &&
+          priorUid.isNotEmpty &&
+          priorUid != attempt.productUid) {
+        throw const CaveAuthException('account_switch_requires_review');
+      }
+      if (legacyUid != null && legacyUid != attempt.productUid) {
+        throw const CaveAuthException('account_switch_requires_review');
+      }
+      if (attempt.email == null || attempt.email!.isEmpty) {
+        throw const CaveAuthException('identity_lookup_failed');
+      }
+      // A browser exchange alone is not proof that this product's session
+      // lease is admitted. Fail before committing the local account binding.
+      final lease = await _accounts.admissionLease(attempt);
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      if (linkedShop != null) {
+        final fields = await _getDoc('shops/$linkedShop', attempt.idToken);
+        final shop = fields == null ? null : decodeFirestoreFields(fields);
+        final admins = shop?['adminIds'] as List? ?? [];
+        if (shop == null ||
+            (shop['ownerId'] != attempt.productUid &&
+                !admins.contains(attempt.productUid))) {
+          throw const CaveAuthException('existing_shop_requires_review');
+        }
+      }
+      await _db.db.transaction((tx) async {
+        Future<String?> value(String key) async =>
+            (await tx.query(
+                  'app_settings',
+                  where: 'key=?',
+                  whereArgs: [key],
+                )).firstOrNull?['value']
+                as String?;
+        final currentShop = await value(_kShopId);
+        if (generation != _accountsGeneration ||
+            legacyGeneration != _legacyCredentialsGeneration ||
+            await value(SecretStore.credentialRevisionKey) != legacyRevision ||
+            await value('cloud_central_product_uid') != priorUid ||
+            (currentShop?.isNotEmpty == true ? currentShop : null) !=
+                linkedShop ||
+            await value('cloud_central_shop_id') != priorShopBinding) {
+          throw const CaveAuthException('sign_in_cancelled');
+        }
+        for (final entry
+            in {
+              'cloud_central_product_uid': attempt!.productUid,
+              if (linkedShop != null) 'cloud_central_shop_id': linkedShop,
+              _kEmail: attempt.email!,
+              SecretStore.legacyRetiredKey: 'true',
+              SecretStore.sessionDisabledKey: 'true',
+              SecretStore.credentialRevisionKey: const Uuid().v4(),
+            }.entries) {
+          await tx.insert('app_settings', {
+            'key': entry.key,
+            'value': entry.value,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+          if (generation != _accountsGeneration ||
+              legacyGeneration != _legacyCredentialsGeneration) {
+            throw const CaveAuthException('sign_in_cancelled');
+          }
+        }
+      });
+      _committedAccountsGeneration = generation;
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
+      _admissionExpires =
+          lease; // ID token refresh never extends the product lease.
+      return (success: true, error: null);
+    } catch (_) {
+      if (attempt != null) await _accounts.discardSession(attempt);
+      if (_committedAccountsGeneration == generation) {
+        _committedAccountsGeneration = null;
+      }
+      return (success: false, error: 'central_sign_in_required');
+    }
+  }
+
+  Future<void> cancelAccountsSignIn() async {
+    _accountsGeneration++;
+    await _accounts.cancelSignIn();
+  }
+
+  Future<String?> _proveLegacyProductUid() async {
+    Future<String?> lookup(String token) async {
+      final response = await _post(
+        Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': token}),
+      );
+      if (response.statusCode != 200) {
+        if (response.statusCode == 400) return null;
+        throw const CaveAuthException('legacy_identity_proof_required');
+      }
+      final users = (jsonDecode(response.body) as Map)['users'] as List?;
+      if (users?.length != 1 || (users!.single as Map)['disabled'] == true) {
+        return null;
+      }
+      final uid = (users.single as Map)['localId'];
+      return uid is String && uid.isNotEmpty ? uid : null;
+    }
+
+    final oldId = await _secrets.migrationProof(_kIdToken);
+    if (oldId?.isNotEmpty == true) {
+      final uid = await lookup(oldId!);
+      if (uid != null) return uid;
+    }
+    final refresh = await _secrets.migrationProof(_kRefreshToken);
+    if (refresh?.isNotEmpty != true) return null;
+    final response = await _post(
+      Uri.parse(_tokenUrl),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: {'grant_type': 'refresh_token', 'refresh_token': refresh!},
+    );
+    if (response.statusCode != 200) return null;
+    final data = jsonDecode(response.body) as Map;
+    final token = data['id_token'];
+    if (token is! String || token.isEmpty) return null;
+    final uid = await lookup(token);
+    return uid != null && uid == data['user_id'] ? uid : null;
+  }
+
   static final shopSettingsRevision = ValueNotifier<int>(0);
   static final activity = ValueNotifier(const CloudSyncActivity());
   static Future<CloudSyncResult>? _fullSyncInFlight;
@@ -480,7 +697,9 @@ class CloudSyncService {
   final _prefs = PreferencesService();
   // Sign-in tokens live in the operating system's secret storage, not in the
   // database that backups copy.
-  late final _secrets = SecretStore(prefs: _prefs);
+  late final _secrets =
+      _secretsOverride ??
+      SecretStore(prefs: _prefs, allowLegacyFallback: !_centralAccountsEnabled);
 
   // ── Account linking ────────────────────────────────────────────────────────
 
@@ -490,6 +709,12 @@ class CloudSyncService {
   /// and only when the shop's plan includes DESKTOP_SYNC.
   Future<({bool success, String? error, String? uid})>
   _authenticateAndStoreTokens(String email, String password) async {
+    if ((await _prefs.getString('cloud_central_product_uid'))?.isNotEmpty ==
+        true) {
+      return (success: false, error: 'central_sign_in_required', uid: null);
+    }
+    final generation = ++_legacyCredentialsGeneration;
+    final revision = await _prefs.getString(SecretStore.credentialRevisionKey);
     try {
       debugPrint('[CloudSync] auth: calling Firebase Auth REST API');
 
@@ -522,10 +747,14 @@ class CloudSyncService {
       debugPrint('[CloudSync] auth: OK uid=$uid');
 
       final expiry = DateTime.now().add(Duration(seconds: expiresIn));
-      await _prefs.setString(_kEmail, email);
-      await _secrets.set(_kIdToken, idToken);
-      await _secrets.set(_kRefreshToken, refreshToken);
-      await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
+      await _secrets.storeSession(
+        idToken: idToken,
+        refreshToken: refreshToken,
+        shouldAccept: () => generation == _legacyCredentialsGeneration,
+        expectedRevision: revision,
+        requireUnchangedRevision: true,
+        metadata: {_kEmail: email, _kTokenExpiry: expiry.toIso8601String()},
+      );
 
       return (success: true, error: null, uid: uid);
     } catch (e, st) {
@@ -540,6 +769,9 @@ class CloudSyncService {
     String email,
     String password,
   ) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'central_sign_in_required');
+    }
     final result = await _authenticateAndStoreTokens(email, password);
     if (result.success) {
       await ensureUserProfile();
@@ -602,6 +834,9 @@ class CloudSyncService {
   Future<({bool success, String? error})> sendAccountPasswordReset(
     String email,
   ) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_security_in_accounts');
+    }
     try {
       final res = await _post(
         Uri.parse(
@@ -635,10 +870,15 @@ class CloudSyncService {
     required String currentPassword,
     required String newPassword,
   }) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_security_in_accounts');
+    }
     final reauth = await _authenticateAndStoreTokens(email, currentPassword);
     if (!reauth.success) {
       return (success: false, error: reauth.error);
     }
+    final generation = _legacyCredentialsGeneration;
+    final revision = await _prefs.getString(SecretStore.credentialRevisionKey);
     try {
       final idToken = (await _getValidToken())!;
       final res = await _post(
@@ -662,15 +902,26 @@ class CloudSyncService {
       final newRefreshToken = body['refreshToken'] as String?;
       final expiresIn =
           int.tryParse(body['expiresIn'] as String? ?? '3600') ?? 3600;
-      if (newIdToken != null) {
-        await _secrets.set(_kIdToken, newIdToken);
-        await _prefs.setString(
-          _kTokenExpiry,
-          DateTime.now().add(Duration(seconds: expiresIn)).toIso8601String(),
+      if (newIdToken != null || newRefreshToken != null) {
+        final pairId = newIdToken ?? await _secrets.get(_kIdToken);
+        final pairRefresh =
+            newRefreshToken ?? await _secrets.get(_kRefreshToken);
+        if (pairId == null || pairRefresh == null) {
+          throw StateError('secure_storage_unavailable');
+        }
+        await _secrets.storeSession(
+          idToken: pairId,
+          refreshToken: pairRefresh,
+          shouldAccept: () => generation == _legacyCredentialsGeneration,
+          expectedRevision: revision,
+          requireUnchangedRevision: true,
+          metadata: {
+            _kTokenExpiry:
+                DateTime.now()
+                    .add(Duration(seconds: expiresIn))
+                    .toIso8601String(),
+          },
         );
-      }
-      if (newRefreshToken != null) {
-        await _secrets.set(_kRefreshToken, newRefreshToken);
       }
       return (success: true, error: null);
     } catch (e) {
@@ -749,9 +1000,12 @@ class CloudSyncService {
         body: jsonEncode({'idToken': token}),
       );
       if (res.statusCode != 200) return null;
-      final users = (jsonDecode(res.body) as Map<String, dynamic>)['users'] as List?;
+      final users =
+          (jsonDecode(res.body) as Map<String, dynamic>)['users'] as List?;
       if (users == null || users.isEmpty) return null;
-      return AccountIdentity.fromLookup(Map<String, dynamic>.from(users.first as Map));
+      return AccountIdentity.fromLookup(
+        Map<String, dynamic>.from(users.first as Map),
+      );
     } catch (_) {
       return null;
     }
@@ -906,6 +1160,10 @@ class CloudSyncService {
   /// doesn't have.
   Future<({bool success, String? code, String? error})>
   startDevicePairing() async {
+    if (_centralAccountsEnabled) {
+      return (success: false, code: null, error: 'central_sign_in_required');
+    }
+    _pairingCredentialsGeneration = ++_legacyCredentialsGeneration;
     try {
       final res = await _post(
         Uri.parse('$_functionsBase/createDevicePairingRequest'),
@@ -941,6 +1199,9 @@ class CloudSyncService {
     String code, {
     bool Function()? shouldAccept,
   }) async {
+    if (_centralAccountsEnabled) {
+      return (status: 'error', error: 'central_sign_in_required');
+    }
     try {
       final res = await _post(
         Uri.parse('$_functionsBase/checkDevicePairingStatus'),
@@ -997,6 +1258,13 @@ class CloudSyncService {
     String customToken, {
     bool Function()? shouldAccept,
   }) async {
+    if ((await _prefs.getString('cloud_central_product_uid'))?.isNotEmpty ==
+        true) {
+      return false;
+    }
+    final generation =
+        _pairingCredentialsGeneration ?? _legacyCredentialsGeneration;
+    final revision = await _prefs.getString(SecretStore.credentialRevisionKey);
     try {
       final res = await _post(
         Uri.parse(
@@ -1033,34 +1301,24 @@ class CloudSyncService {
                 ? (users.first as Map<String, dynamic>)['email'] as String?
                 : null;
         if (email == null || shouldAccept?.call() == false) return false;
-        var stored = false;
-        await AppDatabase.instance.db.transaction((txn) async {
-          if (shouldAccept?.call() == false) return;
-          for (final entry
-              in {
-                _kTokenExpiry:
-                    DateTime.now()
-                        .add(Duration(seconds: expiresIn))
-                        .toIso8601String(),
-                _kEmail: email,
-              }.entries) {
-            await txn.insert('app_settings', {
-              'key': entry.key,
-              'value': entry.value,
-            }, conflictAlgorithm: ConflictAlgorithm.replace);
-          }
-          if (shouldAccept?.call() == false) {
-            throw StateError('DEVICE_PAIRING_CANCELLED');
-          }
-          stored = true;
-        });
-        // Secrets go to the operating system's storage only once the pairing
-        // is committed, so a cancelled one cannot overwrite a newer session.
-        if (stored) {
-          await _secrets.set(_kIdToken, idToken);
-          await _secrets.set(_kRefreshToken, refreshToken);
-        }
-        return stored;
+        await _secrets.storeSession(
+          idToken: idToken,
+          refreshToken: refreshToken,
+          metadata: {
+            _kEmail: email,
+            _kTokenExpiry:
+                DateTime.now()
+                    .add(Duration(seconds: expiresIn))
+                    .toIso8601String(),
+          },
+          shouldAccept:
+              () =>
+                  generation == _legacyCredentialsGeneration &&
+                  shouldAccept?.call() != false,
+          expectedRevision: revision,
+          requireUnchangedRevision: true,
+        );
+        return true;
       }
       return false;
     } catch (e) {
@@ -1229,7 +1487,8 @@ class CloudSyncService {
     final plan = planId.isEmpty ? null : await _planFields(planId);
     // The plan with the add-ons the shop bought, while that copy is current.
     final copy = await fetchEntitlementsCopy(shopId);
-    final useCopy = copy != null &&
+    final useCopy =
+        copy != null &&
         planId.isNotEmpty &&
         copy.isCurrentFor(
           subscriptionId: (current['name'] as String).split('/').last,
@@ -1545,7 +1804,8 @@ class CloudSyncService {
     return PlatformTheme.load(prefs);
   }
 
-  static List<String> _stringsOf(dynamic value) => value is List ? value.whereType<String>().toList() : const [];
+  static List<String> _stringsOf(dynamic value) =>
+      value is List ? value.whereType<String>().toList() : const [];
 
   Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async {
     final docs = await _runQuery({
@@ -1575,7 +1835,10 @@ class CloudSyncService {
           nameAr: _getString(fields['nameAr']),
           features: _getStringList(fields['features']),
           price: _getDouble(fields['price']) ?? 0,
-          regularPrice: _regularPrice(_getDouble(fields['regularPrice']), _getDouble(fields['price']) ?? 0),
+          regularPrice: _regularPrice(
+            _getDouble(fields['regularPrice']),
+            _getDouble(fields['price']) ?? 0,
+          ),
           currency: _getString(fields['currency']) ?? 'USD',
           billingCycle: _getString(fields['billingCycle']) ?? 'monthly',
           tier: _getString(fields['tier']) ?? 'common',
@@ -1583,9 +1846,15 @@ class CloudSyncService {
           customerLimit: _limitOrNull(_getInt(limitsFields['customers'])),
           isTrial: _getBool(fields['isTrial']) ?? false,
           imageUrl: httpsArtwork(_getString(fields['imageUrl'])),
-          includedAddons: parseIncludedAddons(decodeFirestoreFields(fields)['includedAddons']),
-          featureDescriptions: _stringsOf(decodeFirestoreFields(fields)['featureDescriptions']),
-          featureDescriptionsAr: _stringsOf(decodeFirestoreFields(fields)['featureDescriptionsAr']),
+          includedAddons: parseIncludedAddons(
+            decodeFirestoreFields(fields)['includedAddons'],
+          ),
+          featureDescriptions: _stringsOf(
+            decodeFirestoreFields(fields)['featureDescriptions'],
+          ),
+          featureDescriptionsAr: _stringsOf(
+            decodeFirestoreFields(fields)['featureDescriptionsAr'],
+          ),
         ),
       );
     }
@@ -1610,9 +1879,15 @@ class CloudSyncService {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       final message = (body['error'] as Map?)?['message'] as String?;
-      final reason = ((body['error'] as Map?)?['details'] as Map?)?['reason'];
-      throw Exception(
-        '${reason == null ? '' : '$reason: '}${message ?? 'Request failed (${res.statusCode})'}',
+      final rawDetails = (body['error'] as Map?)?['details'];
+      final details =
+          rawDetails is Map
+              ? Map<String, dynamic>.from(rawDetails)
+              : <String, dynamic>{};
+      throw CloudCallableException(
+        message ?? 'Request failed (${res.statusCode})',
+        reason: details['reason'] as String?,
+        details: details,
       );
     }
     return (body['result'] as Map?)?.cast<String, dynamic>() ?? {};
@@ -1621,99 +1896,108 @@ class CloudSyncService {
   /// Starts a Whish payment for the shop's online-store plan - the same
   /// createWhishPayment function mobile and web use, so the price is
   /// computed server-side from the plan (and any discount code).
-  Future<({String collectUrl, String externalId})> createShopPlanPayment({
+  Future<({String collectUrl, String externalId, String status})>
+  createShopPlanPayment({
     required String shopId,
     required String planId,
     String? description,
     String? discountCodeId,
+    BillingQuote? quote,
   }) async {
-    final result = await _callFunction('createWhishPayment', {
+    final intent = <String, dynamic>{
       'planId': planId,
       'shopId': shopId,
-      'description': description ?? 'Shop subscription',
-      if (discountCodeId != null)
-        'discountData': {'discountCodeId': discountCodeId},
-    });
-    final url = result['collectUrl'] as String?;
-    final externalId = result['externalId'] as String?;
-    if (url == null || externalId == null) {
-      throw Exception('The payment page could not be created.');
+      ...?quote?.preconditions,
+      if (discountCodeId != null) 'discountCodeId': discountCodeId,
+    };
+    final attempt = await _billingAttempt(
+      'shop-plan',
+      intent,
+      request: {
+        'planId': planId,
+        'shopId': shopId,
+        ...?quote?.preconditions,
+        'description': description ?? 'Shop subscription',
+        if (discountCodeId != null)
+          'discountData': {'discountCodeId': discountCodeId},
+      },
+    );
+    final result = await _submitBilling(
+      'createWhishPayment',
+      attempt.key,
+      attempt.requestId,
+      attempt.payload,
+    );
+    await _billingAnswer(attempt.key, attempt.requestId, result);
+    if (result['status'] != 'pending' && result['status'] != 'paid') {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
     }
-    return (collectUrl: url, externalId: externalId);
+    return (
+      collectUrl: result['collectUrl'] as String? ?? '',
+      externalId: result['externalId'] as String? ?? '',
+      status: result['status'] as String,
+    );
   }
 
-  /// Activates a free plan (or a one-time trial) for the shop. The server
-  /// checks the plan really is free and that a trial is used once
-  /// (TRIAL_USED otherwise) - same function the web and mobile call.
+  /// Free activation uses the same durable, actor-bound billing protocol.
   Future<void> activateFreePlan({
     required String shopId,
     required String planId,
     String? discountCodeId,
     String? requestId,
+    BillingQuote? quote,
   }) async {
-    await _callFunction('activateFreePlan', {
+    final intent = <String, dynamic>{
       'shopId': shopId,
       'planId': planId,
+      ...?quote?.preconditions,
       if (discountCodeId != null) 'discountCodeId': discountCodeId,
-      if (requestId != null) 'requestId': requestId,
-    });
+    };
+    final attempt = await _billingAttempt(
+      'free-plan',
+      intent,
+      preferredRequestId: requestId,
+    );
+    final result = await _submitBilling(
+      'activateFreePlan',
+      attempt.key,
+      attempt.requestId,
+      attempt.payload,
+    );
+    await _billingAnswer(attempt.key, attempt.requestId, result);
   }
 
-  /// Asks Cave to confirm a cash payment: a pending payment an admin
-  /// approves (then the plan starts). The amount must be the plan price
-  /// minus the discount - the security rules check it the same way.
+  /// A canonical cash request is priced by the server; the local quote is a
+  /// precondition and is preserved through an uncertain response or restart.
   Future<void> requestCashPayment({
     required String shopId,
     required ShopPlanOption plan,
     DiscountCode? discount,
     required String description,
   }) async {
-    final token = await _getValidToken();
-    final uid = token == null ? null : uidFromIdToken(token);
-    if (token == null || uid == null) throw Exception('Please sign in first.');
-    final discountAmount =
-        discount == null
-            ? 0.0
-            : discount.calculateDiscount(plan.price).toDouble();
-    final amount = (plan.price - discountAmount).clamp(0, double.infinity);
-    final now = DateTime.now();
-    final data = <String, dynamic>{
+    final quote = BillingQuote.from(
+      amount: plan.price,
+      currency: plan.currency,
+      discount: discount,
+      planId: plan.id,
+    );
+    final intent = <String, dynamic>{
       'shopId': shopId,
       'planId': plan.id,
-      'userId': uid,
-      'amount': double.parse(amount.toStringAsFixed(2)),
-      'originalAmount': plan.price,
-      'currency': plan.currency,
-      'method': 'cash',
-      'status': 'pending',
-      'description': description,
-      'createdBy': 'shop_owner',
-      'createdByUserId': uid,
-      if (discount != null && discountAmount > 0) ...{
+      ...quote.preconditions,
+      if (discount != null && quote.discountAmount > 0)
         'discountCodeId': discount.id,
-        'discountCode': discount.code,
-        'discountAmount': discountAmount,
-      },
-      'createdAt': now,
-      'updatedAt': now,
     };
-    final res = await _post(
-      Uri.parse('$_firestoreBase/payments'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'fields': encodeFirestoreFields(data)}),
+    final attempt = await _billingAttempt('cash-plan', intent);
+    final result = await _submitBilling(
+      'createSubscriptionCashRequest',
+      attempt.key,
+      attempt.requestId,
+      attempt.payload,
     );
-    if (res.statusCode != 200) {
-      debugPrint(
-        '[CloudSync] requestCashPayment: ${res.statusCode} ${res.body}',
-      );
-      throw Exception(
-        res.statusCode == 403
-            ? 'CASH_REQUEST_DENIED'
-            : 'The request could not be sent.',
-      );
+    await _billingAnswer(attempt.key, attempt.requestId, result);
+    if (result['status'] != 'pending' && result['status'] != 'paid') {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
     }
   }
 
@@ -1744,6 +2028,7 @@ class CloudSyncService {
       );
       throw Exception('The request could not be cancelled.');
     }
+    await _finishBillingExternal(paymentId);
   }
 
   /// Asks the server to check a Whish payment and, if paid, activate the
@@ -1752,6 +2037,7 @@ class CloudSyncService {
     final result = await _callFunction('verifyWhishPayment', {
       'externalId': externalId,
     });
+    if (result['status'] == 'paid') await _finishBillingExternal(externalId);
     return result['status'] as String? ?? 'pending';
   }
 
@@ -1792,6 +2078,14 @@ class CloudSyncService {
         a.createdAt ?? DateTime(1970),
       ),
     );
+    for (final payment in payments) {
+      if (payment.status == 'cancelled') {
+        await _finishBillingExternal(payment.id);
+        if (payment.externalId != null) {
+          await _finishBillingExternal(payment.externalId!);
+        }
+      }
+    }
     return payments;
   }
 
@@ -1866,8 +2160,12 @@ class CloudSyncService {
             isActive: _getBool(fields['isActive']) ?? true,
             shopId: null,
             forShopId: _getString(fields['forShopId']),
-            eligiblePlanIds: (fields['eligiblePlanIds']?['arrayValue']?['values'] as List? ?? const [])
-                .map((value) => _getString(value)).whereType<String>().toList(),
+            eligiblePlanIds:
+                (fields['eligiblePlanIds']?['arrayValue']?['values'] as List? ??
+                        const [])
+                    .map((value) => _getString(value))
+                    .whereType<String>()
+                    .toList(),
           ),
           error: null,
         );
@@ -2093,6 +2391,17 @@ class CloudSyncService {
         );
       }
       final previous = await getLinkedShopId();
+      if (_centralAccountsEnabled) {
+        final binding = await _prefs.getString('cloud_central_shop_id');
+        if ((binding != null && binding.isNotEmpty && binding != shopId) ||
+            (previous != null && previous != shopId)) {
+          return const CloudSyncLinkResult(
+            success: false,
+            error: 'shop_switch_requires_review',
+          );
+        }
+        await _prefs.setString('cloud_central_shop_id', shopId);
+      }
       if (previous != null && previous != shopId) {
         await _prefs.setBool(_kEnabled, false);
       }
@@ -2468,14 +2777,25 @@ class CloudSyncService {
 
   /// Clears all stored sync state including the linked email.
   Future<void> unlinkAccount() async {
-    await LicenseService().clearCachedLicense();
-    await _prefs.setBool(_kEnabled, false);
-    await _prefs.setString(_kEmail, '');
-    await _secrets.clearSession();
-    await _prefs.setString(_kTokenExpiry, '');
-    await _prefs.setString(_kShopId, '');
-    await _prefs.setString(_kShopName, '');
-    await _prefs.setString(_kLogoUrl, '');
+    _accountsGeneration++;
+    final generation = ++_legacyCredentialsGeneration;
+    _admissionExpires = null;
+    await _secrets.clearSession(
+      metadata: {
+        _kEnabled: 'false',
+        _kEmail: '',
+        _kTokenExpiry: '',
+        _kShopId: '',
+        _kShopName: '',
+        _kLogoUrl: '',
+      },
+      shouldAccept: () => generation == _legacyCredentialsGeneration,
+    );
+    if (generation != _legacyCredentialsGeneration) return;
+    if (_centralAccountsEnabled) await _accounts.signOut();
+    if (generation == _legacyCredentialsGeneration) {
+      await LicenseService().clearCachedLicense();
+    }
   }
 
   // ── State accessors ────────────────────────────────────────────────────────
@@ -2489,11 +2809,25 @@ class CloudSyncService {
     return isPosSyncEnabled();
   }
 
-  Future<String?> getLinkedEmail() => _prefs.getString(_kEmail);
+  Future<String?> getLinkedEmail() async {
+    if (_centralAccountsEnabled && await _accounts.restore() == null) {
+      return null;
+    }
+    return _prefs.getString(_kEmail);
+  }
 
   Future<String?> getLinkedShopId() async {
     final v = await _prefs.getString(_kShopId);
     return (v == null || v.isEmpty) ? null : v;
+  }
+
+  /// A stale/local claim is only an intent precondition, never identity proof.
+  /// The count server authenticates the caller and rejects an actor change.
+  Future<String?> cachedCloudActorForIntent() async {
+    final bound = await _prefs.getString('cloud_central_product_uid');
+    if (bound?.isNotEmpty == true) return bound;
+    final token = await _secrets.get(_kIdToken);
+    return token == null ? null : uidFromIdToken(token);
   }
 
   Future<String?> getLinkedShopName() async {
@@ -2608,12 +2942,58 @@ class CloudSyncService {
       "SELECT COUNT(*) AS count FROM purchases WHERE sync_status = 'pending'",
     );
     total += (purchases.first['count'] as int?) ?? 0;
+    final branchCounts = await _db.db.rawQuery(
+      "SELECT COUNT(*) AS count FROM stock_count_intents WHERE status IN ('pending','conflict')",
+    );
+    total += (branchCounts.single['count'] as int?) ?? 0;
+    final expiryPending = await _db.db.query(
+      'app_settings',
+      columns: ['key'],
+      where: "key LIKE 'expiry_batch_attempt_%'",
+    );
+    total += expiryPending.length;
     return total;
   }
 
   // ── Token management ───────────────────────────────────────────────────────
 
   Future<String?> _getValidToken() async {
+    if (_centralAccountsEnabled) {
+      final generation = _accountsGeneration;
+      try {
+        var session = await _accounts.restore();
+        if (session == null ||
+            await _prefs.getString('cloud_central_product_uid') !=
+                session.productUid) {
+          return null;
+        }
+        final linked = await getLinkedShopId();
+        if (linked != null &&
+            await _prefs.getString('cloud_central_shop_id') != linked) {
+          return null;
+        }
+        if (!session.expiresAt.isAfter(
+          DateTime.now().add(const Duration(minutes: 5)),
+        )) {
+          session = await _accounts.renew();
+        }
+        if (_admissionExpires == null ||
+            !_admissionExpires!.isAfter(DateTime.now().toUtc())) {
+          _admissionExpires = await _accounts.admissionLease(session);
+        }
+        return generation == _accountsGeneration ? session.idToken : null;
+      } catch (_) {
+        return null;
+      } // Background sync pauses; it never launches a sign-in browser.
+    }
+    if ((await _prefs.getString('cloud_central_product_uid'))?.isNotEmpty ==
+        true) {
+      return null;
+    }
+    final credentialGeneration = _legacyCredentialsGeneration;
+    final credentialRevision = await _prefs.getString(
+      SecretStore.credentialRevisionKey,
+    );
     final idToken = await _secrets.get(_kIdToken);
     final expiryStr = await _prefs.getString(_kTokenExpiry);
 
@@ -2626,7 +3006,11 @@ class CloudSyncService {
           DateTime.now().isBefore(
             expiry.subtract(const Duration(minutes: 5)),
           )) {
-        return idToken;
+        return credentialGeneration == _legacyCredentialsGeneration &&
+                await _prefs.getString(SecretStore.credentialRevisionKey) ==
+                    credentialRevision
+            ? idToken
+            : null;
       }
     }
 
@@ -2635,6 +3019,8 @@ class CloudSyncService {
   }
 
   Future<String?> _refreshToken() async {
+    final generation = _legacyCredentialsGeneration;
+    final revision = await _prefs.getString(SecretStore.credentialRevisionKey);
     final refreshToken = await _secrets.get(_kRefreshToken);
     if (refreshToken == null || refreshToken.isEmpty) {
       debugPrint('[CloudSync] _refreshToken: no refresh token stored');
@@ -2662,11 +3048,16 @@ class CloudSyncService {
           int.tryParse(data['expires_in'] as String? ?? '3600') ?? 3600;
       final expiry = DateTime.now().add(Duration(seconds: expiresIn));
 
-      await _secrets.set(_kIdToken, newIdToken);
-      await _secrets.set(_kRefreshToken, newRefreshToken);
-      await _prefs.setString(_kTokenExpiry, expiry.toIso8601String());
+      await _secrets.storeSession(
+        idToken: newIdToken,
+        refreshToken: newRefreshToken,
+        shouldAccept: () => generation == _legacyCredentialsGeneration,
+        expectedRevision: revision,
+        requireUnchangedRevision: true,
+        metadata: {_kTokenExpiry: expiry.toIso8601String()},
+      );
       debugPrint('[CloudSync] _refreshToken: OK');
-      return newIdToken;
+      return generation == _legacyCredentialsGeneration ? newIdToken : null;
     } catch (e) {
       debugPrint('[CloudSync] _refreshToken: error $e');
       return null;
@@ -3095,6 +3486,7 @@ class CloudSyncService {
 
       final shopId = await getLinkedShopId();
       final stockBranchId = await StockPerBranch.activeBranchId();
+      final branchMode = await StockPerBranch.enabled();
       if (shopId == null) {
         return const CloudSyncResult(
           success: false,
@@ -3186,10 +3578,13 @@ class CloudSyncService {
         // isn't truncated on the way in.
         // Stock per branch: this till sells its own branch's stock.
         final branchStock = _getMapFields(fields['branchStock']);
-        final stockQty =
-            (stockBranchId != null && branchStock != null)
-                ? _getDouble(branchStock[stockBranchId]) ?? 0
-                : _getDouble(fields['stockQuantity']) ?? 0;
+        final observedQuantity =
+            branchMode
+                ? (stockBranchId == null
+                    ? null
+                    : _getDouble(branchStock?[stockBranchId]))
+                : _getDouble(fields['stockQuantity']);
+        final stockQty = observedQuantity ?? 0;
         final rawSku = _getString(fields['sku'])?.trim() ?? '';
         final sku = rawSku.isNotEmpty ? rawSku : 'cloud_$docId';
         final barcode = _getString(fields['barcode']) ?? '';
@@ -3229,11 +3624,6 @@ class CloudSyncService {
           where: 'cloud_id = ?',
           whereArgs: [docId],
         );
-        if (existingRows.isNotEmpty &&
-            existingRows.first['sync_status'] == 'pending') {
-          continue;
-        }
-
         // Resolve category from Firestore categoryId field → local category via cloud_id
         int? localCategoryId;
         final categoryCloudId = _getString(fields['categoryId']);
@@ -3316,19 +3706,111 @@ class CloudSyncService {
           if (localImagePath != null) 'image_path': localImagePath,
         };
 
-        if (existingRows.isEmpty) {
-          await _db.db.insert('products', productMap);
-        } else {
-          await _db.db.update(
+        await _db.db.transaction((tx) async {
+          final currentRows = await tx.query(
             'products',
-            productMap,
-            where: 'cloud_id = ?',
+            where: 'cloud_id=?',
             whereArgs: [docId],
           );
-        }
+          final current = currentRows.firstOrNull;
+          if (current != null &&
+              ((observedQuantity != null &&
+                      observedQuantity.isFinite &&
+                      observedQuantity >= 0) ||
+                  (!branchMode && !fields.containsKey('stockQuantity')))) {
+            final observed = observedQuantity;
+            {
+              await tx.insert('stock_count_baselines', {
+                'product_id': current['id'],
+                'shop_id': shopId,
+                'branch_id': stockBranchId ?? '',
+                'quantity': observed,
+              }, conflictAlgorithm: ConflictAlgorithm.replace);
+            }
+          }
+          if (current?['sync_status'] == 'pending') return;
+          final values = Map<String, Object?>.from(productMap);
+          if (observedQuantity == null) values.remove('stock_qty');
+          if (current != null) {
+            final waiting = await tx.rawQuery(
+              "SELECT 1 FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=? AND o.sync_status='pending' AND o.stock_applied=1 LIMIT 1",
+              [current['id']],
+            );
+            final counts = await tx.query(
+              'stock_count_intents',
+              where: "product_id=? AND status IN ('pending','conflict')",
+              whereArgs: [current['id']],
+              limit: 1,
+            );
+            final received = await tx.query(
+              'purchases',
+              columns: ['items'],
+              where: "status='received' AND sync_status='pending'",
+            );
+            final pendingReceipt = received.any(
+              (row) => (jsonDecode(row['items'] as String) as List).any(
+                (raw) =>
+                    (raw as Map)['localId'] == current['id'] ||
+                    raw['productId'] == docId,
+              ),
+            );
+            if (waiting.isNotEmpty || counts.isNotEmpty || pendingReceipt) {
+              values.remove('stock_qty');
+            }
+            await tx.update(
+              'products',
+              values,
+              where: 'id=?',
+              whereArgs: [current['id']],
+            );
+          } else {
+            final id = await tx.insert('products', values);
+            final observed = observedQuantity;
+            if ((observed != null && observed.isFinite && observed >= 0) ||
+                (!branchMode && !fields.containsKey('stockQuantity'))) {
+              await tx.insert('stock_count_baselines', {
+                'product_id': id,
+                'shop_id': shopId,
+                'branch_id': stockBranchId ?? '',
+                'quantity': observed,
+              }, conflictAlgorithm: ConflictAlgorithm.replace);
+            }
+          }
+        });
         count++;
         onProgress?.call(count, docs.length);
       }
+
+      final returnedIds =
+          docs
+              .map((d) => (d['document']['name'] as String).split('/').last)
+              .toSet();
+      await _db.db.transaction((tx) async {
+        final mapped = await tx.query(
+          'products',
+          where: 'cloud_id IS NOT NULL',
+        );
+        for (final product in mapped) {
+          final key = 'cloud_product_missing_${product['id']}';
+          if (returnedIds.contains(product['cloud_id'])) {
+            await tx.delete('app_settings', where: 'key=?', whereArgs: [key]);
+          } else {
+            await tx.insert('app_settings', {
+              'key': key,
+              'value': product['cloud_id'],
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+            if (product['sync_status'] == 'synced') {
+              await tx.update(
+                'products',
+                {'is_active': 0},
+                where: 'id=?',
+                whereArgs: [product['id']],
+              );
+            }
+          }
+        }
+      });
+      ProductService.invalidateGlobalCache();
 
       if (missingCurrencies.isNotEmpty) {
         return CloudSyncResult(
@@ -3440,7 +3922,11 @@ class CloudSyncService {
           'address': _getString(fields['address']),
           'city': _getString(fields['city']),
           'image_url': _getString(fields['imageUrl']),
-          'credit_limit': _getDouble(fields['balance']),
+          // Cloud debt is maintained by server order/payment transactions.
+          // Credit limit is a separate policy and must never mirror balance.
+          'credit_limit':
+              _getDouble(fields['creditLimit']) ??
+              (existingRows.firstOrNull?['credit_limit'] as num?)?.toDouble(),
           'total_spent': _getDouble(fields['totalSpent']) ?? 0.0,
           'total_orders': _getInt(fields['totalOrders']) ?? 0,
           'notes': _getString(fields['notes']),
@@ -3579,57 +4065,66 @@ class CloudSyncService {
       }..remove('');
       var count = 0;
       final unresolved = <String>{};
+      final snapshots = <String, Map<String, Object?>>{};
+      final normalized = <String, Map<String, Object?>>{};
+      double? commonRate(String code) =>
+          _getDouble(customRates?[code]) ??
+          _getDouble(catalog[code]?['defaultExchangeRate']) ??
+          (code == 'USD' ? 1 : null);
+      final commonBase = commonRate(base);
+      bool valid(double? value) => value != null && value.isFinite && value > 0;
       for (final code in codes) {
-        final existing = await _db.db.query(
+        final rows = await _db.db.query(
           'currencies',
-          where: 'code = ?',
+          where: 'code=?',
           whereArgs: [code],
-          limit: 1,
         );
-        // Never replace an offline edit waiting to upload.
-        if (existing.isNotEmpty && existing.first['sync_status'] == 'pending') {
+        final existing = rows.firstOrNull;
+        if (existing != null) snapshots[code] = existing;
+        if (existing?['sync_status'] == 'pending') {
+          if (localShop?['base_currency'] != base) unresolved.add(code);
           continue;
         }
         final fields = {...?catalog[code], ...?legacy[code]};
+        // Per-shop records are already relative to the shop base. Global and
+        // custom rates share a USD anchor and must be divided by that base's
+        // anchor rate before entering the local relative-rate catalogue.
+        final relative = _getDouble(legacy[code]?['exchangeRate']);
+        final anchor = commonRate(code);
         final rate =
-            _getDouble(customRates?[code]) ??
-            _getDouble(legacy[code]?['exchangeRate']) ??
-            _getDouble(catalog[code]?['defaultExchangeRate']);
-        if (fields.isEmpty || rate == null || !rate.isFinite || rate <= 0) {
-          // Keep an existing valid local currency when its global record has
-          // been removed. New unknown currencies never get a fabricated rate.
-          final localRate = existing.firstOrNull?['rate_to_base'] as num?;
-          if (localRate == null || localRate <= 0) unresolved.add(code);
+            code == base
+                ? 1.0
+                : relative ??
+                    (valid(anchor) && valid(commonBase)
+                        ? anchor! / commonBase!
+                        : null);
+        if (!valid(rate) ||
+            (code == base && relative != null && relative != 1)) {
+          unresolved.add(code);
           continue;
         }
-        final values = <String, Object?>{
+        normalized[code] = {
           'code': code,
-          'name': _getString(fields['name']) ?? code,
-          'name_ar': _getString(fields['nameAr']),
-          'symbol': _getString(fields['symbol']) ?? code,
-          'rate_to_base': rate,
+          'name': _getString(fields['name']) ?? existing?['name'] ?? code,
+          'name_ar': _getString(fields['nameAr']) ?? existing?['name_ar'],
+          'symbol': _getString(fields['symbol']) ?? existing?['symbol'] ?? code,
+          'rate_to_base': rate!,
           'is_base': code == base ? 1 : 0,
-          'decimal_places': _getInt(fields['decimalPlaces']) ?? 2,
-          'symbol_position': _getString(fields['symbolPosition']) ?? 'before',
+          'decimal_places':
+              _getInt(fields['decimalPlaces']) ??
+              existing?['decimal_places'] ??
+              currencyPreset(code)?.decimalPlaces ??
+              2,
+          'symbol_position':
+              _getString(fields['symbolPosition']) ??
+              existing?['symbol_position'] ??
+              'before',
           'sync_status': 'synced',
         };
-        if (existing.isEmpty) {
-          await _db.db.insert('currencies', values);
-        } else {
-          await _db.db.update(
-            'currencies',
-            values,
-            where: 'code = ?',
-            whereArgs: [code],
-          );
-        }
-        count++;
-        onProgress?.call(count, codes.length);
       }
       if (unresolved.isNotEmpty) {
         return CloudSyncResult(
           success: false,
-          count: count,
           error: 'MISSING_CURRENCY:${unresolved.join(', ')}',
         );
       }
@@ -3649,17 +4144,51 @@ class CloudSyncService {
                   config['activeCurrencies'],
                 ).map((code) => code.trim().toUpperCase()),
               };
-      await _prefs.setString(
-        'cloud_active_currency_codes',
-        jsonEncode(active.toList()),
-      );
-      await _db.db.update('shop_profile', {
-        'base_currency': base,
-      }, where: 'id = 1');
-      await _prefs.setString(
-        _kLastCurrencySync,
-        DateTime.now().toIso8601String(),
-      );
+      await _db.db.transaction((tx) async {
+        final currentShop =
+            (await tx.query('shop_profile', limit: 1)).firstOrNull;
+        if (currentShop?['base_currency'] != localShop?['base_currency']) {
+          throw StateError('SYNC_INCOMPLETE');
+        }
+        for (final entry in normalized.entries) {
+          final current =
+              (await tx.query(
+                'currencies',
+                where: 'code=?',
+                whereArgs: [entry.key],
+              )).firstOrNull;
+          final original = snapshots[entry.key];
+          if (current != null &&
+              (current['sync_status'] == 'pending' ||
+                  original == null ||
+                  !original.entries.every((e) => current[e.key] == e.value))) {
+            throw StateError('SYNC_INCOMPLETE');
+          }
+          if (current == null) {
+            await tx.insert('currencies', entry.value);
+          } else {
+            await tx.update(
+              'currencies',
+              entry.value,
+              where: 'code=?',
+              whereArgs: [entry.key],
+            );
+          }
+          count++;
+        }
+        await tx.update('shop_profile', {'base_currency': base}, where: 'id=1');
+        for (final entry
+            in {
+              'cloud_active_currency_codes': jsonEncode(active.toList()),
+              _kLastCurrencySync: DateTime.now().toIso8601String(),
+            }.entries) {
+          await tx.insert('app_settings', {
+            'key': entry.key,
+            'value': entry.value,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      });
+      onProgress?.call(count, codes.length);
       debugPrint(
         '[CloudSync] syncCurrencies: catalog=${catalog.length}, '
         'imported=$count, base=$base',
@@ -4096,13 +4625,16 @@ class CloudSyncService {
           return false;
         }
       }
-      await _db.db.update(
+      final snapshot =
+          c.toMap()
+            ..remove('sync_status')
+            ..remove('is_base');
+      return await _ackCatalogSnapshot(
         'currencies',
-        {'sync_status': 'synced'},
-        where: 'code = ?',
-        whereArgs: [c.code],
+        c.code,
+        snapshot,
+        key: 'code',
       );
-      return true;
     } catch (e) {
       debugPrint('[CloudSync] pushCurrencyToCloud: error $e');
       return false;
@@ -4190,13 +4722,12 @@ class CloudSyncService {
           whereArgs: [localId],
         );
       }
-      await _db.db.update(
+      final acknowledged = await _ackCatalogSnapshot(
         'categories',
-        {'sync_status': 'synced'},
-        where: 'id = ?',
-        whereArgs: [localId],
+        localId,
+        cat,
       );
-      return true;
+      return acknowledged;
     } catch (e) {
       debugPrint('[CloudSync] pushCategoryToCloud: error $e');
       return false;
@@ -4281,13 +4812,8 @@ class CloudSyncService {
           whereArgs: [localId],
         );
       }
-      await _db.db.update(
-        'brands',
-        {'sync_status': 'synced'},
-        where: 'id = ?',
-        whereArgs: [localId],
-      );
-      return true;
+      final acknowledged = await _ackCatalogSnapshot('brands', localId, brand);
+      return acknowledged;
     } catch (e) {
       debugPrint('[CloudSync] pushBrandToCloud: error $e');
       return false;
@@ -4421,6 +4947,7 @@ class CloudSyncService {
         paidAmount: order.paidAmount,
         dueAmount: order.dueAmount,
         currencyCode: order.currencyCode,
+        currencyDecimalPlaces: order.currencyDecimalPlaces,
         exchangeRate: order.exchangeRate,
         paymentMethod: order.paymentMethod,
         status: order.status,
@@ -4462,7 +4989,11 @@ class CloudSyncService {
         } catch (_) {}
         return const CloudSyncResult(success: true, count: 1);
       }
-      return const CloudSyncResult(success: false);
+      final reason = await _prefs.getString('cloud_order_sync_error');
+      return CloudSyncResult(
+        success: false,
+        error: reason?.isNotEmpty == true ? reason : null,
+      );
     } catch (e) {
       debugPrint('[CloudSync] pushOrderToCloud: error $e');
       return const CloudSyncResult(success: false);
@@ -4521,6 +5052,7 @@ class CloudSyncService {
       }
 
       int successCount = 0;
+      String? reconciliationError;
       for (final row in pendingOrders) {
         final orderId = row['id'] as int;
         final itemRows = await _db.db.rawQuery(
@@ -4548,6 +5080,7 @@ class CloudSyncService {
           paidAmount: (row['paid_amount'] as num?)?.toDouble() ?? 0,
           dueAmount: (row['due_amount'] as num?)?.toDouble() ?? 0,
           currencyCode: row['currency_code'] as String? ?? 'USD',
+          currencyDecimalPlaces: row['currency_decimal_places'] as int?,
           exchangeRate: (row['exchange_rate'] as num?)?.toDouble() ?? 1.0,
           paymentMethod: row['payment_method'] as String? ?? 'cash',
           status: row['status'] as String? ?? 'completed',
@@ -4573,6 +5106,8 @@ class CloudSyncService {
           // Cloud stock was updated in the server's order transaction.
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
+          final reason = await _prefs.getString('cloud_order_sync_error');
+          if (reason?.isNotEmpty == true) reconciliationError = reason;
           if (await _prefs.getString('cloud_order_quota_error') ==
               'CLOUD_ORDER_LIMIT') {
             break;
@@ -4597,10 +5132,11 @@ class CloudSyncService {
         error:
             successCount == pendingOrders.length
                 ? null
-                : (await _prefs.getString('cloud_order_quota_error') ==
-                        'CLOUD_ORDER_LIMIT'
-                    ? 'CLOUD_ORDER_LIMIT'
-                    : 'Some orders are still pending sync.'),
+                : reconciliationError ??
+                    (await _prefs.getString('cloud_order_quota_error') ==
+                            'CLOUD_ORDER_LIMIT'
+                        ? 'CLOUD_ORDER_LIMIT'
+                        : 'Some orders are still pending sync.'),
       );
     } catch (e, st) {
       debugPrint('[CloudSync] retryPendingOrders: error $e\n$st');
@@ -4745,6 +5281,7 @@ class CloudSyncService {
     required double paidAmount,
     required double dueAmount,
     required String currencyCode,
+    int? currencyDecimalPlaces,
     required double exchangeRate,
     required String paymentMethod,
     required String status,
@@ -4757,8 +5294,60 @@ class CloudSyncService {
     double serviceChargePercent = 0,
   }) async {
     try {
+      await _prefs.setString('cloud_order_sync_error', '');
+      await _prefs.setString('cloud_order_quota_error', '');
+      final installation = await LicenseService().installationId();
+      // Freeze payment state together. An offline due can be collected after
+      // the original OrderEntity was returned but before its first upload.
+      final snapshot = await _db.db.transaction((txn) async {
+        final orders = await txn.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [orderId],
+        );
+        final payments = await txn.query(
+          'due_payments',
+          where: 'order_id=?',
+          whereArgs: [orderId],
+          orderBy: 'id',
+        );
+        final identifiedPayments = <Map<String, Object?>>[];
+        for (final payment in payments) {
+          final id = await _persistPaymentIdentity(txn, payment, installation);
+          identifiedPayments.add({...payment, 'cloud_payment_id': id});
+        }
+        return (order: orders.firstOrNull, payments: identifiedPayments);
+      });
+      final current = snapshot.order;
+      if (current == null) return false;
+      paidAmount = (current['paid_amount'] as num).toDouble();
+      dueAmount = (current['due_amount'] as num).toDouble();
+      totalAmount = (current['total_amount'] as num).toDouble();
+      status = current['status'] as String;
+      currencyCode = current['currency_code'] as String;
+      currencyDecimalPlaces = current['currency_decimal_places'] as int?;
+      final paymentPrecision = MoneyPrecision(
+        currencyDecimalPlaces ??
+            currencyPreset(currencyCode)?.decimalPlaces ??
+            2,
+      );
+      final initialPaidUnits =
+          paymentPrecision.units(paidAmount) -
+          snapshot.payments.fold<int>(
+            0,
+            (sum, row) =>
+                sum + paymentPrecision.units((row['amount'] as num).toDouble()),
+          );
+      if (initialPaidUnits < 0) {
+        return false; // Ambiguous legacy history needs reconciliation.
+      }
       // The branch this computer is set to (Settings > Shop), if any.
-      final branch = await ThisBranch.load();
+      final branchId = current['branch_id'] as String?;
+      final branchName = current['branch_name'] as String?;
+      if (await StockPerBranch.enabled() &&
+          (branchId == null || branchId.isEmpty)) {
+        throw StateError('BRANCH_RECONCILIATION_REQUIRED');
+      }
       // The customer's phone travels with the order, so loyalty stamps
       // count even when the customer hasn't synced to the cloud yet.
       String? customerPhone;
@@ -4786,26 +5375,28 @@ class CloudSyncService {
           DateTime.tryParse(createdAt)?.toUtc() ?? DateTime.now().toUtc();
       final now = DateTime.now().toUtc();
 
-      // Resolve customer cloud_id; fall back to walk-in
+      // Every named customer must have its own acknowledged mapping, even on
+      // fully paid sales. Never silently attribute a named sale to walk-in.
       String? customerCloudId = await _resolveCustomerCloudId(customerId);
       String customerName = 'Walk-in Customer';
-      if (customerCloudId == null) {
-        if (customerId != null && dueAmount > 0) return false;
-        customerCloudId = await _getOrCreateWalkInCustomerId(token, shopId);
-      } else {
-        // Look up name from local DB
-        if (customerId != null) {
-          final rows = await _db.db.query(
-            'customers',
-            columns: ['name'],
-            where: 'id = ?',
-            whereArgs: [customerId],
-            limit: 1,
-          );
-          if (rows.isNotEmpty) {
-            customerName = rows.first['name'] as String? ?? 'Walk-in Customer';
-          }
+      if (customerId != null) {
+        final customers = await _db.db.query(
+          'customers',
+          where: 'id=?',
+          whereArgs: [customerId],
+        );
+        if (customers.isEmpty) return false;
+        customerName = customers.single['name'] as String;
+        if (customerCloudId == null ||
+            customerCloudId.isEmpty ||
+            customers.single['sync_status'] == 'pending') {
+          final result = await pushCustomerToCloud(customerId);
+          if (!result.success) return false;
+          customerCloudId = result.cloudId;
         }
+        if (customerCloudId == null || customerCloudId.isEmpty) return false;
+      } else {
+        customerCloudId = await _getOrCreateWalkInCustomerId(token, shopId);
       }
 
       // Generate invoice ID: INV-YYYY-POS-{orderId}
@@ -4880,33 +5471,69 @@ class CloudSyncService {
       final existingOrder = await _getDoc('orders/$docId', token);
       final savedPayments =
           (existingOrder?['payments']?['arrayValue']?['values'] as List?) ?? [];
-      if (savedPayments.isEmpty && paidAmount > 0) {
+      if (savedPayments.isEmpty && existingOrder == null) {
         final cashier = await _db.db.rawQuery(
           'SELECT u.id, u.display_name FROM users u JOIN orders o ON o.user_id = u.id WHERE o.id = ?',
           [orderId],
         );
-        savedPayments.add({
-          'mapValue': {
-            'fields': {
-              'id': {'stringValue': '${docId}_initial'},
-              'amount': {'doubleValue': paidAmount},
-              'method': {'stringValue': paymentMethod},
-              'paidAt': {'timestampValue': createdAtDt.toIso8601String()},
-              'recordedBy':
-                  uidFromIdToken(token) == null
-                      ? {'nullValue': null}
-                      : {'stringValue': uidFromIdToken(token)!},
-              if (cashier.isNotEmpty)
-                'cashierLocalId': {
-                  'integerValue': cashier.first['id'].toString(),
+        if (initialPaidUnits > 0) {
+          savedPayments.add({
+            'mapValue': {
+              'fields': {
+                'id': {'stringValue': '${docId}_initial'},
+                'amount': {
+                  'doubleValue': paymentPrecision.value(initialPaidUnits),
                 },
-              if (cashier.isNotEmpty)
-                'cashierName': {
-                  'stringValue': cashier.first['display_name'].toString(),
-                },
+                'method': {'stringValue': paymentMethod},
+                'paidAt': {'timestampValue': createdAtDt.toIso8601String()},
+                'recordedBy':
+                    uidFromIdToken(token) == null
+                        ? {'nullValue': null}
+                        : {'stringValue': uidFromIdToken(token)!},
+                if (cashier.isNotEmpty)
+                  'cashierLocalId': {
+                    'integerValue': cashier.first['id'].toString(),
+                  },
+                if (cashier.isNotEmpty)
+                  'cashierName': {
+                    'stringValue': cashier.first['display_name'].toString(),
+                  },
+              },
             },
-          },
-        });
+          });
+        }
+        final installation = await LicenseService().installationId();
+        for (final payment in snapshot.payments) {
+          final request = duePaymentRequest(
+            orderDocId: docId,
+            installationId: installation,
+            localPaymentId: payment['id'] as int,
+            amount: (payment['amount'] as num).toDouble(),
+            method: payment['method'] as String,
+            userId: payment['user_id'] as int,
+            paidAt: payment['paid_at'] as String?,
+            stablePaymentId: payment['cloud_payment_id'] as String?,
+          );
+          savedPayments.add({
+            'mapValue': {
+              'fields': {
+                'id': {'stringValue': request['paymentId'] as String},
+                'amount': {
+                  'doubleValue': paymentPrecision.round(
+                    (payment['amount'] as num).toDouble(),
+                  ),
+                },
+                'method': {'stringValue': request['method'] as String},
+                'paidAt': {
+                  'timestampValue':
+                      request['paidAt'] as String? ??
+                      createdAtDt.toIso8601String(),
+                },
+                'cashierLocalId': {'integerValue': '${payment['user_id']}'},
+              },
+            },
+          });
+        }
       }
 
       // Build full OrderRecord-compatible document
@@ -4925,9 +5552,9 @@ class CloudSyncService {
           'tableNumber': {'stringValue': tableNumber},
           'orderType': {'stringValue': 'dineIn'},
         },
-        if (branch != null) ...{
-          'branchId': {'stringValue': branch.id},
-          'branchName': {'stringValue': branch.localizedName(arabic: false)},
+        if (branchId != null && branchId.isNotEmpty) ...{
+          'branchId': {'stringValue': branchId},
+          'branchName': {'stringValue': branchName ?? ''},
         },
         'subtotal': {'doubleValue': subtotal},
         'discountType': {'nullValue': null},
@@ -4947,6 +5574,8 @@ class CloudSyncService {
           'arrayValue': {'values': savedPayments},
         },
         'currency': {'stringValue': currencyCode},
+        if (currencyDecimalPlaces != null)
+          'currencyDecimalPlaces': {'integerValue': '$currencyDecimalPlaces'},
         'secondaryCurrency': {'nullValue': null},
         'exchangeRate': {'doubleValue': exchangeRate},
         'stockDeducted': {'booleanValue': false},
@@ -4981,6 +5610,9 @@ class CloudSyncService {
       }
 
       await _callFunction('createCapacityOrder', {
+        'clientProtocol': 'canonical-bookkeeping-v1',
+        'initialPaymentId': initialPaidUnits > 0 ? '${docId}_initial' : null,
+        'initialPaidAmount': paymentPrecision.value(initialPaidUnits),
         'orderId': docId,
         'order': serialize(decodeFirestoreFields(fields)),
       });
@@ -4989,6 +5621,30 @@ class CloudSyncService {
     } catch (e) {
       if (e.toString().contains('CLOUD_ORDER_LIMIT')) {
         await _prefs.setString('cloud_order_quota_error', 'CLOUD_ORDER_LIMIT');
+      }
+      if (e.toString().toUpperCase().contains(
+        'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
+      )) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
+        );
+      }
+      if (e.toString().toUpperCase().contains(
+        'STOCK_POLICY_RECONCILIATION_REQUIRED',
+      )) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'STOCK_POLICY_RECONCILIATION_REQUIRED',
+        );
+      }
+      if (e.toString().toUpperCase().contains(
+        'BRANCH_RECONCILIATION_REQUIRED',
+      )) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'BRANCH_RECONCILIATION_REQUIRED',
+        );
       }
       debugPrint('[CloudSync] _pushRawOrderToCloud: error $e');
       return false;
@@ -5005,11 +5661,9 @@ class CloudSyncService {
   /// (sale_remote_data_source.dart) so a POS-originated due payment shows
   /// up the same way a mobile-originated one does.
   ///
-  /// Best-effort: if the order itself was never pushed to the cloud (no
-  /// deterministic doc exists yet), this silently does nothing - the next
-  /// full order push will already carry the up-to-date local
-  /// paid/due/status, so nothing is lost, just not reflected in the
-  /// payment-history array until then.
+  /// If the order is not acknowledged in the cloud yet, its due payment
+  /// remains pending. First creation carries the same stable payment IDs,
+  /// making later payment replay safe after a lost response.
   /// What the server needs to record one till payment. Pure, for tests.
   @visibleForTesting
   static Map<String, dynamic> duePaymentRequest({
@@ -5020,24 +5674,35 @@ class CloudSyncService {
     required String method,
     required int userId,
     String? paidAt,
+    String? stablePaymentId,
   }) {
     final installation = installationId
         .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
         .padRight(12, '0')
         .substring(0, 12);
-    final cleaned = method.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    final cleaned = method.trim().toLowerCase().replaceAll(
+      RegExp(r'[\s-]+'),
+      '_',
+    );
     // SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
     final raw = paidAt?.trim() ?? '';
-    final parsed = raw.isEmpty
-        ? null
-        : DateTime.tryParse(
-            raw.contains('T') || raw.endsWith('Z') ? raw : '${raw.replaceFirst(' ', 'T')}Z',
-          );
+    final parsed =
+        raw.isEmpty
+            ? null
+            : DateTime.tryParse(
+              raw.contains('T') || raw.endsWith('Z')
+                  ? raw
+                  : '${raw.replaceFirst(' ', 'T')}Z',
+            );
     return {
       'orderId': orderDocId,
-      'paymentId': 'pos_${installation}_$localPaymentId',
+      'paymentId': stablePaymentId ?? 'pos_${installation}_$localPaymentId',
+      'rejectOverpayment': true,
       'amount': amount,
-      'method': RegExp(r'^[a-z][a-z0-9_]{1,39}$').hasMatch(cleaned) ? cleaned : 'other',
+      'method':
+          RegExp(r'^[a-z][a-z0-9_]{1,39}$').hasMatch(cleaned)
+              ? cleaned
+              : 'other',
       'cashierLocalId': userId,
       if (parsed != null) 'paidAt': parsed.toUtc().toIso8601String(),
     };
@@ -5052,12 +5717,34 @@ class CloudSyncService {
     String? paidAt,
   }) async {
     try {
+      // Foreground callers may carry an unrounded entry. The committed local
+      // operation is authoritative for both retries and the cloud payment.
+      final payments = await _db.db.query(
+        'due_payments',
+        where: 'id = ? AND order_id = ?',
+        whereArgs: [localPaymentId, orderId],
+      );
+      if (payments.isEmpty) return false;
+      final payment = payments.single;
+      amount = (payment['amount'] as num).toDouble();
+      method = payment['method'] as String;
+      userId = payment['user_id'] as int;
+      paidAt = payment['paid_at'] as String?;
+      final installation = await LicenseService().installationId();
+      final stableId = await _db.db.transaction(
+        (tx) => _persistPaymentIdentity(tx, payment, installation),
+      );
       final token = await _getValidToken();
       if (token == null) return false;
 
       final orderRows = await _db.db.query(
         'orders',
-        columns: ['created_at', 'cloud_id'],
+        columns: [
+          'created_at',
+          'cloud_id',
+          'currency_code',
+          'currency_decimal_places',
+        ],
         where: 'id = ?',
         whereArgs: [orderId],
         limit: 1,
@@ -5089,33 +5776,69 @@ class CloudSyncService {
       );
       final existing = await _getDoc('orders/$docId', token);
       if (existing == null) {
-        // A till sale not pushed yet: its push carries the payment (it
-        // sends the order's paid and due amounts as they are now). A cloud
-        // order that's gone has nothing left to update.
-        await done();
-        return true;
+        // Keep the payment pending until its stable ID is acknowledged by
+        // the server. The first order upload carries the same IDs, so replay
+        // cannot count an offline due payment twice after a lost response.
+        return false;
       }
 
       final existingPayments =
           (existing['payments']?['arrayValue']?['values'] as List?) ?? [];
-      // Pushed by an earlier version under the old, installation-less ID
-      // (a retry after a lost answer): nothing to add.
-      final legacyKey = 'pos_$localPaymentId';
-      if (existingPayments.any(
-        (p) =>
-            (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
-            legacyKey,
-      )) {
+      final exact =
+          existingPayments
+              .where(
+                (p) =>
+                    (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
+                    stableId,
+              )
+              .toList();
+      if (exact.isNotEmpty) {
+        if (exact.length != 1) {
+          await _savePaymentConflict(orderId, docId, existing);
+          return false;
+        }
+        final fields =
+            (exact.single as Map)['mapValue']['fields'] as Map<String, dynamic>;
+        final precision = MoneyPrecision(
+          order['currency_decimal_places'] as int? ??
+              currencyPreset(
+                order['currency_code'] as String? ?? 'USD',
+              )?.decimalPlaces ??
+              2,
+        );
+        final normalizedMethod =
+            duePaymentRequest(
+              orderDocId: docId,
+              installationId: installation,
+              localPaymentId: localPaymentId,
+              amount: amount,
+              method: method,
+              userId: userId,
+            )['method'];
+        if (precision.units(_fDouble(fields['amount'])) !=
+                precision.units(amount) ||
+            _getString(fields['method']) != normalizedMethod) {
+          await _savePaymentConflict(orderId, docId, existing);
+          return false;
+        }
         await done();
         return true;
       }
-
+      final legacyKey = 'pos_$localPaymentId';
+      final hasAmbiguousLegacy = existingPayments.any(
+        (p) =>
+            (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
+            legacyKey,
+      );
+      if (hasAmbiguousLegacy) {
+        await _savePaymentConflict(orderId, docId, existing);
+        return false;
+      }
       // The server adds the payment, updates the order's paid/due/status and
       // lowers the linked customer's balance in one transaction, so another
       // till paying at the same moment cannot erase this payment. The
       // installation-scoped ID makes a retry harmless and keeps two tills'
       // local payment numbers apart.
-      final installation = await LicenseService().installationId();
       try {
         await _callFunction(
           'recordOrderPayment',
@@ -5127,12 +5850,26 @@ class CloudSyncService {
             method: method,
             userId: userId,
             paidAt: paidAt,
+            stablePaymentId: stableId,
           ),
         );
       } catch (e) {
-        // A cancelled cloud order takes no more payments; retrying forever
-        // would only block the queue. The local record stays.
-        if (!e.toString().contains('ORDER_CLOSED')) rethrow;
+        final message = e.toString().toUpperCase();
+        if (message.contains('ORDER_CLOSED') ||
+            message.contains('ORDER_PAYMENT_CONFLICT')) {
+          await _savePaymentConflict(orderId, docId, existing);
+          return false;
+        }
+        if (message.contains('CURRENCY_RECONCILIATION_REQUIRED')) {
+          await _savePaymentConflict(
+            orderId,
+            docId,
+            existing,
+            reason: 'CURRENCY_RECONCILIATION_REQUIRED',
+          );
+          return false;
+        }
+        rethrow;
       }
       await done();
       return true;
@@ -5165,12 +5902,20 @@ class CloudSyncService {
       columns: ['id', 'cloud_id', 'created_at'],
     );
     for (final id in deletedLocalOrderIds(localOrders, deletedIds)) {
-      await _db.db.transaction((tx) async {
-        for (final table in ['order_items', 'order_tenders', 'due_payments']) {
-          await tx.delete(table, where: 'order_id = ?', whereArgs: [id]);
-        }
-        await tx.delete('orders', where: 'id = ?', whereArgs: [id]);
-      });
+      final state = await _db.db.query(
+        'cloud_order_state',
+        where: 'order_id=?',
+        whereArgs: [id],
+      );
+      await _db.db.insert('cloud_order_state', {
+        'cloud_id':
+            localOrders.firstWhere((row) => row['id'] == id)['cloud_id'] ??
+            'legacy_$id',
+        'order_id': id,
+        'snapshot_json': '{"deleted":true}',
+        'receipt_json': state.firstOrNull?['receipt_json'],
+        'conflict': 'ORDER_DELETED_RECONCILIATION_REQUIRED',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
 
@@ -5219,189 +5964,41 @@ class CloudSyncService {
               .where((item) => item is Map && item['document'] != null)
               .toList();
 
-      int count = 0;
-      // Orders copied before they kept their progress and type are read
-      // again once, in full.
-      final older = await _db.db.rawQuery(
-        "SELECT 1 FROM orders WHERE source = 'web' AND origin IS NULL LIMIT 1",
-      );
-      final lastSync = older.isEmpty ? await getLastOrderSync() : null;
-
-      for (int i = 0; i < docs.length; i++) {
-        final doc = docs[i];
-        final docName = doc['document']['name'] as String;
-        final cloudId = docName.split('/').last;
-        final fields = doc['document']['fields'] as Map<String, dynamic>;
-
-        // Skip POS-originated orders (already local)
-        final source = fields['source']?['stringValue'] as String? ?? '';
-        if (source == 'pos') continue;
-
-        // Parse updatedAt for change detection
-        final updatedAtStr = fields['updatedAt']?['timestampValue'] as String?;
-        final updatedAt =
-            updatedAtStr != null ? DateTime.tryParse(updatedAtStr) : null;
-        // Check if already exists locally
-        final existing = await _db.db.query(
-          'orders',
-          where: 'cloud_id = ?',
-          whereArgs: [cloudId],
-          limit: 1,
+      var count = 0;
+      var conflicts = false;
+      final installation = await LicenseService().installationId();
+      for (final doc in docs) {
+        final document = doc['document'] as Map;
+        final cloudId = (document['name'] as String).split('/').last;
+        final fields = document['fields'] as Map<String, dynamic>;
+        final ok = await _reconcileCloudOrder(
+          cloudId,
+          fields,
+          shopId,
+          installation,
         );
-
-        if (existing.isNotEmpty &&
-            lastSync != null &&
-            updatedAt != null &&
-            updatedAt.isBefore(lastSync)) {
-          continue;
-        }
-
-        // Parse fields
-        final invoiceId =
-            fields['invoiceId']?['stringValue'] as String? ?? cloudId;
-        final subtotal = _fDouble(fields['subtotal']);
-        final discountAmount = _fDouble(fields['discountAmount']);
-        final tax = _fDouble(fields['tax']);
-        final totalAmount = _fDouble(fields['totalAmount']);
-        final paidAmount = _fDouble(fields['paidAmount']);
-        final dueAmount = _fDouble(fields['dueAmount']);
-        final currency = fields['currency']?['stringValue'] as String? ?? 'USD';
-        final exchangeRate = _fDouble(fields['exchangeRate'], fallback: 1.0);
-        final paymentMethod =
-            fields['paymentMethod']?['stringValue'] as String? ?? 'cash';
-        final webStatus =
-            fields['status']?['stringValue'] as String? ?? 'unpaid';
-        final createdAtStr = fields['createdAt']?['timestampValue'] as String?;
-        final saleDate = fields['saleDate']?['timestampValue'] as String?;
-        final dateStr =
-            saleDate ?? createdAtStr ?? DateTime.now().toIso8601String();
-
-        // Map web status to POS status
-        String posStatus;
-        switch (webStatus) {
-          case 'paid':
-            posStatus = 'completed';
-            break;
-          case 'partially_paid':
-            posStatus = 'completed';
-            break;
-          default:
-            posStatus = 'due';
-        }
-
-        final notes = _getString(fields['notes']);
-        final customerName = _getString(fields['customerName']);
-        final orderType =
-            _getString(fields['orderType']) ??
-            (RegExp(r'(^|\W)Delivery').hasMatch(notes ?? '')
-                ? 'delivery'
-                : RegExp(r'(^|\W)Pickup').hasMatch(notes ?? '')
-                ? 'takeaway'
-                : null);
-
-        final orderData = <String, Object?>{
-          'receipt_number': invoiceId,
-          'customer_id': null, // web orders don't map to local customer IDs
-          'customer_name': customerName,
-          'user_id': 1, // default admin user for pulled orders
-          'subtotal': subtotal,
-          'discount_amount': discountAmount,
-          'tax_amount': tax,
-          'total_amount': totalAmount,
-          'paid_amount': paidAmount,
-          'due_amount': dueAmount,
-          'currency_code': currency,
-          'exchange_rate': exchangeRate,
-          'payment_method': paymentMethod,
-          'status': posStatus,
-          'notes': notes,
-          'sync_status': 'synced',
-          'cloud_id': cloudId,
-          'source': 'web',
-          'updated_at': updatedAtStr,
-          'created_at': dateStr,
-          'fulfillment_status': _getString(fields['fulfillmentStatus']),
-          'order_type': orderType,
-          'origin': source,
-          'customer_phone': _getString(fields['customerPhone']),
-          'review_token': _getString(fields['reviewToken']),
-          'table_number': _getString(fields['tableNumber']),
-        };
-
-        if (existing.isEmpty) {
-          final orderId = await _db.db.insert('orders', orderData);
-          // Insert order items
-          await _insertCloudOrderItems(orderId, fields);
-        } else {
-          final localId = existing.first['id'] as int;
-          orderData.remove('receipt_number'); // don't change the receipt number
-          // A payment taken here that hasn't reached the cloud yet: keep
-          // this computer's amounts until it has.
-          final waiting = await _db.db.query(
-            'due_payments',
-            columns: ['id'],
-            where: "order_id = ? AND sync_status = 'pending'",
-            whereArgs: [localId],
-            limit: 1,
-          );
-          if (waiting.isNotEmpty) {
-            for (final k in ['paid_amount', 'due_amount', 'status']) {
-              orderData.remove(k);
-            }
-          }
-          await _db.db.update(
-            'orders',
-            orderData,
-            where: 'id = ?',
-            whereArgs: [localId],
-          );
-        }
+        conflicts = conflicts || !ok;
         count++;
         onProgress?.call(count, docs.length);
       }
-
+      final outstanding = await _db.db.query(
+        'cloud_order_state',
+        columns: ['cloud_id'],
+        where: 'conflict IS NOT NULL',
+        limit: 1,
+      );
+      conflicts = conflicts || outstanding.isNotEmpty;
+      // Each row has its own durable remote revision. A cursor is telemetry,
+      // never authority to skip an unacknowledged payment or a crash retry.
       await _prefs.setString(_kLastOrderSync, DateTime.now().toIso8601String());
-      debugPrint('[CloudSync] syncOrdersFromCloud: pulled $count orders');
-      return CloudSyncResult(success: true, count: count);
+      return CloudSyncResult(
+        success: !conflicts,
+        count: count,
+        error: conflicts ? 'ORDER_RECONCILIATION_REQUIRED' : null,
+      );
     } catch (e, st) {
       debugPrint('[CloudSync] syncOrdersFromCloud: error $e\n$st');
       return CloudSyncResult(success: false, error: e.toString());
-    }
-  }
-
-  /// Inserts order items from a Firestore order document.
-  Future<void> _insertCloudOrderItems(
-    int orderId,
-    Map<String, dynamic> fields,
-  ) async {
-    final itemsArray = fields['items']?['arrayValue']?['values'] as List?;
-    if (itemsArray == null) return;
-
-    for (final item in itemsArray) {
-      final f = (item as Map?)?['mapValue']?['fields'] as Map<String, dynamic>?;
-      if (f == null) continue;
-
-      final productName = f['productName']?['stringValue'] as String? ?? '';
-      // decimal-capable (weight-based line items) - _fDouble handles
-      // either a doubleValue or an (older/legacy) integerValue.
-      final qty = _fDouble(f['quantity']);
-      final unitPrice = _fDouble(f['unitPrice']);
-      final discount = _fDouble(f['discount']);
-      final lineTotal = _fDouble(
-        f['total'],
-        fallback: unitPrice * qty - discount,
-      );
-
-      await _db.db.insert('order_items', {
-        'order_id': orderId,
-        'product_id': 0, // cloud orders don't map to local product IDs
-        'product_name': productName,
-        'qty': qty,
-        'unit_price': unitPrice,
-        'discount': discount,
-        'line_total': lineTotal,
-        'unit_cost': _fDouble(f['cost']),
-      });
     }
   }
 
@@ -5466,13 +6063,24 @@ class CloudSyncService {
       return value;
     }
 
-    await _callFunction('mutateCatalogRecord', {
+    final result = await _callFunction('mutateCatalogRecord', {
       'collection': collection,
       'action': 'create',
       'shopId': shopId,
       'id': id,
       'record': encode(decodeFirestoreFields(fields)),
     });
+    if (result['created'] == false) {
+      // Recover the stable mapping after a lost create response, but do not
+      // acknowledge a newer local edit against the older server snapshot.
+      await _db.db.update(
+        collection,
+        {'cloud_id': id},
+        where: 'id=?',
+        whereArgs: [localId],
+      );
+      throw StateError('SYNC_INCOMPLETE');
+    }
     return id;
   }
 
@@ -5483,25 +6091,83 @@ class CloudSyncService {
       final shopId = await getLinkedShopId();
       if (shopId == null) return const CloudPushResult.failed();
 
-      final rows = await _db.db.query(
-        'products',
-        where: 'id = ?',
-        whereArgs: [localProductId],
-        limit: 1,
-      );
+      final snapshot = await _db.db.transaction((tx) async {
+        final rows = await tx.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [localProductId],
+        );
+        final quantities = await tx.rawQuery(
+          "SELECT SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=? AND o.sync_status='pending' AND o.is_archived=0 AND o.source='pos' AND o.stock_applied=1 AND o.status NOT IN ('refunded','cancelled','canceled','voided','void')",
+          [localProductId],
+        );
+        final receipts = await tx.query(
+          'purchases',
+          columns: ['items'],
+          where: "status='received' AND sync_status='pending'",
+        );
+        final pendingReceipt = receipts.any(
+          (row) => (jsonDecode(row['items'] as String) as List).any(
+            (item) =>
+                (item as Map)['localId'] == localProductId ||
+                item['productId'] == rows.firstOrNull?['cloud_id'],
+          ),
+        );
+        return (
+          rows: rows,
+          pendingReceipt: pendingReceipt,
+          pendingQuantity:
+              (quantities.single['qty'] as num?)?.toDouble() ?? 0.0,
+        );
+      });
+      final rows = snapshot.rows;
       if (rows.isEmpty) return const CloudPushResult.failed();
       final p = rows.first;
 
+      if (await _prefs.getString(
+            'cloud_initial_stock_review_$localProductId',
+          ) !=
+          null) {
+        await _prefs.setString(
+          'cloud_stock_sync_error',
+          'STOCK_RECONCILIATION_REQUIRED',
+        );
+        return const CloudPushResult.failed();
+      }
       final cloudId = p['cloud_id'] as String?;
-      final pendingQuantity =
-          (await pendingStockQuantities())[localProductId] ?? 0;
-      final preserveStock =
-          cloudId != null && cloudId.isNotEmpty && pendingQuantity != 0;
+      final pendingQuantity = snapshot.pendingQuantity;
+      if ((cloudId == null || cloudId.isEmpty) &&
+          p['initial_stock_quantity'] == null &&
+          (pendingQuantity != 0 || snapshot.pendingReceipt)) {
+        await _prefs.setString(
+          'cloud_stock_sync_error',
+          'STOCK_RECONCILIATION_REQUIRED',
+        );
+        return const CloudPushResult.failed();
+      }
       final uploadStock =
-          ((p['stock_qty'] as num?)?.toDouble() ?? 0) +
-          (cloudId == null || cloudId.isEmpty ? pendingQuantity : 0);
+          ((p['initial_stock_quantity'] ?? p['stock_qty']) as num?)
+              ?.toDouble() ??
+          0;
       final now = DateTime.now().toUtc().toIso8601String();
-      final stockBranchId = await StockPerBranch.activeBranchId();
+      final branchMode = await StockPerBranch.enabled();
+      final stockBranchId =
+          cloudId == null || cloudId.isEmpty
+              ? p['initial_stock_branch_id'] as String?
+              : await StockPerBranch.activeBranchId();
+      if ((cloudId == null || cloudId.isEmpty) &&
+          ((p['initial_stock_shop_id'] != null &&
+                  p['initial_stock_shop_id'] != shopId) ||
+              (branchMode &&
+                  (stockBranchId == null ||
+                      p['initial_stock_mode'] != 'branch')) ||
+              (!branchMode && p['initial_stock_mode'] == 'branch'))) {
+        await _prefs.setString(
+          'cloud_stock_sync_error',
+          'STOCK_RECONCILIATION_REQUIRED',
+        );
+        return const CloudPushResult.failed();
+      }
 
       // Resolve category cloud_id
       String? categoryCloudId;
@@ -5573,10 +6239,11 @@ class CloudSyncService {
         // is decimal-capable (fractional kg on hand).
         // Stock per branch: an edit here sets this branch's count (the
         // server keeps the total in line); a new product starts with it.
-        if (!preserveStock &&
-            (stockBranchId == null || cloudId == null || cloudId.isEmpty))
+        if (cloudId == null || cloudId.isEmpty)
           'stockQuantity': {'doubleValue': uploadStock},
-        if (stockBranchId != null && !preserveStock)
+        if (branchMode &&
+            stockBranchId != null &&
+            (cloudId == null || cloudId.isEmpty))
           'branchStock': {
             'mapValue': {
               'fields': {
@@ -5626,15 +6293,16 @@ class CloudSyncService {
           ...fields.keys.where(
             (k) => k != 'translations' && k != 'branchStock',
           ),
-          if (stockBranchId != null && !preserveStock)
-            'branchStock.$stockBranchId',
+          if (fields.containsKey('branchStock')) 'branchStock.$stockBranchId',
           // Listed even when absent so a removed discount is cleared.
           if (!fields.containsKey('discountPrice')) 'discountPrice',
           'translations.en.name',
           'translations.en.description',
         ]);
         final res = await _patch(
-          Uri.parse('$_firestoreBase/products/$cloudId?$mask'),
+          Uri.parse(
+            '$_firestoreBase/products/$cloudId?$mask&currentDocument.exists=true',
+          ),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
@@ -5642,6 +6310,13 @@ class CloudSyncService {
           body: jsonEncode({'fields': patchFields}),
         );
         if (res.statusCode != 200) {
+          if (res.statusCode == 404 || res.statusCode == 412) {
+            await _prefs.setString(
+              'cloud_product_missing_$localProductId',
+              cloudId,
+            );
+            ProductService.invalidateGlobalCache();
+          }
           debugPrint('[CloudSync] pushProduct PATCH failed: ${res.statusCode}');
           return const CloudPushResult.failed();
         }
@@ -5663,6 +6338,12 @@ class CloudSyncService {
           whereArgs: [localProductId],
         );
         resultCloudId = newDocId;
+        await _db.db.insert('stock_count_baselines', {
+          'product_id': localProductId,
+          'shop_id': shopId,
+          'branch_id': branchMode ? stockBranchId! : '',
+          'quantity': uploadStock,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
       // The cost goes to the private productCosts record (shop team only).
@@ -5689,13 +6370,19 @@ class CloudSyncService {
         return const CloudPushResult.failed();
       }
 
-      await _db.db.update(
+      final acknowledged = await _ackCatalogSnapshot(
         'products',
-        {'sync_status': 'synced', 'updated_at': now},
-        where: 'id = ?',
-        whereArgs: [localProductId],
+        localProductId,
+        p,
       );
-      return CloudPushResult.ok(resultCloudId);
+      final countsOk = await _pushStockCounts(
+        localProductId,
+        shopId,
+        resultCloudId,
+      );
+      return acknowledged && countsOk
+          ? CloudPushResult.ok(resultCloudId)
+          : const CloudPushResult.failed();
     } catch (e) {
       if (e.toString().contains('CATALOG_LIMIT_REACHED')) {
         return const CloudPushResult.limitReached();
@@ -5705,92 +6392,17 @@ class CloudSyncService {
     }
   }
 
-  /// Atomically decrements each sold item's `stockQuantity` in Firestore via
-  /// a single `:commit` batch of field transforms (increment by -qty), not a
-  /// read-then-write full-document overwrite like [pushProductToCloud] - so
-  /// a desktop sale and a concurrent web checkout or mobile POS sale on the
-  /// same product both land correctly instead of one clobbering the other.
-  /// Best-effort: called fire-and-forget right after a sale, same as
-  /// [pushOrderToCloud] - a failure here shouldn't undo an already-recorded
-  /// local sale, and unsynced items (no cloud_id yet) are simply skipped.
-  Future<bool> pushStockDecrements(List<OrderItemEntity> items) async {
-    try {
-      final shopRows = await _db.db.query(
-        'shop_profile',
-        columns: ['track_stock'],
-        where: 'id = 1',
-      );
-      final trackStock =
-          shopRows.isNotEmpty && (shopRows.first['track_stock'] as int?) == 1;
-      if (!trackStock) return true;
+  /// Stock changes belong to the canonical order/count transactions. Kept as
+  /// a fail-closed compatibility seam for older internal integrations.
+  @Deprecated('Stock moves with createCapacityOrder or setBranchStockCount')
+  Future<bool> pushStockDecrements(List<OrderItemEntity> items) async => false;
 
-      final token = await _getValidToken();
-      if (token == null) return false;
-      final stockBranchId = await StockPerBranch.activeBranchId();
-
-      final writes = <Map<String, dynamic>>[];
-      for (final item in items) {
-        final rows = await _db.db.query(
-          'products',
-          columns: ['cloud_id'],
-          where: 'id = ?',
-          whereArgs: [item.productId],
-          limit: 1,
-        );
-        final cloudId =
-            rows.isNotEmpty ? rows.first['cloud_id'] as String? : null;
-        if (cloudId == null || cloudId.isEmpty) continue;
-        writes.add({
-          'transform': {
-            'document':
-                'projects/$_projectId/databases/(default)/documents/products/$cloudId',
-            'fieldTransforms': [
-              {
-                'fieldPath': 'stockQuantity',
-                // doubleValue (not integerValue) - a weight-based item's
-                // qty (and so this decrement) can be fractional.
-                'increment': {'doubleValue': -item.qty},
-              },
-              // Stock per branch: this till's branch too, in the same write.
-              if (stockBranchId != null)
-                {
-                  'fieldPath': 'branchStock.$stockBranchId',
-                  'increment': {'doubleValue': -item.qty},
-                },
-            ],
-          },
-        });
-      }
-      if (writes.isEmpty) return true;
-
-      final res = await _post(
-        Uri.parse('$_firestoreBase:commit'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'writes': writes}),
-      );
-      if (res.statusCode != 200) {
-        debugPrint(
-          '[CloudSync] pushStockDecrements failed: ${res.statusCode} ${res.body}',
-        );
-        return false;
-      }
-      return true;
-    } catch (e) {
-      debugPrint('[CloudSync] pushStockDecrements: error $e');
-      return false;
-    }
-  }
-
-  /// Pushes all locally-edited products to Firestore.
   Future<CloudSyncResult> pushAllLocalProductEdits({
     SyncProgressCallback? onProgress,
   }) async {
     try {
       final pending = await _db.db.rawQuery(
-        "SELECT id FROM products WHERE sync_status = 'pending'",
+        "SELECT id FROM products WHERE sync_status = 'pending' OR id IN (SELECT product_id FROM stock_count_intents WHERE status IN ('pending','conflict'))",
       );
       int count = 0;
       bool limitReached = false;
@@ -5804,6 +6416,7 @@ class CloudSyncService {
       debugPrint(
         '[CloudSync] pushAllLocalProductEdits: $count/${pending.length}',
       );
+      final stockError = await _prefs.getString('cloud_stock_sync_error');
       return CloudSyncResult(
         success: count == pending.length,
         count: count,
@@ -5812,6 +6425,8 @@ class CloudSyncService {
                 ? null
                 : limitReached
                 ? 'CLOUD_RESOURCE_LIMIT'
+                : stockError?.isNotEmpty == true
+                ? stockError
                 : 'SYNC_INCOMPLETE',
       );
     } catch (e) {
@@ -5841,7 +6456,6 @@ class CloudSyncService {
 
       final cloudId = c['cloud_id'] as String?;
       final now = DateTime.now().toUtc().toIso8601String();
-      final creditLimit = (c['credit_limit'] as num?)?.toDouble();
       final imageUrl = c['image_url'] as String?;
 
       final fields = <String, dynamic>{
@@ -5852,10 +6466,6 @@ class CloudSyncService {
         'address': {'stringValue': c['address'] as String? ?? ''},
         'city': {'stringValue': c['city'] as String? ?? ''},
         'notes': {'stringValue': c['notes'] as String? ?? ''},
-        'balance':
-            creditLimit != null
-                ? {'doubleValue': creditLimit}
-                : {'nullValue': null},
         'imageUrl':
             imageUrl != null && imageUrl.isNotEmpty
                 ? {'stringValue': imageUrl}
@@ -5864,7 +6474,7 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
-      // updateMask deliberately omits totalSpent/totalOrders: those are
+      // updateMask deliberately omits balance/totalSpent/totalOrders: those are
       // cumulative analytics fields incremented atomically wherever an
       // order/sale is actually created (see mobile's SaleRemoteDataSource,
       // the reference implementation - shared-data-contract.md's
@@ -5880,7 +6490,6 @@ class CloudSyncService {
           '&updateMask.fieldPaths=address'
           '&updateMask.fieldPaths=city'
           '&updateMask.fieldPaths=notes'
-          '&updateMask.fieldPaths=balance'
           '&updateMask.fieldPaths=imageUrl'
           '&updateMask.fieldPaths=active'
           '&updateMask.fieldPaths=updatedAt';
@@ -5923,13 +6532,14 @@ class CloudSyncService {
         resultCloudId = newDocId;
       }
 
-      await _db.db.update(
+      final acknowledged = await _ackCatalogSnapshot(
         'customers',
-        {'sync_status': 'synced', 'updated_at': now},
-        where: 'id = ?',
-        whereArgs: [localCustomerId],
+        localCustomerId,
+        c,
       );
-      return CloudPushResult.ok(resultCloudId);
+      return acknowledged
+          ? CloudPushResult.ok(resultCloudId)
+          : const CloudPushResult.failed();
     } catch (e) {
       if (e.toString().contains('CATALOG_LIMIT_REACHED')) {
         return const CloudPushResult.limitReached();
@@ -6344,7 +6954,7 @@ class CloudSyncService {
     final uploadFailures = <String, String>{};
     var count = 0;
     var step = 0;
-    const total = 19;
+    const total = 21;
     Future<void> run(
       String label,
       Future<CloudSyncResult> Function() action, {
@@ -6390,9 +7000,10 @@ class CloudSyncService {
         await run('categories', syncCategoriesFromCloud);
         await run('brands', pushAllLocalBrandEdits, upload: true);
         await run('brands', syncBrandsFromCloud);
-        await run('purchases', pushAllLocalPurchases, upload: true);
         await run('products', pushAllLocalProductEdits, upload: true);
         await run('products', syncProductsFromCloud);
+        await run('purchases', pushAllLocalPurchases, upload: true);
+        await run('expiryReceipts', retryPendingExpiryBatches, upload: true);
         await run('customers', pushAllLocalCustomerEdits, upload: true);
         await run('customers', syncCustomersFromCloud);
         await run('orders', retryPendingOrders, upload: true);
@@ -6405,6 +7016,9 @@ class CloudSyncService {
         );
         await run('orders', syncOrdersFromCloud);
         await run('products', pushAllLocalProductEdits, upload: true);
+        // Apply the final canonical stock after acknowledged offline order
+        // replays; the earlier pull deliberately preserves pending local stock.
+        await run('products', syncProductsFromCloud);
         await run('expenses', () async {
           await ExpenseService().copyDueRecurring();
           return pushAllLocalExpenseEdits();

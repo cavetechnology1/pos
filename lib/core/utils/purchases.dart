@@ -5,6 +5,7 @@
 library;
 
 import 'receipt_text.dart';
+import 'money.dart';
 
 class PurchaseItem {
   const PurchaseItem({
@@ -54,13 +55,15 @@ List<PurchaseItem> cleanPurchaseItems(Iterable<PurchaseItem> items) => [
         productId: it.productId,
         name: it.name,
         qty: _round(it.qty),
-        unitCost: it.unitCost < 0 ? 0 : _round(it.unitCost),
+        unitCost: it.unitCost < 0 ? 0 : it.unitCost,
         localId: it.localId,
       ),
 ];
 
-double purchaseTotal(Iterable<PurchaseItem> items) =>
-    _round(items.fold(0.0, (a, it) => a + it.qty * it.unitCost));
+double purchaseTotal(Iterable<PurchaseItem> items, {int decimalPlaces = 3}) =>
+    MoneyPrecision(decimalPlaces).productSum(
+      items.map((item) => (quantity: item.qty, price: item.unitCost)),
+    );
 
 /// 10, 2.5 - not 10.0.
 String qtyText(num v) =>

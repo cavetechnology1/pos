@@ -17,6 +17,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/services/barcode_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/utils/cash_tender.dart';
+import 'package:cave_pos/core/utils/single_flight_action.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
@@ -60,6 +61,11 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   double _taxAmount = 0;
   String _paymentMethod = 'cash';
   bool _isCheckoutPrinting = false;
+  late final _checkoutFlight = SingleFlightAction(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   // Loyalty card of the selected customer (from this computer's copy).
   LoyaltySettings _loyalty = const LoyaltySettings();
@@ -122,10 +128,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   }
 
   /// The service charge on this bill: only for a table.
-  double _serviceChargeFor(double subtotal) =>
-      widget.table == null
-          ? 0
-          : serviceChargeFor(subtotal - _discountAmount, _serviceChargePercent);
+  double _serviceChargeFor(double subtotal) {
+    if (widget.table == null) return 0;
+    final precision = ref.read(cartProvider.notifier).precision;
+    return serviceChargeFor(
+      precision.round(subtotal - precision.round(_discountAmount)),
+      _serviceChargePercent,
+      decimalPlaces: precision.places,
+    );
+  }
 
   /// Back to the whole bill after starting a split.
   void _cancelSplit() {
@@ -164,19 +175,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           (c) => StatefulBuilder(
             builder: (c, setDialog) {
               final part = TableTabService.splitByItems(items, take).now;
-              final partSubtotal = part.fold<double>(
-                0,
-                (a, i) => a + i.lineTotal,
+              final totals = ref.read(cartProvider.notifier);
+              final partSubtotal = totals.subtotalFor(part);
+              final allSubtotal = totals.subtotalFor(items);
+              final allTotal = totals.total(
+                subtotal: allSubtotal,
+                discount: _discountAmount,
+                tax: _taxAmount,
+                serviceCharge: _serviceChargeFor(allSubtotal),
               );
-              final allSubtotal = items.fold<double>(
-                0,
-                (a, i) => a + i.lineTotal,
-              );
-              final allTotal =
-                  allSubtotal -
-                  _discountAmount +
-                  _taxAmount +
-                  _serviceChargeFor(allSubtotal);
               return AlertDialog(
                 title: Text(t.tr('splitBill')),
                 content: SizedBox(
@@ -576,6 +583,34 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
+  bool? _addCartProduct(
+    ProductEntity product, {
+    double qty = 1,
+    required bool validateStock,
+  }) {
+    final profile = ref.read(shopProfileProvider).valueOrNull;
+    final currencies = ref.read(currencyListProvider).valueOrNull;
+    try {
+      if (profile == null || currencies == null) {
+        throw ArgumentError('Currency not loaded');
+      }
+      final canonical = productForBaseCurrency(
+        product: product,
+        baseCurrency: profile.baseCurrency,
+        currencies: currencies,
+      );
+      return ref
+          .read(cartProvider.notifier)
+          .addItem(canonical, qty: qty, validateStock: validateStock);
+    } on ArgumentError {
+      CaveToast.show(
+        context,
+        AppLocalizations.of(context).tr('currencyRateUnavailable'),
+      );
+      return null;
+    }
+  }
+
   void _onBarcode(String barcode) async {
     // Clear search text synchronously before the async gap so that
     // onSubmitted / CallbackShortcuts (which run after the key event
@@ -590,18 +625,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
-      final added = ref
-          .read(cartProvider.notifier)
-          .addItem(
-            match.product,
-            qty: match.decodedWeightKg ?? 1,
-            validateStock: validateStock,
-          );
-      if (!added) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('insufficientStock'));
+      final added = _addCartProduct(
+        match.product,
+        qty: match.decodedWeightKg ?? 1,
+        validateStock: validateStock,
+      );
+      if (added == false) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('insufficientStock'),
+        );
       }
     } else {
-      CaveToast.show(context, '${AppLocalizations.of(context).tr('productNotFound')}: $barcode');
+      CaveToast.show(
+        context,
+        '${AppLocalizations.of(context).tr('productNotFound')}: $barcode',
+      );
     }
   }
 
@@ -869,22 +908,26 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
-      final added = ref
-          .read(cartProvider.notifier)
-          .addItem(
-            match.product,
-            qty: match.decodedWeightKg ?? 1,
-            validateStock: validateStock,
-          );
-      if (added) {
+      final added = _addCartProduct(
+        match.product,
+        qty: match.decodedWeightKg ?? 1,
+        validateStock: validateStock,
+      );
+      if (added == true) {
         _searchCtrl.clear();
         _searchFieldFocus.requestFocus();
         setState(() {});
       } else {
-        CaveToast.show(context, AppLocalizations.of(context).tr('insufficientStock'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('insufficientStock'),
+        );
       }
     } else {
-      CaveToast.show(context, '${AppLocalizations.of(context).tr('productNotFound')}: $query');
+      CaveToast.show(
+        context,
+        '${AppLocalizations.of(context).tr('productNotFound')}: $query',
+      );
     }
   }
 
@@ -1026,7 +1069,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _useReward = false;
       if (id == null && _paymentMethod == 'due') {
         _paymentMethod = 'cash';
-        CaveToast.show(context, AppLocalizations.of(context).tr('guestDueNotAllowed'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('guestDueNotAllowed'),
+        );
       }
     });
   }
@@ -1178,7 +1224,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _ => DisplayPayment.cash,
   };
 
-  Future<void> _checkout() async {
+  Future<void> _checkout() => _checkoutFlight.run(_completeCheckout);
+
+  Future<void> _completeCheckout() async {
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
@@ -1204,7 +1252,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
     final subtotal = ref.read(cartProvider.notifier).subtotal;
     final serviceCharge = _serviceChargeFor(subtotal);
-    final total = subtotal - _discountAmount + _taxAmount + serviceCharge;
+    final total = ref
+        .read(cartProvider.notifier)
+        .total(
+          subtotal: subtotal,
+          discount: _discountAmount,
+          tax: _taxAmount,
+          serviceCharge: serviceCharge,
+        );
     final currencies =
         ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final selectedDisplayCurrency =
@@ -1424,16 +1479,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             taxAmount: _taxAmount,
             paidAmount: paidAmount,
             paymentMethod: effectivePaymentMethod,
-            currencyCode: paymentCurrency,
-            exchangeRate:
-                currencies
-                    .cast<CurrencyEntity?>()
-                    .firstWhere(
-                      (c) => c!.code == paymentCurrency,
-                      orElse: () => null,
-                    )
-                    ?.rateToBase ??
-                1.0,
+            currencyCode: baseCurrency,
+            exchangeRate: 1.0,
             tenderRows: buildTenderRows(
               orderId: 0,
               tenders: tenderLines,
@@ -1449,7 +1496,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     } on ArgumentError {
       backToBill();
       if (mounted) {
-        CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
+        CaveToast.showOn(messenger, t.tr('invalidOrderAmounts'));
       }
       return;
     }
@@ -1785,7 +1832,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       ref.invalidate(activeShiftProvider);
 
       if (mounted) {
-        CaveToast.show(context, '${t.tr('shiftClosedSuccess')} ${t.tr('shiftReportPrinted')}');
+        CaveToast.show(
+          context,
+          '${t.tr('shiftClosedSuccess')} ${t.tr('shiftReportPrinted')}',
+        );
       }
     } finally {
       if (mounted) setState(() => _isShiftWorking = false);
@@ -1816,7 +1866,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     final cartNotifier = ref.read(cartProvider.notifier);
     final subtotal = cartNotifier.subtotal;
     final serviceCharge = _serviceChargeFor(subtotal);
-    final total = subtotal - _discountAmount + _taxAmount + serviceCharge;
+    final total = ref
+        .read(cartProvider.notifier)
+        .total(
+          subtotal: subtotal,
+          discount: _discountAmount,
+          tax: _taxAmount,
+          serviceCharge: serviceCharge,
+        );
     final customersAsync = ref.watch(customerListProvider);
     final productsAsync = ref.watch(productListProvider);
     final categoriesAsync = ref.watch(categoryListProvider);
@@ -1991,14 +2048,19 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   child: CircularProgressIndicator(),
                                 ),
                             error:
-                                (e, _) =>
-                                    CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
+                                (e, _) => CaveEmptyState(
+                                  icon: Icons.error_outline,
+                                  title: '${t.tr('error')}: $e',
+                                ),
                             data: (products) {
                               final visibleProducts = _visibleProducts(
                                 products,
                               );
                               if (visibleProducts.isEmpty) {
-                                return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noProducts'));
+                                return CaveEmptyState(
+                                  icon: Icons.inbox_outlined,
+                                  title: t.tr('noProducts'),
+                                );
                               }
                               return GridView.builder(
                                 padding: const EdgeInsets.symmetric(
@@ -2026,12 +2088,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     displayCode: effectiveDisplayCurrency,
                                   );
                                   void handleAddItem(ProductEntity product) {
-                                    final added = cartNotifier.addItem(
+                                    final added = _addCartProduct(
                                       product,
                                       validateStock: validateStock,
                                     );
-                                    if (!added && context.mounted) {
-                                      CaveToast.show(context, t.tr('insufficientStock'));
+                                    if (added == false && context.mounted) {
+                                      CaveToast.show(
+                                        context,
+                                        t.tr('insufficientStock'),
+                                      );
                                     }
                                   }
 
@@ -2260,7 +2325,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                         Expanded(
                           child:
                               cart.isEmpty
-                                  ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('cartEmpty'))
+                                  ? CaveEmptyState(
+                                    icon: Icons.inbox_outlined,
+                                    title: t.tr('cartEmpty'),
+                                  )
                                   : ListView.builder(
                                     itemCount: cart.length,
                                     itemBuilder: (_, i) {
@@ -2580,7 +2648,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                   final selected = v ?? 'cash';
                                   if (selected == 'due' &&
                                       _selectedCustomerId == null) {
-                                    CaveToast.show(context, t.tr('guestDueNotAllowed'));
+                                    CaveToast.show(
+                                      context,
+                                      t.tr('guestDueNotAllowed'),
+                                    );
                                     return;
                                   }
                                   setState(() => _paymentMethod = selected);
@@ -2641,7 +2712,9 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 height: 48,
                                 child: FilledButton.icon(
                                   onPressed:
-                                      (cart.isEmpty || _isShiftWorking)
+                                      (cart.isEmpty ||
+                                              _isShiftWorking ||
+                                              _checkoutFlight.busy)
                                           ? null
                                           : _checkout,
                                   icon: const Icon(Icons.payment),
@@ -2793,14 +2866,18 @@ class _HoverProductCardState extends State<_HoverProductCard> {
                             Icons.inventory_2,
                             size: 12,
                             color:
-                                p.isLowStock ? CaveStatus.warning : Colors.white60,
+                                p.isLowStock
+                                    ? CaveStatus.warning
+                                    : Colors.white60,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             productQtyLabel(p),
                             style: TextStyle(
                               color:
-                                  p.isLowStock ? CaveStatus.warning : Colors.white60,
+                                  p.isLowStock
+                                      ? CaveStatus.warning
+                                      : Colors.white60,
                               fontSize: 12,
                             ),
                           ),
