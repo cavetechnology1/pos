@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 24;
+  static const schemaVersion = 25;
 
   Database? _db;
   Database get db => _db!;
@@ -273,6 +273,7 @@ class AppDatabase {
         paid_amount     REAL    NOT NULL DEFAULT 0,
         due_amount      REAL    NOT NULL DEFAULT 0,
         currency_code   TEXT    NOT NULL DEFAULT 'USD',
+        currency_decimal_places INTEGER,
         exchange_rate   REAL    NOT NULL DEFAULT 1.0,
         payment_method  TEXT    NOT NULL DEFAULT 'cash',
         status          TEXT    NOT NULL DEFAULT 'completed',
@@ -378,6 +379,7 @@ class AppDatabase {
       CREATE TABLE due_payments (
         id       INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id INTEGER NOT NULL,
+        operation_id TEXT,
         amount   REAL    NOT NULL,
         method   TEXT    NOT NULL DEFAULT 'cash',
         paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -387,6 +389,10 @@ class AppDatabase {
         FOREIGN KEY (user_id)  REFERENCES users(id)
       )
     ''');
+
+    batch.execute(
+      'CREATE UNIQUE INDEX idx_due_payment_operation ON due_payments(operation_id) WHERE operation_id IS NOT NULL',
+    );
 
     // ── Audit Log ──
     batch.execute('''
@@ -911,6 +917,31 @@ class AppDatabase {
           'FROM products WHERE products.id = order_items.product_id), 0)',
         );
       } catch (_) {}
+    }
+    if (oldVersion < 25) {
+      final orderColumns = await db.rawQuery('PRAGMA table_info(orders)');
+      if (orderColumns.isNotEmpty &&
+          !orderColumns.any(
+            (row) => row['name'] == 'currency_decimal_places',
+          )) {
+        // Existing monetary rows are deliberately not relabeled or recalculated.
+        await db.execute(
+          'ALTER TABLE orders ADD COLUMN currency_decimal_places INTEGER',
+        );
+      }
+      final paymentColumns = await db.rawQuery(
+        'PRAGMA table_info(due_payments)',
+      );
+      if (paymentColumns.isNotEmpty) {
+        if (!paymentColumns.any((row) => row['name'] == 'operation_id')) {
+          await db.execute(
+            'ALTER TABLE due_payments ADD COLUMN operation_id TEXT',
+          );
+        }
+        await db.execute(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_due_payment_operation ON due_payments(operation_id) WHERE operation_id IS NOT NULL',
+        );
+      }
     }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
     final archiveColumns =

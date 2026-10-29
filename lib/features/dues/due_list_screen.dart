@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:uuid/uuid.dart';
+import 'package:cave_pos/core/utils/single_flight_action.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,7 +24,16 @@ class DueListScreen extends ConsumerStatefulWidget {
 }
 
 class _DueListScreenState extends ConsumerState<DueListScreen> {
-  Future<void> _payDue(OrderEntity sale) async {
+  late final _paymentFlight = SingleFlightAction(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+  Future<void> _payDue(OrderEntity sale) =>
+      _paymentFlight.run(() => _collectDue(sale));
+
+  Future<void> _collectDue(OrderEntity sale) async {
+    final operationId = const Uuid().v4();
     final user = ref.read(currentUserProvider);
     if (user == null) return;
     final t = AppLocalizations.of(context);
@@ -30,6 +41,7 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     final amountCtrl = TextEditingController(
       text: formatAmount(
         sale.dueAmount,
+        decimalPlaces: sale.currencyDecimalPlaces,
         currency: currencyByCode(
           ref.read(currencyListProvider).valueOrNull ?? const [],
           sale.currencyCode,
@@ -38,100 +50,118 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
     );
     String method = 'cash';
 
-    final result = await showDialog<bool>(
-      context: context,
-      builder:
-          (ctx) => StatefulBuilder(
-            builder:
-                (ctx, setDialogState) => AlertDialog(
-                  title: Text(t.tr('recordPayment')),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('${t.tr('receipt')}: ${sale.receiptNumber}'),
-                      Text(
-                        '${t.tr('outstanding')}: ${ref.read(moneyFormatterProvider)(sale.dueAmount)}',
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: amountCtrl,
-                        decoration: InputDecoration(
-                          labelText: t.tr('amountToPay'),
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder:
+            (ctx) => StatefulBuilder(
+              builder:
+                  (ctx, setDialogState) => AlertDialog(
+                    title: Text(t.tr('recordPayment')),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${t.tr('receipt')}: ${sale.receiptNumber}'),
+                        Text(
+                          '${t.tr('outstanding')}: ${formatMoney(sale.dueAmount, currencyByCode(ref.read(currencyListProvider).valueOrNull ?? const [], sale.currencyCode), code: sale.currencyCode, decimalPlaces: sale.currencyDecimalPlaces)}',
                         ),
-                        keyboardType: TextInputType.number,
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: amountCtrl,
+                          decoration: InputDecoration(
+                            labelText: t.tr('amountToPay'),
+                          ),
+                          keyboardType: TextInputType.number,
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: method,
+                          decoration: InputDecoration(
+                            labelText: t.tr('method'),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'cash',
+                              child: Text(t.tr('cash')),
+                            ),
+                            DropdownMenuItem(
+                              value: 'card',
+                              child: Text(t.tr('card')),
+                            ),
+                            // A customer settling a due by Whish transfer.
+                            DropdownMenuItem(
+                              value: 'whish',
+                              child: Text(t.tr('whish')),
+                            ),
+                          ],
+                          onChanged:
+                              (v) => setDialogState(() => method = v ?? 'cash'),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(t.tr('cancel')),
                       ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: method,
-                        decoration: InputDecoration(labelText: t.tr('method')),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'cash',
-                            child: Text(t.tr('cash')),
-                          ),
-                          DropdownMenuItem(
-                            value: 'card',
-                            child: Text(t.tr('card')),
-                          ),
-                          // A customer settling a due by Whish transfer.
-                          DropdownMenuItem(
-                            value: 'whish',
-                            child: Text(t.tr('whish')),
-                          ),
-                        ],
-                        onChanged:
-                            (v) => setDialogState(() => method = v ?? 'cash'),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(t.tr('pay')),
                       ),
                     ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: Text(t.tr('cancel')),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(t.tr('pay')),
-                    ),
-                  ],
-                ),
-          ),
-    );
+            ),
+      );
 
-    if (result != true) return;
+      if (result != true) return;
 
-    final amount = double.tryParse(amountCtrl.text) ?? 0;
-    if (amount <= 0) return;
+      final amount = double.tryParse(amountCtrl.text) ?? 0;
+      if (!amount.isFinite || amount <= 0) {
+        if (mounted) CaveToast.show(context, t.tr('paymentBalanceChanged'));
+        return;
+      }
 
-    final paymentId = await ref
-        .read(orderServiceProvider)
-        .recordDuePayment(
-          orderId: sale.id,
-          amount: amount,
-          method: method,
-          userId: user.id,
-        );
-
-    // Best-effort: reflect this payment in the cloud order's payment
-    // history (and the linked customer's balance) if cloud sync is set up.
-    // Never blocks the UI on network - the local record is already saved.
-    unawaited(
-      ref
-          .read(cloudSyncServiceProvider)
-          .pushDuePaymentToCloud(
+      final paymentId = await ref
+          .read(orderServiceProvider)
+          .recordDuePayment(
             orderId: sale.id,
-            localPaymentId: paymentId,
+            operationId: operationId,
             amount: amount,
             method: method,
             userId: user.id,
-          ),
-    );
+          );
 
-    ref.invalidate(dueOrdersProvider);
-    ref.invalidate(orderListProvider);
+      // Best-effort: reflect this payment in the cloud order's payment
+      // history (and the linked customer's balance) if cloud sync is set up.
+      // Never blocks the UI on network - the local record is already saved.
+      unawaited(
+        ref
+            .read(cloudSyncServiceProvider)
+            .pushDuePaymentToCloud(
+              orderId: sale.id,
+              localPaymentId: paymentId,
+              amount: amount,
+              method: method,
+              userId: user.id,
+            ),
+      );
 
-    if (mounted) {
-      CaveToast.show(context, AppLocalizations.of(context).tr('paymentRecorded'));
+      ref.invalidate(dueOrdersProvider);
+      ref.invalidate(orderListProvider);
+
+      if (mounted) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('paymentRecorded'),
+        );
+      }
+    } on StateError {
+      ref.invalidate(dueOrdersProvider);
+      if (mounted) CaveToast.show(context, t.tr('paymentBalanceChanged'));
+    } on ArgumentError {
+      if (mounted) CaveToast.show(context, t.tr('paymentBalanceChanged'));
+    } finally {
+      amountCtrl.dispose();
     }
   }
 
@@ -150,7 +180,11 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
           Expanded(
             child: duesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
+              error:
+                  (e, _) => CaveEmptyState(
+                    icon: Icons.error_outline,
+                    title: '${t.tr('error')}: $e',
+                  ),
               data: (sales) {
                 if (sales.isEmpty) {
                   return Center(
@@ -240,7 +274,10 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                                         ),
                                         DataCell(
                                           FilledButton(
-                                            onPressed: () => _payDue(s),
+                                            onPressed:
+                                                _paymentFlight.busy
+                                                    ? null
+                                                    : () => _payDue(s),
                                             child: Text(t.tr('pay')),
                                           ),
                                         ),

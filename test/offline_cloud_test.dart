@@ -107,6 +107,8 @@ void main() {
     await ar.load();
     expect(cloudErrorText(en, CloudUnreachable.code), contains('No internet'));
     expect(cloudErrorText(ar, CloudUnreachable.code), contains('الإنترنت'));
+    expect(cloudErrorText(en, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('stay saved'));
+    expect(cloudErrorText(ar, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('محفوظة'));
     expect(
       cloudErrorText(en, 'Incorrect email or password.'),
       'Incorrect email or password.',

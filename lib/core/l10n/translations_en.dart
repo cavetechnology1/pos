@@ -921,6 +921,10 @@ const translationsEn = <String, String>{
   'outstanding': 'Outstanding',
   'amountToPay': 'Amount to Pay',
   'pay': 'Pay',
+  'currencyRateUnavailable': 'Currency rates are not ready. Check currency settings and try again.',
+  'invalidOrderAmounts': 'Check the item quantities and payment amounts, then try again.',
+  'syncCurrencyReconciliation': 'Some receipts use different currency settings from the linked shop. They stay saved on this computer. Review the settings and receipts before retrying.',
+  'paymentBalanceChanged': 'Payment not recorded. Refresh and check the amount and remaining balance.',
   'paymentRecorded': 'Payment recorded',
 
   // ── Analytics ──────────────────────────────

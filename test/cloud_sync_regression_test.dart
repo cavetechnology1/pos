@@ -11,6 +11,8 @@ import 'package:http/testing.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
@@ -652,5 +654,310 @@ void main() {
     expect(result.success, isTrue, reason: result.error);
     expect(result.count, 205);
     expect(await AppDatabase.instance.db.query('purchases'), hasLength(205));
+  });
+  test(
+    'customer edits never upload local credit limit as financial balance',
+    () async {
+      final db = AppDatabase.instance.db;
+      final id = await db.insert('customers', {
+        'name': 'Synthetic local',
+        'credit_limit': 500,
+        'cloud_id': 'audit-customer',
+        'sync_status': 'pending',
+      });
+      Map<String, dynamic>? sent;
+      Uri? uri;
+      final result = await http.runWithClient(
+        () => cloud.pushCustomerToCloud(id),
+        () => MockClient((request) async {
+          sent = jsonDecode(request.body) as Map<String, dynamic>;
+          uri = request.url;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(result.success, true);
+      expect((sent!['fields'] as Map).containsKey('balance'), false);
+      expect((sent!['fields'] as Map).containsKey('creditLimit'), false);
+      expect(uri!.query, isNot(contains('balance')));
+      expect(
+        (await db.query(
+          'customers',
+          where: 'id=?',
+          whereArgs: [id],
+        )).single['credit_limit'],
+        500,
+      );
+    },
+  );
+  test('customer debt pull never becomes local credit limit', () async {
+    final db = AppDatabase.instance.db;
+    final id = await db.insert('customers', {
+      'name': 'Synthetic local',
+      'credit_limit': 500,
+      'cloud_id': 'audit-customer',
+      'sync_status': 'synced',
+    });
+    docs['customers'] = [
+      _doc('customers', 'audit-customer', {
+        'name': 'Synthetic updated',
+        'balance': 123,
+        'totalSpent': 77,
+        'totalOrders': 2,
+      }),
+      _doc('customers', 'audit-new', {'name': 'Synthetic new', 'balance': 999}),
+    ];
+    final result = await http.runWithClient(
+      () => cloud.syncCustomersFromCloud(),
+      client,
+    );
+    expect(result.success, true);
+    expect(
+      (await db.query(
+        'customers',
+        where: 'id=?',
+        whereArgs: [id],
+      )).single['credit_limit'],
+      500,
+    );
+    expect(
+      (await db.query(
+        'customers',
+        where: 'cloud_id=?',
+        whereArgs: ['audit-new'],
+      )).single['credit_limit'],
+      isNull,
+    );
+  });
+  test('pulled order keeps immutable currency precision', () async {
+    docs['orders'] = [
+      _doc('orders', 'audit-order', {
+        'shopId': 's1',
+        'invoiceId': 'AUDIT-1',
+        'source': 'web-whatsapp',
+        'currency': 'JOD',
+        'currencyDecimalPlaces': 3,
+        'totalAmount': 1.001,
+        'paidAmount': 1,
+        'dueAmount': 0.001,
+        'status': 'partially_paid',
+      }),
+    ];
+    final result = await http.runWithClient(
+      () => cloud.syncOrdersFromCloud(),
+      client,
+    );
+    expect(result.success, true);
+    expect(
+      (await AppDatabase.instance.db.query(
+        'orders',
+        where: 'cloud_id=?',
+        whereArgs: ['audit-order'],
+      )).single['currency_decimal_places'],
+      3,
+    );
+  });
+  test(
+    'offline due before first order upload keeps stable IDs and cannot count twice',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customerId = await db.insert('customers', {
+        'name': 'Synthetic Customer',
+        'cloud_id': 'audit-customer',
+      });
+      final productId = await db.insert('products', {
+        'name': 'Synthetic Product',
+        'sku': 'AUDIT',
+        'barcode': 'AUDIT',
+        'sell_price': 1,
+        'cost_price': 0,
+        'stock_qty': 10,
+        'currency_code': 'USD',
+        'cloud_id': 'audit-product',
+      });
+      final product = ProductEntity.fromMap(
+        (await db.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [productId],
+        )).single,
+      );
+      final orders = OrderService();
+      final stale = await orders.createOrder(
+        items: [CartItem(product: product, qty: 1, unitPrice: 1)],
+        userId: 1,
+        customerId: customerId,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0.2,
+        paymentMethod: 'card',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+      );
+      final paymentId = await orders.recordDuePayment(
+        orderId: stale.id,
+        amount: 0.8,
+        method: 'cash',
+        userId: 1,
+        operationId: 'offline-first-upload',
+      );
+      Map<String, dynamic>? remote;
+      Map<String, dynamic>? creation;
+      var increments = 0;
+      var rejectPrecision = false;
+      Future<http.Response> handler(http.Request request) async {
+        if (request.method == 'GET') {
+          if (request.url.path.contains('/orders/') && remote != null) {
+            return http.Response(
+              jsonEncode({'fields': encodeFirestoreFields(remote!)}),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }
+        final data = (jsonDecode(request.body) as Map)['data'] as Map;
+        if (request.url.path.endsWith('createCapacityOrder')) {
+          if (rejectPrecision) {
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'message': 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
+                  'details': {
+                    'reason': 'currency_precision_reconciliation_required',
+                  },
+                },
+              }),
+              400,
+            );
+          }
+          creation = Map<String, dynamic>.from(data['order'] as Map);
+          remote ??= Map<String, dynamic>.from(creation!);
+          return http.Response(
+            jsonEncode({
+              'result': {
+                'created': true,
+                'orderId': data['orderId'],
+                'bookkeepingVersion': 1,
+              },
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('recordOrderPayment')) {
+          final payments = remote!['payments'] as List;
+          final seen = payments.any(
+            (payment) => (payment as Map)['id'] == data['paymentId'],
+          );
+          if (!seen) {
+            increments++;
+            remote!['paidAmount'] =
+                (remote!['paidAmount'] as num) + (data['amount'] as num);
+          }
+          return http.Response(
+            jsonEncode({
+              'result': {'alreadyRecorded': seen},
+            }),
+            200,
+          );
+        }
+        throw StateError(
+          'Unexpected synthetic request: ${request.method} ${request.url.path}',
+        );
+      }
+
+      final items = await orders.getItems(stale.id);
+      final sent = await http.runWithClient(
+        () => cloud.pushOrderToCloud(stale, items),
+        () => MockClient(handler),
+      );
+      expect(sent.success, true);
+      expect(creation!['paidAmount'], 1);
+      expect(creation!['dueAmount'], 0);
+      final history = creation!['payments'] as List;
+      expect(history, hasLength(2));
+      expect(history.map((row) => (row as Map)['amount']).toSet(), {0.2, 0.8});
+      expect(history.map((row) => (row as Map)['id']).toSet(), hasLength(2));
+      final replayed = await http.runWithClient(
+        () => cloud.pushDuePaymentToCloud(
+          orderId: stale.id,
+          localPaymentId: paymentId,
+          amount: 0.8,
+          method: 'cash',
+          userId: 1,
+        ),
+        () => MockClient(handler),
+      );
+      expect(replayed, true);
+      expect(increments, 0);
+      expect(remote!['paidAmount'], 1);
+      await db.update(
+        'orders',
+        {'sync_status': 'pending'},
+        where: 'id=?',
+        whereArgs: [stale.id],
+      );
+      rejectPrecision = true;
+      remote = null;
+      final blocked = await http.runWithClient(
+        () => cloud.pushOrderToCloud(stale, items),
+        () => MockClient(handler),
+      );
+      expect(blocked.success, false);
+      expect(blocked.error, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED');
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [stale.id],
+        )).single['sync_status'],
+        'pending',
+      );
+      expect((await orders.getById(stale.id))!.paidAmount, 1);
+
+      expect(
+        (await db.query(
+          'due_payments',
+          where: 'id=?',
+          whereArgs: [paymentId],
+        )).single['sync_status'],
+        'synced',
+      );
+    },
+  );
+  test('due remains pending when the cloud order does not yet exist', () async {
+    final db = AppDatabase.instance.db;
+    final orderId = await db.insert('orders', {
+      'receipt_number': 'AUDIT-PENDING',
+      'user_id': 1,
+      'subtotal': 1,
+      'total_amount': 1,
+      'paid_amount': 1,
+      'due_amount': 0,
+      'cloud_id': 'audit-order',
+    });
+    final paymentId = await db.insert('due_payments', {
+      'order_id': orderId,
+      'amount': 1,
+      'method': 'cash',
+      'user_id': 1,
+    });
+    final sent = await http.runWithClient(
+      () => cloud.pushDuePaymentToCloud(
+        orderId: orderId,
+        localPaymentId: paymentId,
+        amount: 1,
+        method: 'cash',
+        userId: 1,
+      ),
+      () => MockClient((_) async => http.Response('{}', 404)),
+    );
+    expect(sent, false);
+    expect(
+      (await db.query(
+        'due_payments',
+        where: 'id=?',
+        whereArgs: [paymentId],
+      )).single['sync_status'],
+      'pending',
+    );
   });
 }

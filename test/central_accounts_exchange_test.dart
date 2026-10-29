@@ -63,6 +63,7 @@ class _Http extends Fake implements HttpClient {
   String lookupUid = 'original-shops-uid';
   Completer<void>? gate;
   Completer<void>? logoutGate;
+  Map<String, dynamic>? leaseResponse;
   @override
   Future<HttpClientRequest> postUrl(Uri url) async => _Request((raw) async {
     final body = jsonDecode(raw) as Map<String, dynamic>;
@@ -87,6 +88,17 @@ class _Http extends Fake implements HttpClient {
           {'localId': lookupUid, 'email': 'synthetic@example.test'},
         ],
       };
+    }
+    if (url.path.endsWith('/session')) {
+      return leaseResponse ??
+          {
+            'productUid': lookupUid,
+            'projectId': 'cave-shops',
+            'expiresAt':
+                DateTime.now()
+                    .add(const Duration(hours: 1))
+                    .millisecondsSinceEpoch,
+          };
     }
     if (url.path.endsWith('/logout') && logoutGate != null) {
       await logoutGate!.future;
@@ -206,4 +218,42 @@ void main() {
     expect(vault.values, isEmpty);
     c.dispose();
   });
+  test(
+    'native session lease binds product UID/project and expires without renewal',
+    () async {
+      final http = _Http(), c = client(http, _Vault());
+      final session = await complete(c);
+      final expires = await c.admissionLease(session);
+      expect(expires.isAfter(DateTime.now()), true);
+      expect(http.calls.last.$1.path, '/api/auth/cave/session');
+      expect(http.calls.last.$2, isEmpty);
+      for (final patch in [
+        {'productUid': 'wrong'},
+        {'projectId': 'cave-pos'},
+        {'expiresAt': 'not-time'},
+        {'expiresAt': 0},
+        {
+          'expiresAt':
+              DateTime.now()
+                  .add(const Duration(days: 1))
+                  .millisecondsSinceEpoch,
+        },
+      ]) {
+        http.leaseResponse = {
+          'productUid': session.productUid,
+          'projectId': 'cave-shops',
+          'expiresAt':
+              DateTime.now()
+                  .add(const Duration(hours: 1))
+                  .millisecondsSinceEpoch,
+          ...patch,
+        };
+        await expectLater(
+          c.admissionLease(session),
+          throwsA(isA<CaveAuthException>()),
+        );
+      }
+      c.dispose();
+    },
+  );
 }

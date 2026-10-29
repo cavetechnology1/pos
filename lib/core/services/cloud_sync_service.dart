@@ -26,6 +26,8 @@ import 'package:cave_pos/core/utils/expiry.dart';
 import 'package:cave_pos/core/utils/deleted_orders.dart';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
+import 'package:cave_pos/core/utils/money.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/services/platform_theme.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
 import 'package:cave_pos/core/models/referral.dart';
@@ -405,6 +407,12 @@ class CloudSyncService {
       if (attempt.email == null || attempt.email!.isEmpty) {
         throw const CaveAuthException('identity_lookup_failed');
       }
+      // A browser exchange alone is not proof that this product's session
+      // lease is admitted. Fail before committing the local account binding.
+      final lease = await _accounts.admissionLease(attempt);
+      if (generation != _accountsGeneration) {
+        throw const CaveAuthException('sign_in_cancelled');
+      }
       _committedAccountsGeneration = generation;
       await _prefs.setString('cloud_central_product_uid', attempt.productUid);
       await _prefs.setString(_kEmail, attempt.email!);
@@ -412,7 +420,7 @@ class CloudSyncService {
         throw const CaveAuthException('sign_in_cancelled');
       }
       _admissionExpires =
-          null; // Checked before any subsequent cloud operation, never refreshed by an ID token.
+          lease; // ID token refresh never extends the product lease.
       return (success: true, error: null);
     } catch (_) {
       if (attempt != null) await _accounts.discardSession(attempt);
@@ -3603,7 +3611,11 @@ class CloudSyncService {
           'address': _getString(fields['address']),
           'city': _getString(fields['city']),
           'image_url': _getString(fields['imageUrl']),
-          'credit_limit': _getDouble(fields['balance']),
+          // Cloud debt is maintained by server order/payment transactions.
+          // Credit limit is a separate policy and must never mirror balance.
+          'credit_limit':
+              _getDouble(fields['creditLimit']) ??
+              (existingRows.firstOrNull?['credit_limit'] as num?)?.toDouble(),
           'total_spent': _getDouble(fields['totalSpent']) ?? 0.0,
           'total_orders': _getInt(fields['totalOrders']) ?? 0,
           'notes': _getString(fields['notes']),
@@ -4584,6 +4596,7 @@ class CloudSyncService {
         paidAmount: order.paidAmount,
         dueAmount: order.dueAmount,
         currencyCode: order.currencyCode,
+        currencyDecimalPlaces: order.currencyDecimalPlaces,
         exchangeRate: order.exchangeRate,
         paymentMethod: order.paymentMethod,
         status: order.status,
@@ -4625,7 +4638,11 @@ class CloudSyncService {
         } catch (_) {}
         return const CloudSyncResult(success: true, count: 1);
       }
-      return const CloudSyncResult(success: false);
+      final reason = await _prefs.getString('cloud_order_sync_error');
+      return CloudSyncResult(
+        success: false,
+        error: reason?.isNotEmpty == true ? reason : null,
+      );
     } catch (e) {
       debugPrint('[CloudSync] pushOrderToCloud: error $e');
       return const CloudSyncResult(success: false);
@@ -4684,6 +4701,7 @@ class CloudSyncService {
       }
 
       int successCount = 0;
+      String? reconciliationError;
       for (final row in pendingOrders) {
         final orderId = row['id'] as int;
         final itemRows = await _db.db.rawQuery(
@@ -4711,6 +4729,7 @@ class CloudSyncService {
           paidAmount: (row['paid_amount'] as num?)?.toDouble() ?? 0,
           dueAmount: (row['due_amount'] as num?)?.toDouble() ?? 0,
           currencyCode: row['currency_code'] as String? ?? 'USD',
+          currencyDecimalPlaces: row['currency_decimal_places'] as int?,
           exchangeRate: (row['exchange_rate'] as num?)?.toDouble() ?? 1.0,
           paymentMethod: row['payment_method'] as String? ?? 'cash',
           status: row['status'] as String? ?? 'completed',
@@ -4736,6 +4755,8 @@ class CloudSyncService {
           // Cloud stock was updated in the server's order transaction.
         } else {
           debugPrint('[CloudSync] retryPendingOrders: failed orderId=$orderId');
+          final reason = await _prefs.getString('cloud_order_sync_error');
+          if (reason?.isNotEmpty == true) reconciliationError = reason;
           if (await _prefs.getString('cloud_order_quota_error') ==
               'CLOUD_ORDER_LIMIT') {
             break;
@@ -4760,10 +4781,11 @@ class CloudSyncService {
         error:
             successCount == pendingOrders.length
                 ? null
-                : (await _prefs.getString('cloud_order_quota_error') ==
-                        'CLOUD_ORDER_LIMIT'
-                    ? 'CLOUD_ORDER_LIMIT'
-                    : 'Some orders are still pending sync.'),
+                : reconciliationError ??
+                    (await _prefs.getString('cloud_order_quota_error') ==
+                            'CLOUD_ORDER_LIMIT'
+                        ? 'CLOUD_ORDER_LIMIT'
+                        : 'Some orders are still pending sync.'),
       );
     } catch (e, st) {
       debugPrint('[CloudSync] retryPendingOrders: error $e\n$st');
@@ -4908,6 +4930,7 @@ class CloudSyncService {
     required double paidAmount,
     required double dueAmount,
     required String currencyCode,
+    int? currencyDecimalPlaces,
     required double exchangeRate,
     required String paymentMethod,
     required String status,
@@ -4920,6 +4943,47 @@ class CloudSyncService {
     double serviceChargePercent = 0,
   }) async {
     try {
+      await _prefs.setString('cloud_order_sync_error', '');
+      await _prefs.setString('cloud_order_quota_error', '');
+      // Freeze payment state together. An offline due can be collected after
+      // the original OrderEntity was returned but before its first upload.
+      final snapshot = await _db.db.transaction((txn) async {
+        final orders = await txn.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [orderId],
+        );
+        final payments = await txn.query(
+          'due_payments',
+          where: 'order_id=?',
+          whereArgs: [orderId],
+          orderBy: 'id',
+        );
+        return (order: orders.firstOrNull, payments: payments);
+      });
+      final current = snapshot.order;
+      if (current == null) return false;
+      paidAmount = (current['paid_amount'] as num).toDouble();
+      dueAmount = (current['due_amount'] as num).toDouble();
+      totalAmount = (current['total_amount'] as num).toDouble();
+      status = current['status'] as String;
+      currencyCode = current['currency_code'] as String;
+      currencyDecimalPlaces = current['currency_decimal_places'] as int?;
+      final paymentPrecision = MoneyPrecision(
+        currencyDecimalPlaces ??
+            currencyPreset(currencyCode)?.decimalPlaces ??
+            2,
+      );
+      final initialPaidUnits =
+          paymentPrecision.units(paidAmount) -
+          snapshot.payments.fold<int>(
+            0,
+            (sum, row) =>
+                sum + paymentPrecision.units((row['amount'] as num).toDouble()),
+          );
+      if (initialPaidUnits < 0) {
+        return false; // Ambiguous legacy history needs reconciliation.
+      }
       // The branch this computer is set to (Settings > Shop), if any.
       final branch = await ThisBranch.load();
       // The customer's phone travels with the order, so loyalty stamps
@@ -5043,33 +5107,68 @@ class CloudSyncService {
       final existingOrder = await _getDoc('orders/$docId', token);
       final savedPayments =
           (existingOrder?['payments']?['arrayValue']?['values'] as List?) ?? [];
-      if (savedPayments.isEmpty && paidAmount > 0) {
+      if (savedPayments.isEmpty && existingOrder == null) {
         final cashier = await _db.db.rawQuery(
           'SELECT u.id, u.display_name FROM users u JOIN orders o ON o.user_id = u.id WHERE o.id = ?',
           [orderId],
         );
-        savedPayments.add({
-          'mapValue': {
-            'fields': {
-              'id': {'stringValue': '${docId}_initial'},
-              'amount': {'doubleValue': paidAmount},
-              'method': {'stringValue': paymentMethod},
-              'paidAt': {'timestampValue': createdAtDt.toIso8601String()},
-              'recordedBy':
-                  uidFromIdToken(token) == null
-                      ? {'nullValue': null}
-                      : {'stringValue': uidFromIdToken(token)!},
-              if (cashier.isNotEmpty)
-                'cashierLocalId': {
-                  'integerValue': cashier.first['id'].toString(),
+        if (initialPaidUnits > 0) {
+          savedPayments.add({
+            'mapValue': {
+              'fields': {
+                'id': {'stringValue': '${docId}_initial'},
+                'amount': {
+                  'doubleValue': paymentPrecision.value(initialPaidUnits),
                 },
-              if (cashier.isNotEmpty)
-                'cashierName': {
-                  'stringValue': cashier.first['display_name'].toString(),
-                },
+                'method': {'stringValue': paymentMethod},
+                'paidAt': {'timestampValue': createdAtDt.toIso8601String()},
+                'recordedBy':
+                    uidFromIdToken(token) == null
+                        ? {'nullValue': null}
+                        : {'stringValue': uidFromIdToken(token)!},
+                if (cashier.isNotEmpty)
+                  'cashierLocalId': {
+                    'integerValue': cashier.first['id'].toString(),
+                  },
+                if (cashier.isNotEmpty)
+                  'cashierName': {
+                    'stringValue': cashier.first['display_name'].toString(),
+                  },
+              },
             },
-          },
-        });
+          });
+        }
+        final installation = await LicenseService().installationId();
+        for (final payment in snapshot.payments) {
+          final request = duePaymentRequest(
+            orderDocId: docId,
+            installationId: installation,
+            localPaymentId: payment['id'] as int,
+            amount: (payment['amount'] as num).toDouble(),
+            method: payment['method'] as String,
+            userId: payment['user_id'] as int,
+            paidAt: payment['paid_at'] as String?,
+          );
+          savedPayments.add({
+            'mapValue': {
+              'fields': {
+                'id': {'stringValue': request['paymentId'] as String},
+                'amount': {
+                  'doubleValue': paymentPrecision.round(
+                    (payment['amount'] as num).toDouble(),
+                  ),
+                },
+                'method': {'stringValue': request['method'] as String},
+                'paidAt': {
+                  'timestampValue':
+                      request['paidAt'] as String? ??
+                      createdAtDt.toIso8601String(),
+                },
+                'cashierLocalId': {'integerValue': '${payment['user_id']}'},
+              },
+            },
+          });
+        }
       }
 
       // Build full OrderRecord-compatible document
@@ -5110,6 +5209,8 @@ class CloudSyncService {
           'arrayValue': {'values': savedPayments},
         },
         'currency': {'stringValue': currencyCode},
+        if (currencyDecimalPlaces != null)
+          'currencyDecimalPlaces': {'integerValue': '$currencyDecimalPlaces'},
         'secondaryCurrency': {'nullValue': null},
         'exchangeRate': {'doubleValue': exchangeRate},
         'stockDeducted': {'booleanValue': false},
@@ -5153,6 +5254,14 @@ class CloudSyncService {
       if (e.toString().contains('CLOUD_ORDER_LIMIT')) {
         await _prefs.setString('cloud_order_quota_error', 'CLOUD_ORDER_LIMIT');
       }
+      if (e.toString().toUpperCase().contains(
+        'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
+      )) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
+        );
+      }
       debugPrint('[CloudSync] _pushRawOrderToCloud: error $e');
       return false;
     }
@@ -5168,11 +5277,9 @@ class CloudSyncService {
   /// (sale_remote_data_source.dart) so a POS-originated due payment shows
   /// up the same way a mobile-originated one does.
   ///
-  /// Best-effort: if the order itself was never pushed to the cloud (no
-  /// deterministic doc exists yet), this silently does nothing - the next
-  /// full order push will already carry the up-to-date local
-  /// paid/due/status, so nothing is lost, just not reflected in the
-  /// payment-history array until then.
+  /// If the order is not acknowledged in the cloud yet, its due payment
+  /// remains pending. First creation carries the same stable payment IDs,
+  /// making later payment replay safe after a lost response.
   /// What the server needs to record one till payment. Pure, for tests.
   @visibleForTesting
   static Map<String, dynamic> duePaymentRequest({
@@ -5224,6 +5331,19 @@ class CloudSyncService {
     String? paidAt,
   }) async {
     try {
+      // Foreground callers may carry an unrounded entry. The committed local
+      // operation is authoritative for both retries and the cloud payment.
+      final payments = await _db.db.query(
+        'due_payments',
+        where: 'id = ? AND order_id = ?',
+        whereArgs: [localPaymentId, orderId],
+      );
+      if (payments.isEmpty) return false;
+      final payment = payments.single;
+      amount = (payment['amount'] as num).toDouble();
+      method = payment['method'] as String;
+      userId = payment['user_id'] as int;
+      paidAt = payment['paid_at'] as String?;
       final token = await _getValidToken();
       if (token == null) return false;
 
@@ -5261,11 +5381,10 @@ class CloudSyncService {
       );
       final existing = await _getDoc('orders/$docId', token);
       if (existing == null) {
-        // A till sale not pushed yet: its push carries the payment (it
-        // sends the order's paid and due amounts as they are now). A cloud
-        // order that's gone has nothing left to update.
-        await done();
-        return true;
+        // Keep the payment pending until its stable ID is acknowledged by
+        // the server. The first order upload carries the same IDs, so replay
+        // cannot count an offline due payment twice after a lost response.
+        return false;
       }
 
       final existingPayments =
@@ -5483,6 +5602,7 @@ class CloudSyncService {
           'paid_amount': paidAmount,
           'due_amount': dueAmount,
           'currency_code': currency,
+          'currency_decimal_places': _getInt(fields['currencyDecimalPlaces']),
           'exchange_rate': exchangeRate,
           'payment_method': paymentMethod,
           'status': posStatus,
@@ -6013,7 +6133,6 @@ class CloudSyncService {
 
       final cloudId = c['cloud_id'] as String?;
       final now = DateTime.now().toUtc().toIso8601String();
-      final creditLimit = (c['credit_limit'] as num?)?.toDouble();
       final imageUrl = c['image_url'] as String?;
 
       final fields = <String, dynamic>{
@@ -6024,10 +6143,6 @@ class CloudSyncService {
         'address': {'stringValue': c['address'] as String? ?? ''},
         'city': {'stringValue': c['city'] as String? ?? ''},
         'notes': {'stringValue': c['notes'] as String? ?? ''},
-        'balance':
-            creditLimit != null
-                ? {'doubleValue': creditLimit}
-                : {'nullValue': null},
         'imageUrl':
             imageUrl != null && imageUrl.isNotEmpty
                 ? {'stringValue': imageUrl}
@@ -6036,7 +6151,7 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
-      // updateMask deliberately omits totalSpent/totalOrders: those are
+      // updateMask deliberately omits balance/totalSpent/totalOrders: those are
       // cumulative analytics fields incremented atomically wherever an
       // order/sale is actually created (see mobile's SaleRemoteDataSource,
       // the reference implementation - shared-data-contract.md's
@@ -6052,7 +6167,6 @@ class CloudSyncService {
           '&updateMask.fieldPaths=address'
           '&updateMask.fieldPaths=city'
           '&updateMask.fieldPaths=notes'
-          '&updateMask.fieldPaths=balance'
           '&updateMask.fieldPaths=imageUrl'
           '&updateMask.fieldPaths=active'
           '&updateMask.fieldPaths=updatedAt';

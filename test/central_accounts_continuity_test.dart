@@ -30,6 +30,14 @@ class _Client extends CaveAccountsClient {
   CloudSession? current;
   int discarded = 0;
   String? language;
+  bool denyLease = false;
+  Completer<DateTime>? leaseGate;
+  @override
+  Future<DateTime> admissionLease(CloudSession session) async {
+    if (denyLease) throw const CaveAuthException('sign_in_required');
+    return leaseGate?.future ?? DateTime.now().add(const Duration(hours: 1));
+  }
+
   @override
   Future<CloudSession> signInDesktop({String language = 'en'}) async {
     this.language = language;
@@ -114,6 +122,41 @@ void main() {
       expect(await prefs.getString('cloud_central_product_uid'), 'original');
       expect(await AppDatabase.instance.db.query('users'), staffBefore);
       expect(await prefs.getString('local_sign_in_mode'), isNull);
+    },
+  );
+  test(
+    'denied product lease cannot commit account binding or impair local staff',
+    () async {
+      final staffBefore = await AppDatabase.instance.db.query('users');
+      client.denyLease = true;
+      final result = cloud.signInWithAccounts();
+      await client.started.future;
+      client.answer.complete(session('original'));
+      expect((await result).success, false);
+      expect(
+        await prefs.getString('cloud_central_product_uid'),
+        anyOf(isNull, ''),
+      );
+      expect(await prefs.getString('cloud_sync_email'), anyOf(isNull, ''));
+      expect(await AppDatabase.instance.db.query('users'), staffBefore);
+      expect(client.discarded, 1);
+    },
+  );
+  test(
+    'cancelling during product lease cannot commit late account binding',
+    () async {
+      client.leaseGate = Completer<DateTime>();
+      final result = cloud.signInWithAccounts();
+      await client.started.future;
+      client.answer.complete(session('original'));
+      await Future<void>.delayed(Duration.zero);
+      await cloud.cancelAccountsSignIn();
+      client.leaseGate!.complete(DateTime.now().add(const Duration(hours: 1)));
+      expect((await result).success, false);
+      expect(
+        await prefs.getString('cloud_central_product_uid'),
+        anyOf(isNull, ''),
+      );
     },
   );
 }

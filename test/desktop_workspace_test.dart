@@ -56,6 +56,10 @@ void main() {
               ),
             ),
             isOnlineProvider.overrideWith((_) => Stream.value(false)),
+            // This test concerns navigation, not background notification I/O.
+            shopNotificationsProvider.overrideWith(
+              (_) => Stream.value(const []),
+            ),
             localStorageHealthProvider.overrideWith((_) => Stream.value(null)),
             licenseStatusProvider.overrideWith((_) => const Stream.empty()),
             silentUpdateCheckProvider.overrideWith((_) async => null),

@@ -167,7 +167,11 @@ class CaveAccountsClient {
     final response = await request.close().timeout(const Duration(seconds: 15));
     final raw = await utf8.decoder.bind(response).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CaveAuthException('exchange_failed');
+      throw CaveAuthException(
+        response.statusCode == 401 || response.statusCode == 403
+            ? 'sign_in_required'
+            : 'exchange_failed',
+      );
     }
     return jsonDecode(raw) as Map<String, dynamic>;
   }
@@ -464,16 +468,36 @@ class CaveAccountsClient {
   }
 
   Future<DateTime> admissionLease(CloudSession session) async {
+    if (session.projectId != productProjectId) {
+      throw const CaveAuthException('identity_mismatch');
+    }
     final result = await _post(
       productExchange.resolve('session'),
       {},
       idToken: session.idToken,
     );
+    if (result['productUid'] != session.productUid ||
+        result['projectId'] != productProjectId ||
+        result['expiresAt'] is! int) {
+      throw const CaveAuthException('identity_mismatch');
+    }
+    final milliseconds = result['expiresAt'] as int;
+    final now = DateTime.now().toUtc();
+    if (milliseconds <= now.millisecondsSinceEpoch ||
+        milliseconds >
+            now
+                .add(const Duration(hours: 1, minutes: 1))
+                .millisecondsSinceEpoch) {
+      throw const CaveAuthException('sign_in_required');
+    }
     final expires = DateTime.fromMillisecondsSinceEpoch(
-      result['expiresAt'] as int,
+      milliseconds,
       isUtc: true,
     );
-    if (!expires.isAfter(DateTime.now().toUtc())) {
+    if (!expires.isAfter(DateTime.now().toUtc()) ||
+        expires.isAfter(
+          DateTime.now().toUtc().add(const Duration(hours: 1, minutes: 1)),
+        )) {
       throw const CaveAuthException('sign_in_required');
     }
     return expires;

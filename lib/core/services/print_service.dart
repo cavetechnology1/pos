@@ -333,13 +333,13 @@ class PrintService {
       final printer = await _resolvePrinter(preferredPrinterName);
       if (printer != null) {
         try {
-          await Printing.directPrintPdf(
+          final printed = await Printing.directPrintPdf(
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: 'Cave-POS-Test',
             format: _receipt80Format,
           );
-          return true;
+          if (printed) return true;
         } catch (_) {}
       }
     } catch (_) {}
@@ -393,13 +393,13 @@ class PrintService {
       final printer = await _resolvePrinter(preferredPrinterName);
       if (printer != null) {
         try {
-          await Printing.directPrintPdf(
+          final printed = await Printing.directPrintPdf(
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: 'Receipt-${sale.receiptNumber}',
             format: _receipt80Format,
           );
-          return true;
+          if (printed) return true;
         } catch (_) {
           // Continue to fallback path below.
         }
@@ -664,6 +664,7 @@ class PrintService {
           currencyByCode(currencies, code),
           code: code,
           withSymbol: symbol,
+          decimalPlaces: code == sale.currencyCode ? sale.currencyDecimalPlaces : null,
         );
     pw.Widget line(String label, String value, {bool bold = false}) =>
         _keyValueLine(
@@ -1166,13 +1167,13 @@ class PrintService {
       try {
         final printer = await _resolvePrinter(printerName);
         if (printer == null) continue;
-        await Printing.directPrintPdf(
+        final printed = await Printing.directPrintPdf(
           printer: printer,
           onLayout: (_) async => pdfBytes,
           name: name,
           format: _receipt80Format,
         );
-        return true;
+        if (printed) return true;
       } catch (_) {}
     }
     if (!dialogFallback) return false;
@@ -1377,13 +1378,13 @@ class PrintService {
       final printer = await _resolvePrinter(preferredPrinterName);
       if (printer != null) {
         try {
-          await Printing.directPrintPdf(
+          final printed = await Printing.directPrintPdf(
             printer: printer,
             onLayout: (_) async => pdfBytes,
             name: reportName,
             format: _receipt80Format,
           );
-          return true;
+          if (printed) return true;
         } catch (_) {}
       }
     } catch (_) {}

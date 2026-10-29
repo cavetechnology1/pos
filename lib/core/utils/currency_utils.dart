@@ -1,10 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:cave_pos/core/models/entities.dart';
 
-CurrencyEntity? currencyByCode(
-  List<CurrencyEntity> currencies,
-  String code,
-) {
+CurrencyEntity? currencyByCode(List<CurrencyEntity> currencies, String code) {
   for (final currency in currencies) {
     if (currency.code == code) return currency;
   }
@@ -33,14 +30,63 @@ double convertAmount({
   return (amount / from.rateToBase) * to.rateToBase;
 }
 
+/// Cart line prices/costs are canonical base-currency amounts. Product catalogue
+/// prices may use another currency; refuse an unknown conversion instead of
+/// silently charging the unconverted number under the base label.
+ProductEntity productForBaseCurrency({
+  required ProductEntity product,
+  required String baseCurrency,
+  required List<CurrencyEntity> currencies,
+}) {
+  if (product.currencyCode == baseCurrency) return product;
+  final from = currencyByCode(currencies, product.currencyCode);
+  final to = currencyByCode(currencies, baseCurrency);
+  if (from == null ||
+      to == null ||
+      !from.rateToBase.isFinite ||
+      !to.rateToBase.isFinite ||
+      from.rateToBase <= 0 ||
+      to.rateToBase <= 0) {
+    throw ArgumentError('Currency rate unavailable');
+  }
+  return product.copyWith(
+    sellPrice: convertAmount(
+      amount: product.sellPrice,
+      fromCode: product.currencyCode,
+      toCode: baseCurrency,
+      currencies: currencies,
+    ),
+    discountPrice:
+        product.discountPrice == null
+            ? null
+            : convertAmount(
+              amount: product.discountPrice!,
+              fromCode: product.currencyCode,
+              toCode: baseCurrency,
+              currencies: currencies,
+            ),
+    costPrice: convertAmount(
+      amount: product.costPrice,
+      fromCode: product.currencyCode,
+      toCode: baseCurrency,
+      currencies: currencies,
+    ),
+    currencyCode: baseCurrency,
+  );
+}
+
 /// Formats [amount] to the number of decimal places that currency's own
 /// settings specify (Settings > Currencies - e.g. 0 for a currency like LBP
 /// that isn't subdivided in practice) instead of always assuming 2. A
 /// currency that can't be found (deleted, or not yet loaded) falls back to
 /// 2 rather than crashing - the caller decides separately whether to also
 /// warn that the currency itself is unknown (see convertAmount).
-String formatAmount(double amount, {CurrencyEntity? currency}) {
-  final places = (currency?.decimalPlaces ?? 2).clamp(0, 4);
+String formatAmount(
+  double amount, {
+  CurrencyEntity? currency,
+  int? decimalPlaces,
+}) {
+  final places = (decimalPlaces ?? currency?.decimalPlaces ?? 2).clamp(0, 4);
   return amount.toStringAsFixed(places);
 }
 
@@ -94,9 +140,10 @@ String formatMoney(
   CurrencyEntity? currency, {
   String? code,
   bool withSymbol = true,
+  int? decimalPlaces,
 }) {
   final c = currency ?? (code == null ? null : currencyPreset(code));
-  final places = (c?.decimalPlaces ?? 2).clamp(0, 4);
+  final places = (decimalPlaces ?? c?.decimalPlaces ?? 2).clamp(0, 4);
   final fmt = _grouped.putIfAbsent(
     places,
     () =>

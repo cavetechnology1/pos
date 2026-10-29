@@ -2,6 +2,8 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:uuid/uuid.dart';
+import 'package:cave_pos/core/utils/currency_utils.dart';
+import 'package:cave_pos/core/utils/money.dart';
 
 class OrderService {
   final _db = AppDatabase.instance;
@@ -44,23 +46,63 @@ class OrderService {
       throw ArgumentError('Guest customer cannot use due payment.');
     }
 
-    final subtotal = items.fold<double>(0, (sum, item) => sum + item.lineTotal);
-    final totalAmount = subtotal - discountAmount + taxAmount + serviceCharge;
-    final dueAmount = totalAmount - paidAmount;
-    final status = dueAmount > 0 ? 'due' : 'completed';
-    final receiptNumber = _receiptNumber();
-
     // Only deduct stock if the linked shop has opted in to inventory
     // tracking (shops/{shopId}.stockTrackingEnabled, synced into
     // shop_profile.track_stock) - otherwise a shop that doesn't manage
     // inventory shouldn't have every sale silently move stock counts.
     final shopRows = await _db.db.query(
       'shop_profile',
-      columns: ['track_stock'],
+      columns: ['track_stock', 'base_currency'],
       where: 'id = 1',
     );
     final trackStock =
         shopRows.isNotEmpty && (shopRows.first['track_stock'] as int?) == 1;
+    // Cart line amounts and tender net amounts are in the shop's base currency.
+    // A display/tender selection must never relabel that money on a receipt or
+    // cloud order. Keep the old arguments source-compatible with existing callers.
+    final baseCurrency = shopRows.first['base_currency'] as String? ?? 'USD';
+    final currencies = await _db.db.query(
+      'currencies',
+      where: 'code = ?',
+      whereArgs: [baseCurrency],
+    );
+    final places =
+        (currencies.firstOrNull?['decimal_places'] as int?) ??
+        currencyPreset(baseCurrency)?.decimalPlaces ??
+        2;
+    final precision = MoneyPrecision(places);
+    if (items.isEmpty ||
+        items.any(
+          (item) =>
+              !item.qty.isFinite ||
+              item.qty <= 0 ||
+              !item.unitPrice.isFinite ||
+              item.unitPrice < 0 ||
+              !item.discount.isFinite ||
+              item.discount < 0 ||
+              item.lineTotal < 0,
+        ) ||
+        [
+          discountAmount,
+          taxAmount,
+          paidAmount,
+          serviceCharge,
+        ].any((amount) => !amount.isFinite || amount < 0)) {
+      throw ArgumentError('Invalid order amounts');
+    }
+    final subtotalUnits = items.fold<int>(
+      0,
+      (sum, item) => sum + precision.units(item.lineTotal),
+    );
+    final discountUnits = precision.units(discountAmount),
+        taxUnits = precision.units(taxAmount),
+        serviceUnits = precision.units(serviceCharge);
+    final totalUnits = subtotalUnits - discountUnits + taxUnits + serviceUnits;
+    if (totalUnits < 0) throw ArgumentError('Invalid order total');
+    final paidUnits = precision.units(paidAmount);
+    final dueUnits = (totalUnits - paidUnits).clamp(0, 9007199254740991);
+    final status = dueUnits > 0 ? 'due' : 'completed';
+    final receiptNumber = _receiptNumber();
 
     final orderId = await _db.db.transaction<int>((txn) async {
       final id = await txn.insert('orders', {
@@ -69,19 +111,20 @@ class OrderService {
         'receipt_number': receiptNumber,
         'customer_id': customerId,
         'user_id': userId,
-        'subtotal': subtotal,
-        'discount_amount': discountAmount,
-        'tax_amount': taxAmount,
-        'total_amount': totalAmount,
-        'paid_amount': paidAmount,
-        'due_amount': dueAmount,
-        'currency_code': currencyCode,
-        'exchange_rate': exchangeRate,
+        'subtotal': precision.value(subtotalUnits),
+        'discount_amount': precision.value(discountUnits),
+        'tax_amount': precision.value(taxUnits),
+        'total_amount': precision.value(totalUnits),
+        'paid_amount': precision.value(paidUnits),
+        'due_amount': precision.value(dueUnits),
+        'currency_code': baseCurrency,
+        'currency_decimal_places': places,
+        'exchange_rate': 1.0,
         'payment_method': paymentMethod,
         'status': status,
         'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
         'table_number': tableNumber,
-        'service_charge': serviceCharge,
+        'service_charge': precision.value(serviceUnits),
         'service_charge_percent': serviceChargePercent,
       });
 
@@ -92,8 +135,8 @@ class OrderService {
           'product_name': item.product.name,
           'qty': item.qty,
           'unit_price': item.unitPrice,
-          'discount': item.discount,
-          'line_total': item.lineTotal,
+          'discount': precision.round(item.discount),
+          'line_total': precision.round(item.lineTotal),
           'unit_cost': item.product.costPrice,
           'note': item.note,
         });
@@ -199,23 +242,86 @@ class OrderService {
     required double amount,
     required String method,
     required int userId,
+    String? operationId,
   }) async {
+    if (!amount.isFinite ||
+        amount <= 0 ||
+        (operationId != null &&
+            !RegExp(r'^[A-Za-z0-9_.:-]{8,100}$').hasMatch(operationId))) {
+      throw ArgumentError('Invalid payment');
+    }
     late final int paymentId;
     await _db.db.transaction((txn) async {
+      final rows = await txn.query(
+        'orders',
+        where: 'id = ?',
+        whereArgs: [orderId],
+      );
+      if (rows.isEmpty) throw StateError('Order no longer exists');
+      final order = rows.first;
+      final currency = order['currency_code'] as String;
+      final currencies = await txn.query(
+        'currencies',
+        where: 'code = ?',
+        whereArgs: [currency],
+      );
+      final precision = MoneyPrecision(
+        (order['currency_decimal_places'] as int?) ??
+            (currencies.firstOrNull?['decimal_places'] as int?) ??
+            currencyPreset(currency)?.decimalPlaces ??
+            2,
+      );
+      final amountUnits = precision.units(amount);
+      if (amountUnits <= 0) throw ArgumentError('Invalid payment');
+      if (operationId != null) {
+        final previous = await txn.query(
+          'due_payments',
+          where: 'operation_id = ?',
+          whereArgs: [operationId],
+        );
+        if (previous.isNotEmpty) {
+          final payment = previous.first;
+          if (payment['order_id'] != orderId ||
+              precision.units((payment['amount'] as num).toDouble()) !=
+                  amountUnits ||
+              payment['method'] != method ||
+              payment['user_id'] != userId) {
+            throw StateError('Payment operation does not match');
+          }
+          paymentId = payment['id'] as int;
+          return;
+        }
+      }
+      final paidUnits = precision.units(
+        (order['paid_amount'] as num).toDouble(),
+      );
+      final totalUnits = precision.units(
+        (order['total_amount'] as num).toDouble(),
+      );
+      final remaining = totalUnits - paidUnits;
+      if (['refunded', 'cancelled', 'voided'].contains(order['status']) ||
+          remaining <= 0 ||
+          amountUnits > remaining) {
+        throw StateError(
+          'Order balance changed or amount exceeds remaining due',
+        );
+      }
       paymentId = await txn.insert('due_payments', {
         'order_id': orderId,
-        'amount': amount,
+        'amount': precision.value(amountUnits),
         'method': method,
         'user_id': userId,
+        'operation_id': operationId,
       });
-      await txn.rawUpdate(
-        'UPDATE orders SET paid_amount = paid_amount + ?, due_amount = due_amount - ? WHERE id = ?',
-        [amount, amount, orderId],
-      );
-      // Mark completed if fully paid
-      await txn.rawUpdate(
-        "UPDATE orders SET status = 'completed' WHERE id = ? AND due_amount <= 0",
-        [orderId],
+      await txn.update(
+        'orders',
+        {
+          'paid_amount': precision.value(paidUnits + amountUnits),
+          'due_amount': precision.value(remaining - amountUnits),
+          'status': remaining == amountUnits ? 'completed' : 'due',
+        },
+        where: 'id = ?',
+        whereArgs: [orderId],
       );
     });
     return paymentId;

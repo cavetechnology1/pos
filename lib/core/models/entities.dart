@@ -608,6 +608,7 @@ class OrderEntity {
     required this.dueAmount,
     required this.currencyCode,
     required this.exchangeRate,
+    this.currencyDecimalPlaces,
     required this.paymentMethod,
     required this.status,
     required this.createdAt,
@@ -641,6 +642,7 @@ class OrderEntity {
   final double dueAmount;
   final String currencyCode;
   final double exchangeRate;
+  final int? currencyDecimalPlaces;
   final String paymentMethod; // cash | card | mixed | due
   final String status; // completed | due | refunded
   final String createdAt;
@@ -693,6 +695,7 @@ class OrderEntity {
     dueAmount: (map['due_amount'] as num).toDouble(),
     currencyCode: map['currency_code'] as String,
     exchangeRate: (map['exchange_rate'] as num).toDouble(),
+    currencyDecimalPlaces: map['currency_decimal_places'] as int?,
     paymentMethod: map['payment_method'] as String,
     status: map['status'] as String,
     createdAt: map['created_at'] as String,
@@ -728,6 +731,7 @@ class OrderEntity {
     'due_amount': dueAmount,
     'currency_code': currencyCode,
     'exchange_rate': exchangeRate,
+    'currency_decimal_places': currencyDecimalPlaces,
     'payment_method': paymentMethod,
     'status': status,
     'created_at': createdAt,
