@@ -112,15 +112,43 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
 
   Future<void> _create() async {
     final profile = await ref.read(shopServiceProvider).getProfile();
+    Map<String, dynamic>? pending;
+    try {
+      pending = await ref.read(cloudSyncServiceProvider).pendingShopCreation();
+    } catch (error) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          cloudErrorText(AppLocalizations.of(context), error),
+          success: false,
+        );
+      }
+      return;
+    }
+    final draft = pending?['shopData'] as Map?;
+    final translations = draft?['translations'] as Map?;
+    final en = translations?['en'] as Map?;
+    final ar = translations?['ar'] as Map?;
+    final currency =
+        (draft?['currencyConfig'] as Map?)?['baseCurrency'] as String? ??
+        profile.baseCurrency;
     if (!mounted) return;
     final details = await showDialog<_NewShopDetails>(
       context: context,
       builder:
           (_) => _NewShopDialog(
+            resuming: pending != null,
+            cancelPending:
+                () async =>
+                    (await ref
+                        .read(cloudSyncServiceProvider)
+                        .cancelPendingShopCreation())['operationStatus'] ==
+                    'cancelled',
             initial: _NewShopDetails(
-              name: profile.name,
-              nameAr: profile.nameAr,
-              phone: profile.phone ?? '',
+              name: en?['name'] as String? ?? profile.name,
+              nameAr: ar?['name'] as String? ?? profile.nameAr,
+              phone: draft?['phoneNumber'] as String? ?? profile.phone ?? '',
+              inviteCode: draft?['referredByCode'] as String?,
             ),
           ),
     );
@@ -132,7 +160,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
             name: details.name,
             nameAr: details.nameAr,
             phone: details.phone,
-            baseCurrency: profile.baseCurrency,
+            baseCurrency: currency,
             inviteCode: details.inviteCode,
           ),
     );
@@ -332,7 +360,13 @@ class _NewShopDetails {
 }
 
 class _NewShopDialog extends StatefulWidget {
-  const _NewShopDialog({required this.initial});
+  const _NewShopDialog({
+    required this.initial,
+    this.resuming = false,
+    required this.cancelPending,
+  });
+  final Future<bool> Function() cancelPending;
+  final bool resuming;
   final _NewShopDetails initial;
 
   @override
@@ -340,10 +374,14 @@ class _NewShopDialog extends StatefulWidget {
 }
 
 class _NewShopDialogState extends State<_NewShopDialog> {
+  bool _cancelling = false;
+  String? _pendingError;
   late final _name = TextEditingController(text: widget.initial.name);
   late final _nameAr = TextEditingController(text: widget.initial.nameAr ?? '');
   late final _phone = TextEditingController(text: widget.initial.phone);
-  final _invite = TextEditingController();
+  late final _invite = TextEditingController(
+    text: widget.initial.inviteCode ?? '',
+  );
 
   @override
   void dispose() {
@@ -365,24 +403,35 @@ class _NewShopDialogState extends State<_NewShopDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_pendingError != null)
+              Text(
+                _pendingError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+
             Text(
-              t.tr('shopCreateBody'),
+              t.tr(
+                widget.resuming ? 'shopCreationPendingBody' : 'shopCreateBody',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
             TextField(
+              readOnly: widget.resuming,
               controller: _name,
               autofocus: true,
               decoration: InputDecoration(labelText: t.tr('shopNameEn')),
             ),
             const SizedBox(height: 12),
             TextField(
+              readOnly: widget.resuming,
               controller: _nameAr,
               textDirection: TextDirection.rtl,
               decoration: InputDecoration(labelText: t.tr('shopNameAr')),
             ),
             const SizedBox(height: 12),
             TextField(
+              readOnly: widget.resuming,
               controller: _phone,
               keyboardType: TextInputType.phone,
               textDirection: TextDirection.ltr,
@@ -391,6 +440,7 @@ class _NewShopDialogState extends State<_NewShopDialog> {
             ),
             const SizedBox(height: 12),
             TextField(
+              readOnly: widget.resuming,
               controller: _invite,
               textCapitalization: TextCapitalization.characters,
               textDirection: TextDirection.ltr,
@@ -405,27 +455,64 @@ class _NewShopDialogState extends State<_NewShopDialog> {
         ),
       ),
       actions: [
+        if (widget.resuming)
+          TextButton(
+            onPressed:
+                _cancelling
+                    ? null
+                    : () async {
+                      setState(() => _cancelling = true);
+                      try {
+                        final cancelled = await widget.cancelPending();
+                        if (!context.mounted) return;
+                        if (cancelled) {
+                          Navigator.pop(context);
+                          return;
+                        }
+                        setState(() {
+                          _cancelling = false;
+                          _pendingError = t.tr('shopCreationAlreadyCompleted');
+                        });
+                      } catch (error) {
+                        if (mounted) {
+                          setState(() {
+                            _cancelling = false;
+                            _pendingError = cloudErrorText(t, error);
+                          });
+                        }
+                      }
+                    },
+            child: Text(t.tr('shopCreationCancelPending')),
+          ),
+
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(t.tr('cancel')),
         ),
         FilledButton(
-          onPressed: () {
-            if (_name.text.trim().isEmpty) return;
-            Navigator.pop(
-              context,
-              _NewShopDetails(
-                name: _name.text.trim(),
-                nameAr:
-                    _nameAr.text.trim().isEmpty ? null : _nameAr.text.trim(),
-                phone: _phone.text.trim(),
-                inviteCode:
-                    RegExp(r'^[A-Za-z0-9]{4,12}$').hasMatch(_invite.text.trim())
-                        ? _invite.text.trim().toUpperCase()
-                        : null,
-              ),
-            );
-          },
+          onPressed:
+              _cancelling
+                  ? null
+                  : () {
+                    if (_name.text.trim().isEmpty) return;
+                    Navigator.pop(
+                      context,
+                      _NewShopDetails(
+                        name: _name.text.trim(),
+                        nameAr:
+                            _nameAr.text.trim().isEmpty
+                                ? null
+                                : _nameAr.text.trim(),
+                        phone: _phone.text.trim(),
+                        inviteCode:
+                            RegExp(
+                                  r'^[A-Za-z0-9]{4,12}$',
+                                ).hasMatch(_invite.text.trim())
+                                ? _invite.text.trim().toUpperCase()
+                                : null,
+                      ),
+                    );
+                  },
           child: Text(t.tr('shopCreateNew')),
         ),
       ],

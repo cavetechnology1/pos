@@ -1,3 +1,4 @@
+import '../../core/utils/shop_lifecycle_error.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 
 /// Turns an error from talking to Cave (a CloudSyncService message or an
@@ -8,6 +9,11 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 String cloudErrorText(AppLocalizations t, Object? error) {
   if (error == null) return t.tr('errGeneric');
   final raw = '$error'.replaceFirst('Exception: ', '').trim();
+  final lifecycle = shopLifecycleError(
+    raw,
+    arabic: t.locale.languageCode == 'ar',
+  );
+  if (lifecycle != raw) return lifecycle;
   bool has(String s) => raw.contains(s);
   if (raw.startsWith('MISSING_CURRENCY:')) {
     return t

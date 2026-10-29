@@ -1,3 +1,4 @@
+import 'shop_lifecycle_journal.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 
 import 'dart:async';
@@ -695,6 +696,17 @@ class CloudSyncService {
 
   final _db = AppDatabase.instance;
   final _prefs = PreferencesService();
+  late final _shopLifecycle = ShopLifecycleJournal(
+    read: _prefs.getString,
+    write: (key, value) => _prefs.setString(key, value ?? ''),
+    actor: () async {
+      final token = await _getValidToken();
+      return token == null ? null : uidFromIdToken(token);
+    },
+    call: (body) => _callFunction('shopLifecycle', body),
+    newRequestId: () => const Uuid().v4(),
+  );
+
   // Sign-in tokens live in the operating system's secret storage, not in the
   // database that backups copy.
   late final _secrets =
@@ -2381,7 +2393,12 @@ class CloudSyncService {
   /// (fetched and cached for offline use) and its details are pulled in.
   /// Does NOT start syncing products, customers or sales - that's a
   /// separate, explicit step (enableSync) and needs DESKTOP_SYNC.
-  Future<CloudSyncLinkResult> linkShop(String shopId, String shopName) async {
+  Future<CloudSyncLinkResult> linkShop(
+    String shopId,
+    String shopName, {
+    String? expectedActorUid,
+    bool stopSync = false,
+  }) async {
     try {
       final token = await _getValidToken();
       if (token == null) {
@@ -2390,31 +2407,124 @@ class CloudSyncService {
           error: 'Session expired. Please sign in again.',
         );
       }
-      final previous = await getLinkedShopId();
-      if (_centralAccountsEnabled) {
-        final binding = await _prefs.getString('cloud_central_shop_id');
-        if ((binding != null && binding.isNotEmpty && binding != shopId) ||
-            (previous != null && previous != shopId)) {
-          return const CloudSyncLinkResult(
-            success: false,
-            error: 'shop_switch_requires_review',
-          );
+      if (expectedActorUid != null) {
+        await _bindShopForActor(
+          shopId,
+          shopName,
+          expectedActorUid,
+          stopSync: stopSync,
+        );
+      } else {
+        final previous = await getLinkedShopId();
+        if (_centralAccountsEnabled) {
+          final binding = await _prefs.getString('cloud_central_shop_id');
+          if ((binding != null && binding.isNotEmpty && binding != shopId) ||
+              (previous != null && previous != shopId)) {
+            return const CloudSyncLinkResult(
+              success: false,
+              error: 'shop_switch_requires_review',
+            );
+          }
+          await _prefs.setString('cloud_central_shop_id', shopId);
         }
-        await _prefs.setString('cloud_central_shop_id', shopId);
+        if (previous != null && previous != shopId) {
+          await _prefs.setBool(_kEnabled, false);
+        }
+        await _prefs.setString(_kShopId, shopId);
+        await _prefs.setString(_kShopName, shopName);
       }
-      if (previous != null && previous != shopId) {
-        await _prefs.setBool(_kEnabled, false);
-      }
-      await _prefs.setString(_kShopId, shopId);
-      await _prefs.setString(_kShopName, shopName);
       await LicenseService().clearCachedLicense();
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
+      }
       await refreshShopLicense();
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
+      }
       await syncShopProfile();
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
+      }
       return const CloudSyncLinkResult(success: true);
     } catch (e) {
       debugPrint('[CloudSync] linkShop: error $e');
       return CloudSyncLinkResult(success: false, error: e.toString());
     }
+  }
+
+  Future<void> _assertShopBindingAllowed(String shopId) async {
+    if (!_centralAccountsEnabled) return;
+    final binding = await _prefs.getString('cloud_central_shop_id');
+    final previous = await getLinkedShopId();
+    if ((binding != null && binding.isNotEmpty && binding != shopId) ||
+        (previous != null && previous != shopId)) {
+      throw StateError('shop_switch_requires_review');
+    }
+  }
+
+  Future<void> _bindShopForActor(
+    String shopId,
+    String name,
+    String uid, {
+    required bool stopSync,
+  }) async {
+    await _shopLifecycle.requireActor(uid);
+    final revision = await _prefs.getString(SecretStore.credentialRevisionKey);
+    final legacyGeneration = _legacyCredentialsGeneration,
+        accountsGeneration = _accountsGeneration;
+    await _shopLifecycle.requireActor(uid);
+    await _db.db.transaction((tx) async {
+      Future<String?> value(String key) async {
+        final rows = await tx.query(
+          'app_settings',
+          where: 'key = ?',
+          whereArgs: [key],
+        );
+        return rows.isEmpty ? null : rows.single['value'] as String;
+      }
+
+      final currentRevision = await value(SecretStore.credentialRevisionKey);
+      final previous = await value(_kShopId),
+          binding = await value('cloud_central_shop_id');
+      if (legacyGeneration != _legacyCredentialsGeneration ||
+          accountsGeneration != _accountsGeneration ||
+          currentRevision != revision) {
+        throw StateError('ACCOUNT_CHANGED');
+      }
+      if (_centralAccountsEnabled &&
+          ((binding != null && binding.isNotEmpty && binding != shopId) ||
+              (previous != null && previous != shopId))) {
+        throw StateError('shop_switch_requires_review');
+      }
+      Future<void> put(String key, String value) => tx
+          .insert('app_settings', {
+            'key': key,
+            'value': value,
+          }, conflictAlgorithm: ConflictAlgorithm.replace)
+          .then((_) {});
+      if (stopSync || (previous != null && previous != shopId)) {
+        await put(_kEnabled, 'false');
+      }
+      if (_centralAccountsEnabled) await put('cloud_central_shop_id', shopId);
+      await put(_kShopId, shopId);
+      await put(_kShopName, name);
+      if (legacyGeneration != _legacyCredentialsGeneration ||
+          accountsGeneration != _accountsGeneration) {
+        throw StateError('ACCOUNT_CHANGED');
+      }
+    });
+    await _shopLifecycle.requireActor(uid);
+  }
+
+  /// Original public draft of a creation whose outcome/link is still pending.
+  Future<Map<String, dynamic>?> pendingShopCreation() =>
+      _shopLifecycle.pendingCreate();
+
+  Future<Map<String, dynamic>> cancelPendingShopCreation() async {
+    final uid = await _shopLifecycle.requireActor();
+    return _shopLifecycle.cancelPending('create', {
+      'ownerId': uid,
+    }, expectedActorUid: uid);
   }
 
   /// Creates a new shop owned by the signed-in account, from this
@@ -2436,81 +2546,61 @@ class CloudSyncService {
           error: 'Session expired. Please sign in again.',
         );
       }
-      final now = DateTime.now().toUtc().toIso8601String();
-      Map<String, dynamic> langName(String value) => {
-        'mapValue': {
-          'fields': {
-            'name': {'stringValue': value},
-            'description': {'stringValue': ''},
+      final arName = (nameAr == null || nameAr.trim().isEmpty) ? name : nameAr;
+      final request = <String, dynamic>{
+        'ownerId': uid,
+        'shopData': {
+          'translations': {
+            'en': {'name': name.trim(), 'description': ''},
+            'ar': {'name': arName.trim(), 'description': ''},
           },
+          if (phone != null && phone.trim().isNotEmpty) ...{
+            'phoneNumber': phone.trim(),
+            'whatsappNumber': phone.trim(),
+          },
+          if (inviteCode != null && inviteCode.trim().isNotEmpty)
+            'referredByCode': inviteCode.trim().toUpperCase(),
+          'currencyConfig': {
+            'baseCurrency': baseCurrency,
+            'activeCurrencies': [baseCurrency],
+          },
+          'isActive': true,
         },
       };
-      final arName = (nameAr == null || nameAr.trim().isEmpty) ? name : nameAr;
-      final res = await _post(
-        Uri.parse('$_firestoreBase/shops'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'fields': {
-            'ownerId': {'stringValue': uid},
-            'adminIds': {
-              'arrayValue': {
-                'values': [
-                  {'stringValue': uid},
-                ],
-              },
-            },
-            'translations': {
-              'mapValue': {
-                'fields': {'en': langName(name), 'ar': langName(arName)},
-              },
-            },
-            if (phone != null && phone.trim().isNotEmpty)
-              'phoneNumber': {'stringValue': phone.trim()},
-            // Joined through another shop's invite: the linkReferredShop
-            // function links them, and they earn a free month.
-            if (inviteCode != null && inviteCode.isNotEmpty)
-              'referredByCode': {'stringValue': inviteCode},
-            'currencyConfig': {
-              'mapValue': {
-                'fields': {
-                  'baseCurrency': {'stringValue': baseCurrency},
-                  'activeCurrencies': {
-                    'arrayValue': {
-                      'values': [
-                        {'stringValue': baseCurrency},
-                      ],
-                    },
-                  },
-                },
-              },
-            },
-            'isActive': {'booleanValue': true},
-            'createdAt': {'timestampValue': now},
-            'updatedAt': {'timestampValue': now},
-          },
-        }),
+      // Keep the immutable intent until local linking also succeeds. A lost
+      // reply, crash, expired session or malformed receipt cannot allocate a
+      // second shop or switch this computer's shop binding.
+      final receipt = await _shopLifecycle.perform(
+        'create',
+        request,
+        expectedActorUid: uid,
+        completeOnSuccess: false,
       );
-      if (res.statusCode != 200) {
-        debugPrint('[CloudSync] createShop: ${res.statusCode} ${res.body}');
+      final shopId = receipt['id'] as String;
+      await _shopLifecycle.requireActor(uid);
+      await _assertShopBindingAllowed(shopId);
+      await _shopLifecycle.requireActor(uid);
+      if (!await pushShopProfileToCloud(
+        shopIdOverride: shopId,
+        expectedActorUid: uid,
+        cacheLogo: false,
+      )) {
         return const CloudSyncLinkResult(
           success: false,
-          error: 'The shop could not be created.',
+          error: 'PENDING_SHOP_CREATION_REVIEW_REQUIRED',
         );
       }
-      final shopId =
-          ((jsonDecode(res.body) as Map<String, dynamic>)['name'] as String)
-              .split('/')
-              .last;
-      // The new shop starts from this computer's shop: its address, tax ID
-      // and logo go up before linking pulls the shop back down.
-      // A brand-new shop never inherits another shop's sync switch.
-      await _prefs.setBool(_kEnabled, false);
-      await _prefs.setString(_kShopId, shopId);
-      await pushShopProfileToCloud();
-      return await linkShop(shopId, name);
+      await _shopLifecycle.requireActor(uid);
+      final linked = await linkShop(
+        shopId,
+        name,
+        expectedActorUid: uid,
+        stopSync: true,
+      );
+      if (linked.success) {
+        await _shopLifecycle.complete('create', request, receipt);
+      }
+      return linked;
     } catch (e) {
       debugPrint('[CloudSync] createShop: error $e');
       return CloudSyncLinkResult(success: false, error: e.toString());
@@ -6724,12 +6814,14 @@ class CloudSyncService {
   Future<String?> _uploadShopLogo(
     String localPath,
     String shopId,
-    String token,
-  ) => _uploadImage(
+    String token, {
+    String? expectedActorUid,
+  }) => _uploadImage(
     localPath,
     'shops/$shopId/logo_${DateTime.now().millisecondsSinceEpoch}'
     '${p.extension(localPath).toLowerCase()}',
     token,
+    expectedActorUid: expectedActorUid,
   );
 
   /// Uploads a local image to Storage at [objectPath] and returns its
@@ -6737,8 +6829,9 @@ class CloudSyncService {
   Future<String?> _uploadImage(
     String localPath,
     String objectPath,
-    String token,
-  ) async {
+    String token, {
+    String? expectedActorUid,
+  }) async {
     try {
       final file = File(localPath);
       if (!await file.exists()) return null;
@@ -6754,6 +6847,7 @@ class CloudSyncService {
           await file.readAsBytes(),
         );
         final result = await _callFunction('uploadShopImage', {
+          if (expectedActorUid != null) 'expectedActorUid': expectedActorUid,
           'shopId': shopMatch.group(2),
           'uploadId': const Uuid().v4(),
           'base64': base64Encode(prepared),
@@ -6801,14 +6895,24 @@ class CloudSyncService {
   }
 
   /// Pushes POS-managed shop profile fields to Firestore `/shops/{shopId}`.
-  Future<bool> pushShopProfileToCloud() async {
+  Future<bool> pushShopProfileToCloud({
+    String? shopIdOverride,
+    String? expectedActorUid,
+    bool cacheLogo = true,
+  }) async {
     try {
       final token = await _getValidToken();
       if (token == null) return false;
-      final shopId = await getLinkedShopId();
+      if (expectedActorUid != null && uidFromIdToken(token) != expectedActorUid) {
+        throw StateError('ACCOUNT_CHANGED');
+      }
+      final shopId = shopIdOverride ?? await getLinkedShopId();
       if (shopId == null) return false;
 
       final shopRows = await _db.db.query('shop_profile', limit: 1);
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
+      }
       if (shopRows.isEmpty) return false;
       final shop = shopRows.first;
 
@@ -6825,8 +6929,16 @@ class CloudSyncService {
       // copy must never be re-uploaded.
       String? uploadedLogoUrl;
       if (_isUserPickedLogo(logoPath)) {
-        uploadedLogoUrl = await _uploadShopLogo(logoPath!, shopId, token);
-        if (uploadedLogoUrl != null) {
+        uploadedLogoUrl = await _uploadShopLogo(
+          logoPath!,
+          shopId,
+          token,
+          expectedActorUid: expectedActorUid,
+        );
+        if (expectedActorUid != null) {
+          await _shopLifecycle.requireActor(expectedActorUid);
+        }
+        if (uploadedLogoUrl != null && cacheLogo) {
           await _db.db.update(
             'shop_profile',
             {'cloud_logo_url': uploadedLogoUrl},
@@ -6893,6 +7005,9 @@ class CloudSyncService {
         'updatedAt': {'timestampValue': now},
       };
 
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
+      }
       final res = await _patch(
         Uri.parse('$_firestoreBase/shops/$shopId?$updateMask'),
         headers: {
@@ -6907,6 +7022,9 @@ class CloudSyncService {
           '[CloudSync] pushShopProfile failed: ${res.statusCode} ${res.body}',
         );
         return false;
+      }
+      if (expectedActorUid != null) {
+        await _shopLifecycle.requireActor(expectedActorUid);
       }
       debugPrint('[CloudSync] pushShopProfile: success');
       return true;
