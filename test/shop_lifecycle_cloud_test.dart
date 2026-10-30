@@ -344,4 +344,75 @@ void main() {
       expect(await prefs.getString('cloud_sync_shop_id'), 'existing-shop');
     },
   );
+  test(
+    'own account details read only captured token UID and no global directory',
+    () async {
+      final calls = <Uri>[];
+      final client = MockClient((r) async {
+        calls.add(r.url);
+        expect(r.method, 'GET');
+        expect(r.url.path, endsWith('/users/owner'));
+        return http.Response(
+          jsonEncode({
+            'fields': {
+              'displayName': {'stringValue': 'Owner'},
+            },
+          }),
+          200,
+        );
+      });
+      final result =
+          await http.runWithClient(()=>CloudSyncService().fetchAccountDetails(),()=>client);
+      expect(result.user?['displayName'], 'Owner');
+      expect(calls.length, 1);
+    },
+  );
+  test(
+    'late own-account detail after switch cannot display prior identity',
+    () async {
+      final client = MockClient((r) async {
+        expect(r.url.path, endsWith('/users/owner'));
+        FlutterSecureStorage.setMockInitialValues({
+          'cloud_sync_id_token': token('other'),
+        });
+        return http.Response(
+          jsonEncode({
+            'fields': {
+              'displayName': {'stringValue': 'Private prior user'},
+            },
+          }),
+          200,
+        );
+      });
+      final result =
+          await http.runWithClient(()=>CloudSyncService().fetchAccountDetails(),()=>client);
+      expect(result.user, isNull);
+      expect(result.error, contains('ACCOUNT_CHANGED'));
+    },
+  );
+  test(
+    'late Auth profile after switch cannot display prior identity',
+    () async {
+      final client = MockClient((r) async {
+        expect(r.url.path, endsWith('/accounts:lookup'));
+        expect(jsonDecode(r.body)['idToken'], token('owner'));
+        FlutterSecureStorage.setMockInitialValues({
+          'cloud_sync_id_token': token('other'),
+        });
+        return http.Response(
+          jsonEncode({
+            'users': [
+              {'localId': 'owner', 'displayName': 'Private prior user'},
+            ],
+          }),
+          200,
+        );
+      });
+      final result =
+          await http.runWithClient(()=>CloudSyncService().fetchAccountProfile(),()=>client);
+      expect(result.success, false);
+      expect(result.displayName, isNull);
+      expect(result.error, contains('ACCOUNT_CHANGED'));
+    },
+  );
 }

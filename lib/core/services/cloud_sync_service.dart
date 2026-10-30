@@ -949,7 +949,8 @@ class CloudSyncService {
   Future<({bool success, String? displayName, String? photoUrl, String? error})>
   fetchAccountProfile() async {
     final token = await _getValidToken();
-    if (token == null) {
+    final uid = token == null ? null : uidFromIdToken(token);
+    if (token == null || uid == null) {
       return (
         success: false,
         displayName: null,
@@ -965,6 +966,7 @@ class CloudSyncService {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'idToken': token}),
       );
+      await _shopLifecycle.requireActor(uid);
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode != 200) {
         final code =
@@ -1068,6 +1070,7 @@ class CloudSyncService {
         Uri.parse('$_firestoreBase/users/$uid'),
         headers: {'Authorization': 'Bearer $token'},
       );
+      await _shopLifecycle.requireActor(uid);
       if (res.statusCode == 404) {
         return (user: <String, dynamic>{}, error: null);
       }
@@ -6903,7 +6906,8 @@ class CloudSyncService {
     try {
       final token = await _getValidToken();
       if (token == null) return false;
-      if (expectedActorUid != null && uidFromIdToken(token) != expectedActorUid) {
+      if (expectedActorUid != null &&
+          uidFromIdToken(token) != expectedActorUid) {
         throw StateError('ACCOUNT_CHANGED');
       }
       final shopId = shopIdOverride ?? await getLinkedShopId();
