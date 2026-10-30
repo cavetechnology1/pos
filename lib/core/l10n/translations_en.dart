@@ -1,4 +1,12 @@
 const translationsEn = <String, String>{
+  'subOneTimeUsed': 'This shop already used this one-time plan. Choose another plan; recover an existing payment using its original request.',
+  'subOneTimePlan': 'One-time plan',
+  'paymentStatus_review_required': 'Review required',
+  'subHistoryRequired': 'Refresh subscription history before selecting a one-time plan.',
+  'subOriginalPending': 'Billing request awaiting confirmation',
+  'subRecoverOriginal': 'Recover original request',
+  'subOriginalRecovered': 'Original request recovered. Review its payment status; do not create another payment.',
+  'subPaymentReviewRequired': 'This payment needs review before activation. Keep the original payment reference and do not pay again.',
   'centralAccountProductName': 'Cave POS',
   'centralAccountEntryBody':
       'Sign in and recover your account in Cave Accounts, then return to this till.',

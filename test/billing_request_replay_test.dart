@@ -671,4 +671,193 @@ void main() {
       );
     },
   );
+  test(
+    'one-time paid plan covered100percent recovers same activation after lost success',
+    () async {
+      final ids = <String>[], applied = <String>{};
+      var grants = 0, drop = true;
+      final discount = const DiscountCode(
+        id: 'global-full',
+        code: 'FULL',
+        value: 100,
+        eligiblePlanIds: ['once'],
+      );
+      final quote = BillingQuote.from(
+        amount: 10,
+        currency: 'USD',
+        discount: discount,
+        planId: 'once',
+      );
+      Future<http.Response> server(http.Request req) async {
+        final data = (jsonDecode(req.body) as Map)['data'] as Map;
+        ids.add(data['requestId'] as String);
+        if (applied.add(data['requestId'] as String)) grants++;
+        if (drop) {
+          drop = false;
+          throw const SocketException('committed response lost');
+        }
+        return http.Response(
+          jsonEncode({'result': receipt(data, status: 'paid')}),
+          200,
+        );
+      }
+
+      await expectLater(
+        http.runWithClient(
+          () => service.activateFreePlan(
+            shopId: 'shop',
+            planId: 'once',
+            discountCodeId: 'global-full',
+            quote: quote,
+          ),
+          () => billingClient(server),
+        ),
+        throwsA(isA<Exception>()),
+      );
+      final pending = await service.pendingPlanBillingAttempts('shop');
+      expect(pending.length, 1);
+      final result = await http.runWithClient(
+        () => service.resumePendingPlanBillingAttempt(
+          pending.single['key'] as String,
+          expectedShopId: 'shop',
+          expectedRequestId: pending.single['requestId'] as String,
+        ),
+        () => billingClient(server),
+      );
+      expect(result['status'], 'paid');
+      expect(grants, 1);
+      expect(ids.toSet().length, 1);
+      expect(await service.pendingPlanBillingAttempts('shop'), isEmpty);
+    },
+  );
+  test(
+    'one-time flag parser and any historical subscription status stay scoped to shop',
+    () async {
+      final calls = <String>[];
+      final client = MockClient((req) async {
+        final query = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;
+        final collection = (query['from'] as List).single['collectionId'];
+        calls.add(collection as String);
+        if (collection == 'plans') {
+          return http.Response(
+            jsonEncode([
+              {
+                'document': {
+                  'name': 'projects/p/databases/(default)/documents/plans/once',
+                  'fields': {
+                    'name': {'stringValue': 'Once'},
+                    'price': {'doubleValue': 10},
+                    'isActive': {'booleanValue': true},
+                    'isRenewable': {'booleanValue': false},
+                  },
+                },
+              },
+            ]),
+            200,
+          );
+        }
+        expect(
+          (query['where'] as Map)['fieldFilter']['value']['stringValue'],
+          'shop',
+        );
+        return http.Response(
+          jsonEncode([
+            for (final status in ['expired', 'cancelled'])
+              {
+                'document': {
+                  'name':
+                      'projects/p/databases/(default)/documents/subscriptions/$status',
+                  'fields': {
+                    'planId': {'stringValue': 'once'},
+                    'status': {'stringValue': status},
+                  },
+                },
+              },
+          ]),
+          200,
+        );
+      });
+      final plans = await http.runWithClient(
+        () => service.fetchShopPlans('shop'),
+        () => client,
+      );
+      expect(plans.single.isRenewable, false);
+      expect(plans.single.usedOneTime([]), false);
+      final used = await http.runWithClient(
+        () => service.fetchUsedShopPlanIds('shop'),
+        () => client,
+      );
+      expect(used, {'once'});
+      expect(plans.single.usedOneTime(used), true);
+      expect(calls, ['plans', 'subscriptions']);
+      expect(
+        const ShopPlanOption(
+          id: 'renew',
+          name: 'Renew',
+          price: 10,
+          currency: 'USD',
+          billingCycle: 'monthly',
+          tier: 'common',
+        ).usedOneTime(['renew']),
+        false,
+      );
+    },
+  );
+  test(
+    'stale plan recovery expected ID or shop cannot submit a newer journal under reused key',
+    () async {
+      await expectLater(
+        http.runWithClient(
+          () => service.activateFreePlan(
+            shopId: 'shop',
+            planId: 'renewable',
+            quote: BillingQuote.from(amount: 0, currency: 'USD'),
+          ),
+          () => billingClient(
+            (_) async => throw const SocketException('offline'),
+          ),
+        ),
+        throwsA(isA<Exception>()),
+      );
+      final saved = (await service.pendingPlanBillingAttempts('shop')).single;
+      final row = (await journals()).single;
+      final replacement = Map<String, dynamic>.from(
+        jsonDecode(row['value'] as String) as Map,
+      )..['requestId'] = 'newer_request_12345';
+      await AppDatabase.instance.db.update(
+        'app_settings',
+        {'value': jsonEncode(replacement)},
+        where: 'key=?',
+        whereArgs: [saved['key']],
+      );
+      var calls = 0;
+      await expectLater(
+        http.runWithClient(
+          () => service.resumePendingPlanBillingAttempt(
+            saved['key'] as String,
+            expectedShopId: 'shop',
+            expectedRequestId: saved['requestId'] as String,
+          ),
+          () => billingClient((_) async {
+            calls++;
+            return http.Response('{}', 200);
+          }),
+        ),
+        throwsStateError,
+      );
+      expect(calls, 0);
+      expect(
+        jsonDecode((await journals()).single['value'] as String)['requestId'],
+        'newer_request_12345',
+      );
+      await expectLater(
+        service.resumePendingPlanBillingAttempt(
+          saved['key'] as String,
+          expectedShopId: 'foreign',
+          expectedRequestId: 'newer_request_12345',
+        ),
+        throwsStateError,
+      );
+    },
+  );
 }

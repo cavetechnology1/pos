@@ -1,4 +1,12 @@
 const translationsAr = <String, String>{
+  'subOneTimeUsed': 'استخدم هذا المتجر الخطة ذات الاستخدام الواحد مسبقاً. اختر خطة أخرى؛ استعد الدفعة الحالية بالطلب الأصلي.',
+  'subOneTimePlan': 'خطة ذات استخدام واحد',
+  'paymentStatus_review_required': 'تحتاج مراجعة',
+  'subHistoryRequired': 'حدّث سجل الاشتراك قبل اختيار خطة ذات استخدام واحد.',
+  'subOriginalPending': 'طلب فوترة بانتظار التأكيد',
+  'subRecoverOriginal': 'استعادة الطلب الأصلي',
+  'subOriginalRecovered': 'استُعيد الطلب الأصلي. راجع حالة دفعه ولا تنشئ دفعة أخرى.',
+  'subPaymentReviewRequired': 'تحتاج الدفعة إلى مراجعة قبل التفعيل. احتفظ بمرجع الدفع الأصلي ولا تدفع مرة أخرى.',
   'centralAccountProductName': 'نقطة مبيع كهف',
   'centralAccountEntryBody': 'سجّل الدخول أو استعد حسابك في حساب كهف، ثم عُد إلى نقطة البيع.',
   'centralAccountSessionHint': 'يمكن استخدام جلسة كهف الحالية مع إكمال أي تحقق أمني مطلوب.',

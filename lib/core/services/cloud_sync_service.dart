@@ -217,6 +217,7 @@ class ShopPlanOption {
     this.productLimit,
     this.customerLimit,
     this.isTrial = false,
+    this.isRenewable = true,
     this.allowancePlan = const {},
     this.imageUrl,
     this.includedAddons = const [],
@@ -236,6 +237,9 @@ class ShopPlanOption {
 
   /// A one-time free trial (each shop can use it once).
   final bool isTrial;
+  final bool isRenewable;
+  bool usedOneTime(Iterable<String> historyPlanIds) =>
+      !isRenewable && historyPlanIds.contains(id);
 
   bool get isFree => price <= 0;
 
@@ -1480,6 +1484,38 @@ class CloudSyncService {
   /// grace-period) one if there is one, otherwise the most recent. null if
   /// the shop has never subscribed. Throws if the server can't be reached,
   /// so the caller can tell "no subscription" from "offline".
+  Future<List<Map<String, dynamic>>> pendingPlanBillingAttempts(
+    String shopId,
+  ) => _pendingPlanBillingAttempts(shopId);
+  Future<Map<String, dynamic>> resumePendingPlanBillingAttempt(
+    String key, {
+    required String expectedShopId,
+    required String expectedRequestId,
+  }) => _resumePendingPlanBillingAttempt(
+    key,
+    expectedShopId: expectedShopId,
+    expectedRequestId: expectedRequestId,
+  );
+
+  Future<Set<String>> fetchUsedShopPlanIds(String shopId) async {
+    final token = await _getValidToken(),
+        actor = await cachedCloudActorForIntent();
+    if (token == null || actor == null) throw StateError('SIGN_IN_REQUIRED');
+    await _billingActor(actor, shopId);
+    final docs = await _runQuery({
+      'from': [
+        {'collectionId': 'subscriptions'},
+      ],
+      'where': _whereEquals('shopId', shopId),
+    });
+    await _billingActor(actor, shopId);
+    return {
+      for (final doc in docs)
+        if (_getString((doc['fields'] as Map?)?['planId']) case final String id)
+          id,
+    };
+  }
+
   Future<ShopSubscription?> fetchShopSubscription(String shopId) async {
     final docs = await _runQuery({
       'from': [
@@ -1860,6 +1896,7 @@ class CloudSyncService {
           productLimit: _limitOrNull(_getInt(limitsFields['products'])),
           customerLimit: _limitOrNull(_getInt(limitsFields['customers'])),
           isTrial: _getBool(fields['isTrial']) ?? false,
+          isRenewable: _getBool(fields['isRenewable']) ?? true,
           imageUrl: httpsArtwork(_getString(fields['imageUrl'])),
           includedAddons: parseIncludedAddons(
             decodeFirestoreFields(fields)['includedAddons'],

@@ -79,6 +79,15 @@ class _FakeAddonsApi implements AddonsApi {
 }
 
 class _FakeCloud extends CloudSyncService {
+  bool oneTime = false;
+  Set<String> usedPlanIds = {};
+  @override
+  Future<Set<String>> fetchUsedShopPlanIds(String shopId) async => usedPlanIds;
+  @override
+  Future<List<Map<String, dynamic>>> pendingPlanBillingAttempts(
+    String shopId,
+  ) async => [];
+
   final activationCalls = <({String? code, String? request})>[];
   DiscountCode offer = const DiscountCode(
     id: 'full',
@@ -116,8 +125,9 @@ class _FakeCloud extends CloudSyncService {
       );
 
   @override
-  Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async => const [
+  Future<List<ShopPlanOption>> fetchShopPlans(String shopId) async => [
     ShopPlanOption(
+      isRenewable: !oneTime,
       id: 'p1',
       name: 'POS Pro',
       price: 29.99,
@@ -540,6 +550,37 @@ void main() {
       expect(
         cloud.activationCalls.last.request,
         cloud.activationCalls.first.request,
+      );
+    },
+  );
+  _inApp(
+    'already used one-time paid plan disables fresh selection while renewable remains usable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final cloud =
+          _FakeCloud()
+            ..oneTime = true
+            ..usedPlanIds = {'p1'};
+      await tester.pumpWidget(
+        _host(
+          email: 'owner@example.test',
+          shopId: 'shop1',
+          license: _license,
+          cloud: cloud,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Renew or change plan'));
+      await tester.pumpAndSettle();
+      final tile = tester.widget<RadioListTile<String>>(
+        find.byType(RadioListTile<String>).first,
+      );
+      expect(tile.enabled, false);
+      expect(cloud.activationCalls, isEmpty);
+      expect(
+        find.textContaining('already used this one-time plan'),
+        findsWidgets,
       );
     },
   );

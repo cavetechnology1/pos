@@ -69,6 +69,11 @@ String cloudErrorText(AppLocalizations t, Object? error) {
       'syncOrderReconciliation',
     _ when has('PENDING_PAYMENT') => 'subPendingBlocks',
     _ when has('TRIAL_USED') => 'subTrialUsed',
+    _ when has('PAYMENT_REVIEW_REQUIRED') || has('review_required') =>
+      'subPaymentReviewRequired',
+    _ when has('NON_RENEWABLE_PLAN_USED') || has('non_renewable_plan_used') =>
+      'subOneTimeUsed',
+    _ when has('PAYMENT_RECONCILIATION_REQUIRED') => 'paymentCreationUncertain',
     _ when has('CASH_REQUEST_DENIED') => 'subCashDenied',
     _ when has('PLAN_LACKS_SYNC') => 'errPlanLacksSync',
     _ when has('PERMISSION_DENIED') || has('permission-denied') =>

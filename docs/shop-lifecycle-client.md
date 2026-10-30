@@ -13,3 +13,11 @@ Tests use disposable SQLite databases, synthetic vault sessions and mock HTTP. N
 This POS client has no global userDirectory lookup, shop member-name loader or cloud staff-administration screen. Local cashier/staff/PIN identities and receipt snapshots are SQLite POS data and remain independent of Cave Accounts. No cloud staff invitation UI was invented in this pass; use the Shops website/mobile consent flow to manage connected-shop membership.
 
 Existing account details read only users/{uid} derived from the signed-in token; account display-name/photo uses Auth accounts:lookup with that same token. Both now recheck the current admitted actor after HTTP response so an account switch cannot return the prior user's profile to the UI. Mock HTTP/disposable database regressions verify captured UID targeting and switched-actor rejection. Neither native lease expiry guard was removed. No new directory endpoint or profile-cache fallback was introduced.
+
+## One-time plans and retained billing attempts
+
+ShopPlanOption now preserves isRenewable (missing remains true). A fresh in-app purchase is disabled for an explicit one-time plan once any same-shop subscription history row uses that plan, including cancelled/expired periods. Pending payments do not establish prior activation. Unknown history cannot authorize a fresh one-time selection. The existing planRegistrationOnWeb default remains true; no native purchase surface was enabled.
+
+Existing immutable billing-attempt rows have a separate original-request recovery action. Replay requires the stored key, expected shopId and original requestId, rechecks current actor/shop, and uses the existing SQLite request-ID guard and receipt CAS path. A missing/replaced journal cannot allocate a new purchase. Server idempotency remains first; a full-discount paid-plan response lost after activation reuses the original ID and grants once. Global coupon limits retain their global meaning.
+
+review_required payments show EN/AR review instructions, preserve the original reference and block another in-app purchase while review is pending. No automatic cancellation, refund or settlement repair was added. The existing plan-change carryover copy remains unchanged. Tests use mock HTTP and disposable SQLite only; actual paid-provider settlement and native device acceptance were not performed.

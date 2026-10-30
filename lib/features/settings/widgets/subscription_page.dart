@@ -356,7 +356,15 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
       } else if (status == 'pending') {
         _snack(context, t.tr('subStillPending'));
       } else {
-        _snack(context, t.tr('subPaymentFailed'), error: true);
+        _snack(
+          context,
+          t.tr(
+            status == 'review_required'
+                ? 'subPaymentReviewRequired'
+                : 'subPaymentFailed',
+          ),
+          error: true,
+        );
         ref.invalidate(shopPaymentsProvider);
       }
     } catch (e) {
@@ -370,6 +378,9 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
     final t = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     final payments = ref.watch(shopPaymentsProvider).valueOrNull ?? const [];
+    final hasReview = payments.any(
+      (payment) => payment.status == 'review_required',
+    );
     final pending = payments.where((p) => p.status == 'pending').toList();
     final pendingCash = pending.where((p) => p.method == 'cash').firstOrNull;
     final pendingWhish =
@@ -396,6 +407,11 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (hasReview)
+                _PendingBanner(
+                  text: t.tr('subPaymentReviewRequired'),
+                  actions: const [],
+                ),
               if (sub == null)
                 Text(t.tr('subNoPlan'))
               else ...[
@@ -479,7 +495,7 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                 onUse:
                     planRegistrationOnWeb
                         ? (_) => _openPlanOnWeb(context, widget.shopId)
-                        : pendingCash != null || _busy
+                        : pendingCash != null || hasReview || _busy
                         ? null
                         : (code) async {
                           final done = await showDialog<bool>(
@@ -520,7 +536,7 @@ class _ShopPlanSectionState extends ConsumerState<_ShopPlanSection> {
                   // A cash payment waiting for Cave blocks paying another
                   // way (same rule as the web and mobile app).
                   onPressed:
-                      pendingCash != null || _busy
+                      pendingCash != null || hasReview || _busy
                           ? null
                           : () async {
                             final done = await showDialog<bool>(
@@ -643,9 +659,61 @@ class _PlanDialog extends ConsumerStatefulWidget {
 }
 
 class _PlanDialogState extends ConsumerState<_PlanDialog> {
-  late final Future<List<ShopPlanOption>> _plans = ref
-      .read(cloudSyncServiceProvider)
-      .fetchShopPlans(widget.shopId);
+  Set<String> _usedPlanIds = {};
+  bool _historyKnown = false;
+  List<Map<String, dynamic>> _pendingOriginal = [];
+  late final Future<List<ShopPlanOption>> _plans = _loadPlans();
+  Future<List<ShopPlanOption>> _loadPlans() async {
+    final service = ref.read(cloudSyncServiceProvider);
+    final plans = await service.fetchShopPlans(widget.shopId);
+    try {
+      _usedPlanIds = await service.fetchUsedShopPlanIds(widget.shopId);
+      _historyKnown = true;
+    } catch (_) {
+      _historyKnown = false;
+    }
+    _pendingOriginal = await service.pendingPlanBillingAttempts(widget.shopId);
+    return plans;
+  }
+
+  bool _blocked(ShopPlanOption plan) =>
+      !plan.isRenewable && (!_historyKnown || plan.usedOneTime(_usedPlanIds));
+  Future<void> _recoverOriginal(Map<String, dynamic> saved) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final result = await ref
+          .read(cloudSyncServiceProvider)
+          .resumePendingPlanBillingAttempt(
+            saved['key'] as String,
+            expectedShopId: widget.shopId,
+            expectedRequestId: saved['requestId'] as String,
+          );
+      if (!mounted) return;
+      if (result['status'] == 'paid') {
+        Navigator.of(context).pop(true);
+        _snack(context, AppLocalizations.of(context).tr('subPaidActivated'));
+      } else {
+        setState(
+          () =>
+              _error = AppLocalizations.of(context).tr(
+                result['status'] == 'review_required'
+                    ? 'subPaymentReviewRequired'
+                    : 'subOriginalRecovered',
+              ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = subscriptionError(AppLocalizations.of(context), error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   final _codeCtrl = TextEditingController();
   ShopPlanOption? _selected;
   DiscountCode? _discount;
@@ -725,6 +793,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
   }
 
   void _selectPlan(ShopPlanOption plan) {
+    if (_blocked(plan)) {
+      setState(
+        () =>
+            _error = AppLocalizations.of(
+              context,
+            ).tr(_historyKnown ? 'subOneTimeUsed' : 'subHistoryRequired'),
+      );
+      return;
+    }
     final recheckOffer = _planMismatch && _codeCtrl.text.trim().isNotEmpty;
     setState(() {
       _selected = plan;
@@ -755,6 +832,15 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
     final plan = _selected;
     if (plan == null) return;
     final t = AppLocalizations.of(context);
+    if (_blocked(plan)) {
+      setState(
+        () =>
+            _error = t.tr(
+              _historyKnown ? 'subOneTimeUsed' : 'subHistoryRequired',
+            ),
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -867,7 +953,14 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
         return true;
       }
       if (status != 'pending') {
-        setState(() => _error = t.tr('subPaymentFailed'));
+        setState(
+          () =>
+              _error = t.tr(
+                status == 'review_required'
+                    ? 'subPaymentReviewRequired'
+                    : 'subPaymentFailed',
+              ),
+        );
         return true;
       }
       if (!silent) setState(() => _error = t.tr('subStillPending'));
@@ -896,6 +989,7 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
                 '${t.tr(p.billingCycle == 'yearly' ? 'subPerYear' : 'subPerMonth')}';
     final tile = RadioListTile<String>(
       value: p.id,
+      enabled: !_blocked(p),
       contentPadding: EdgeInsets.zero,
       title: Row(
         children: [
@@ -912,6 +1006,14 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (!p.isRenewable)
+            Text(
+              t.tr(
+                _blocked(p)
+                    ? (_historyKnown ? 'subOneTimeUsed' : 'subHistoryRequired')
+                    : 'subOneTimePlan',
+              ),
+            ),
           if (p.imageUrl != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -1222,8 +1324,11 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               ),
               FilledButton(
                 key: const Key('details-choose'),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: Text(t.tr('planDetailsChoose')),
+                onPressed:
+                    _blocked(p) ? null : () => Navigator.of(ctx).pop(true),
+                child: Text(
+                  t.tr(_blocked(p) ? 'subOneTimeUsed' : 'planDetailsChoose'),
+                ),
               ),
             ],
           ),
@@ -1275,6 +1380,14 @@ class _PlanDialogState extends ConsumerState<_PlanDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                for (final saved in _pendingOriginal)
+                  ListTile(
+                    title: Text(t.tr('subOriginalPending')),
+                    trailing: TextButton(
+                      onPressed: _busy ? null : () => _recoverOriginal(saved),
+                      child: Text(t.tr('subRecoverOriginal')),
+                    ),
+                  ),
                 RadioGroup<String>(
                   groupValue: plan?.id,
                   onChanged:
@@ -1571,7 +1684,7 @@ class _PaymentHistorySection extends ConsumerWidget {
 
     Color statusColor(String status) => switch (status) {
       'paid' => CaveStatus.success,
-      'pending' => CaveStatus.warning,
+      'pending' || 'review_required' => CaveStatus.warning,
       'cancelled' || 'refunded' => Theme.of(context).colorScheme.outline,
       _ => Theme.of(context).colorScheme.error,
     };

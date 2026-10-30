@@ -397,6 +397,77 @@ extension CloudBillingAttempts on CloudSyncService {
     await _billingActor(saved['actorUid'] as String, saved['shopId'] as String);
   }
 
+  Future<List<Map<String, dynamic>>> _pendingPlanBillingAttempts(
+    String shopId,
+  ) async {
+    final actor = await cachedCloudActorForIntent();
+    if (actor == null) return [];
+    await _billingActor(actor, shopId);
+    final rows = await _db.db.query(
+      'app_settings',
+      where: "key LIKE 'billing_attempt_%'",
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final saved = Map<String, dynamic>.from(
+        jsonDecode(row['value'] as String) as Map,
+      );
+      if (saved['actorUid'] == actor &&
+          saved['shopId'] == shopId &&
+          ['shop-plan', 'cash-plan', 'free-plan'].contains(saved['kind'])) {
+        result.add({...saved, 'key': row['key']});
+      }
+    }
+    await _billingActor(actor, shopId);
+    return result;
+  }
+
+  Future<Map<String, dynamic>> _resumePendingPlanBillingAttempt(
+    String key, {
+    required String expectedShopId,
+    required String expectedRequestId,
+  }) async {
+    if (!key.startsWith('billing_attempt_')) {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
+    }
+    final rows = await _db.db.query(
+      'app_settings',
+      where: 'key=?',
+      whereArgs: [key],
+    );
+    if (rows.length != 1) throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
+    final saved = Map<String, dynamic>.from(
+      jsonDecode(rows.single['value'] as String) as Map,
+    );
+    final actor = saved['actorUid'],
+        shop = saved['shopId'],
+        id = saved['requestId'];
+    if (actor is! String ||
+        shop is! String ||
+        id is! String ||
+        saved['payload'] is! Map) {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
+    }
+    if (shop != expectedShopId || id != expectedRequestId) {
+      throw StateError('PAYMENT_RECONCILIATION_REQUIRED');
+    }
+    final function = switch (saved['kind']) {
+      'shop-plan' => 'createWhishPayment',
+      'cash-plan' => 'createSubscriptionCashRequest',
+      'free-plan' => 'activateFreePlan',
+      _ => throw StateError('PAYMENT_RECONCILIATION_REQUIRED'),
+    };
+    await _billingCapability(actor, shop);
+    final result = await _submitBilling(
+      function,
+      key,
+      id,
+      Map<String, dynamic>.from(saved['payload'] as Map),
+    );
+    await _billingAnswer(key, id, result);
+    return result;
+  }
+
   Future<void> _finishBillingExternal(String externalId) async {
     final rows = await _db.db.query(
       'app_settings',
