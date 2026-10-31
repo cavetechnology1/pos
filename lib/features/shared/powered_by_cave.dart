@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:cave_pos/core/l10n/app_localizations.dart';
@@ -11,21 +12,33 @@ final Uri caveWebsite = Uri.parse('https://www.cave.technology');
 /// semibold, 6 px apart. The mark and the name open cave.technology. The name is
 /// `brandShort` ("Cave" / "كهف").
 class PoweredByCave extends StatelessWidget {
-  const PoweredByCave({super.key});
+  const PoweredByCave({super.key, this.startup = false});
+
+  final bool startup;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final style = (Theme.of(context).textTheme.bodySmall ?? const TextStyle())
+        .copyWith(
+          fontFamily: t.isRtl ? 'Almarai' : 'Poppins',
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          height: 1.6,
+          letterSpacing: .25,
+          color:
+              startup
+                  ? const Color(0xBDFFFFFF)
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+        );
     final name = t.tr('brandShort');
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 4,
       children: [
         Text(t.tr('poweredBy'), style: style),
-        const SizedBox(width: 6),
         Semantics(
           link: true,
           label: name,
@@ -33,21 +46,26 @@ class PoweredByCave extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(6),
             onTap:
-                () => launchUrl(caveWebsite, mode: LaunchMode.externalApplication),
+                () => launchUrl(
+                  caveWebsite,
+                  mode: LaunchMode.externalApplication,
+                ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: EdgeInsets.symmetric(vertical: startup ? 14 : 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset(
-                    'assets/images/cave_logo.png',
+                  SvgPicture.asset(
+                    'assets/images/cave-symbol-color.svg',
                     width: 16,
                     height: 16,
+                    excludeFromSemantics: true,
+                    matchTextDirection: false,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     name,
-                    style: style?.copyWith(fontWeight: FontWeight.w600),
+                    style: style.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ],
               ),

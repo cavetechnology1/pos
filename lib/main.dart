@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/app/startup_window.dart';
+import 'package:cave_pos/app/startup.dart';
+import 'package:cave_pos/app/startup_locale.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,19 +46,24 @@ Future<void> main() async {
     }
   }
 
-  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-    await windowManager.ensureInitialized();
-    // Every screen is laid out for at least this much room (checked in
-    // test/screens_smoke_test.dart, English and Arabic); smaller, the
-    // till's product grid and tables stop being usable.
-    await windowManager.setMinimumSize(const Size(1000, 680));
+  final desktop =
+      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+  final window = desktop ? DesktopSplashWindow() : null;
+  if (desktop) {
+    try {
+      await windowManager.ensureInitialized();
+      await window!.begin().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      /* Native presentation cannot prevent local startup. */
+    }
   }
+  final locale = await loadStartupLocale();
+  runApp(
+    PosStartup(locale: locale, window: window, initialize: _initializePos),
+  );
+}
 
-  // A rare-but-real failure here (a locked db file, a full disk, a
-  // corrupted database, a failed migration) used to propagate straight out
-  // of main() unhandled - the app just failed to launch with no UI at all.
-  // Now it's caught and shown as an actual error screen instead of a
-  // silent crash.
+Future<Widget> _initializePos() async {
   try {
     await AppDatabase.instance.init();
     await AppInfoService.initialize();
@@ -65,83 +72,26 @@ Future<void> main() async {
     final prefs = PreferencesService();
     await prefs.ensureTable();
     final savedPrefs = await _loadSavedPreferences(prefs);
-    // Full screen by default (Settings > Appearance turns it off).
-    await applyStartupWindow(prefs);
     // Through Cave's proxy where Google is blocked (saved from last time;
     // checked again once online).
     await ApiRoute.load(prefs);
 
+    // Complete fallible setup before starting process-wide background services.
+    final printing = await PrintStation.isEnabled();
     unawaited(ProductService(CloudSyncService()).warmUpCache());
     unawaited(BackupService().ensureScheduledAutoBackup(prefs));
     unawaited(RecoveryKeyService().ensureRecoveryKey(prefs));
     SyncScheduler(CloudSyncService()).start();
     // Restaurants: this till prints new orders in the kitchen when set to.
-    if (await PrintStation.isEnabled()) PrintStation.instance.start();
+    if (printing) PrintStation.instance.start();
     TrustedClock.instance.start();
     LicenseMaintenance().start();
 
-    runApp(ProviderScope(overrides: savedPrefs, child: const PosApp()));
-  } catch (e, st) {
-    debugPrint('[main] startup failed: $e\n$st');
-    runApp(_StartupErrorApp(error: e));
-  }
-}
-
-/// Shown when the app can't even get past database initialization - the
-/// one failure mode nothing else in the app can recover from or explain to
-/// the user on its own.
-class _StartupErrorApp extends StatelessWidget {
-  const _StartupErrorApp({required this.error});
-
-  final Object error;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: CaveTokens.gray50,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline,
-                  size: 56,
-                  color: CaveStatus.error,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  "Couldn't open the local database",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'The app data file may be locked by another program, the '
-                  'disk may be full, or the file may be damaged. Try '
-                  'restarting the app or the computer. If this keeps '
-                  'happening, contact support with the details below.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                SelectableText(
-                  '$error',
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    color: Colors.black54,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    return ProviderScope(overrides: savedPrefs, child: const PosApp());
+  } catch (_) {
+    // Close a partially opened handle before offering a serialized retry.
+    await AppDatabase.instance.close();
+    rethrow;
   }
 }
 
@@ -188,9 +138,7 @@ Future<List<Override>> _loadSavedPreferences(PreferencesService prefs) async {
   }
 
   final localeStr = await prefs.getString('locale');
-  if (localeStr != null) {
-    overrides.add(localeProvider.overrideWith((ref) => Locale(localeStr)));
-  }
+  overrides.add(localeProvider.overrideWith((ref) => startupLocale(localeStr)));
 
   final colorHex = await prefs.getString('theme_seed_color');
   if (colorHex != null) {

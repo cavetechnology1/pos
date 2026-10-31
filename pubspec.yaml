@@ -30,6 +30,7 @@ dependencies:
 
   # Images
   image_picker: ^1.1.2
+  flutter_svg: ^2.3.2
   file_picker: ^10.1.9
 
   # Barcode scanning (camera)
@@ -71,6 +72,8 @@ dependencies:
   qr: ^3.0.2
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0

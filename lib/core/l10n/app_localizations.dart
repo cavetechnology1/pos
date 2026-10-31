@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'translations_en.dart';
 import 'translations_ar.dart';
 
@@ -13,7 +14,9 @@ class AppLocalizations {
   final Locale locale;
   late Map<String, String> _strings;
 
-  AppLocalizations(this.locale);
+  AppLocalizations(this.locale) {
+    _loadStrings();
+  }
 
   static AppLocalizations of(BuildContext context) {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
@@ -23,6 +26,10 @@ class AppLocalizations {
       _AppLocalizationsDelegate();
 
   Future<void> load() async {
+    _loadStrings();
+  }
+
+  void _loadStrings() {
     switch (locale.languageCode) {
       case 'ar':
         _strings = translationsAr;
@@ -47,11 +54,10 @@ class _AppLocalizationsDelegate
       supportedLocales.map((l) => l.languageCode).contains(locale.languageCode);
 
   @override
-  Future<AppLocalizations> load(Locale locale) async {
-    final loc = AppLocalizations(locale);
-    await loc.load();
-    return loc;
-  }
+  // Translations are bundled maps. Resolve synchronously so the first frame
+  // already contains the saved language instead of an empty localization gate.
+  Future<AppLocalizations> load(Locale locale) =>
+      SynchronousFuture(AppLocalizations(locale));
 
   @override
   bool shouldReload(covariant _AppLocalizationsDelegate old) => false;
