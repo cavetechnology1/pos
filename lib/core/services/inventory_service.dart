@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'cloud_sync_service.dart';
 import 'product_service.dart';
 import 'stock_count_intents.dart';
+import 'sale_return_service.dart';
 import 'inventory_ledger.dart';
 import 'branch_settings.dart';
 
@@ -95,6 +96,10 @@ class InventoryService {
       );
       if (rows.isEmpty) throw StateError('INVENTORY_PRODUCT_MISSING');
       final product = rows.single;
+      if (shop != null &&
+          await SaleReturnService.hasPendingStockReturn(tx, productId)) {
+        throw StateError('INVENTORY_RECONCILE_PENDING_FIRST');
+      }
       if (branchMode && branch == null) {
         throw StateError('INVENTORY_RECONCILE_PENDING_FIRST');
       }
@@ -220,6 +225,9 @@ class InventoryService {
     }
     await _db.db.transaction((tx) async {
       await requireActor(tx, actorId);
+      if (await SaleReturnService.hasPendingStockReturn(tx, productId)) {
+        throw StateError('INVENTORY_RECONCILE_PENDING_FIRST');
+      }
       final pending = await tx.rawQuery(
         "SELECT 1 FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=? AND o.sync_status='pending' AND o.stock_applied=1 LIMIT 1",
         [productId],

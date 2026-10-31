@@ -6,6 +6,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'inventory_service.dart';
 import 'inventory_ledger.dart';
 import 'product_service.dart';
+import 'cloud_sync_service.dart';
+import '../utils/firestore_value.dart';
+
+part 'sale_return_cloud.dart';
 
 class ReturnLine {
   const ReturnLine(this.itemId, this.quantity, {required this.restock});
@@ -29,7 +33,45 @@ class ReturnQuote {
 /// A local credit note, not a payment-provider refund. Original sales and
 /// returned quantities are immutable; idempotency and stock commit atomically.
 class SaleReturnService {
+  SaleReturnService({CloudSyncService? cloud})
+    : cloud = cloud ?? CloudSyncService();
+  final CloudSyncService cloud;
   final _db = AppDatabase.instance;
+  static Future<bool> hasPendingStockReturn(
+    DatabaseExecutor tx,
+    int productId,
+  ) async {
+    if ((await tx.rawQuery(
+      '''SELECT 1 FROM sale_return_items i LEFT JOIN return_sync s ON s.id=i.return_id
+      WHERE i.product_id=? AND i.restock=1 AND s.canonical_id IS NULL LIMIT 1''',
+      [productId],
+    )).isNotEmpty) {
+      return true;
+    }
+    final product =
+        (await tx.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [productId],
+        )).firstOrNull;
+    if (product?['cloud_id'] == null) return false;
+    final pending = await tx.query(
+      'return_sync',
+      where:
+          "canonical_id IS NULL AND status<>'cancelled' AND quote_json IS NOT NULL",
+    );
+    return pending.any(
+      (r) =>
+          ((jsonDecode(r['quote_json'] as String) as Map)['items'] as List).any(
+            (l) =>
+                l['productId'] == product!['cloud_id'] && l['restock'] == true,
+          ),
+    );
+  }
+
+  static Future<bool> hasUnconfirmedLocalReturns(DatabaseExecutor db) async =>
+      (await db.rawQuery('''SELECT 1 FROM sale_returns r LEFT JOIN return_sync s
+      ON s.id=r.id WHERE s.canonical_id IS NULL LIMIT 1''')).isNotEmpty;
   static Future<bool> hasLocalReturns(DatabaseExecutor db) async =>
       (await db.query('sale_returns', columns: ['id'], limit: 1)).isNotEmpty;
 
@@ -68,10 +110,15 @@ class SaleReturnService {
     required int actorId,
     required int orderId,
     required List<ReturnLine> lines,
-  }) => _db.db.transaction((tx) async {
-    await InventoryService.requireActor(tx, actorId, ownerOnly: true);
-    return _quote(tx, orderId, lines);
-  });
+  }) async {
+    if (await _requiresCloud(orderId)) {
+      return _cloudQuote(actorId: actorId, orderId: orderId, lines: lines);
+    }
+    return _db.db.transaction((tx) async {
+      await InventoryService.requireActor(tx, actorId, ownerOnly: true);
+      return _quote(tx, orderId, lines);
+    });
+  }
 
   static List<ReturnLine> _lines(List<ReturnLine> input) {
     final lines = [...input]..sort((a, b) => a.itemId.compareTo(b.itemId));
@@ -158,12 +205,14 @@ class SaleReturnService {
     final total = units('total_amount'),
         tax = units('tax_amount'),
         discount = units('discount_amount'),
-        service = units('service_charge');
+        service = units('service_charge'),
+        delivery = units('delivery_fee');
     if (total < 0 ||
         tax < 0 ||
         discount < 0 ||
         service < 0 ||
-        units('subtotal') - discount + tax + service != total) {
+        delivery < 0 ||
+        units('subtotal') - discount + tax + service + delivery != total) {
       throw StateError('RETURN_SALE_REVIEW_REQUIRED');
     }
     final sold = await tx.query(
@@ -181,9 +230,14 @@ class SaleReturnService {
     final amounts = _allocate(total, weights),
         taxes = _allocate(tax, weights),
         discounts = _allocate(discount, weights),
-        services = _allocate(service, weights);
+        services = _allocate(service, weights),
+        deliveries = _allocate(delivery, weights);
     final items = <Map<String, Object?>>[];
-    var refundUnits = 0, taxUnits = 0, discountUnits = 0, serviceUnits = 0;
+    var refundUnits = 0,
+        taxUnits = 0,
+        discountUnits = 0,
+        serviceUnits = 0,
+        deliveryUnits = 0;
     for (final line in lines) {
       final index = sold.indexWhere((l) => l['id'] == line.itemId);
       if (index < 0) throw StateError('RETURN_INVALID_QUANTITY');
@@ -208,6 +262,7 @@ class SaleReturnService {
       taxUnits += itemTax;
       discountUnits += credit(discounts[index]);
       serviceUnits += credit(services[index]);
+      deliveryUnits += credit(deliveries[index]);
       final products = await tx.query(
         'products',
         where: 'id=?',
@@ -252,8 +307,9 @@ class SaleReturnService {
       'tax_amount': money.value(taxUnits),
       'discount_amount': money.value(discountUnits),
       'service_charge': money.value(serviceUnits),
+      'delivery_fee': money.value(deliveryUnits),
       'subtotal': money.value(
-        refundUnits + discountUnits - taxUnits - serviceUnits,
+        refundUnits + discountUnits - taxUnits - serviceUnits - deliveryUnits,
       ),
     }, items);
   }
@@ -274,6 +330,17 @@ class SaleReturnService {
         !expectedAmount.isFinite ||
         expectedAmount < 0) {
       throw ArgumentError('RETURN_INVALID_REQUEST');
+    }
+    if (await _requiresCloud(orderId)) {
+      return _cloudRecord(
+        operationId: operationId,
+        actorId: actorId,
+        orderId: orderId,
+        lines: lines,
+        reason: reason.trim(),
+        method: method,
+        expectedAmount: expectedAmount,
+      );
     }
     final payload = {
       'orderId': orderId,

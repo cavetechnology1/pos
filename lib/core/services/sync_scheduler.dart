@@ -112,6 +112,9 @@ class SyncScheduler {
       await _cloudSync.pushAllLocalCurrencyEdits();
       await _cloudSync.pushAllLocalExpenseEdits();
       await _cloudSync.pushAllLocalPurchases();
+      await _cloudSync.syncOrdersFromCloud();
+      await _cloudSync.syncSaleReturns();
+      await _cloudSync.syncProductsFromCloud();
       // Tell the cloud this till just synced (the owner sees it on the web).
       await _reportTill();
     } catch (e) {

@@ -94,6 +94,18 @@ void main() {
   }
 
   test(
+    'top products keep distinct SKUs with the same display name separate',
+    () async {
+      await AppDatabase.instance.db.update('order_items', {
+        'product_name': 'Shared name',
+      });
+      final rows = await AnalyticsService().topProducts();
+      expect(rows.length, 2);
+      expect(rows.map((r) => r['total_qty']).toSet(), {1.0, 3.0});
+    },
+  );
+
+  test(
     'partial then full returns allocate cents exactly, retain sale and restock only chosen units',
     () async {
       final first = [ReturnLine(items[0].id, 1, restock: true)];

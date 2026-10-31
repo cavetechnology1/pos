@@ -169,8 +169,14 @@ extension CloudOrderReconciliation on CloudSyncService {
         places ?? currencyPreset(currency)?.decimalPlaces ?? 2,
       );
       final fulfillment = _getString(fields['fulfillmentStatus']);
+      final hasReturns =
+          (_getInt(
+                fields['returnSummary']?['mapValue']?['fields']?['version'],
+              ) ??
+              0) >
+          0;
       final status =
-          ['cancelled', 'canceled'].contains(fulfillment)
+          !hasReturns && ['cancelled', 'canceled'].contains(fulfillment)
               ? 'cancelled'
               : _cloudStatus(
                 _getString(fields['status']) ?? 'unpaid',
@@ -263,6 +269,7 @@ extension CloudOrderReconciliation on CloudSyncService {
           'updated_at': updated,
           'table_number': _getString(fields['tableNumber']),
           'service_charge': _fDouble(fields['serviceCharge']),
+          'delivery_fee': _fDouble(fields['deliveryFee']),
           'service_charge_percent': _fDouble(fields['serviceChargePercent']),
           'fulfillment_status': _getString(fields['fulfillmentStatus']),
           'order_type': _getString(fields['orderType']),
