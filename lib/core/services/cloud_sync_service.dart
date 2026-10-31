@@ -2384,12 +2384,6 @@ class CloudSyncService {
   /// separate, explicit step (enableSync) and needs DESKTOP_SYNC.
   Future<CloudSyncLinkResult> linkShop(String shopId, String shopName) async {
     try {
-      if (await SaleReturnService.hasLocalReturns(_db.db)) {
-        return const CloudSyncLinkResult(
-          success: false,
-          error: 'RETURN_BACKEND_REQUIRED',
-        );
-      }
       final token = await _getValidToken();
       if (token == null) {
         return const CloudSyncLinkResult(

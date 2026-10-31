@@ -261,14 +261,16 @@ void main() {
     },
   );
   test(
-    'local return history prevents unsafe cloud linking or enabling sync',
+    'local return history blocks data sync without blocking license-only linking',
     () async {
       await record('local-credit', [
         ReturnLine(items[0].id, 1, restock: false),
       ]);
+      // With no session, linking follows its normal sign-in requirement.
+      // A local return must not replace that path with a data-migration gate.
       expect(
         (await CloudSyncService().linkShop('shop', 'Shop')).error,
-        'RETURN_BACKEND_REQUIRED',
+        isNot('RETURN_BACKEND_REQUIRED'),
       );
       expect(
         (await CloudSyncService().enableSync()).error,

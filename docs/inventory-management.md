@@ -59,11 +59,12 @@ receipt reprints remain the original sale.
 
 **Backend boundary:** there is currently no canonical linked-sale return
 contract. Linked/imported/synced sales cannot be returned by this local path.
-Linking or enabling data sync on a database containing local returns is blocked
+Enabling data sync on a database containing local returns is blocked
 until a supported return migration/synchronization contract exists. POS does
 not directly patch cloud money/stock, create new cloud collections, expand
 server permissions, or pretend a local credit has synchronized. This limitation
-is shown before recording a local credit.
+is shown before recording a local credit. Account sign-in and license-only shop
+linking retain their normal behavior; they do not start data synchronization.
 
 ## Sync review
 
