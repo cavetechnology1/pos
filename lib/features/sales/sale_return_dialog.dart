@@ -21,7 +21,9 @@ class _ReturnDialog extends ConsumerStatefulWidget {
 }
 
 class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
-  final service = SaleReturnService();
+  late final service = SaleReturnService(
+    cloud: ref.read(cloudSyncServiceProvider),
+  );
   final operation = 'return_${const Uuid().v4()}';
   final reason = TextEditingController();
   final qty = <int, TextEditingController>{};
@@ -171,6 +173,15 @@ class _ReturnDialogState extends ConsumerState<_ReturnDialog> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final message = switch (error) {
+      final String e when e.contains('RETURN_PENDING') => 'returnPending',
+      final String e when e.contains('RETURN_ORIGINAL_SYNC_REQUIRED') =>
+        'returnOriginalSync',
+      final String e
+          when e.contains('RETURN_RESTOCK_PROOF_REQUIRED') ||
+              e.contains('RETURN_STOCK_SCOPE_CHANGED') =>
+        'returnRestockUnavailable',
+      final String e when e.contains('SHOP_OWNER_REQUIRED') =>
+        'returnOwnerOnly',
       final String e when e.contains('RETURN_BACKEND_REQUIRED') =>
         'returnBackendRequired',
       final String e when e.contains('RETURN_QUANTITY_EXCEEDED') =>

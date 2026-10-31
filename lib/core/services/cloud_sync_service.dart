@@ -48,6 +48,7 @@ part 'cloud_sync_addons.dart';
 part 'cloud_sync_orders_reconciliation.dart';
 part 'cloud_sync_stock_counts.dart';
 part 'cloud_sync_billing_attempts.dart';
+part 'cloud_sync_returns.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -368,6 +369,12 @@ class CloudCallableException implements Exception {
 ///
 /// Cloud credentials use OS secure storage; the SQLite database and local staff unlock remain independent.
 class CloudSyncService {
+  Future<bool> verifyReturnProtocol() => _verifyReturnProtocol();
+  Future<bool> hasVerifiedReturnProtocol() => _hasVerifiedReturnProtocol();
+  Future<Map<String, dynamic>> callReturnFunction(
+    String name,
+    Map<String, dynamic> data,
+  ) => _returnCall(name, data);
   static const useCentralAccounts = bool.fromEnvironment(
     'CAVE_ACCOUNTS_ENABLED',
     defaultValue: false,
@@ -2685,7 +2692,8 @@ class CloudSyncService {
   /// Starts syncing this computer's products, customers and sales with the
   /// linked shop. Only allowed when the shop's plan includes DESKTOP_SYNC.
   Future<({bool success, String? error})> enableSync() async {
-    if (await SaleReturnService.hasLocalReturns(_db.db)) {
+    if (await SaleReturnService.hasUnconfirmedLocalReturns(_db.db) &&
+        !await verifyReturnProtocol()) {
       return (success: false, error: 'RETURN_BACKEND_REQUIRED');
     }
     if (await getLinkedShopId() == null) {
@@ -2809,7 +2817,10 @@ class CloudSyncService {
   /// subscription lapses past its grace period, sync stops on its own -
   /// everything keeps working locally.
   Future<bool> isSyncEnabled() async {
-    if (await SaleReturnService.hasLocalReturns(_db.db)) return false;
+    if (await SaleReturnService.hasUnconfirmedLocalReturns(_db.db) &&
+        !await hasVerifiedReturnProtocol()) {
+      return false;
+    }
     if (!((await _prefs.getBool(_kEnabled)) ?? false)) return false;
     return isPosSyncEnabled();
   }
@@ -2951,6 +2962,14 @@ class CloudSyncService {
       "SELECT COUNT(*) AS count FROM stock_count_intents WHERE status IN ('pending','conflict')",
     );
     total += (branchCounts.single['count'] as int?) ?? 0;
+    if (shopId != null) {
+      total +=
+          (await _db.db.rawQuery('''SELECT COUNT(*) count FROM (
+        SELECT id FROM return_sync WHERE canonical_id IS NULL AND status<>'cancelled' UNION
+        SELECT r.id FROM sale_returns r LEFT JOIN return_sync s ON s.id=r.id WHERE s.id IS NULL
+      )''')).single['count']
+              as int;
+    }
     final expiryPending = await _db.db.query(
       'app_settings',
       columns: ['key'],
@@ -3759,7 +3778,16 @@ class CloudSyncService {
                     raw['productId'] == docId,
               ),
             );
-            if (waiting.isNotEmpty || counts.isNotEmpty || pendingReceipt) {
+            final returns = await tx.rawQuery(
+              '''SELECT 1 FROM sale_return_items i
+              JOIN sale_returns r ON r.id=i.return_id LEFT JOIN return_sync s ON s.id=r.id
+              WHERE i.product_id=? AND i.restock=1 AND s.canonical_id IS NULL LIMIT 1''',
+              [current['id']],
+            );
+            if (waiting.isNotEmpty ||
+                counts.isNotEmpty ||
+                pendingReceipt ||
+                returns.isNotEmpty) {
               values.remove('stock_qty');
             }
             await tx.update(
@@ -6120,7 +6148,9 @@ class CloudSyncService {
         );
         return (
           rows: rows,
-          pendingReceipt: pendingReceipt,
+          pendingReceipt:
+              pendingReceipt ||
+              await SaleReturnService.hasPendingStockReturn(tx, localProductId),
           pendingQuantity:
               (quantities.single['qty'] as num?)?.toDouble() ?? 0.0,
         );
@@ -7020,6 +7050,7 @@ class CloudSyncService {
           ),
         );
         await run('orders', syncOrdersFromCloud);
+        await run('returns', syncSaleReturns, upload: true);
         await run('products', pushAllLocalProductEdits, upload: true);
         // Apply the final canonical stock after acknowledged offline order
         // replays; the earlier pull deliberately preserves pending local stock.

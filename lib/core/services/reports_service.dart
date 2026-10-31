@@ -1,5 +1,6 @@
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/utils/profit_report.dart';
+import 'imported_sale_lines.dart';
 
 /// A product that reached its low-stock level.
 class RestockRow {
@@ -44,7 +45,7 @@ class ReportsService {
              CASE WHEN oi.unit_cost > 0 THEN oi.unit_cost
                   ELSE COALESCE(p.cost_price, 0) END AS unit_cost,
              p.category_id, date(o.created_at, 'localtime') AS day,
-             o.discount_amount, o.service_charge
+             o.discount_amount, o.service_charge,o.delivery_fee
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
       LEFT JOIN products p ON p.id = oi.product_id
@@ -52,11 +53,13 @@ class ReportsService {
     ''', args);
     final discounts = <int, double>{};
     final serviceCharges = <int, double>{};
+    final deliveryFees = <int, double>{};
     final lines = <ProfitLine>[];
-    for (final r in rows) {
+    for (final r in [...rows, ...await importedSaleLines(from: from, to: to)]) {
       final orderId = r['order_id'] as int;
       discounts[orderId] = (r['discount_amount'] as num?)?.toDouble() ?? 0;
       serviceCharges[orderId] = (r['service_charge'] as num?)?.toDouble() ?? 0;
+      deliveryFees[orderId] = (r['delivery_fee'] as num?)?.toDouble() ?? 0;
       final productId = r['product_id'] as int? ?? 0;
       final name = r['product_name'] as String? ?? '';
       lines.add(
@@ -75,7 +78,7 @@ class ReportsService {
 
     final credits = await _db.db.rawQuery(
       '''SELECT i.*,r.rowid return_rowid,r.created_at,r.discount_amount,
-      r.service_charge,COALESCE(p.category_id,'none') category_id
+      r.service_charge,r.delivery_fee,COALESCE(p.category_id,'none') category_id
       FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id
       LEFT JOIN products p ON p.id=i.product_id
       WHERE 1=1 ${from == null ? '' : 'AND date(r.created_at, \'localtime\')>=?'}
@@ -83,19 +86,23 @@ class ReportsService {
       [if (from != null) day(from), if (to != null) day(to)],
     );
     final returnIds = <int>{};
-    var returnedDiscount = 0.0, returnedService = 0.0;
+    var returnedDiscount = 0.0, returnedService = 0.0, returnedDelivery = 0.0;
     for (final r in credits) {
       final id = r['return_rowid'] as int;
       if (returnIds.add(id)) {
         returnedDiscount += (r['discount_amount'] as num).toDouble();
         returnedService += (r['service_charge'] as num).toDouble();
+        returnedDelivery += (r['delivery_fee'] as num).toDouble();
       }
       final cost = (r['unit_cost'] as num).toDouble(),
           qty = (r['qty'] as num).toDouble();
       lines.add(
         ProfitLine(
           orderId: -id,
-          productKey: 'p${r['product_id']}',
+          productKey:
+              (r['product_id'] as int? ?? 0) > 0
+                  ? 'p${r['product_id']}'
+                  : 'n:${r['product_name']}',
           productName: r['product_name'] as String,
           categoryKey: '${r['category_id']}',
           day: day(DateTime.parse(r['created_at'] as String)),
@@ -110,10 +117,12 @@ class ReportsService {
       lines,
       discounts,
       serviceChargeByOrder: serviceCharges,
+      deliveryFeeByOrder: deliveryFees,
     );
     report.orders -= returnIds.length;
     report.discounts -= returnedDiscount;
     report.serviceCharges -= returnedService;
+    report.deliveryFees -= returnedDelivery;
     return report;
   }
 

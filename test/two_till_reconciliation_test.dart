@@ -669,6 +669,19 @@ void main() {
       await expectLater(due(id, 1), throwsStateError);
     },
   );
+  test(
+    'a returned paid receipt retains its financial sale when shipment fulfillment is later cancelled',
+    () async {
+      remote['sale'] = {
+        ...sale(status: 'paid', paid: 10),
+        'fulfillmentStatus': 'cancelled',
+        'returnSummary': {'version': 1},
+      };
+      expect((await pull()).success, true);
+      expect((await order('sale'))['status'], 'completed');
+      expect((await order('sale'))['fulfillment_status'], 'cancelled');
+    },
+  );
 
   test(
     'known base currency change blocks new collection and retains already collected money',

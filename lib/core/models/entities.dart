@@ -621,6 +621,7 @@ class OrderEntity {
     this.loyaltyRedeemed = false,
     this.tableNumber,
     this.serviceCharge = 0,
+    this.deliveryFee = 0,
     this.serviceChargePercent = 0,
     this.fulfillmentStatus,
     this.orderType,
@@ -671,6 +672,7 @@ class OrderEntity {
 
   /// Dine-in service charge (included in [totalAmount]) and its rate.
   final double serviceCharge;
+  final double deliveryFee;
   final double serviceChargePercent;
 
   /// An online order's progress: pending, confirmed, preparing, ready,
@@ -727,6 +729,7 @@ class OrderEntity {
     loyaltyRedeemed: (map['loyalty_redeemed'] as int?) == 1,
     tableNumber: map['table_number'] as String?,
     serviceCharge: (map['service_charge'] as num?)?.toDouble() ?? 0,
+    deliveryFee: (map['delivery_fee'] as num?)?.toDouble() ?? 0,
     serviceChargePercent:
         (map['service_charge_percent'] as num?)?.toDouble() ?? 0,
     fulfillmentStatus: map['fulfillment_status'] as String?,
@@ -768,6 +771,7 @@ class OrderEntity {
     'loyalty_redeemed': loyaltyRedeemed ? 1 : 0,
     'table_number': tableNumber,
     'service_charge': serviceCharge,
+    'delivery_fee': deliveryFee,
     'service_charge_percent': serviceChargePercent,
   };
 }

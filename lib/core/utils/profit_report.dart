@@ -51,6 +51,7 @@ class ProfitReport {
 
   /// Dine-in service charges: income with no cost (in sales and profit).
   double serviceCharges = 0;
+  double deliveryFees = 0;
   int orders = 0;
   final byProduct = <ProfitRow>[];
   final byCategory = <ProfitRow>[];
@@ -65,6 +66,7 @@ ProfitReport computeProfit(
   List<ProfitLine> lines,
   Map<int, double> discountByOrder, {
   Map<int, double> serviceChargeByOrder = const {},
+  Map<int, double> deliveryFeeByOrder = const {},
 }) {
   final r = ProfitReport();
   final lineSums = <int, double>{};
@@ -74,7 +76,8 @@ ProfitReport computeProfit(
   r.orders = lineSums.length;
   final keep = <int, double>{};
   lineSums.forEach((id, sum) {
-    final d = sum <= 0 ? 0.0 : (discountByOrder[id] ?? 0).clamp(0, sum).toDouble();
+    final d =
+        sum <= 0 ? 0.0 : (discountByOrder[id] ?? 0).clamp(0, sum).toDouble();
     r.discounts += d;
     keep[id] = sum > 0 ? (sum - d) / sum : 1;
   });
@@ -122,6 +125,14 @@ ProfitReport computeProfit(
   serviceChargeByOrder.forEach((id, amount) {
     if (amount <= 0 || !lineSums.containsKey(id)) return;
     r.serviceCharges += amount;
+    r.sales += amount;
+    r.profit += amount;
+    final day = dayOf[id];
+    if (day != null) bump(days, day, day, amount, 0, true, 0);
+  });
+  deliveryFeeByOrder.forEach((id, amount) {
+    if (amount <= 0 || !lineSums.containsKey(id)) return;
+    r.deliveryFees += amount;
     r.sales += amount;
     r.profit += amount;
     final day = dayOf[id];

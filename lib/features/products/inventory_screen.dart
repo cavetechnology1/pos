@@ -6,6 +6,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/inventory_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/sale_return_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
@@ -20,6 +21,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       _counts = [],
       _purchases = [],
       _sales = [],
+      _returns = [],
       _catalog = [];
   bool _tracking = false,
       _linked = false,
@@ -75,6 +77,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         columns: ['id', 'name'],
         where: "sync_status='pending'",
       );
+      final returns = await db.rawQuery(
+        '''SELECT s.id,s.status,s.error,o.receipt_number,s.local_applied
+        FROM return_sync s JOIN orders o ON o.id=s.order_id WHERE s.canonical_id IS NULL AND s.status<>'cancelled'
+        UNION ALL SELECT r.id,'pending',NULL,o.receipt_number,1 FROM sale_returns r
+        JOIN orders o ON o.id=r.order_id LEFT JOIN return_sync s ON s.id=r.id WHERE s.id IS NULL''',
+      );
       if (!mounted) return;
       setState(() {
         _products = products;
@@ -86,6 +94,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         _purchases = purchases;
         _sales = sales;
         _catalog = catalog;
+        _returns = returns;
         if (_product != null && !_products.any((p) => p.id == _product)) {
           _product = null;
         }
@@ -170,6 +179,34 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       }
       _reason.clear();
     });
+  }
+
+  Future<void> _resolveReturn(String operationId) async {
+    final t = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('returnResolveAction')),
+            content: Text(t.tr('returnResolve')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('confirm')),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(
+      () => SaleReturnService(
+        cloud: ref.read(cloudSyncServiceProvider),
+      ).resolvePending(operationId: operationId, actorId: actor),
+    );
   }
 
   @override
@@ -406,6 +443,33 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             padding: const EdgeInsets.all(24),
                             children: [
                               Text(t.tr('invSyncGuide')),
+                              for (final r in _returns)
+                                ListTile(
+                                  title: Text(
+                                    '${t.tr('returnTitle')} · ${r['receipt_number']} · ${label(r['status'])}',
+                                  ),
+                                  subtitle: Text(
+                                    '${r['id']}\n${t.tr('returnPending')}${r['error'] == null ? '' : '\n${r['error']}'}',
+                                  ),
+                                  trailing:
+                                      r['local_applied'] == 0 &&
+                                              ref
+                                                      .read(currentUserProvider)
+                                                      ?.role ==
+                                                  'owner'
+                                          ? TextButton(
+                                            onPressed:
+                                                _busy
+                                                    ? null
+                                                    : () => _resolveReturn(
+                                                      r['id'] as String,
+                                                    ),
+                                            child: Text(
+                                              t.tr('returnResolveAction'),
+                                            ),
+                                          )
+                                          : null,
+                                ),
                               for (final c in _counts)
                                 ListTile(
                                   title: Text(
@@ -451,7 +515,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               if (_counts.isEmpty &&
                                   _purchases.isEmpty &&
                                   _sales.isEmpty &&
-                                  _catalog.isEmpty)
+                                  _catalog.isEmpty &&
+                                  _returns.isEmpty)
                                 Text(t.tr('invNoPending')),
                               const SizedBox(height: 16),
                               Wrap(
@@ -484,9 +549,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                               final purchases =
                                                   await cloud
                                                       .pushAllLocalPurchases();
+                                              await cloud.syncOrdersFromCloud();
+                                              final returns =
+                                                  await cloud.syncSaleReturns();
+                                              await cloud
+                                                  .syncProductsFromCloud();
                                               if (!sales.success ||
                                                   !products.success ||
-                                                  !purchases.success) {
+                                                  !purchases.success ||
+                                                  !returns.success) {
                                                 throw StateError(
                                                   'INVENTORY_SYNC_REQUIRED',
                                                 );

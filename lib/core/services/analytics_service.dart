@@ -1,4 +1,5 @@
 import 'package:cave_pos/core/database/app_database.dart';
+import 'imported_sale_lines.dart';
 
 /// Provides aggregated analytics queries.
 class AnalyticsService {
@@ -54,18 +55,35 @@ class AnalyticsService {
 
   /// Top selling products (by quantity).
   Future<List<Map<String, dynamic>>> topProducts({int limit = 10}) async {
-    return await _db.db.rawQuery(
-      '''
-      SELECT product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue FROM (
+    final rows = await _db.db.rawQuery('''
+      SELECT product_id,product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue FROM (
         SELECT product_id,product_name,qty,line_total FROM order_items
         UNION ALL SELECT product_id,product_name,-qty,-line_total FROM sale_return_items
       )
-      GROUP BY product_id
+      GROUP BY product_id,product_name
       ORDER BY total_qty DESC
-      LIMIT ?
-    ''',
-      [limit],
-    );
+    ''');
+    final totals = <String, Map<String, dynamic>>{};
+    for (final r in [...rows, ...await importedSaleLines()]) {
+      final name = r['product_name'] as String;
+      final productId = r['product_id'] as int?;
+      final total = totals.putIfAbsent(
+        productId != null && productId > 0 ? 'p$productId' : 'n:$name',
+        () => {'product_name': name, 'total_qty': 0.0, 'total_revenue': 0.0},
+      );
+      total['total_qty'] =
+          (total['total_qty'] as double) +
+          ((r['total_qty'] ?? r['qty']) as num).toDouble();
+      total['total_revenue'] =
+          (total['total_revenue'] as double) +
+          ((r['total_revenue'] ?? r['line_total']) as num).toDouble();
+    }
+    return (totals.values.toList()..sort(
+          (a, b) =>
+              (b['total_qty'] as double).compareTo(a['total_qty'] as double),
+        ))
+        .take(limit)
+        .toList();
   }
 
   /// Top customers by spend.

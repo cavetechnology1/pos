@@ -1,4 +1,6 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'dart:convert';
+import '../utils/firestore_value.dart';
 
 /// Local append-only history. A migration baseline is explicitly not a
 /// reconstruction of movements that older versions never recorded.
@@ -35,6 +37,76 @@ Future<void> installInventorySchema(
     net_sales REAL NOT NULL, line_total REAL NOT NULL DEFAULT 0,
     PRIMARY KEY(return_id,order_item_id)
   )''');
+  // Mutable delivery state is separate from the append-only financial history.
+  await db.execute('''CREATE TABLE IF NOT EXISTS return_sync (
+    id TEXT PRIMARY KEY, order_id INTEGER NOT NULL, actor_id INTEGER NOT NULL,
+    shop_id TEXT NOT NULL, actor_uid TEXT NOT NULL, payload_json TEXT,
+    quote_json TEXT, status TEXT NOT NULL, error TEXT, canonical_id TEXT UNIQUE,
+    receipt_json TEXT, local_applied INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''');
+  await db.execute('''CREATE TABLE IF NOT EXISTS return_quotes (
+    cache_key TEXT PRIMARY KEY, quote_json TEXT NOT NULL
+  )''');
+  for (final table in ['orders', 'sale_returns']) {
+    final columns =
+        (await db.rawQuery(
+          'PRAGMA table_info($table)',
+        )).map((r) => r['name']).toSet();
+    if (columns.isNotEmpty && !columns.contains('delivery_fee')) {
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN delivery_fee REAL NOT NULL DEFAULT 0',
+      );
+    }
+  }
+  final stateColumns =
+      (await db.rawQuery(
+        'PRAGMA table_info(cloud_order_state)',
+      )).map((r) => r['name']).toSet();
+  final saleColumns =
+      (await db.rawQuery(
+        'PRAGMA table_info(orders)',
+      )).map((r) => r['name']).toSet();
+  if (stateColumns.containsAll(['order_id', 'receipt_json']) &&
+      saleColumns.containsAll(['source', 'delivery_fee'])) {
+    final imported = await db.rawQuery(
+      "SELECT o.id,s.receipt_json FROM orders o JOIN cloud_order_state s ON s.order_id=o.id WHERE o.source='web' AND o.delivery_fee=0 AND s.receipt_json IS NOT NULL",
+    );
+    for (final row in imported) {
+      num? fee;
+      try {
+        final snapshot = decodeFirestoreFields(
+          Map<String, dynamic>.from(
+            jsonDecode(row['receipt_json'] as String) as Map,
+          ),
+        );
+        fee = snapshot['deliveryFee'] as num?;
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
+      if (fee != null && fee.isFinite && fee > 0 && fee <= 1e10) {
+        await db.update(
+          'orders',
+          {'delivery_fee': fee},
+          where: 'id=?',
+          whereArgs: [row['id']],
+        );
+      }
+    }
+  }
+  await db.execute(
+    '''CREATE TRIGGER IF NOT EXISTS return_request_frozen BEFORE UPDATE ON return_sync
+    WHEN OLD.id IS NOT NEW.id OR OLD.order_id IS NOT NEW.order_id
+      OR OLD.actor_id IS NOT NEW.actor_id OR OLD.shop_id IS NOT NEW.shop_id
+      OR OLD.actor_uid IS NOT NEW.actor_uid OR OLD.local_applied IS NOT NEW.local_applied
+      OR (OLD.payload_json IS NOT NULL AND OLD.payload_json IS NOT NEW.payload_json)
+      OR (OLD.quote_json IS NOT NULL AND OLD.quote_json IS NOT NEW.quote_json)
+      OR (OLD.canonical_id IS NOT NULL AND OLD.canonical_id IS NOT NEW.canonical_id)
+      OR (OLD.status='cancelled' AND NEW.status<>'cancelled')
+    BEGIN SELECT RAISE(ABORT,'RETURN_REQUEST_IMMUTABLE'); END''',
+  );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS sale_returns_order ON sale_returns(order_id)',
   );
@@ -86,6 +158,7 @@ Future<void> installInventorySchema(
       'discount_amount': '-r.discount_amount',
       'tax_amount': '-r.tax_amount',
       'service_charge': '-r.service_charge',
+      'delivery_fee': '-r.delivery_fee',
       'payment_method': 'r.method',
       'currency_code': 'r.currency_code',
       'currency_decimal_places': 'r.decimal_places',
@@ -113,6 +186,7 @@ Future<void> installInventorySchema(
       'currency_code',
       'user_id',
       'service_charge',
+      'delivery_fee',
       'status',
       'source',
       'customer_id',
@@ -120,6 +194,7 @@ Future<void> installInventorySchema(
       'payment_method',
       'receipt_number',
     ];
+    await db.execute('DROP TRIGGER IF EXISTS returned_sale_immutable');
     await db.execute(
       '''CREATE TRIGGER IF NOT EXISTS returned_sale_immutable BEFORE UPDATE ON orders
       WHEN EXISTS(SELECT 1 FROM sale_returns WHERE order_id=OLD.id)

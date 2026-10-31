@@ -9,7 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 27;
+  static const schemaVersion = 28;
 
   static const cloudOrderStateTableSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_state (
@@ -1080,6 +1080,7 @@ class AppDatabase {
       await db.execute(archiveChangeTriggerSql);
     }
     if (oldVersion < 27) await installInventorySchema(db, baseline: true);
+    if (oldVersion == 27) await installInventorySchema(db, baseline: false);
   }
 
   /// Seeds the database with a default owner and base currency.

@@ -12,6 +12,14 @@ extension CloudStockCounts on CloudSyncService {
       whereArgs: [productId],
       orderBy: 'rowid',
     );
+    if (rows.isNotEmpty &&
+        await SaleReturnService.hasPendingStockReturn(_db.db, productId)) {
+      await _prefs.setString(
+        'cloud_stock_sync_error',
+        'STOCK_RECONCILIATION_REQUIRED',
+      );
+      return false;
+    }
     for (final row in rows) {
       final branchMode = row['inventory_mode'] == 'branch';
       if (row['status'] == 'conflict' ||

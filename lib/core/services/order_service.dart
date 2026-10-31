@@ -314,6 +314,7 @@ class OrderService {
       'order_items',
       where: 'order_id = ?',
       whereArgs: [orderId],
+      orderBy: 'id',
     );
     return rows.map(OrderItemEntity.fromMap).toList();
   }
