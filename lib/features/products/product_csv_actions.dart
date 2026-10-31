@@ -146,7 +146,9 @@ Future<void> importProductsCsv(BuildContext context, WidgetRef ref) async {
                   const SizedBox(height: 4),
                   ...parsed.errors
                       .take(6)
-                      .map((e) => Text(e, style: const TextStyle(fontSize: 12))),
+                      .map(
+                        (e) => Text(e, style: const TextStyle(fontSize: 12)),
+                      ),
                 ],
               ],
             ),
@@ -157,7 +159,8 @@ Future<void> importProductsCsv(BuildContext context, WidgetRef ref) async {
               child: Text(t.tr('cancel')),
             ),
             FilledButton(
-              onPressed: parsed.rows.isEmpty ? null : () => Navigator.pop(ctx, true),
+              onPressed:
+                  parsed.rows.isEmpty ? null : () => Navigator.pop(ctx, true),
               child: Text(t.tr('import')),
             ),
           ],
@@ -184,9 +187,10 @@ Future<void> importProductsCsv(BuildContext context, WidgetRef ref) async {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       LinearProgressIndicator(
-                        value: parsed.rows.isEmpty
-                            ? null
-                            : done / parsed.rows.length,
+                        value:
+                            parsed.rows.isEmpty
+                                ? null
+                                : done / parsed.rows.length,
                       ),
                       const SizedBox(height: 12),
                       Text('$done / ${parsed.rows.length}'),
@@ -202,7 +206,11 @@ Future<void> importProductsCsv(BuildContext context, WidgetRef ref) async {
   try {
     summary = await ref
         .read(productServiceProvider)
-        .importCsvRows(parsed.rows, onProgress: (done, _) => progress.value = done);
+        .importCsvRows(
+          parsed.rows,
+          actorId: ref.read(currentUserProvider)?.id,
+          onProgress: (done, _) => progress.value = done,
+        );
   } catch (e) {
     failure = e;
   }

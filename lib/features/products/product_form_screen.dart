@@ -145,15 +145,24 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
     final svc = ref.read(productServiceProvider);
     if (_isEdit) {
-      await svc.update(product);
+      await svc.update(product, actorId: ref.read(currentUserProvider)?.id);
     } else {
-      final result = await svc.create(product);
+      final result = await svc.create(
+        product,
+        actorId: ref.read(currentUserProvider)?.id,
+      );
       if (result.cloudPending && mounted) {
-        CaveToast.show(context, AppLocalizations.of(context).tr('localSavedPendingCloud'));
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('localSavedPendingCloud'),
+        );
       }
       if (result.limitReached) {
         if (mounted) {
-          CaveToast.show(context, AppLocalizations.of(context).tr('productLimitReached'));
+          CaveToast.show(
+            context,
+            AppLocalizations.of(context).tr('productLimitReached'),
+          );
         }
         return;
       }
@@ -429,8 +438,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: _stockCtrl,
+                            readOnly: _isEdit,
                             decoration: InputDecoration(
                               labelText: t.tr('stock'),
+                              helperText: _isEdit ? t.tr('invEditViaCount') : null,
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,

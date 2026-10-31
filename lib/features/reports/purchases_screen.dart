@@ -121,6 +121,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
       String message;
       if (mode == 'receive' || result.receiveNow) {
         final id = await _service.receive(
+          actorId: ref.read(currentUserProvider)?.id,
           id: purchase?.id,
           supplierName: result.supplierName,
           supplierPhone: result.supplierPhone,

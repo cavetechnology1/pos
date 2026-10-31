@@ -1,3 +1,4 @@
+import 'inventory_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -172,6 +173,18 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   alignment: WrapAlignment.end,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const InventoryScreen(),
+                          ),
+                        );
+                        ref.invalidate(productListProvider);
+                      },
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: Text(t.tr('inventory')),
+                    ),
                     csvMenu,
                     bulkBarcodeButton,
                     quickAddButton,
@@ -219,12 +232,19 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           Expanded(
             child: productsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
+              error:
+                  (e, _) => CaveEmptyState(
+                    icon: Icons.error_outline,
+                    title: '${t.tr('error')}: $e',
+                  ),
               data: (products) {
                 final filtered = _sortAndFilter(products);
 
                 if (filtered.isEmpty) {
-                  return CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('noProducts'));
+                  return CaveEmptyState(
+                    icon: Icons.inbox_outlined,
+                    title: t.tr('noProducts'),
+                  );
                 }
                 // A page at a time (25 / 50 / 100), as on the web.
                 final page = pageOf(filtered, _page, _size);

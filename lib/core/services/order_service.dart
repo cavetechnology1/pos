@@ -1,3 +1,4 @@
+import 'inventory_ledger.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/product_service.dart';
@@ -149,6 +150,14 @@ class OrderService {
         'service_charge_percent': serviceChargePercent,
       });
 
+      await InventoryLedger.begin(
+        txn,
+        kind: 'sale',
+        reason: 'sale',
+        reference: '$id',
+        actorId: userId,
+        branchId: branch?.id,
+      );
       for (final item in items) {
         await txn.insert('order_items', {
           'order_id': id,
@@ -181,6 +190,7 @@ class OrderService {
         });
       }
 
+      await InventoryLedger.end(txn);
       return id;
     });
 
