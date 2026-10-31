@@ -201,6 +201,12 @@ void main() {
         expect(original['quantity'], 12);
         loseResponse = true;
         expect((await push()).success, false);
+        expect(
+          (await AppDatabase.instance.db.query(
+            'stock_count_intents',
+          )).single['error'],
+          'STOCK_SYNC_RETRY_REQUIRED',
+        );
         await AppDatabase.instance.close();
         await AppDatabase.instance.init();
         await pull();

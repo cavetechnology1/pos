@@ -61,6 +61,12 @@ extension CloudStockCounts on CloudSyncService {
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         });
       } catch (error) {
+        await _db.db.update(
+          'stock_count_intents',
+          {'error': 'STOCK_SYNC_RETRY_REQUIRED'},
+          where: "operation_id=? AND status='pending'",
+          whereArgs: [row['operation_id']],
+        );
         final text = '$error'.toUpperCase();
         if (text.contains('STOCK_COUNT_CHANGED') ||
             text.contains('ACCOUNT_CHANGED') ||

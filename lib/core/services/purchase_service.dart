@@ -1,3 +1,4 @@
+import 'product_service.dart';
 import 'inventory_ledger.dart';
 import 'dart:convert';
 
@@ -304,7 +305,7 @@ class PurchaseService {
     );
     final receiptReference =
         id == null ? ExpenseService.newCloudId() : (await byId(id))!.cloudId;
-    return _db.db.transaction((txn) async {
+    final received = await _db.db.transaction<int?>((txn) async {
       if (id != null) {
         final rows = await txn.query(
           'purchases',
@@ -397,5 +398,7 @@ class PurchaseService {
         'created_at': _now(),
       });
     });
+    if (received != null) ProductService.invalidateGlobalCache();
+    return received;
   }
 }

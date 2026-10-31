@@ -9,6 +9,7 @@ import 'package:cave_pos/core/services/inventory_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
+import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -118,6 +119,7 @@ void main() {
           ),
         ],
       );
+      await ProductService(CloudSyncService()).listProducts();
       await PurchaseService().receive(
         id: purchase,
         actorId: 1,
@@ -145,6 +147,12 @@ void main() {
         ],
       );
       final movements = await inventory.movements(actorId: 1);
+      expect(
+        (await ProductService(CloudSyncService()).listProducts())
+            .single
+            .stockQty,
+        11,
+      );
       expect(movements.map((m) => m['kind']), ['receipt', 'sale', 'opening']);
       expect(movements.map((m) => m['delta']), [3.0, -2.0, 10.0]);
       expect(movements.first['actor_id'], 1);

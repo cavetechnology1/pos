@@ -16,7 +16,11 @@ class InventoryScreen extends ConsumerStatefulWidget {
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   List<ProductEntity> _products = [];
-  List<Map<String, Object?>> _history = [], _counts = [], _purchases = [];
+  List<Map<String, Object?>> _history = [],
+      _counts = [],
+      _purchases = [],
+      _sales = [],
+      _catalog = [];
   bool _tracking = false,
       _linked = false,
       _busy = false,
@@ -43,6 +47,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   Future<void> _load({bool more = false}) async {
+    if (!mounted) return;
     try {
       final db = AppDatabase.instance.db;
       await InventoryService.requireActor(db, actor);
@@ -62,6 +67,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         where: "sync_status='pending'",
         orderBy: 'created_at',
       );
+      final sales = await db.rawQuery(
+        "SELECT o.*,s.conflict FROM orders o LEFT JOIN cloud_order_state s ON s.order_id=o.id WHERE (o.sync_status='pending' AND o.stock_applied=1) OR s.conflict IS NOT NULL ORDER BY o.created_at",
+      );
+      final catalog = await db.query(
+        'products',
+        columns: ['id', 'name'],
+        where: "sync_status='pending'",
+      );
       if (!mounted) return;
       setState(() {
         _products = products;
@@ -71,6 +84,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         _offset = more ? _offset + 100 : 0;
         _counts = counts;
         _purchases = purchases;
+        _sales = sales;
+        _catalog = catalog;
+        if (_product != null && !_products.any((p) => p.id == _product)) {
+          _product = null;
+        }
         _ready = true;
       });
     } catch (e) {
@@ -93,10 +111,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       await action();
       ref.invalidate(productListProvider);
       ref.invalidate(shopProfileProvider);
-      await _load();
     } catch (e) {
+      debugPrint('[Inventory] action failed: $e');
       if (mounted) setState(() => _error = '$e');
     } finally {
+      if (mounted) await _load();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -390,22 +409,49 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               for (final c in _counts)
                                 ListTile(
                                   title: Text(
-                                    '${c['name']} · ${label(c['status'])}',
+                                    '${c['name']} · ${label(c['status'] == 'pending' && c['error'] != null ? 'failed' : c['status'])}',
                                   ),
                                   subtitle: Text(
-                                    '${t.tr('invPhysicalCount')}: ${c['quantity']} · ${c['operation_id']}\n${c['error'] ?? ''}',
+                                    '${t.tr('invPhysicalCount')}: ${c['quantity']} · ${c['operation_id']}\n${t.tr(c['status'] == 'conflict'
+                                        ? 'invConflictHelp'
+                                        : c['error'] == null
+                                        ? 'invPendingHelp'
+                                        : 'invFailedHelp')}',
                                   ),
                                 ),
                               for (final p in _purchases)
                                 ListTile(
                                   title: Text(
-                                    '${t.tr('purchasesTitle')} #${p['id']} · ${t.tr('inv_pending')}',
+                                    '${t.tr('purchasesTitle')} #${p['id']} · ${label(p['sync_error'] ?? 'pending')}',
                                   ),
                                   subtitle: Text(
-                                    '${p['supplier_name']} · ${p['status']}',
+                                    '${p['supplier_name']} · ${label(p['status'])}',
                                   ),
                                 ),
-                              if (_counts.isEmpty && _purchases.isEmpty)
+                              for (final sale in _sales)
+                                ListTile(
+                                  title: Text(
+                                    '${t.tr('receipt')} ${sale['receipt_number']} · ${label(sale['conflict'] == null ? 'pending' : 'conflict')}',
+                                  ),
+                                  subtitle: Text(
+                                    t.tr(
+                                      sale['conflict'] == null
+                                          ? 'invPendingHelp'
+                                          : 'invConflictHelp',
+                                    ),
+                                  ),
+                                ),
+                              for (final product in _catalog)
+                                ListTile(
+                                  title: Text(
+                                    '${product['name']} · ${t.tr('inv_pending')}',
+                                  ),
+                                  subtitle: Text(t.tr('invCatalogPending')),
+                                ),
+                              if (_counts.isEmpty &&
+                                  _purchases.isEmpty &&
+                                  _sales.isEmpty &&
+                                  _catalog.isEmpty)
                                 Text(t.tr('invNoPending')),
                               const SizedBox(height: 16),
                               Wrap(

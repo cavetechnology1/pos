@@ -177,10 +177,39 @@ extension CloudSyncPurchases on CloudSyncService {
             }),
           }),
         );
-        if (response.statusCode != 200) return false;
+        if (response.statusCode != 200) {
+          throw StateError('PURCHASE_SYNC_FAILED');
+        }
       }
-      return await _ackCatalogSnapshot('purchases', localId, snapshot);
+      final acknowledged = await _ackCatalogSnapshot(
+        'purchases',
+        localId,
+        snapshot,
+      );
+      if (acknowledged) {
+        await _db.db.update(
+          'purchases',
+          {'sync_error': null},
+          where: "id=? AND sync_status='synced'",
+          whereArgs: [localId],
+        );
+      }
+      return acknowledged;
     } catch (error) {
+      final detail = '$error'.toUpperCase();
+      await _db.db.update(
+        'purchases',
+        {
+          'sync_error':
+              detail.contains('RECONCILIATION') ||
+                      detail.contains('CONFLICT') ||
+                      detail.contains('ACCOUNT_CHANGED')
+                  ? 'conflict'
+                  : 'failed',
+        },
+        where: "id=? AND sync_status='pending'",
+        whereArgs: [localId],
+      );
       await _prefs.setString('cloud_purchase_sync_error', '$error');
       debugPrint('[CloudSync] purchase remains pending: $error');
       return false;

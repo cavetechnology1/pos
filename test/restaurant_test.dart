@@ -157,6 +157,10 @@ void main() {
 
   test('v20 adds notes and the service charge to an older database', () async {
     final db = AppDatabase.instance.db;
+    // A genuine v19 database has neither this newer reporting projection nor
+    // its return-protection trigger. Remove them before recreating that schema.
+    await db.execute('DROP VIEW IF EXISTS pos_financial_entries');
+    await db.execute('DROP TRIGGER IF EXISTS returned_sale_immutable');
     await db.execute('ALTER TABLE order_items DROP COLUMN note');
     await db.execute('ALTER TABLE orders DROP COLUMN service_charge');
     await db.execute('ALTER TABLE orders DROP COLUMN service_charge_percent');
