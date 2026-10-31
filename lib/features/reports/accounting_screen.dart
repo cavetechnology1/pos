@@ -85,7 +85,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
     final (from, to) = _range();
     final orders = await ref
         .read(orderServiceProvider)
-        .listOrders(from: from, to: to);
+        .listOrders(from: from, to: to, financialEntries: true);
     final expenses = await ExpenseService().list(from: from, to: to);
     if (!mounted) return;
     setState(() {
@@ -159,9 +159,11 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
           final o = r.order;
           final double total = o.totalAmount;
           final double vat =
-              o.status == 'refunded'
+              o.status == 'return_credit'
+                  ? o.taxAmount
+                  : o.status == 'refunded'
                   ? 0
-                  : o.taxAmount > 0
+                  : o.taxAmount != 0
                   ? o.taxAmount
                   : _registered
                   ? vatIn(total, _rate)

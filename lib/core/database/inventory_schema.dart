@@ -32,11 +32,114 @@ Future<void> installInventorySchema(
     return_id TEXT NOT NULL, order_item_id INTEGER NOT NULL, product_id INTEGER,
     product_name TEXT NOT NULL, qty REAL NOT NULL, restock INTEGER NOT NULL,
     amount REAL NOT NULL, tax_amount REAL NOT NULL, unit_cost REAL NOT NULL,
-    net_sales REAL NOT NULL, PRIMARY KEY(return_id,order_item_id)
+    net_sales REAL NOT NULL, line_total REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY(return_id,order_item_id)
   )''');
   await db.execute(
     'CREATE INDEX IF NOT EXISTS sale_returns_order ON sale_returns(order_id)',
   );
+  final purchaseColumns =
+      (await db.rawQuery(
+        'PRAGMA table_info(purchases)',
+      )).map((r) => r['name']).toSet();
+  if (purchaseColumns.isNotEmpty && !purchaseColumns.contains('sync_error')) {
+    await db.execute('ALTER TABLE purchases ADD COLUMN sync_error TEXT');
+  }
+  final returnColumns =
+      (await db.rawQuery(
+        'PRAGMA table_info(sale_return_items)',
+      )).map((r) => r['name']).toSet();
+  if (!returnColumns.contains('line_total')) {
+    await db.execute(
+      'ALTER TABLE sale_return_items ADD COLUMN line_total REAL NOT NULL DEFAULT 0',
+    );
+  }
+  final orderColumns =
+      (await db.rawQuery(
+        'PRAGMA table_info(orders)',
+      )).map((r) => r['name'] as String).toList();
+  if (orderColumns.toSet().containsAll([
+    'id',
+    'total_amount',
+    'subtotal',
+    'discount_amount',
+    'tax_amount',
+    'paid_amount',
+    'due_amount',
+    'service_charge',
+    'created_at',
+    'user_id',
+    'payment_method',
+    'currency_code',
+    'receipt_number',
+  ])) {
+    final overrides = <String, String>{
+      'id': '-r.rowid',
+      'receipt_number': "'RETURN-'||r.id||' / '||o.receipt_number",
+      'remote_receipt_number': 'NULL',
+      'user_id': 'r.actor_id',
+      'created_at': 'r.created_at',
+      'total_amount': '-r.amount',
+      'paid_amount': '-r.amount',
+      'due_amount': '0',
+      'subtotal': '-r.subtotal',
+      'discount_amount': '-r.discount_amount',
+      'tax_amount': '-r.tax_amount',
+      'service_charge': '-r.service_charge',
+      'payment_method': 'r.method',
+      'currency_code': 'r.currency_code',
+      'currency_decimal_places': 'r.decimal_places',
+      'status': "'return_credit'",
+      'source': "'local-return'",
+      'cloud_id': 'NULL',
+      'notes': 'r.reason',
+      'sync_status': "'local'",
+      'is_archived': '0',
+      'archive_id': 'NULL',
+      'stock_applied': '0',
+    };
+    await db.execute('DROP VIEW IF EXISTS pos_financial_entries');
+    await db.execute('''CREATE VIEW pos_financial_entries AS
+      SELECT o.*,'sale' AS entry_kind FROM orders o UNION ALL
+      SELECT ${orderColumns.map((c) => '${overrides[c] ?? 'o.$c'} AS $c').join(',')},'return' AS entry_kind
+      FROM sale_returns r JOIN orders o ON o.id=r.order_id''');
+    final moneyFields = [
+      'subtotal',
+      'discount_amount',
+      'tax_amount',
+      'total_amount',
+      'paid_amount',
+      'due_amount',
+      'currency_code',
+      'user_id',
+      'service_charge',
+      'status',
+      'source',
+      'customer_id',
+      'created_at',
+      'payment_method',
+      'receipt_number',
+    ];
+    await db.execute(
+      '''CREATE TRIGGER IF NOT EXISTS returned_sale_immutable BEFORE UPDATE ON orders
+      WHEN EXISTS(SELECT 1 FROM sale_returns WHERE order_id=OLD.id)
+      AND (${moneyFields.where(orderColumns.contains).map((c) => 'OLD.$c IS NOT NEW.$c').join(' OR ')})
+      BEGIN SELECT RAISE(ABORT,'RETURNED_SALE_IMMUTABLE'); END''',
+    );
+    for (final action
+        in (await db.rawQuery('PRAGMA table_info(order_items)')).isEmpty
+            ? <String>[]
+            : ['UPDATE', 'DELETE']) {
+      await db.execute(
+        '''CREATE TRIGGER IF NOT EXISTS returned_items_${action.toLowerCase()}
+        BEFORE $action ON order_items WHEN EXISTS(SELECT 1 FROM sale_returns WHERE order_id=OLD.order_id)
+        BEGIN SELECT RAISE(ABORT,'RETURNED_SALE_IMMUTABLE'); END''',
+      );
+    }
+    await db.execute('''CREATE TRIGGER IF NOT EXISTS returned_sale_delete
+      BEFORE DELETE ON orders WHEN EXISTS(SELECT 1 FROM sale_returns WHERE order_id=OLD.id)
+      BEGIN SELECT RAISE(ABORT,'RETURNED_SALE_IMMUTABLE'); END''');
+  }
   final columns =
       (await db.rawQuery(
         'PRAGMA table_info(products)',

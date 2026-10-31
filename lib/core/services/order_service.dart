@@ -211,6 +211,7 @@ class OrderService {
     DateTime? to,
     int? userId,
     bool includeArchived = true,
+    bool financialEntries = false,
   }) async {
     final where = <String>[if (!includeArchived) 'is_archived = 0'];
     final args = <Object>[];
@@ -220,11 +221,11 @@ class OrderService {
       args.add(status);
     }
     if (from != null) {
-      where.add('created_at >= ?');
+      where.add('julianday(created_at) >= julianday(?)');
       args.add(from.toIso8601String());
     }
     if (to != null) {
-      where.add('created_at <= ?');
+      where.add('julianday(created_at) <= julianday(?)');
       args.add(to.toIso8601String());
     }
     if (userId != null) {
@@ -233,7 +234,7 @@ class OrderService {
     }
 
     final rows = await _db.db.query(
-      'orders',
+      financialEntries ? 'pos_financial_entries' : 'orders',
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
       orderBy: 'created_at DESC',
@@ -247,6 +248,29 @@ class OrderService {
   }
 
   Future<List<OrderItemEntity>> getItems(int orderId) async {
+    if (orderId < 0) {
+      final rows = await _db.db.rawQuery(
+        'SELECT i.* FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id WHERE r.rowid=?',
+        [-orderId],
+      );
+      return [
+        for (final r in rows)
+          OrderItemEntity(
+            id: r['order_item_id'] as int,
+            orderId: orderId,
+            productId: r['product_id'] as int? ?? 0,
+            productName: r['product_name'] as String,
+            qty: -(r['qty'] as num).toDouble(),
+            unitPrice:
+                (r['line_total'] as num).toDouble() /
+                (r['qty'] as num).toDouble(),
+            discount: 0,
+            lineTotal: -(r['line_total'] as num).toDouble(),
+            unitCost: (r['unit_cost'] as num).toDouble(),
+          ),
+      ];
+    }
+
     final orders = await _db.db.query(
       'orders',
       where: 'id=?',

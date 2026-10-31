@@ -115,10 +115,10 @@ class ShiftService {
     final rows = await _db.db.rawQuery(
       '''
       SELECT COALESCE(SUM(paid_amount), 0) AS total
-      FROM orders
+      FROM pos_financial_entries
       WHERE user_id = ?
         AND payment_method = 'cash'
-        AND created_at >= ?
+        AND julianday(created_at) >= julianday(?)
       ''',
       [userId, openedAt],
     );

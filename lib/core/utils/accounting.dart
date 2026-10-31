@@ -31,16 +31,20 @@ typedef VatSale = ({DateTime date, double total, double tax, String status});
   final total = VatMonth('total');
   for (final s in sales) {
     if (s.status == 'refunded' || s.status == 'cancelled') continue;
-    final key =
-        '${s.date.year}-${s.date.month.toString().padLeft(2, '0')}';
-    final vat = s.tax > 0 ? s.tax : vatIn(s.total, rate);
+    final key = '${s.date.year}-${s.date.month.toString().padLeft(2, '0')}';
+    final vat =
+        s.status == 'return_credit'
+            ? s.tax
+            : s.tax != 0
+            ? s.tax
+            : vatIn(s.total, rate);
     final m = months.putIfAbsent(key, () => VatMonth(key));
     m.sales += s.total;
     m.vat += vat;
-    m.orders += 1;
+    if (s.status != 'return_credit') m.orders += 1;
     total.sales += s.total;
     total.vat += vat;
-    total.orders += 1;
+    if (s.status != 'return_credit') total.orders += 1;
   }
   for (final m in [...months.values, total]) {
     m.sales = _round2(m.sales);
