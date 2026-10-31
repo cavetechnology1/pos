@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'restore_recovery.dart';
+import 'inventory_schema.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -8,7 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 26;
+  static const schemaVersion = 27;
 
   static const cloudOrderStateTableSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_state (
@@ -481,6 +482,7 @@ class AppDatabase {
     );
 
     await batch.commit(noResult: true);
+    await installInventorySchema(db, baseline: false);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -1053,7 +1055,9 @@ class AppDatabase {
         }
       }
       if (productColumns.isNotEmpty &&
-          !productColumns.any((row) => row['name'] == 'initial_stock_quantity')) {
+          !productColumns.any(
+            (row) => row['name'] == 'initial_stock_quantity',
+          )) {
         await db.execute(
           'ALTER TABLE products ADD COLUMN initial_stock_quantity REAL',
         );
@@ -1075,6 +1079,7 @@ class AppDatabase {
     ])) {
       await db.execute(archiveChangeTriggerSql);
     }
+    if (oldVersion < 27) await installInventorySchema(db, baseline: true);
   }
 
   /// Seeds the database with a default owner and base currency.

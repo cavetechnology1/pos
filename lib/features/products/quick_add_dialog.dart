@@ -126,6 +126,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           currencyCode: row.currency,
           categoryId: categoryId,
         ),
+        actorId: ref.read(currentUserProvider)?.id,
       );
       if (result.limitReached) {
         limitReached = true;

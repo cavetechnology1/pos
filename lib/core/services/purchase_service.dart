@@ -1,3 +1,5 @@
+import 'product_service.dart';
+import 'inventory_ledger.dart';
 import 'dart:convert';
 
 import 'package:cave_pos/core/database/app_database.dart';
@@ -286,6 +288,7 @@ class PurchaseService {
   /// line to the stock here and makes its unit cost the product's cost.
   /// Returns the purchase id, or null when [id] isn't waiting any more.
   Future<int?> receive({
+    int? actorId,
     int? id,
     String supplierName = '',
     String supplierPhone = '',
@@ -300,7 +303,9 @@ class PurchaseService {
       branchId: branchId,
       currencyCode: currencyCode,
     );
-    return _db.db.transaction((txn) async {
+    final receiptReference =
+        id == null ? ExpenseService.newCloudId() : (await byId(id))!.cloudId;
+    final received = await _db.db.transaction<int?>((txn) async {
       if (id != null) {
         final rows = await txn.query(
           'purchases',
@@ -312,6 +317,15 @@ class PurchaseService {
       }
       final clean = cleanPurchaseItems(items);
       await _validateItems(txn, clean, context['currency_code'] as String);
+      await InventoryLedger.begin(
+        txn,
+        kind: 'receipt',
+        reason: note.trim().isEmpty ? 'purchase_received' : note.trim(),
+        actorId: actorId,
+        reference: receiptReference,
+        branchId: context['branch_id'] as String?,
+        shopId: context['shop_id'] as String?,
+      );
       final resolved = <PurchaseItem>[];
       for (final it in clean) {
         // A line from an online order knows the product by its cloud id.
@@ -366,8 +380,10 @@ class PurchaseService {
       };
       if (id != null) {
         await txn.update('purchases', values, where: 'id = ?', whereArgs: [id]);
+        await InventoryLedger.end(txn);
         return id;
       }
+      await InventoryLedger.end(txn);
       return txn.insert('purchases', {
         ..._values(
           supplierName: supplierName,
@@ -378,9 +394,11 @@ class PurchaseService {
         ),
         ...values,
         ...context,
-        'cloud_id': ExpenseService.newCloudId(),
+        'cloud_id': receiptReference,
         'created_at': _now(),
       });
     });
+    if (received != null) ProductService.invalidateGlobalCache();
+    return received;
   }
 }

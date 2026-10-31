@@ -16,6 +16,7 @@ String cloudErrorText(AppLocalizations t, Object? error) {
   }
 
   final key = switch (raw) {
+    _ when has('RETURN_BACKEND_REQUIRED') => 'returnBackendRequired',
     _ when has('SYNC_INCOMPLETE') => 'syncIncompleteBody',
     _ when has('CLOUD_RESOURCE_LIMIT') => 'syncResourceLimit',
     _

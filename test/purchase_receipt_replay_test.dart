@@ -121,6 +121,14 @@ void main() {
         ),
         false,
       );
+      expect(
+        (await AppDatabase.instance.db.query(
+          'purchases',
+          where: 'id=?',
+          whereArgs: [id],
+        )).single['sync_error'],
+        'failed',
+      );
       await AppDatabase.instance.close();
       await AppDatabase.instance.init();
       await ThisBranch.save(
@@ -135,6 +143,14 @@ void main() {
       );
       expect(applied, 1);
       expect((await PurchaseService().byId(id))!.syncStatus, 'synced');
+      expect(
+        (await AppDatabase.instance.db.query(
+          'purchases',
+          where: 'id=?',
+          whereArgs: [id],
+        )).single['sync_error'],
+        isNull,
+      );
       expect(
         (await AppDatabase.instance.db.query('products')).single['stock_qty'],
         14,

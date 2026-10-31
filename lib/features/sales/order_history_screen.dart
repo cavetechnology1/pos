@@ -1,3 +1,4 @@
+import 'sale_return_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -205,7 +206,11 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
               final syncEnabled = syncEnabledAsync.valueOrNull ?? false;
               return salesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => CaveEmptyState(icon: Icons.error_outline, title: '${t.tr('error')}: $e'),
+                error:
+                    (e, _) => CaveEmptyState(
+                      icon: Icons.error_outline,
+                      title: '${t.tr('error')}: $e',
+                    ),
                 data: (sales) {
                   // ── Search, period and payment method ──
                   final q = _searchQuery.trim().toLowerCase();
@@ -473,6 +478,23 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                         Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
+                                            if (ref
+                                                    .watch(currentUserProvider)
+                                                    ?.role ==
+                                                'owner')
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons
+                                                      .assignment_return_outlined,
+                                                  size: 18,
+                                                ),
+                                                tooltip: t.tr('returnTitle'),
+                                                onPressed:
+                                                    () => showSaleReturnDialog(
+                                                      context,
+                                                      s,
+                                                    ),
+                                              ),
                                             // Print button
                                             IconButton(
                                               icon:

@@ -12,14 +12,14 @@ class AnalyticsService {
     final rows = await _db.db.rawQuery(
       '''
       SELECT
-        COUNT(*)           as order_count,
+        COALESCE(SUM(CASE WHEN entry_kind='sale' THEN 1 ELSE 0 END),0)           as order_count,
         COALESCE(SUM(total_amount), 0)  as total_revenue,
         COALESCE(SUM(discount_amount),0) as total_discount,
         COALESCE(SUM(tax_amount), 0)    as total_tax,
         COALESCE(SUM(paid_amount), 0)   as total_paid,
         COALESCE(SUM(due_amount), 0)    as total_due
-      FROM orders
-      WHERE created_at >= ? AND created_at <= ?
+      FROM pos_financial_entries
+      WHERE julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
     ''',
       [from.toIso8601String(), to.toIso8601String()],
     );
@@ -43,8 +43,8 @@ class AnalyticsService {
     return await _db.db.rawQuery(
       '''
       SELECT date(created_at) as day, SUM(total_amount) as revenue
-      FROM orders
-      WHERE created_at >= ? AND created_at <= ?
+      FROM pos_financial_entries
+      WHERE julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
       GROUP BY date(created_at)
       ORDER BY day
     ''',
@@ -56,9 +56,10 @@ class AnalyticsService {
   Future<List<Map<String, dynamic>>> topProducts({int limit = 10}) async {
     return await _db.db.rawQuery(
       '''
-      SELECT product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue
-      FROM order_items oi
-      JOIN orders o ON oi.order_id = o.id
+      SELECT product_name, SUM(qty) as total_qty, SUM(line_total) as total_revenue FROM (
+        SELECT product_id,product_name,qty,line_total FROM order_items
+        UNION ALL SELECT product_id,product_name,-qty,-line_total FROM sale_return_items
+      )
       GROUP BY product_id
       ORDER BY total_qty DESC
       LIMIT ?
@@ -72,7 +73,7 @@ class AnalyticsService {
     return await _db.db.rawQuery(
       '''
       SELECT c.name, SUM(o.total_amount) as total_spend, SUM(o.due_amount) as total_due
-      FROM orders o
+      FROM pos_financial_entries o
       JOIN customers c ON o.customer_id = c.id
       GROUP BY o.customer_id
       ORDER BY total_spend DESC
@@ -89,9 +90,9 @@ class AnalyticsService {
   }) async {
     return await _db.db.rawQuery(
       '''
-      SELECT payment_method, COUNT(*) as count, SUM(total_amount) as total
-      FROM orders
-      WHERE created_at >= ? AND created_at <= ?
+      SELECT payment_method, COALESCE(SUM(CASE WHEN entry_kind='sale' THEN 1 ELSE 0 END),0) as count, SUM(total_amount) as total
+      FROM pos_financial_entries
+      WHERE julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
       GROUP BY payment_method
     ''',
       [from.toIso8601String(), to.toIso8601String()],
@@ -105,10 +106,10 @@ class AnalyticsService {
   }) async {
     return await _db.db.rawQuery(
       '''
-      SELECT u.display_name, COUNT(*) as order_count, SUM(o.total_amount) as total
-      FROM orders o
+      SELECT u.display_name, COALESCE(SUM(CASE WHEN entry_kind='sale' THEN 1 ELSE 0 END),0) as order_count, SUM(o.total_amount) as total
+      FROM pos_financial_entries o
       JOIN users u ON o.user_id = u.id
-      WHERE o.created_at >= ? AND o.created_at <= ?
+      WHERE julianday(o.created_at) >= julianday(?) AND julianday(o.created_at) <= julianday(?)
       GROUP BY o.user_id
       ORDER BY total DESC
     ''',

@@ -72,11 +72,49 @@ class ReportsService {
         ),
       );
     }
-    return computeProfit(
+
+    final credits = await _db.db.rawQuery(
+      '''SELECT i.*,r.rowid return_rowid,r.created_at,r.discount_amount,
+      r.service_charge,COALESCE(p.category_id,'none') category_id
+      FROM sale_return_items i JOIN sale_returns r ON r.id=i.return_id
+      LEFT JOIN products p ON p.id=i.product_id
+      WHERE 1=1 ${from == null ? '' : 'AND date(r.created_at, \'localtime\')>=?'}
+        ${to == null ? '' : 'AND date(r.created_at, \'localtime\')<?'}''',
+      [if (from != null) day(from), if (to != null) day(to)],
+    );
+    final returnIds = <int>{};
+    var returnedDiscount = 0.0, returnedService = 0.0;
+    for (final r in credits) {
+      final id = r['return_rowid'] as int;
+      if (returnIds.add(id)) {
+        returnedDiscount += (r['discount_amount'] as num).toDouble();
+        returnedService += (r['service_charge'] as num).toDouble();
+      }
+      final cost = (r['unit_cost'] as num).toDouble(),
+          qty = (r['qty'] as num).toDouble();
+      lines.add(
+        ProfitLine(
+          orderId: -id,
+          productKey: 'p${r['product_id']}',
+          productName: r['product_name'] as String,
+          categoryKey: '${r['category_id']}',
+          day: day(DateTime.parse(r['created_at'] as String)),
+          qty: -qty,
+          lineTotal: -(r['net_sales'] as num).toDouble(),
+          unitCost: cost,
+          costAmount: cost <= 0 ? null : (r['restock'] == 1 ? -cost * qty : 0),
+        ),
+      );
+    }
+    final report = computeProfit(
       lines,
       discounts,
       serviceChargeByOrder: serviceCharges,
     );
+    report.orders -= returnIds.length;
+    report.discounts -= returnedDiscount;
+    report.serviceCharges -= returnedService;
+    return report;
   }
 
   /// Category id -> name, for the report's category tab.

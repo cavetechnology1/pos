@@ -2,6 +2,7 @@ import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 
 import 'dart:async';
 import 'dart:convert';
+import 'sale_return_service.dart';
 import 'dart:io';
 import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -2684,6 +2685,9 @@ class CloudSyncService {
   /// Starts syncing this computer's products, customers and sales with the
   /// linked shop. Only allowed when the shop's plan includes DESKTOP_SYNC.
   Future<({bool success, String? error})> enableSync() async {
+    if (await SaleReturnService.hasLocalReturns(_db.db)) {
+      return (success: false, error: 'RETURN_BACKEND_REQUIRED');
+    }
     if (await getLinkedShopId() == null) {
       return (success: false, error: 'No shop linked.');
     }
@@ -2805,6 +2809,7 @@ class CloudSyncService {
   /// subscription lapses past its grace period, sync stops on its own -
   /// everything keeps working locally.
   Future<bool> isSyncEnabled() async {
+    if (await SaleReturnService.hasLocalReturns(_db.db)) return false;
     if (!((await _prefs.getBool(_kEnabled)) ?? false)) return false;
     return isPosSyncEnabled();
   }

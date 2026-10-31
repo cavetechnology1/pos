@@ -14,6 +14,7 @@ class ProfitLine {
     required this.qty,
     required this.lineTotal,
     required this.unitCost,
+    this.costAmount,
   });
   final int orderId;
   final String productKey;
@@ -22,6 +23,7 @@ class ProfitLine {
   final String day; // yyyy-MM-dd
   final double qty;
   final double lineTotal;
+  final double? costAmount;
   final double unitCost; // 0 = unknown
 }
 
@@ -72,7 +74,7 @@ ProfitReport computeProfit(
   r.orders = lineSums.length;
   final keep = <int, double>{};
   lineSums.forEach((id, sum) {
-    final d = (discountByOrder[id] ?? 0).clamp(0, sum).toDouble();
+    final d = sum <= 0 ? 0.0 : (discountByOrder[id] ?? 0).clamp(0, sum).toDouble();
     r.discounts += d;
     keep[id] = sum > 0 ? (sum - d) / sum : 1;
   });
@@ -102,8 +104,8 @@ ProfitReport computeProfit(
 
   for (final l in lines) {
     final sales = l.lineTotal * (keep[l.orderId] ?? 1);
-    final known = l.unitCost > 0;
-    final cost = l.unitCost * l.qty;
+    final known = l.costAmount != null || l.unitCost > 0;
+    final cost = l.costAmount ?? l.unitCost * l.qty;
     r.sales += sales;
     if (known) {
       r.cost += cost;

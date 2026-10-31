@@ -1,3 +1,4 @@
+import 'inventory_ledger.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -351,7 +352,7 @@ class ProductService {
 
   /// Local allowances and cloud allowances are independent. Remote quota or
   /// network failures leave the local product pending without deleting it.
-  Future<ProductCreateResult> create(ProductEntity p) async {
+  Future<ProductCreateResult> create(ProductEntity p, {int? actorId}) async {
     final online = await _cloudSync.isSyncEnabled();
 
     final limit = (await _licenseService.localLimits())['products'];
@@ -374,7 +375,17 @@ class ProductService {
       if (p.isActive && !limitAllowsCreation(limit, rows.first['cnt'] as int)) {
         return null;
       }
-      return txn.insert('products', map);
+      await InventoryLedger.begin(
+        txn,
+        kind: 'opening',
+        reason: 'product_created',
+        actorId: actorId,
+        branchId: branchId,
+        shopId: map['initial_stock_shop_id'] as String?,
+      );
+      final created = await txn.insert('products', map);
+      await InventoryLedger.end(txn);
+      return created;
     });
     if (id == null) return const ProductCreateResult.limitReached();
     _invalidateCache();
@@ -386,7 +397,11 @@ class ProductService {
     return ProductCreateResult.ok(id);
   }
 
-  Future<void> update(ProductEntity p) async {
+  Future<void> update(
+    ProductEntity p, {
+    int? actorId,
+    String reason = 'product_edit',
+  }) async {
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -443,6 +458,15 @@ class ProductService {
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
+      await InventoryLedger.begin(
+        txn,
+        kind: 'adjustment',
+        reason: reason,
+        actorId: actorId,
+        reference: 'product:${p.id}',
+        branchId: branchId,
+        shopId: shopId,
+      );
       await txn.update('products', map, where: 'id = ?', whereArgs: [p.id]);
       if (shopId != null &&
           existing.isNotEmpty &&
@@ -457,6 +481,7 @@ class ProductService {
           quantity: p.stockQty,
         );
       }
+      await InventoryLedger.end(txn);
     });
     _invalidateCache();
 
@@ -475,6 +500,7 @@ class ProductService {
   /// to abort the rest of the import.
   Future<ProductCsvImportSummary> importCsvRows(
     List<ProductCsvRow> rows, {
+    int? actorId,
     void Function(int done, int total)? onProgress,
   }) async {
     final profile = await _db.db.query('shop_profile', limit: 1);
@@ -557,6 +583,7 @@ class ProductService {
               unit: row.unit,
               isActive: row.isActive,
             ),
+            actorId: actorId, reason: 'csv_import',
           );
           updated++;
         } else {
@@ -584,6 +611,7 @@ class ProductService {
               pricingMethod: row.pricingMethod ?? 'fixed',
               unit: row.unit,
             ),
+            actorId: actorId,
           );
           if (result.limitReached) {
             limitReached = true;
