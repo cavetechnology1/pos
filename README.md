@@ -27,6 +27,7 @@
 | Focus | What is in the source |
 | --- | --- |
 | **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
+| **Branded startup** | English/Arabic splash during local startup, with recoverable errors and the existing fullscreen preference. See [startup presentation](docs/startup-splash.md). |
 | **Connected when useful** | Optional shop linking and cloud sync with the shared Shops backend. |
 | **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
 

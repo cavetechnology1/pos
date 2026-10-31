@@ -155,6 +155,9 @@ const translationsEn = <String, String>{
   'showPremiumFeatures': 'Show premium features',
   'showPremiumFeaturesBody': 'Show locked previews in navigation. Turning this off simplifies your screens without changing your plan or permissions.',
   // ── General ────────────────────────────────
+  'startupFailed': "Couldn't finish opening Cave POS",
+  'startupRecovery': "The local data file may be locked, the disk may be full, or the file may be damaged. Close any other copy of the app and retry. If this continues, contact support with the details below.",
+  'startupRetry': "Retry",
   'appTitle': 'Cave POS',
   'save': 'Save',
   'cancel': 'Cancel',
