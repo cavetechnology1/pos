@@ -52,6 +52,10 @@ void main() {
         whereArgs: [expiryBatchPendingPrefix.length, expiryBatchPendingPrefix],
       );
   Future<http.Response> server(http.Request req) async {
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+
     if (req.url.path.endsWith(':runQuery')) {
       reads++;
       if (refreshFails) throw http.ClientException('synthetic refresh failure');

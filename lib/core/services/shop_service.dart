@@ -11,6 +11,13 @@ class ShopService {
 
   Future<void> updateProfile(ShopProfile profile) async {
     final map = profile.toMap()..remove('id');
-    await _db.db.update('shop_profile', map, where: 'id = 1');
+    await _db.db.transaction((tx) async {
+      final current = (await tx.query('shop_profile', where: 'id=1')).single;
+      if (current['base_currency'] != profile.baseCurrency &&
+          (await tx.query('products', columns: ['id'], limit: 1)).isNotEmpty) {
+        throw StateError('CATALOG_CURRENCY_MIGRATION_REQUIRED');
+      }
+      await tx.update('shop_profile', map, where: 'id=1');
+    });
   }
 }

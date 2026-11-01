@@ -90,7 +90,13 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
   List<QuickImportRow> get _selected =>
       (_rows ?? const [])
-          .where((r) => r.include && r.name.trim().isNotEmpty && r.price > 0)
+          .where(
+            (r) =>
+                !r.currencyConflict &&
+                r.include &&
+                r.name.trim().isNotEmpty &&
+                r.price > 0,
+          )
           .toList();
 
   Future<void> _save() async {
@@ -110,8 +116,9 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       final cat = row.category.trim();
       if (cat.isNotEmpty) {
         categoryId =
-            categoryIds[cat.toLowerCase()] ??=
-                await service.createCategory(cat);
+            categoryIds[cat.toLowerCase()] ??= await service.createCategory(
+              cat,
+            );
       }
       final result = await service.create(
         ProductEntity(
@@ -251,7 +258,10 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     children: [
                       Checkbox(
                         value: r.include,
-                        onChanged: (v) => setState(() => r.include = v ?? false),
+                        onChanged:
+                            r.currencyConflict
+                                ? null
+                                : (v) => setState(() => r.include = v ?? false),
                       ),
                       Expanded(
                         flex: 3,
@@ -284,14 +294,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      DropdownButton<String>(
-                        value: r.currency,
-                        items: const [
-                          DropdownMenuItem(value: 'USD', child: Text('USD')),
-                          DropdownMenuItem(value: 'LBP', child: Text('LBP')),
-                        ],
-                        onChanged:
-                            (v) => setState(() => r.currency = v ?? r.currency),
+                      Tooltip(
+                        message: t.tr('catalogCurrencyReview'),
+                        child: Text(
+                          r.currencyConflict ? '⚠ ${r.currency}' : r.currency,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -321,7 +328,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
       actions = [
         TextButton(
-          onPressed: _saving != null ? null : () => setState(() => _rows = null),
+          onPressed:
+              _saving != null ? null : () => setState(() => _rows = null),
           child: Text(t.tr('back')),
         ),
         FilledButton(

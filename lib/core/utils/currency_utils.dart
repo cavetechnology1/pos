@@ -56,49 +56,15 @@ double convertAmountStrict({
   );
 }
 
-/// Cart line prices/costs are canonical base-currency amounts. Product catalogue
-/// prices may use another currency; refuse an unknown conversion instead of
-/// silently charging the unconverted number under the base label.
+/// Active catalogue prices/costs inherit shop currency. Foreign legacy labels
+/// require explicit review; exchange rates apply to tenders, not catalogue repair.
 ProductEntity productForBaseCurrency({
   required ProductEntity product,
   required String baseCurrency,
   required List<CurrencyEntity> currencies,
 }) {
   if (product.currencyCode == baseCurrency) return product;
-  final from = currencyByCode(currencies, product.currencyCode);
-  final to = currencyByCode(currencies, baseCurrency);
-  if (from == null ||
-      to == null ||
-      !from.rateToBase.isFinite ||
-      !to.rateToBase.isFinite ||
-      from.rateToBase <= 0 ||
-      to.rateToBase <= 0) {
-    throw ArgumentError('Currency rate unavailable');
-  }
-  return product.copyWith(
-    sellPrice: convertAmount(
-      amount: product.sellPrice,
-      fromCode: product.currencyCode,
-      toCode: baseCurrency,
-      currencies: currencies,
-    ),
-    discountPrice:
-        product.discountPrice == null
-            ? null
-            : convertAmount(
-              amount: product.discountPrice!,
-              fromCode: product.currencyCode,
-              toCode: baseCurrency,
-              currencies: currencies,
-            ),
-    costPrice: convertAmount(
-      amount: product.costPrice,
-      fromCode: product.currencyCode,
-      toCode: baseCurrency,
-      currencies: currencies,
-    ),
-    currencyCode: baseCurrency,
-  );
+  throw ArgumentError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
 }
 
 /// Formats [amount] to the number of decimal places that currency's own

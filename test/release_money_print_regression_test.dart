@@ -351,14 +351,14 @@ void main() {
   );
   for (final convertedWeighted in [false, true]) {
     test(
-      'raw discount survives ${convertedWeighted ? 'converted weighted' : 'decimal'} line persistence',
+      'raw discount survives ${convertedWeighted ? 'inherited weighted' : 'decimal'} line persistence',
       () async {
         final saleProduct =
             convertedWeighted
                 ? productForBaseCurrency(
                   product: product.copyWith(
-                    sellPrice: 180900,
-                    currencyCode: 'LBP',
+                    sellPrice: 2.01,
+                    currencyCode: 'USD',
                   ),
                   baseCurrency: 'USD',
                   currencies: const [

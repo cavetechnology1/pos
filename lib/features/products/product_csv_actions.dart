@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,7 +48,7 @@ Future<void> downloadProductCsvTemplate(BuildContext context) async {
       _snack(context, t.tr('csvSavedTo').replaceAll('{path}', path));
     }
   } catch (e) {
-    if (context.mounted) _snack(context, '$e', error: true);
+    if (context.mounted) _snack(context, '$e'.contains('CATALOG_CURRENCY') ? t.tr('catalogCurrencyReview') : '$e', error: true);
   }
 }
 
@@ -59,8 +60,11 @@ Future<void> exportProductsCsv(BuildContext context, WidgetRef ref) async {
     final categories = await service.listCategories();
     final brands = await service.listBrands();
 
+    final base = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+    for (final product in products) { await service.assertCatalogPricing(product); }
     final csv = exportProductsToCsv(
       products,
+      baseCurrency: base,
       categoryNamesById: {for (final c in categories) c.id: c.name},
       brandNamesById: {for (final b in brands) b.id: b.name},
     );
@@ -75,7 +79,7 @@ Future<void> exportProductsCsv(BuildContext context, WidgetRef ref) async {
       );
     }
   } catch (e) {
-    if (context.mounted) _snack(context, '$e', error: true);
+    if (context.mounted) _snack(context, '$e'.contains('CATALOG_CURRENCY') ? t.tr('catalogCurrencyReview') : '$e', error: true);
   }
 }
 
@@ -97,9 +101,19 @@ Future<void> importProductsCsv(BuildContext context, WidgetRef ref) async {
       await File(path).readAsBytes(),
       allowMalformed: true,
     );
-    parsed = parseProductCsv(content);
+    final base = (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+    if (catalogCsvNeedsConfirmation(content)) {
+      if (!context.mounted) return;
+      final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: Text(t.tr('catalogCsvConfirm')),
+        content: Text(t.tr('catalogCsvCurrency').replaceAll('{currency}',base)),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:Text(t.tr('cancel'))),TextButton(onPressed:()=>Navigator.pop(context,true),child:Text(t.tr('confirm')))],
+      ));
+      if (confirmed != true) return;
+    }
+    parsed = parseProductCsv(content, expectedCurrency: base);
   } catch (e) {
-    if (context.mounted) _snack(context, '$e', error: true);
+    if (context.mounted) _snack(context, '$e'.contains('CATALOG_CURRENCY') ? t.tr('catalogCurrencyReview') : '$e', error: true);
     return;
   }
   if (!context.mounted) return;

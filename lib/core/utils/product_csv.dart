@@ -1,3 +1,4 @@
+import 'catalog_pricing.dart';
 import 'package:csv/csv.dart';
 import 'package:csv/csv_settings_autodetection.dart';
 
@@ -64,9 +65,11 @@ String exportProductsToCsv(
   List<ProductEntity> products, {
   required Map<int, String> categoryNamesById,
   required Map<int, String> brandNamesById,
+  required String baseCurrency,
 }) {
   // Column-name -> value maps projected through the column list by name,
   // so header and data rows can never drift out of sync.
+  if (products.any((p)=>p.currencyCode != baseCurrency)) throw const FormatException('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
   final columns = kProductCsvTemplateColumns;
   final rows = <List<String>>[columns];
   for (final p in products) {
@@ -88,7 +91,7 @@ String exportProductsToCsv(
     };
     rows.add(columns.map((c) => values[c] ?? '').toList());
   }
-  return kCsvBom + const ListToCsvConverter().convert(rows);
+  return taggedCatalogCsv(const ListToCsvConverter().convert(rows), baseCurrency);
 }
 
 /// Whole numbers print without a trailing ".0" (12, not 12.0).
@@ -114,11 +117,13 @@ class ProductCsvRow {
     this.pricingMethod,
     this.unit,
     this.isActive,
+    this.sourceCurrency,
   });
 
   /// 1-based row number in the file as a spreadsheet shows it (header is
   /// row 1, first product row 2) - what an error message should point at.
   final int rowNumber;
+  final String? sourceCurrency;
   final String name;
   final double? sellPrice;
   final double? costPrice;
@@ -153,7 +158,10 @@ class ProductCsvParseResult {
 
 /// Parses + validates CSV text. Pure - no database access - so the rules
 /// are testable on their own.
-ProductCsvParseResult parseProductCsv(String content) {
+ProductCsvParseResult parseProductCsv(String content, {String? expectedCurrency}) {
+  final tagged = catalogCsvInput(content, expectedCurrency);
+  final decimalComma = tagged.content.split(RegExp(r'\r?\n')).first.contains(';');
+  content = tagged.content;
   // Excel saves "CSV UTF-8" with a leading BOM; it would otherwise stick
   // to the first header and make "name" unrecognizable.
   if (content.startsWith(kCsvBom)) content = content.substring(1);
@@ -177,6 +185,7 @@ ProductCsvParseResult parseProductCsv(String content) {
 
   final headers =
       table.first.map((h) => h.toString().trim().toLowerCase()).toList();
+  assertCatalogCsvColumns(headers);
   final missing =
       kProductCsvRequiredColumns.where((c) => !headers.contains(c)).toList();
   if (missing.isNotEmpty) {
@@ -206,7 +215,7 @@ ProductCsvParseResult parseProductCsv(String content) {
     double? number(String column, {bool nonNegative = true}) {
       final text = cells[column];
       if (text == null) return null;
-      final v = double.tryParse(text.replaceAll(',', '.'));
+      final v = parseCatalogNumber(text, decimalComma: decimalComma);
       if (v == null) {
         problems.add('$column must be a number (got "$text")');
         return null;
@@ -267,6 +276,7 @@ ProductCsvParseResult parseProductCsv(String content) {
     rows.add(
       ProductCsvRow(
         rowNumber: rowNumber,
+        sourceCurrency: tagged.currency ?? expectedCurrency,
         name: name!,
         sellPrice: price,
         costPrice: cost,

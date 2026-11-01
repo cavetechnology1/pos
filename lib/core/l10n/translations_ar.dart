@@ -1,4 +1,8 @@
 const translationsAr = <String, String>{
+  'catalogCsvConfirm': 'تأكيد عملة الأسعار',
+  'catalogCsvCurrency': 'هل جميع مبالغ هذا الملف بعملة {currency}؟',
+  'catalogCurrencyReview':
+      'تحتاج أسعار هذه المنتجات إلى مراجعة العملة. لم تُحوّل أي مبالغ.',
   'centralAccountProductName': 'نقطة مبيع كهف',
   'centralAccountEntryBody': 'سجّل الدخول أو استعد حسابك في حساب كهف، ثم عُد إلى نقطة البيع.',
   'centralAccountSessionHint': 'يمكن استخدام جلسة كهف الحالية مع إكمال أي تحقق أمني مطلوب.',

@@ -583,17 +583,19 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     );
   }
 
-  bool? _addCartProduct(
+  Future<bool?> _addCartProduct(
     ProductEntity product, {
     double qty = 1,
     required bool validateStock,
-  }) {
+  }) async {
     final profile = ref.read(shopProfileProvider).valueOrNull;
     final currencies = ref.read(currencyListProvider).valueOrNull;
     try {
       if (profile == null || currencies == null) {
         throw ArgumentError('Currency not loaded');
       }
+      await ref.read(productServiceProvider).assertCatalogPricing(product);
+      if (!mounted) return null;
       final canonical = productForBaseCurrency(
         product: product,
         baseCurrency: profile.baseCurrency,
@@ -602,6 +604,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       return ref
           .read(cartProvider.notifier)
           .addItem(canonical, qty: qty, validateStock: validateStock);
+    } on StateError {
+      CaveToast.show(
+        context,
+        AppLocalizations.of(context).tr('catalogCurrencyReview'),
+      );
+      return null;
     } on ArgumentError {
       CaveToast.show(
         context,
@@ -625,11 +633,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
-      final added = _addCartProduct(
+      final added = await _addCartProduct(
         match.product,
         qty: match.decodedWeightKg ?? 1,
         validateStock: validateStock,
       );
+      if (!mounted) return;
       if (added == false) {
         CaveToast.show(
           context,
@@ -908,11 +917,12 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (match != null) {
       final validateStock =
           ref.read(stockValidationEnabledProvider).value ?? true;
-      final added = _addCartProduct(
+      final added = await _addCartProduct(
         match.product,
         qty: match.decodedWeightKg ?? 1,
         validateStock: validateStock,
       );
+      if (!mounted) return;
       if (added == true) {
         _searchCtrl.clear();
         _searchFieldFocus.requestFocus();
@@ -2087,8 +2097,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                     currencies: currencies,
                                     displayCode: effectiveDisplayCurrency,
                                   );
-                                  void handleAddItem(ProductEntity product) {
-                                    final added = _addCartProduct(
+                                  void handleAddItem(
+                                    ProductEntity product,
+                                  ) async {
+                                    final added = await _addCartProduct(
                                       product,
                                       validateStock: validateStock,
                                     );

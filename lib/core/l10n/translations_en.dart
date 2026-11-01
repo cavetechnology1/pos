@@ -1,4 +1,8 @@
 const translationsEn = <String, String>{
+  'catalogCsvConfirm': 'Confirm price currency',
+  'catalogCsvCurrency': 'Are all amounts in this file in {currency}?',
+  'catalogCurrencyReview':
+      'These catalog prices require currency review. No amounts were converted.',
   'centralAccountProductName': 'Cave POS',
   'centralAccountEntryBody':
       'Sign in and recover your account in Cave Accounts, then return to this till.',

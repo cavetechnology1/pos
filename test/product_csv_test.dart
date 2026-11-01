@@ -158,9 +158,10 @@ void main() {
       final csv = exportProductsToCsv(
         products,
         categoryNamesById: {for (final c in categories) c.id: c.name},
-        brandNamesById: const {},
+        baseCurrency: 'USD',
+      brandNamesById: const {},
       );
-      final reparsed = parseProductCsv(csv);
+      final reparsed = parseProductCsv(csv, expectedCurrency: 'USD');
       expect(reparsed.errors, isEmpty);
       final row = reparsed.rows.single;
       expect(row.name, 'Tea');

@@ -144,30 +144,39 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     );
 
     final svc = ref.read(productServiceProvider);
-    if (_isEdit) {
-      await svc.update(product, actorId: ref.read(currentUserProvider)?.id);
-    } else {
-      final result = await svc.create(
-        product,
-        actorId: ref.read(currentUserProvider)?.id,
-      );
-      if (result.cloudPending && mounted) {
-        CaveToast.show(
-          context,
-          AppLocalizations.of(context).tr('localSavedPendingCloud'),
+    try {
+      if (_isEdit) {
+        await svc.update(product, actorId: ref.read(currentUserProvider)?.id);
+      } else {
+        final result = await svc.create(
+          product,
+          actorId: ref.read(currentUserProvider)?.id,
         );
-      }
-      if (result.limitReached) {
-        if (mounted) {
+        if (result.cloudPending && mounted) {
           CaveToast.show(
             context,
-            AppLocalizations.of(context).tr('productLimitReached'),
+            AppLocalizations.of(context).tr('localSavedPendingCloud'),
           );
         }
-        return;
+        if (result.limitReached) {
+          if (mounted) {
+            CaveToast.show(
+              context,
+              AppLocalizations.of(context).tr('productLimitReached'),
+            );
+          }
+          return;
+        }
       }
+    } on StateError {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('catalogCurrencyReview'),
+        );
+      }
+      return;
     }
-
     if (mounted) {
       Navigator.of(context).pop();
     }
@@ -441,7 +450,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             readOnly: _isEdit,
                             decoration: InputDecoration(
                               labelText: t.tr('stock'),
-                              helperText: _isEdit ? t.tr('invEditViaCount') : null,
+                              helperText:
+                                  _isEdit ? t.tr('invEditViaCount') : null,
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,

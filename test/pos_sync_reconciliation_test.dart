@@ -30,7 +30,7 @@ void main() {
     final prefs = PreferencesService();
     await prefs.ensureTable();
     FlutterSecureStorage.setMockInitialValues({
-      'cloud_sync_id_token': 'synthetic',
+      'cloud_sync_id_token': 'h.${base64Url.encode(utf8.encode("{\"user_id\":\"owner\"}")).replaceAll("=", "")}.s',
     });
     await prefs.setString('cloud_sync_shop_id', 'review-shop');
     await prefs.setString(
@@ -137,6 +137,10 @@ void main() {
         await cloud.pushProductToCloud(id);
       },
       () => MockClient((req) async {
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+        if (req.method == 'GET' && req.url.path.contains('/products/')) return http.Response('{"fields":{}}',200);
         if (!changed &&
             req.method == 'PATCH' &&
             req.url.path.endsWith('/products/review-product')) {
@@ -257,8 +261,14 @@ void main() {
       double? remotePrice;
       var created = 0;
       Future<http.Response> handler(http.Request request) async {
+        if (request.method == 'GET' && request.url.path.contains('/shops/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}),200);
+        if (request.method == 'GET' && request.url.path.contains('/products/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId':'review-shop', 'price':remotePrice})}),200);
         if (request.url.path.endsWith('mutateCatalogRecord')) {
           final data = (jsonDecode(request.body) as Map)['data'] as Map;
+          if (data['action'] == 'pricing-policy') return http.Response('{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',200);
+          expect(data['pricingProtocol'], 'shop-default-v1');
+          expect(data['expectedBaseCurrency'], 'USD');
+          expect((data['record'] as Map).containsKey('currency'), false);
           if (remoteId == null) {
             remoteId = data['id'] as String;
             remotePrice = (data['record']['price'] as num).toDouble();

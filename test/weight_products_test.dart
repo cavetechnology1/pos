@@ -36,6 +36,7 @@ void main() {
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await AppDatabase.instance.init();
     await PreferencesService().ensureTable();
+    await AppDatabase.instance.db.update('shop_profile', {'base_currency': 'LBP'}, where: 'id=1');
     // Shops using LBP must add it as a currency before pricing products in
     // it (products.currency_code is a real FK to currencies.code) - mirrors
     // what a real shop would do in Settings > Currencies first.

@@ -5,7 +5,7 @@
 ///   Manakish                      <- no price: a category heading
 ///   Zaatar manoushe - 1.5         <- name + price (shop currency)
 ///   منقوشة جبنة ٢٫٥$              <- Arabic digits, $ sign
-///   Nescafe 150,000 ل.ل            <- LBP (by the sign, or any price >= 1000)
+///   Nescafe 150,000 ل.ل            <- explicit foreign label: review required
 class QuickImportRow {
   QuickImportRow({
     required this.name,
@@ -13,10 +13,14 @@ class QuickImportRow {
     required this.currency,
     this.category = '',
     this.include = true,
+    this.sourceCurrency,
   });
   String name;
   double price;
   String currency;
+  final String? sourceCurrency;
+  bool get currencyConflict =>
+      sourceCurrency != null && sourceCurrency != currency;
   String category;
   bool include;
 
@@ -66,11 +70,12 @@ class QuickImport {
   static final _usd = RegExp(r'(\$|usd|دولار)', caseSensitive: false);
   static final _letter = RegExp(r'\p{L}', unicode: true);
 
-  static String _cleanName(String name) => name
-      .replaceFirst(RegExp(r'^\s*(?:[-–—•*·#]+|\d{1,2}[.)])\s*'), '')
-      .replaceFirst(RegExp(r'[\s\-–—:|.]+$'), '')
-      .replaceAll(RegExp(r'\s{2,}'), ' ')
-      .trim();
+  static String _cleanName(String name) =>
+      name
+          .replaceFirst(RegExp(r'^\s*(?:[-–—•*·#]+|\d{1,2}[.)])\s*'), '')
+          .replaceFirst(RegExp(r'[\s\-–—:|.]+$'), '')
+          .replaceAll(RegExp(r'\s{2,}'), ' ')
+          .trim();
 
   /// One line: a product, a category heading (`heading`), or null.
   static ({QuickImportRow? row, String? heading})? parseLine(
@@ -93,7 +98,9 @@ class QuickImport {
           ? (row: null, heading: heading)
           : null;
     }
-    final price = double.tryParse(match.group(1)!.replaceAll(RegExp(r'[,\s]'), ''));
+    final price = double.tryParse(
+      match.group(1)!.replaceAll(RegExp(r'[,\s]'), ''),
+    );
     if (price == null || price <= 0) return null;
     final matched = match.group(0)!;
     final tail = text.length > 12 ? text.substring(text.length - 12) : text;
@@ -102,13 +109,17 @@ class QuickImport {
       currency = 'LBP';
     } else if (_usd.hasMatch(matched)) {
       currency = 'USD';
-    } else if (price >= 1000) {
-      currency = 'LBP';
     }
     final cleaned = _cleanName(name);
     if (cleaned.isEmpty) return null;
     return (
-      row: QuickImportRow(name: cleaned, price: price, currency: currency),
+      row: QuickImportRow(
+        name: cleaned,
+        price: price,
+        currency: defaultCurrency,
+        sourceCurrency: currency == defaultCurrency ? null : currency,
+        include: currency == defaultCurrency,
+      ),
       heading: null,
     );
   }

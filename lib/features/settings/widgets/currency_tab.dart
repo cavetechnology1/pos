@@ -498,11 +498,13 @@ class _CurrencyTabState extends ConsumerState<CurrencyTab> {
                     if (confirmed != true) return;
                     final currentProfile =
                         await ref.read(shopServiceProvider).getProfile();
-                    await ref
-                        .read(shopServiceProvider)
-                        .updateProfile(
-                          currentProfile.copyWith(baseCurrency: v),
-                        );
+                    try {
+                      await ref.read(shopServiceProvider).updateProfile(currentProfile.copyWith(baseCurrency: v));
+                    } on StateError {
+                      if (!context.mounted) return;
+                      CaveToast.show(context, t.tr('catalogCurrencyReview'), success: false);
+                      return;
+                    }
                     ref.invalidate(shopProfileProvider);
                     ref.invalidate(whishSettingsProvider);
                     ref.invalidate(posDisplayCurrencyProvider);

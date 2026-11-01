@@ -45,7 +45,7 @@ void main() {
     },
   );
   test(
-    'catalogue price and cost are converted once into the cart base currency',
+    'foreign catalogue amounts require review even when exchange rates exist',
     () {
       const product = ProductEntity(
         id: 1,
@@ -73,23 +73,12 @@ void main() {
           rateToBase: 90000,
         ),
       ];
-      final converted = productForBaseCurrency(
-        product: product,
-        baseCurrency: 'USD',
-        currencies: currencies,
-      );
-      expect(converted.sellPrice, 1);
-      expect(converted.costPrice, 0.5);
-      expect(converted.discountPrice, 0.9);
-      expect(converted.currencyCode, 'USD');
-      expect(
-        productForBaseCurrency(
-          product: converted,
-          baseCurrency: 'USD',
-          currencies: currencies,
-        ).sellPrice,
-        1,
-      );
+      expect(() => productForBaseCurrency(product: product, baseCurrency: 'USD', currencies: currencies), throwsArgumentError);
+      final inherited = product.copyWith(currencyCode: 'USD', sellPrice: 1, costPrice: 0.5, discountPrice: 0.9);
+      expect(identical(productForBaseCurrency(product: inherited, baseCurrency: 'USD', currencies: currencies), inherited), true);
+      expect(product.sellPrice, 90000);
+      expect(product.costPrice, 45000);
+      expect(product.discountPrice, 81000);
       expect(
         () => productForBaseCurrency(
           product: product,

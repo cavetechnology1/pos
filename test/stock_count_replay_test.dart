@@ -90,6 +90,10 @@ void main() {
   }
 
   Future<http.Response> server(http.Request req) async {
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+
     if (req.url.path.endsWith(':runQuery')) {
       final query = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;
       final collection = (query['from'] as List).first['collectionId'];
@@ -118,6 +122,9 @@ void main() {
         ),
         200,
       );
+    }
+    if (req.method == 'GET' && req.url.path.contains('/products/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId': 'shop', 'price': 1.0})}), 200);
     }
     if (req.method == 'PATCH') {
       final fields = (jsonDecode(req.body) as Map)['fields'] as Map;
@@ -427,6 +434,10 @@ void main() {
       final pushed = await http.runWithClient(
         () => cloud.pushProductToCloud(result.id!),
         () => MockClient((req) async {
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+          if (req.url.path.endsWith('mutateCatalogRecord') && (jsonDecode(req.body) as Map)['data']['action'] == 'pricing-policy') return http.Response('{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',200);
           if (req.method == 'PATCH') return http.Response('{}', 200);
           request = (jsonDecode(req.body) as Map)['data'] as Map;
           return http.Response('{"result":{"created":true}}', 200);
@@ -442,6 +453,11 @@ void main() {
     () async {
       await mode(false);
       final observed = MockClient((req) async {
+        if (req.method == 'GET' && req.url.path.contains('/products/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId':'shop','price':1.0})}),200);
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+
         if (req.url.path.endsWith(':runQuery')) {
           final query = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;
           final collection = (query['from'] as List).first['collectionId'];

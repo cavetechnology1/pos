@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -218,7 +219,11 @@ void main() {
           expect((await cloud.pushProductToCloud(product)).success, false);
         },
         () => MockClient((req) async {
-          expect(req.url.queryParameters['currentDocument.exists'], 'true');
+    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+    }
+          expect(req.method, 'GET');
+          expect(req.url.path.endsWith('/products/flour'), true);
           return http.Response('{}', 404);
         }),
       );
@@ -229,7 +234,7 @@ void main() {
       );
       await http.runWithClient(() async {
         expect((await cloud.syncProductsFromCloud()).success, true);
-      }, () => MockClient((req) async => http.Response('[]', 200)));
+      }, () => MockClient((req) async => req.method == 'GET' && req.url.path.contains('/shops/') ? http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency':'USD'}})}),200) : http.Response('[]', 200)));
       expect(
         (await AppDatabase.instance.db.query('products')).single['sync_status'],
         'pending',

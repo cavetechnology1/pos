@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 
 import 'dart:async';
@@ -3560,6 +3561,7 @@ class CloudSyncService {
 
       // Costs are private (productCosts), not on the public product.
       final costs = await _productCosts(shopId, token);
+      final catalogBase = await _catalogBase(shopId, token);
 
       final pendingStock = await pendingStockQuantities();
       var currencyCodes =
@@ -3571,10 +3573,7 @@ class CloudSyncService {
           docs
               .map(
                 (item) =>
-                    (_getString(item['document']['fields']?['currency']) ??
-                            'USD')
-                        .trim()
-                        .toUpperCase(),
+                    inheritedCatalogCurrency(_getString(item['document']['fields']?['currency']), catalogBase),
               )
               .toSet();
       if (!currencyCodes.containsAll(requiredCurrencies)) {
@@ -3615,7 +3614,23 @@ class CloudSyncService {
         final isActive = _getBool(fields['isAvailable']) ?? true;
         final lowStock = _getDouble(fields['lowStockThreshold']) ?? 5;
         final currency =
-            (_getString(fields['currency']) ?? 'USD').trim().toUpperCase();
+            inheritedCatalogCurrency(_getString(fields['currency']), catalogBase);
+        final reviewKey = 'catalog_currency_review_$docId';
+        if (!catalogCurrencyCompatible(
+          decodeFirestoreFields(fields),
+          catalogBase,
+        )) {
+          await _db.db.insert('app_settings', {
+            'key': reviewKey,
+            'value': 'CATALOG_CURRENCY_RECONCILIATION_REQUIRED',
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        } else {
+          await _db.db.delete(
+            'app_settings',
+            where: 'key = ?',
+            whereArgs: [reviewKey],
+          );
+        }
         if (!currencyCodes.contains(currency)) {
           missingCurrencies.add(currency);
           debugPrint(
@@ -6064,6 +6079,15 @@ class CloudSyncService {
     return data['fields'] as Map<String, dynamic>?;
   }
 
+  Future<String> _catalogBase(String shopId, String token) async {
+    final fields = await _getDoc('shops/$shopId', token);
+    if (fields == null) throw StateError('CATALOG_CURRENCY_UNAVAILABLE');
+    return _getString(
+          _getMapFields(fields['currencyConfig'])?['baseCurrency'],
+        ) ??
+        'USD';
+  }
+
   Future<Map<int, double>> pendingStockQuantities() async {
     final rows = await _db.db.rawQuery(
       "SELECT i.product_id, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.sync_status = 'pending' AND o.is_archived = 0 AND o.source = 'pos' AND o.stock_applied = 1 AND o.status NOT IN ('refunded', 'cancelled') GROUP BY i.product_id",
@@ -6078,8 +6102,9 @@ class CloudSyncService {
     String collection,
     String shopId,
     int localId,
-    Map<String, dynamic> fields,
-  ) async {
+    Map<String, dynamic> fields, {
+    String? expectedBaseCurrency,
+  }) async {
     final installation = await LicenseService().installationId();
     final id = const Uuid().v5(
       '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
@@ -6096,12 +6121,33 @@ class CloudSyncService {
       return value;
     }
 
+    final actor =
+        collection == 'products' ? await cachedCloudActorForIntent() : null;
+    if (collection == 'products') {
+      final policy = await _callFunction('mutateCatalogRecord', {
+        'collection': collection,
+        'action': 'pricing-policy',
+        'shopId': shopId,
+        'id': id,
+        'expectedActorUid': actor,
+      });
+      if (actor == null ||
+          policy['pricingProtocol'] != catalogPricingProtocol ||
+          policy['baseCurrency'] != expectedBaseCurrency) {
+        throw StateError('CATALOG_CURRENCY_CHANGED');
+      }
+    }
     final result = await _callFunction('mutateCatalogRecord', {
       'collection': collection,
       'action': 'create',
       'shopId': shopId,
       'id': id,
       'record': encode(decodeFirestoreFields(fields)),
+      if (collection == 'products') ...{
+        'pricingProtocol': catalogPricingProtocol,
+        'expectedBaseCurrency': expectedBaseCurrency,
+        'expectedActorUid': actor,
+      },
     });
     if (result['created'] == false) {
       // Recover the stable mapping after a lost create response, but do not
@@ -6158,6 +6204,28 @@ class CloudSyncService {
       final rows = snapshot.rows;
       if (rows.isEmpty) return const CloudPushResult.failed();
       final p = rows.first;
+      final catalogBase = await _catalogBase(shopId, token);
+      if (p['currency_code'] != catalogBase) {
+        throw StateError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
+      }
+      final existingId = p['cloud_id'] as String?;
+      if (existingId != null && existingId.isNotEmpty) {
+        final response = await _get(
+          Uri.parse('$_firestoreBase/products/$existingId'),
+          headers: {'Authorization': 'Bearer $token'},
+        );
+        if (response.statusCode == 404 || response.statusCode == 412) {
+          await _prefs.setString('cloud_product_missing_$localProductId', existingId);
+          ProductService.invalidateGlobalCache();
+          return const CloudPushResult.failed();
+        }
+        if (response.statusCode != 200) return const CloudPushResult.failed();
+        final current = (jsonDecode(response.body) as Map<String, dynamic>)['fields'];
+        if (current is! Map<String, dynamic> ||
+            !catalogCurrencyCompatible(decodeFirestoreFields(current), catalogBase)) {
+          throw StateError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
+        }
+      }
 
       if (await _prefs.getString(
             'cloud_initial_stock_review_$localProductId',
@@ -6289,7 +6357,6 @@ class CloudSyncService {
         'lowStockThreshold': {
           'doubleValue': (p['low_stock_threshold'] as num?)?.toDouble() ?? 5,
         },
-        'currency': {'stringValue': p['currency_code'] as String? ?? 'USD'},
         'pricingMethod': {
           'stringValue': p['pricing_method'] as String? ?? 'fixed',
         },
@@ -6365,6 +6432,7 @@ class CloudSyncService {
           shopId,
           localProductId,
           fields,
+          expectedBaseCurrency: catalogBase,
         );
         await _db.db.update(
           'products',
@@ -6854,6 +6922,27 @@ class CloudSyncService {
       final taxId = shop['tax_id'] as String?;
       final baseCurrency = shop['base_currency'] as String? ?? 'USD';
       final logoPath = shop['logo_path'] as String?;
+      final remoteFields = await _getDoc('shops/$shopId', token);
+      if (remoteFields == null) return false;
+      final remoteShop = decodeFirestoreFields(remoteFields);
+      final remoteConfig = Map<String, dynamic>.from(remoteShop['currencyConfig'] as Map? ?? {});
+      final remoteBase = remoteConfig['baseCurrency'] as String? ?? 'USD';
+      if (remoteBase != baseCurrency) {
+        final actor = await cachedCloudActorForIntent();
+        if (actor == null) return false;
+        await _callFunction('updateShopCurrencyConfig', {
+          'protocol': 'shop-currency-v1',
+          'expectedActorUid': actor,
+          'shopId': shopId,
+          'expectedBaseCurrency': remoteBase,
+          'currencyConfig': {
+            ...remoteConfig,
+            'baseCurrency': baseCurrency,
+            'activeCurrencies': {...?(remoteConfig['activeCurrencies'] as List?), baseCurrency}.toList(),
+            'customRates': remoteConfig['customRates'] ?? {},
+          },
+        });
+      }
 
       // Only a freshly user-picked logo gets uploaded - see
       // _isUserPickedLogo's doc comment for why a cached cloud-download
@@ -6881,7 +6970,6 @@ class CloudSyncService {
       final updateMask =
           'updateMask.fieldPaths=phoneNumber'
           '&updateMask.fieldPaths=taxId'
-          '&updateMask.fieldPaths=currencyConfig.baseCurrency'
           '&updateMask.fieldPaths=translations.$lang.name'
           '&updateMask.fieldPaths=translations.$lang.address'
           '${nameAr.isNotEmpty ? '&updateMask.fieldPaths=translations.ar.name' : ''}'
@@ -6915,13 +7003,6 @@ class CloudSyncService {
                     },
                   },
                 },
-            },
-          },
-        },
-        'currencyConfig': {
-          'mapValue': {
-            'fields': {
-              'baseCurrency': {'stringValue': baseCurrency},
             },
           },
         },

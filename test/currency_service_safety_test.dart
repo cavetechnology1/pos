@@ -33,6 +33,7 @@ void main() {
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await AppDatabase.instance.init();
     await PreferencesService().ensureTable();
+    await AppDatabase.instance.db.update('shop_profile', {'base_currency': 'LBP'}, where: 'id=1');
     await AppDatabase.instance.db.insert('currencies', {
       'code': 'LBP',
       'name': 'Lebanese Pound',

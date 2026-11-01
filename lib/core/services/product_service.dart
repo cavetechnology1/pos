@@ -352,7 +352,28 @@ class ProductService {
 
   /// Local allowances and cloud allowances are independent. Remote quota or
   /// network failures leave the local product pending without deleting it.
+  Future<void> assertCatalogPricing(ProductEntity product) async {
+    final rows = await _db.db.query(
+      'shop_profile',
+      columns: ['base_currency'],
+      limit: 1,
+    );
+    final base = rows.firstOrNull?['base_currency'] as String? ?? 'USD';
+    final pending =
+        product.cloudId == null
+            ? <Map<String, Object?>>[]
+            : await _db.db.query(
+              'app_settings',
+              where: 'key = ?',
+              whereArgs: ['catalog_currency_review_${product.cloudId}'],
+            );
+    if (product.currencyCode != base || pending.isNotEmpty) {
+      throw StateError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
+    }
+  }
+
   Future<ProductCreateResult> create(ProductEntity p, {int? actorId}) async {
+    await assertCatalogPricing(p);
     final online = await _cloudSync.isSyncEnabled();
 
     final limit = (await _licenseService.localLimits())['products'];
@@ -369,6 +390,8 @@ class ProductService {
     map['initial_stock_shop_id'] = await _cloudSync.getLinkedShopId();
     map['initial_stock_quantity'] = p.stockQty;
     final id = await _db.db.transaction<int?>((txn) async {
+      final base = (await txn.query('shop_profile', columns: ['base_currency'], limit: 1)).single['base_currency'];
+      if (p.currencyCode != base) throw StateError('CATALOG_CURRENCY_CHANGED');
       final rows = await txn.rawQuery(
         'SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1',
       );
@@ -402,6 +425,16 @@ class ProductService {
     int? actorId,
     String reason = 'product_edit',
   }) async {
+    await assertCatalogPricing(p);
+    final stored = await _db.db.query(
+      'products',
+      where: 'id = ?',
+      whereArgs: [p.id],
+      limit: 1,
+    );
+    if (stored.isNotEmpty) {
+      await assertCatalogPricing(ProductEntity.fromMap(stored.first));
+    }
     final map = p.toMap()..remove('id');
     map['sync_status'] = 'pending';
     map['updated_at'] = DateTime.now().toUtc().toIso8601String();
@@ -509,6 +542,7 @@ class ProductService {
             ? 'USD'
             : (profile.first['base_currency'] as String? ?? 'USD');
 
+    if (rows.any((row) => row.sourceCurrency != null && row.sourceCurrency != baseCurrency)) { throw StateError('CATALOG_CURRENCY_CHANGED'); }
     final categoryIds = {
       for (final c in await listCategories()) c.name.toLowerCase(): c.id,
     };
@@ -583,7 +617,8 @@ class ProductService {
               unit: row.unit,
               isActive: row.isActive,
             ),
-            actorId: actorId, reason: 'csv_import',
+            actorId: actorId,
+            reason: 'csv_import',
           );
           updated++;
         } else {
