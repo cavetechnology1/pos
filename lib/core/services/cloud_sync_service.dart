@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/legal/shop_creation.dart';
 import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 
@@ -384,7 +385,9 @@ class CloudSyncService {
     CaveAccountsClient? accountsClient,
     bool? centralAccounts,
     SecretStore? secretStore,
-  }) : _accountsOverride = accountsClient,
+    ShopCreationClient? shopCreationClient,
+  }) : _shopCreationOverride = shopCreationClient,
+       _accountsOverride = accountsClient,
        _secretsOverride = secretStore,
        _centralAccountsEnabled = centralAccounts ?? useCentralAccounts;
   final CaveAccountsClient? _accountsOverride;
@@ -2426,104 +2429,142 @@ class CloudSyncService {
     }
   }
 
-  /// Creates a new shop owned by the signed-in account, from this
-  /// computer's shop details, and links it. The shop gets no public page
-  /// unless its plan includes the online store.
+  final ShopCreationClient? _shopCreationOverride;
+  ShopCreationClient? _nativeShopCreation;
+  ShopCreationClient get shopCreationClient =>
+      _shopCreationOverride ??
+      (_nativeShopCreation ??= ShopCreationClient(
+        actor: () async {
+          final token = await _getValidToken();
+          return token == null ? null : uidFromIdToken(token);
+        },
+        call: (data) => _callFunction('shopLifecycle', data),
+        read: _prefs.getString,
+        write: _prefs.setString,
+        remove: (key) async {
+          await _db.db.delete(
+            'app_settings',
+            where: 'key = ?',
+            whereArgs: [key],
+          );
+        },
+      ));
+
+  /// Creation uses the authenticated lifecycle; no direct Firestore fallback.
+  /// Legal metadata stays in the envelope, never the public shop profile.
   Future<CloudSyncLinkResult> createShop({
     required String name,
     String? nameAr,
     String? phone,
     required String baseCurrency,
     String? inviteCode,
+    ShopCreationConsent? consent,
   }) async {
     try {
-      final token = await _getValidToken();
-      final uid = token == null ? null : uidFromIdToken(token);
-      if (token == null || uid == null) {
+      if (await getLinkedShopId() != null) {
         return const CloudSyncLinkResult(
           success: false,
-          error: 'Session expired. Please sign in again.',
+          error: 'shop_switch_requires_review',
         );
       }
-      final now = DateTime.now().toUtc().toIso8601String();
-      Map<String, dynamic> langName(String value) => {
-        'mapValue': {
-          'fields': {
-            'name': {'stringValue': value},
-            'description': {'stringValue': ''},
-          },
-        },
-      };
+      if (_centralAccountsEnabled &&
+          (await _prefs.getString('cloud_central_shop_id'))?.isNotEmpty ==
+              true) {
+        return const CloudSyncLinkResult(
+          success: false,
+          error: 'shop_switch_requires_review',
+        );
+      }
       final arName = (nameAr == null || nameAr.trim().isEmpty) ? name : nameAr;
-      final res = await _post(
-        Uri.parse('$_firestoreBase/shops'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'fields': {
-            'ownerId': {'stringValue': uid},
-            'adminIds': {
-              'arrayValue': {
-                'values': [
-                  {'stringValue': uid},
-                ],
-              },
-            },
-            'translations': {
-              'mapValue': {
-                'fields': {'en': langName(name), 'ar': langName(arName)},
-              },
-            },
-            if (phone != null && phone.trim().isNotEmpty)
-              'phoneNumber': {'stringValue': phone.trim()},
-            // Joined through another shop's invite: the linkReferredShop
-            // function links them, and they earn a free month.
-            if (inviteCode != null && inviteCode.isNotEmpty)
-              'referredByCode': {'stringValue': inviteCode},
-            'currencyConfig': {
-              'mapValue': {
-                'fields': {
-                  'baseCurrency': {'stringValue': baseCurrency},
-                  'activeCurrencies': {
-                    'arrayValue': {
-                      'values': [
-                        {'stringValue': baseCurrency},
-                      ],
-                    },
-                  },
-                },
-              },
-            },
-            'isActive': {'booleanValue': true},
-            'createdAt': {'timestampValue': now},
-            'updatedAt': {'timestampValue': now},
+      final result = await shopCreationClient.create(
+        consent: consent,
+        shopData: {
+          'translations': {
+            'en': {'name': name.trim(), 'description': ''},
+            'ar': {'name': arName.trim(), 'description': ''},
           },
-        }),
+          if (phone?.trim().isNotEmpty == true) 'phoneNumber': phone!.trim(),
+          if (inviteCode?.isNotEmpty == true) 'referredByCode': inviteCode,
+          'currencyConfig': {
+            'baseCurrency': baseCurrency,
+            'activeCurrencies': [baseCurrency],
+          },
+          'isActive': true,
+        },
       );
-      if (res.statusCode != 200) {
-        debugPrint('[CloudSync] createShop: ${res.statusCode} ${res.body}');
-        return const CloudSyncLinkResult(
-          success: false,
-          error: 'The shop could not be created.',
-        );
-      }
-      final shopId =
-          ((jsonDecode(res.body) as Map<String, dynamic>)['name'] as String)
-              .split('/')
-              .last;
-      // The new shop starts from this computer's shop: its address, tax ID
-      // and logo go up before linking pulls the shop back down.
-      // A brand-new shop never inherits another shop's sync switch.
-      await _prefs.setBool(_kEnabled, false);
-      await _prefs.setString(_kShopId, shopId);
-      await pushShopProfileToCloud();
-      return await linkShop(shopId, name);
+      return await _finishShopCreation(result);
     } catch (e) {
-      debugPrint('[CloudSync] createShop: error $e');
-      return CloudSyncLinkResult(success: false, error: e.toString());
+      return CloudSyncLinkResult(
+        success: false,
+        error: shopCreationErrorCode(e),
+      );
     }
+  }
+
+  Future<CloudSyncLinkResult> retryPendingShopCreation() async {
+    try {
+      // A partially linked device may recover its committed shop, never submit
+      // another create under an already-linked tenant.
+      final result =
+          await getLinkedShopId() == null
+              ? await shopCreationClient.retryPending()
+              : await shopCreationClient.checkPending();
+      return await _finishShopCreation(result);
+    } catch (e) {
+      return CloudSyncLinkResult(
+        success: false,
+        error: shopCreationErrorCode(e),
+      );
+    }
+  }
+
+  Future<CloudSyncLinkResult> cancelPendingShopCreation() async {
+    try {
+      final result = await shopCreationClient.cancelPending();
+      if (result != null) return await _finishShopCreation(result);
+      return const CloudSyncLinkResult(
+        success: false,
+        error: 'SHOP_REQUEST_CANCELLED',
+      );
+    } catch (e) {
+      return CloudSyncLinkResult(
+        success: false,
+        error: shopCreationErrorCode(e),
+      );
+    }
+  }
+
+  Future<CloudSyncLinkResult> _finishShopCreation(
+    ShopCreationResult result,
+  ) async {
+    await shopCreationClient.assertActor(result.actorUid);
+    final linked = await getLinkedShopId(),
+        binding =
+            _centralAccountsEnabled
+                ? await _prefs.getString('cloud_central_shop_id')
+                : null;
+    if ((linked != null && linked != result.shopId) ||
+        (binding?.isNotEmpty == true && binding != result.shopId)) {
+      return const CloudSyncLinkResult(
+        success: false,
+        error: 'shop_switch_requires_review',
+      );
+    }
+    await shopCreationClient.assertActor(result.actorUid);
+    await _prefs.setBool(_kEnabled, false);
+    await _prefs.setString(_kShopId, result.shopId);
+    await shopCreationClient.assertActor(result.actorUid);
+    if (!await pushShopProfileToCloud()) {
+      return const CloudSyncLinkResult(
+        success: false,
+        error: 'SHOP_REPLY_UNCERTAIN',
+      );
+    }
+    await shopCreationClient.assertActor(result.actorUid);
+    final answer = await linkShop(result.shopId, result.name);
+    await shopCreationClient.assertActor(result.actorUid);
+    if (answer.success) await shopCreationClient.acknowledge(result);
+    return answer;
   }
 
   /// Top-level shop fields the desktop Shop page edits - the same ones the
@@ -3572,8 +3613,10 @@ class CloudSyncService {
       final requiredCurrencies =
           docs
               .map(
-                (item) =>
-                    inheritedCatalogCurrency(_getString(item['document']['fields']?['currency']), catalogBase),
+                (item) => inheritedCatalogCurrency(
+                  _getString(item['document']['fields']?['currency']),
+                  catalogBase,
+                ),
               )
               .toSet();
       if (!currencyCodes.containsAll(requiredCurrencies)) {
@@ -3613,8 +3656,10 @@ class CloudSyncService {
         final barcode = _getString(fields['barcode']) ?? '';
         final isActive = _getBool(fields['isAvailable']) ?? true;
         final lowStock = _getDouble(fields['lowStockThreshold']) ?? 5;
-        final currency =
-            inheritedCatalogCurrency(_getString(fields['currency']), catalogBase);
+        final currency = inheritedCatalogCurrency(
+          _getString(fields['currency']),
+          catalogBase,
+        );
         final reviewKey = 'catalog_currency_review_$docId';
         if (!catalogCurrencyCompatible(
           decodeFirestoreFields(fields),
@@ -6215,14 +6260,21 @@ class CloudSyncService {
           headers: {'Authorization': 'Bearer $token'},
         );
         if (response.statusCode == 404 || response.statusCode == 412) {
-          await _prefs.setString('cloud_product_missing_$localProductId', existingId);
+          await _prefs.setString(
+            'cloud_product_missing_$localProductId',
+            existingId,
+          );
           ProductService.invalidateGlobalCache();
           return const CloudPushResult.failed();
         }
         if (response.statusCode != 200) return const CloudPushResult.failed();
-        final current = (jsonDecode(response.body) as Map<String, dynamic>)['fields'];
+        final current =
+            (jsonDecode(response.body) as Map<String, dynamic>)['fields'];
         if (current is! Map<String, dynamic> ||
-            !catalogCurrencyCompatible(decodeFirestoreFields(current), catalogBase)) {
+            !catalogCurrencyCompatible(
+              decodeFirestoreFields(current),
+              catalogBase,
+            )) {
           throw StateError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
         }
       }
@@ -6925,7 +6977,9 @@ class CloudSyncService {
       final remoteFields = await _getDoc('shops/$shopId', token);
       if (remoteFields == null) return false;
       final remoteShop = decodeFirestoreFields(remoteFields);
-      final remoteConfig = Map<String, dynamic>.from(remoteShop['currencyConfig'] as Map? ?? {});
+      final remoteConfig = Map<String, dynamic>.from(
+        remoteShop['currencyConfig'] as Map? ?? {},
+      );
       final remoteBase = remoteConfig['baseCurrency'] as String? ?? 'USD';
       if (remoteBase != baseCurrency) {
         final actor = await cachedCloudActorForIntent();
@@ -6938,7 +6992,11 @@ class CloudSyncService {
           'currencyConfig': {
             ...remoteConfig,
             'baseCurrency': baseCurrency,
-            'activeCurrencies': {...?(remoteConfig['activeCurrencies'] as List?), baseCurrency}.toList(),
+            'activeCurrencies':
+                {
+                  ...?(remoteConfig['activeCurrencies'] as List?),
+                  baseCurrency,
+                }.toList(),
             'customRates': remoteConfig['customRates'] ?? {},
           },
         });

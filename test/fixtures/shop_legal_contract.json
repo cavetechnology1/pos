@@ -1,0 +1,71 @@
+{
+  "notice": {
+    "protocol": "shop-lifecycle-v1",
+    "legalProtocol": "shops-merchant-legal-v1",
+    "publicationStatus": "published",
+    "canonicalPublicationStatus": "published",
+    "documentUrls": {
+      "terms": "https://cave.technology/terms#shops",
+      "privacy": "https://cave.technology/privacy-policy#shops",
+      "license": "https://cave.technology/license#shops"
+    },
+    "versions": {
+      "terms": "test-terms-v1",
+      "privacy": "test-privacy-v1",
+      "license": "test-license-v1"
+    },
+    "sharedPolicy": {
+      "protocol": "cave-shared-legal-v1",
+      "application": "shops",
+      "acceptanceEnabled": true,
+      "activeRelease": {
+        "bundleId": "test-bundle-v1",
+        "versions": {
+          "terms": "test-terms-v1",
+          "privacy": "test-privacy-v1",
+          "license": "test-license-v1"
+        },
+        "documentHashes": {
+          "terms": "1111111111111111111111111111111111111111111111111111111111111111",
+          "privacy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "license": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "archiveUrls": {
+          "terms": "https://cave.technology/legal/releases/test-bundle-v1/terms",
+          "privacy": "https://cave.technology/legal/releases/test-bundle-v1/privacy",
+          "license": "https://cave.technology/legal/releases/test-bundle-v1/license"
+        }
+      }
+    }
+  },
+  "receipt": {
+    "protocol": "shops-merchant-legal-v1",
+    "sharedProtocol": "cave-shared-legal-v1",
+    "application": "shops",
+    "bundleId": "test-bundle-v1",
+    "archiveUrls": {
+      "terms": "https://cave.technology/legal/releases/test-bundle-v1/terms",
+      "privacy": "https://cave.technology/legal/releases/test-bundle-v1/privacy",
+      "license": "https://cave.technology/legal/releases/test-bundle-v1/license"
+    },
+    "documentUrls": {
+      "terms": "https://cave.technology/terms#shops",
+      "privacy": "https://cave.technology/privacy-policy#shops",
+      "license": "https://cave.technology/license#shops"
+    },
+    "versions": {
+      "terms": "test-terms-v1",
+      "privacy": "test-privacy-v1",
+      "license": "test-license-v1"
+    },
+    "documentHashes": {
+      "terms": "1111111111111111111111111111111111111111111111111111111111111111",
+      "privacy": "2222222222222222222222222222222222222222222222222222222222222222",
+      "license": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "locale": "en",
+    "termsAgreed": true,
+    "licenseAgreed": true,
+    "privacyAcknowledged": true
+  }
+}

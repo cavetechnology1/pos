@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/legal/shop_creation.dart';
+import 'package:cave_pos/core/legal/shop_legal_agreement.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +32,7 @@ class ShopConnectionCard extends ConsumerStatefulWidget {
 class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
   bool _choosing = false;
   bool _busy = false;
+  bool _showingCreateDialog = false;
   Future<List<CloudSyncShop>>? _shops;
 
   void _invalidate() {
@@ -111,31 +114,61 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
   }
 
   Future<void> _create() async {
-    final profile = await ref.read(shopServiceProvider).getProfile();
-    if (!mounted) return;
-    final details = await showDialog<_NewShopDetails>(
-      context: context,
-      builder:
-          (_) => _NewShopDialog(
-            initial: _NewShopDetails(
-              name: profile.name,
-              nameAr: profile.nameAr,
-              phone: profile.phone ?? '',
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final profile = await ref.read(shopServiceProvider).getProfile();
+      if (!mounted) return;
+      setState(() => _showingCreateDialog = true);
+      final details = await showDialog<_NewShopDetails>(
+        context: context,
+        builder:
+            (_) => _NewShopDialog(
+              creation: ref.read(cloudSyncServiceProvider).shopCreationClient,
+              initial: _NewShopDetails(
+                name: profile.name,
+                nameAr: profile.nameAr,
+                phone: profile.phone ?? '',
+              ),
             ),
-          ),
-    );
-    if (details == null) return;
-    await _run(
-      () => ref
-          .read(cloudSyncServiceProvider)
-          .createShop(
-            name: details.name,
-            nameAr: details.nameAr,
-            phone: details.phone,
-            baseCurrency: profile.baseCurrency,
-            inviteCode: details.inviteCode,
-          ),
-    );
+      );
+      if (mounted) setState(() => _showingCreateDialog = false);
+      if (details == null) return;
+      if (details.pendingAction != null) {
+        await _run(
+          details.pendingAction == 'retry'
+              ? ref.read(cloudSyncServiceProvider).retryPendingShopCreation
+              : ref.read(cloudSyncServiceProvider).cancelPendingShopCreation,
+        );
+        return;
+      }
+      await _run(
+        () => ref
+            .read(cloudSyncServiceProvider)
+            .createShop(
+              name: details.name,
+              nameAr: details.nameAr,
+              phone: details.phone,
+              baseCurrency: profile.baseCurrency,
+              inviteCode: details.inviteCode,
+              consent: details.consent,
+            ),
+      );
+    } catch (e) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr(shopLegalMessageKey(e)),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _showingCreateDialog = false;
+        });
+      }
+    }
   }
 
   @override
@@ -166,7 +199,7 @@ class _ShopConnectionCardState extends ConsumerState<ShopConnectionCard> {
             );
 
     Widget body;
-    if (_busy) {
+    if (_busy && !_showingCreateDialog) {
       body = const LinearProgressIndicator();
     } else if (!canConnect) {
       body = Text(t.tr(linked ? 'shopConnectedBody' : 'shopLocalOnlyOwner'));
@@ -322,6 +355,8 @@ class _NewShopDetails {
     this.nameAr,
     this.phone = '',
     this.inviteCode,
+    this.consent,
+    this.pendingAction,
   });
   final String name;
   final String? nameAr;
@@ -329,10 +364,13 @@ class _NewShopDetails {
 
   /// Another shop's invite code (they earn a free month).
   final String? inviteCode;
+  final ShopCreationConsent? consent;
+  final String? pendingAction;
 }
 
 class _NewShopDialog extends StatefulWidget {
-  const _NewShopDialog({required this.initial});
+  const _NewShopDialog({required this.initial, required this.creation});
+  final ShopCreationClient creation;
   final _NewShopDetails initial;
 
   @override
@@ -344,9 +382,56 @@ class _NewShopDialogState extends State<_NewShopDialog> {
   late final _nameAr = TextEditingController(text: widget.initial.nameAr ?? '');
   late final _phone = TextEditingController(text: widget.initial.phone);
   final _invite = TextEditingController();
+  ShopLegalNotice? _notice;
+  ShopCreationConsent? _consent;
+  Object? _legalError;
+  bool _pending = false, _closing = false;
+  int _generation = 0;
+  @override
+  void initState() {
+    super.initState();
+    _reloadLegal();
+  }
+
+  Future<void> _reloadLegal() async {
+    final generation = ++_generation;
+    setState(() {
+      _consent = null;
+      _notice = null;
+      _legalError = null;
+    });
+    var pending = false;
+    try {
+      pending = await widget.creation.hasPending();
+      final notice = await widget.creation.loadNotice();
+      if (mounted && generation == _generation) {
+        setState(() {
+          _notice = notice;
+          _pending = pending;
+        });
+      }
+    } catch (e) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _legalError = e;
+          _pending = pending;
+        });
+      }
+    }
+  }
+
+  void _resolve(String action) {
+    if (_closing) return;
+    _closing = true;
+    Navigator.pop(
+      context,
+      _NewShopDetails(name: widget.initial.name, pendingAction: action),
+    );
+  }
 
   @override
   void dispose() {
+    _generation++;
     _name.dispose();
     _nameAr.dispose();
     _phone.dispose();
@@ -358,6 +443,7 @@ class _NewShopDialogState extends State<_NewShopDialog> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     return AlertDialog(
+      scrollable: true,
       title: Text(t.tr('shopCreateTitle')),
       content: SizedBox(
         width: 420,
@@ -401,6 +487,32 @@ class _NewShopDialogState extends State<_NewShopDialog> {
                 prefixIcon: const Icon(Icons.card_giftcard, size: 18),
               ),
             ),
+            const SizedBox(height: 16),
+            ShopLegalAgreement(
+              notice: _notice,
+              locale:
+                  Localizations.localeOf(context).languageCode == 'ar'
+                      ? 'ar'
+                      : 'en',
+              text: t.tr,
+              error: _legalError,
+              onChanged: (value) => setState(() => _consent = value),
+            ),
+            TextButton(
+              onPressed: _closing ? null : _reloadLegal,
+              child: Text(t.tr('shop_legal_refresh')),
+            ),
+            if (_pending) ...[
+              Text(t.tr('shop_legal_pending_hint')),
+              TextButton(
+                onPressed: () => _resolve('retry'),
+                child: Text(t.tr('shop_legal_retry')),
+              ),
+              TextButton(
+                onPressed: () => _resolve('cancel'),
+                child: Text(t.tr('shop_legal_cancel_request')),
+              ),
+            ],
           ],
         ),
       ),
@@ -410,22 +522,35 @@ class _NewShopDialogState extends State<_NewShopDialog> {
           child: Text(t.tr('cancel')),
         ),
         FilledButton(
-          onPressed: () {
-            if (_name.text.trim().isEmpty) return;
-            Navigator.pop(
-              context,
-              _NewShopDetails(
-                name: _name.text.trim(),
-                nameAr:
-                    _nameAr.text.trim().isEmpty ? null : _nameAr.text.trim(),
-                phone: _phone.text.trim(),
-                inviteCode:
-                    RegExp(r'^[A-Za-z0-9]{4,12}$').hasMatch(_invite.text.trim())
-                        ? _invite.text.trim().toUpperCase()
-                        : null,
-              ),
-            );
-          },
+          onPressed:
+              _pending || _consent == null || _closing
+                  ? null
+                  : () {
+                    if (_name.text.trim().isEmpty ||
+                        _consent == null ||
+                        _closing) {
+                      return;
+                    }
+                    _closing = true;
+                    Navigator.pop(
+                      context,
+                      _NewShopDetails(
+                        consent: _consent,
+                        name: _name.text.trim(),
+                        nameAr:
+                            _nameAr.text.trim().isEmpty
+                                ? null
+                                : _nameAr.text.trim(),
+                        phone: _phone.text.trim(),
+                        inviteCode:
+                            RegExp(
+                                  r'^[A-Za-z0-9]{4,12}$',
+                                ).hasMatch(_invite.text.trim())
+                                ? _invite.text.trim().toUpperCase()
+                                : null,
+                      ),
+                    );
+                  },
           child: Text(t.tr('shopCreateNew')),
         ),
       ],
