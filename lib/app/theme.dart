@@ -262,11 +262,10 @@ class PosTheme {
       useMaterial3: true,
       brightness: b,
       colorScheme: colorScheme,
-      // Poppins (English) and Almarai (Arabic), as in the design system,
-      // unless the owner picks another font in Settings.
-      fontFamily: fontFamily ?? 'Poppins',
+      // Respect the owner's explicit font choice; use Cave's R3 fonts by default.
+      fontFamily: fontFamily ?? 'IBMPlexSans',
       // Arabic letters always have a font, whatever the owner picks.
-      fontFamilyFallback: const ['Almarai', 'NotoNaskhArabic'],
+      fontFamilyFallback: const ['IBMPlexSansArabic', 'Almarai', 'NotoNaskhArabic'],
       scaffoldBackgroundColor: background,
       canvasColor: background,
       dividerColor: border,

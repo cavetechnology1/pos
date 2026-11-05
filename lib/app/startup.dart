@@ -89,8 +89,8 @@ class _PosStartupState extends State<PosStartup> {
       theme: ThemeData(
         brightness: Brightness.dark,
         useMaterial3: true,
-        fontFamily: arabic ? 'Almarai' : 'Poppins',
-        fontFamilyFallback: const ['Almarai', 'Poppins'],
+        fontFamily: arabic ? 'IBMPlexSansArabic' : 'IBMPlexSans',
+        fontFamilyFallback: const ['IBMPlexSansArabic', 'IBMPlexSans'],
         colorScheme: const ColorScheme.dark(
           onSurfaceVariant: Color(0xBDFFFFFF),
         ),

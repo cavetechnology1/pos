@@ -273,3 +273,21 @@ main { flex: 1 0 auto; }
 .checks li { position: relative; margin-block: .6rem; padding-inline-start: 1.6rem; color: var(--muted); }
 .checks li::before { content: '\2713'; position: absolute; inset-inline-start: 0; color: var(--brand); font-weight: 700; }
 @media(max-width:900px) { .display-split { grid-template-columns: 1fr; } }
+
+/* Cave R3: local Plex faces keep both language versions available offline. */
+@font-face { font-family: 'IBM Plex Sans'; src: url('fonts/IBMPlexSans-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('fonts/IBMPlexSans-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('fonts/IBMPlexSans-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('fonts/IBMPlexSans-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; src: url('fonts/IBMPlexSansArabic-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; src: url('fonts/IBMPlexSansArabic-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; src: url('fonts/IBMPlexSansArabic-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans Arabic'; src: url('fonts/IBMPlexSansArabic-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+body { font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif; }
+[dir='rtl'] body { font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', sans-serif; }
+[dir='rtl'] .lang-toggle { font-family: 'IBM Plex Sans', sans-serif; }
+.hero h1 { font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif; font-weight: 600; }
+h1 { font-weight: 600; }
+[dir='rtl'] h1, [dir='rtl'] h2, [dir='rtl'] h3, [dir='rtl'] h4 { font-weight: 700; }
+[dir='rtl'] .hero h1 { font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', sans-serif; font-size: clamp(42px, 4.2vw, 60px); font-weight: 700; }
+@media(max-width:899.95px) { [dir='rtl'] .hero h1 { font-size: 36px; } }

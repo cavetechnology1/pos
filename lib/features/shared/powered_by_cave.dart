@@ -21,7 +21,8 @@ class PoweredByCave extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final style = (Theme.of(context).textTheme.bodySmall ?? const TextStyle())
         .copyWith(
-          fontFamily: t.isRtl ? 'Almarai' : 'Poppins',
+          fontFamily: t.isRtl ? 'IBMPlexSansArabic' : 'IBMPlexSans',
+          fontFamilyFallback: const ['IBMPlexSansArabic', 'IBMPlexSans'],
           fontSize: 12,
           fontWeight: FontWeight.w400,
           height: 1.6,
