@@ -118,6 +118,49 @@ void main() {
     expect(row['due_amount'], 0);
     expect(row['paid_amount'], 10);
   });
+  test('product updates leave existing currency labels untouched', () async {
+    final db = AppDatabase.instance.db;
+    for (final label in <String?>[null, '', 'USD']) {
+      final id = await db.insert('products', {
+        'name': 'Currency fixture',
+        'sku': 'SKU-$label',
+        'barcode': '',
+        'cloud_id': 'currency-product-$label',
+        'sell_price': 12.5,
+        'cost_price': 1.0,
+        'stock_qty': 0.0,
+        'currency_code': 'USD',
+        'sync_status': 'pending',
+      });
+      var observed = false;
+      await http.runWithClient(
+        () => cloud.pushProductToCloud(id),
+        () => MockClient((request) async {
+          if (request.method == 'GET' && request.url.path.contains('/shops/')) {
+            return http.Response(jsonEncode({'fields': encodeFirestoreFields({
+              'currencyConfig': {'baseCurrency': 'USD'},
+            })}), 200);
+          }
+          if (request.method == 'GET' && request.url.path.contains('/products/')) {
+            return http.Response(jsonEncode({'fields': encodeFirestoreFields({
+              'shopId': 'review-shop', if (label != null) 'currency': label,
+            })}), 200);
+          }
+          if (request.method == 'PATCH' && request.url.path.contains('/products/')) {
+            final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
+            expect(fields.containsKey('currency'), isFalse);
+            expect(request.url.queryParametersAll['updateMask.fieldPaths'],
+                isNot(contains('currency')));
+            expect((fields['price'] as Map)['doubleValue'], 12.5);
+            observed = true;
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(observed, isTrue);
+    }
+  });
+
   test('catalog edit during upload remains pending', () async {
     final db = AppDatabase.instance.db;
     final id = await db.insert('products', {

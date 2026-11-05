@@ -6920,29 +6920,10 @@ class CloudSyncService {
       final phone = shop['phone'] as String? ?? '';
       final address = shop['address'] as String? ?? '';
       final taxId = shop['tax_id'] as String?;
-      final baseCurrency = shop['base_currency'] as String? ?? 'USD';
       final logoPath = shop['logo_path'] as String?;
-      final remoteFields = await _getDoc('shops/$shopId', token);
-      if (remoteFields == null) return false;
-      final remoteShop = decodeFirestoreFields(remoteFields);
-      final remoteConfig = Map<String, dynamic>.from(remoteShop['currencyConfig'] as Map? ?? {});
-      final remoteBase = remoteConfig['baseCurrency'] as String? ?? 'USD';
-      if (remoteBase != baseCurrency) {
-        final actor = await cachedCloudActorForIntent();
-        if (actor == null) return false;
-        await _callFunction('updateShopCurrencyConfig', {
-          'protocol': 'shop-currency-v1',
-          'expectedActorUid': actor,
-          'shopId': shopId,
-          'expectedBaseCurrency': remoteBase,
-          'currencyConfig': {
-            ...remoteConfig,
-            'baseCurrency': baseCurrency,
-            'activeCurrencies': {...?(remoteConfig['activeCurrencies'] as List?), baseCurrency}.toList(),
-            'customRates': remoteConfig['customRates'] ?? {},
-          },
-        });
-      }
+
+      // Profile uploads never imply a currency change. The shop currency is
+      // set when the shop is created and can change independently afterwards.
 
       // Only a freshly user-picked logo gets uploaded - see
       // _isUserPickedLogo's doc comment for why a cached cloud-download

@@ -291,6 +291,27 @@ void main() {
     },
   );
 
+  test('profile upload does not read or write shop currency', () async {
+    final requests = <http.Request>[];
+    final result = await http.runWithClient(
+      cloud.pushShopProfileToCloud,
+      () => MockClient((request) async {
+        requests.add(request);
+        return http.Response('{}', 200);
+      }),
+    );
+    expect(result, isTrue);
+    expect(requests, hasLength(1));
+    final request = requests.single;
+    expect(request.method, 'PATCH');
+    expect(request.url.path, endsWith('/shops/s1'));
+    final mask = request.url.queryParametersAll['updateMask.fieldPaths']!;
+    expect(mask.any((path) => path == 'currencyConfig' ||
+        path.startsWith('currencyConfig.')), isFalse);
+    final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
+    expect(fields.containsKey('currencyConfig'), isFalse);
+  });
+
   test(
     'a local edit during profile download survives the cloud response',
     () async {
