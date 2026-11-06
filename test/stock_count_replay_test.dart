@@ -330,6 +330,49 @@ void main() {
     );
   });
   test(
+    'a new count cannot chain onto another actor or an unbound legacy intent',
+    () async {
+      await mode(false);
+      await pull();
+      await count(12);
+      final encoded = base64Url
+          .encode(utf8.encode('{"user_id":"another-owner"}'))
+          .replaceAll('=', '');
+      FlutterSecureStorage.setMockInitialValues({
+        'cloud_sync_id_token': 'header.$encoded.signature',
+      });
+      await count(14);
+      var rows = await AppDatabase.instance.db.query(
+        'stock_count_intents',
+        orderBy: 'rowid',
+      );
+      expect(rows, hasLength(2));
+      expect(rows[0]['expected_actor_uid'], 'owner');
+      expect(rows[0]['status'], 'pending');
+      expect(rows[1]['expected_actor_uid'], 'another-owner');
+      expect(rows[1]['status'], 'conflict');
+      expect(rows[1]['baseline_known'], 0);
+      await AppDatabase.instance.db.delete(
+        'stock_count_intents',
+        where: 'operation_id=?',
+        whereArgs: [rows[1]['operation_id']],
+      );
+      await AppDatabase.instance.db.update('stock_count_intents', {
+        'expected_actor_uid': null,
+      });
+      await count(16);
+      rows = await AppDatabase.instance.db.query(
+        'stock_count_intents',
+        orderBy: 'rowid',
+      );
+      expect(rows, hasLength(2));
+      expect(rows[0]['expected_actor_uid'], isNull);
+      expect(rows[0]['status'], 'pending');
+      expect(rows[1]['status'], 'conflict');
+      expect(rows[1]['baseline_known'], 0);
+    },
+  );
+  test(
     'sale branch snapshot survives selection change; unknown legacy branch is not adopted',
     () async {
       await mode(true);

@@ -267,8 +267,7 @@ class InventoryService {
             c['shop_id'] != shop ||
             c['branch_id'] != branch ||
             (c['inventory_mode'] == 'branch') != branchMode ||
-            (c['expected_actor_uid'] != null &&
-                c['expected_actor_uid'] != actorUid),
+            c['expected_actor_uid'] != actorUid,
       )) {
         throw StateError('INVENTORY_RECONCILE_PENDING_FIRST');
       }

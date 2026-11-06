@@ -30,7 +30,6 @@ class StockCountIntents {
         branchMode ? 'branch' : 'global',
       ],
       orderBy: 'rowid DESC',
-      limit: 1,
     );
     final pending = await tx.rawQuery(
       "SELECT SUM(i.qty) AS qty, SUM(CASE WHEN o.branch_id IS NULL THEN 1 ELSE 0 END) AS unknown_branch FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=? AND o.sync_status='pending' AND o.stock_applied=1 AND o.source='pos' ${branchMode ? 'AND (o.branch_id=? OR o.branch_id IS NULL)' : ''} AND o.status NOT IN ('refunded','cancelled','canceled','voided','void')",
@@ -61,7 +60,13 @@ class StockCountIntents {
         pendingSales == 0 &&
         !pendingReceipt &&
         (queued.isNotEmpty || baseline.isNotEmpty) &&
-        queued.firstOrNull?['status'] != 'conflict';
+        actorUid != null &&
+        actorUid.isNotEmpty &&
+        queued.every(
+          (row) =>
+              row['status'] == 'pending' &&
+              row['expected_actor_uid'] == actorUid,
+        );
     final expected =
         queued.firstOrNull?['quantity'] ?? baseline.firstOrNull?['quantity'];
     await tx.insert('stock_count_intents', {
@@ -75,11 +80,11 @@ class StockCountIntents {
       'expected_quantity': expected,
       'baseline_known': baselineKnown ? 1 : 0,
       'status':
-          !baselineKnown || actorUid == null || (branchMode && branchId.isEmpty)
+          !baselineKnown || (branchMode && branchId.isEmpty)
               ? 'conflict'
               : 'pending',
       'error':
-          !baselineKnown || actorUid == null || (branchMode && branchId.isEmpty)
+          !baselineKnown || (branchMode && branchId.isEmpty)
               ? 'STOCK_RECONCILIATION_REQUIRED'
               : null,
     });

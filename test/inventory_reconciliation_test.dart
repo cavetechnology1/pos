@@ -149,4 +149,23 @@ void main() {
       4,
     );
   });
+  test(
+    'an unbound legacy count is not superseded by the current actor',
+    () async {
+      await AppDatabase.instance.db.update('stock_count_intents', {
+        'expected_actor_uid': null,
+      });
+      await expectLater(
+        InventoryService(
+          cloud,
+        ).recount(actorId: 1, productId: 1, quantity: 6, reason: 'Count'),
+        throwsStateError,
+      );
+      final rows = await AppDatabase.instance.db.query('stock_count_intents');
+      expect(rows, hasLength(1));
+      expect(rows.single['operation_id'], 'old-operation');
+      expect(rows.single['expected_actor_uid'], isNull);
+      expect(rows.single['status'], 'conflict');
+    },
+  );
 }
