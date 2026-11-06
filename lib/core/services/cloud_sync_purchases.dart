@@ -24,6 +24,11 @@ extension CloudSyncPurchases on CloudSyncService {
       final shopId = await getLinkedShopId();
       final actor = await cachedCloudActorForIntent();
       if (token == null || shopId == null || actor == null) return false;
+      // A decoded UID is only a local precondition; the server authenticates
+      // the token and checks the captured actor on callable receipts.
+      if (CloudSyncService.uidFromIdToken(token) != actor) {
+        throw StateError('ACCOUNT_CHANGED');
+      }
       var rows = await _db.db.query(
         'purchases',
         where: 'id=?',
@@ -35,14 +40,14 @@ extension CloudSyncPurchases on CloudSyncService {
       if (p.currencyCode == null ||
           p.currencyDecimalPlaces == null ||
           p.inventoryMode == null ||
-          (p.shopId != null && p.shopId != shopId) ||
-          (p.actorUid != null && p.actorUid != actor) ||
+          p.shopId != shopId ||
+          p.actorUid != actor ||
           (p.inventoryMode == 'branch' && p.branchId == null) ||
           (p.inventoryMode == 'global' && p.branchId != null)) {
         throw StateError('PURCHASE_RECONCILIATION_REQUIRED');
       }
-      // Bind an unlinked local draft once. Resolve local SKU identities once,
-      // before any receipt request; retries never retarget a historical line.
+      // Unknown historical actor or shop bindings require review. Resolve
+      // local SKU identities once without reassigning the original intent.
       await _db.db.transaction((tx) async {
         final current =
             (await tx.query(
@@ -72,7 +77,7 @@ extension CloudSyncPurchases on CloudSyncService {
         }
         await tx.update(
           'purchases',
-          {'shop_id': shopId, 'actor_uid': actor, 'items': jsonEncode(mapped)},
+          {'items': jsonEncode(mapped)},
           where: 'id=?',
           whereArgs: [localId],
         );

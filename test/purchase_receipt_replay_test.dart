@@ -86,6 +86,84 @@ void main() {
     'total': data['purchase']['total'],
   };
   test(
+    'unbound or different-actor purchase remains pending without reassignment',
+    () async {
+      for (final changes in [
+        <String, Object?>{'actor_uid': null},
+        <String, Object?>{'shop_id': null},
+        <String, Object?>{'actor_uid': 'another-owner'},
+        <String, Object?>{'shop_id': 'another-shop'},
+      ]) {
+        final id = await receive();
+        await AppDatabase.instance.db.update(
+          'purchases',
+          changes,
+          where: 'id=?',
+          whereArgs: [id],
+        );
+        final before =
+            (await AppDatabase.instance.db.query(
+              'purchases',
+              where: 'id=?',
+              whereArgs: [id],
+            )).single;
+        var calls = 0;
+        final result = await http.runWithClient(
+          () => cloud.pushPurchaseToCloud(id),
+          () => MockClient((request) async {
+            calls++;
+            return http.Response('{}', 500);
+          }),
+        );
+        final after =
+            (await AppDatabase.instance.db.query(
+              'purchases',
+              where: 'id=?',
+              whereArgs: [id],
+            )).single;
+        expect(result, false);
+        expect(calls, 0);
+        expect(after['sync_status'], 'pending');
+        expect(after['sync_error'], 'conflict');
+        expect(after['actor_uid'], before['actor_uid']);
+        expect(after['shop_id'], before['shop_id']);
+        expect(after['items'], before['items']);
+      }
+    },
+  );
+  test(
+    'purchase recorded by one actor is not sent under a later actor',
+    () async {
+      final id = await receive();
+      final encoded = base64Url
+          .encode(utf8.encode('{"user_id":"another-owner"}'))
+          .replaceAll('=', '');
+      FlutterSecureStorage.setMockInitialValues({
+        'cloud_sync_id_token': 'h.$encoded.s',
+      });
+      var calls = 0;
+      final result = await http.runWithClient(
+        () => cloud.pushPurchaseToCloud(id),
+        () => MockClient((request) async {
+          calls++;
+          return http.Response('{}', 500);
+        }),
+      );
+      final row =
+          (await AppDatabase.instance.db.query(
+            'purchases',
+            where: 'id=?',
+            whereArgs: [id],
+          )).single;
+      expect(result, false);
+      expect(calls, 0);
+      expect(row['actor_uid'], 'owner');
+      expect(row['shop_id'], 'shop');
+      expect(row['sync_status'], 'pending');
+      expect(row['sync_error'], 'conflict');
+    },
+  );
+  test(
     'received purchase lost response restart uses frozen receipt and never raw stock writes',
     () async {
       final id = await receive();
