@@ -22,11 +22,15 @@ class PendingOrderReviewItem {
     required this.payments,
     required this.identity,
     required this.hasConflict,
+    this.cloudOrderReference,
+    this.hasRefreshHold = false,
   });
   final String receipt, createdAt, currency, identity;
   final double due;
   final List<PendingPaymentReview> payments;
   final bool hasConflict;
+  final String? cloudOrderReference;
+  final bool hasRefreshHold;
 }
 
 class PendingPaymentReview {
@@ -53,13 +57,15 @@ class PendingOrderReviewService {
       await InventoryService.requireActor(tx, localOwnerId, ownerOnly: true);
       final rows = await tx.rawQuery(
         '''
-        SELECT o.id,o.receipt_number,o.remote_receipt_number,o.created_at,
+        SELECT o.id,o.cloud_id,o.receipt_number,o.remote_receipt_number,o.created_at,
                o.currency_code,o.due_amount,o.sync_status,o.cloud_actor_uid,o.cloud_shop_id,
-               EXISTS(SELECT 1 FROM cloud_order_state s WHERE s.order_id=o.id AND s.conflict IS NOT NULL) AS has_conflict
+               EXISTS(SELECT 1 FROM cloud_order_state s WHERE s.order_id=o.id AND s.conflict IS NOT NULL) AS has_conflict,
+               EXISTS(SELECT 1 FROM cloud_order_refresh_versions v WHERE v.cloud_id=o.cloud_id AND v.must_refresh=1) AS has_refresh_hold
         FROM orders o
         WHERE o.sync_status='pending'
            OR EXISTS(SELECT 1 FROM due_payments p WHERE p.order_id=o.id AND p.sync_status='pending')
            OR EXISTS(SELECT 1 FROM cloud_order_state s WHERE s.order_id=o.id AND s.conflict IS NOT NULL)
+           OR EXISTS(SELECT 1 FROM cloud_order_refresh_versions v WHERE v.cloud_id=o.cloud_id AND v.must_refresh=1)
         ORDER BY o.created_at,o.id LIMIT 101 OFFSET ?
       ''',
         [offset],
@@ -122,6 +128,8 @@ class PendingOrderReviewService {
             ],
             identity: identity,
             hasConflict: row['has_conflict'] == 1,
+            cloudOrderReference: row['cloud_id'] as String?,
+            hasRefreshHold: row['has_refresh_hold'] == 1,
           ),
         );
       }

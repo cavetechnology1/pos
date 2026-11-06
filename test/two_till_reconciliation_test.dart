@@ -1722,11 +1722,44 @@ void main() {
       remote[sale.cloudId]!['dueAmount'] = 7.0;
       remote[sale.cloudId]!['status'] = 'partially_paid';
       remote[sale.cloudId]!['updatedAt'] = DateTime.utc(2026, 11, 6, 23, 50);
-      final retry = await http.runWithClient(
-        () => cloud.pushOrderToCloud(sale, items),
-        () => MockClient(server),
-      );
+      final bothReturned = Completer<void>();
+      final allowHigh = Completer<void>();
+      final allowLow = Completer<void>();
+      var acknowledgements = 0;
+      Future<CloudSyncResult> retryAt(int nanos, Completer<void> gate) =>
+          http.runWithClient(
+            () => cloud.pushOrderToCloud(sale, items),
+            () => MockClient((request) async {
+              final response = await server(request);
+              if (request.url.path.endsWith('createCapacityOrder')) {
+                final body = jsonDecode(response.body) as Map;
+                body['result']['intentCurrentRevision'] = {
+                  'seconds': 1000,
+                  'nanos': nanos,
+                };
+                if (++acknowledgements == 2) bothReturned.complete();
+                await gate.future;
+                return http.Response(jsonEncode(body), 200);
+              }
+              return response;
+            }),
+          );
+      final high = retryAt(51, allowHigh);
+      final low = retryAt(50, allowLow);
+      await bothReturned.future;
+      allowHigh.complete();
+      final retry = await high;
+      allowLow.complete();
+      await low;
       expect(retry.success, true);
+      expect(
+        (await db.query(
+          'cloud_order_refresh_versions',
+          where: 'cloud_id=?',
+          whereArgs: [sale.cloudId],
+        )).single['nanos'],
+        51,
+      );
       expect(
         (await db.query(
           'orders',
@@ -1755,7 +1788,33 @@ void main() {
         'ORDER_RECONCILIATION_REQUIRED',
       );
       await expectLater(due(sale.id, 1), throwsStateError);
-      expect((await pull()).success, true);
+      // An application timestamp can move backwards even when the actual
+      // Firestore document revision advances.
+      await db.update(
+        'cloud_order_state',
+        {'remote_updated_at': '2099-01-01T00:00:00Z'},
+        where: 'order_id=?',
+        whereArgs: [sale.id],
+      );
+      final newerPull = await http.runWithClient(
+        () => cloud.syncOrdersFromCloud(),
+        () => MockClient((request) async {
+          final response = await server(request);
+          if (request.url.path.endsWith(':runQuery') &&
+              ((jsonDecode(request.body) as Map)['structuredQuery']['from']
+                          as List)
+                      .first['collectionId'] ==
+                  'orders') {
+            final body = jsonDecode(response.body) as List;
+            for (final row in body) {
+              row['document']['updateTime'] = '1970-01-01T00:16:40.000000051Z';
+            }
+            return http.Response(jsonEncode(body), 200);
+          }
+          return response;
+        }),
+      );
+      expect(newerPull.success, true);
       expect(
         (await db.query(
           'orders',
@@ -1772,6 +1831,13 @@ void main() {
         )).single['conflict'],
         isNull,
       );
+      await AppDatabase.instance.close();
+      await AppDatabase.instance.init();
+      final body50 = jsonDecode(staleResponse.body) as List;
+      for (final row in body50) {
+        row['document']['updateTime'] = '1970-01-01T00:16:40.000000050Z';
+      }
+      final staleAfterRestart = http.Response(jsonEncode(body50), 200);
       final staleAgain = await http.runWithClient(
         () => cloud.syncOrdersFromCloud(),
         () => MockClient((request) async {
@@ -1780,14 +1846,14 @@ void main() {
                           as List)
                       .first['collectionId'] ==
                   'orders') {
-            return staleResponse;
+            return staleAfterRestart;
           }
           return server(request);
         }),
       );
       expect(staleAgain.success, false);
       expect(
-        (await db.query(
+        (await AppDatabase.instance.db.query(
           'orders',
           where: 'id=?',
           whereArgs: [sale.id],

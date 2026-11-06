@@ -611,7 +611,10 @@ extension CloudOrderReconciliation on CloudSyncService {
         oldState.firstOrNull?['remote_updated_at'] as String? ?? '',
       );
       final incomingDate = DateTime.tryParse(updated ?? '');
-      if (previousDate != null &&
+      // A fenced order is ordered by Firestore's document revision, not by
+      // the editable application timestamp, which may move backwards.
+      if (fence == null &&
+          previousDate != null &&
           incomingDate != null &&
           incomingDate.isBefore(previousDate)) {
         return true;

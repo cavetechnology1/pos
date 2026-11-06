@@ -307,6 +307,8 @@ class _PendingOrderReviewDialogState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(t.tr('pendingOrderReviewExplanation')),
+              const SizedBox(height: 8),
+              Text(t.tr('pendingOrderReviewSteps')),
               const SizedBox(height: 12),
               if (review.orders.isEmpty)
                 Text(t.tr('pendingOrderReviewEmpty'))
@@ -338,9 +340,20 @@ class _PendingOrderReviewDialogState
                                 style: Theme.of(context).textTheme.titleSmall,
                               ),
                               Text(item.createdAt),
+                              if (item.cloudOrderReference != null)
+                                SelectableText(
+                                  t
+                                      .tr('pendingOrderReviewCloudReference')
+                                      .replaceAll(
+                                        '{reference}',
+                                        item.cloudOrderReference!,
+                                      ),
+                                ),
                               Text(t.tr(identity)),
                               if (item.hasConflict)
                                 Text(t.tr('pendingOrderReviewConflict')),
+                              if (item.hasRefreshHold)
+                                Text(t.tr('pendingOrderReviewRefreshHold')),
                               Text(
                                 t
                                     .tr('pendingOrderReviewDue')

@@ -46,6 +46,8 @@ void main() {
                         due: 5,
                         identity: 'missing',
                         hasConflict: false,
+                        cloudOrderReference: 'server-order-123',
+                        hasRefreshHold: true,
                         payments: [
                           PendingPaymentReview(
                             reference: 'payment-456',
@@ -65,11 +67,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('receipt-123'), findsOneWidget);
         expect(find.textContaining('payment-456'), findsOneWidget);
+        expect(find.textContaining('server-order-123'), findsOneWidget);
         expect(find.byType(FilledButton), findsNothing);
         container.read(currentUserProvider.notifier).state = null;
         await tester.pumpAndSettle();
         expect(find.text('receipt-123'), findsNothing);
         expect(find.textContaining('payment-456'), findsNothing);
+        expect(find.textContaining('server-order-123'), findsNothing);
       },
     );
   }

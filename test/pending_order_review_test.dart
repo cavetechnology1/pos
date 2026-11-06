@@ -172,4 +172,38 @@ void main() {
       expect((await db.query('orders')).length, 101);
     },
   );
+  test(
+    'refresh-only holds remain visible and inspection changes nothing',
+    () async {
+      final db = AppDatabase.instance.db;
+      final id = await db.insert('orders', {
+        'receipt_number': 'held',
+        'user_id': owner,
+        'subtotal': 10.0,
+        'total_amount': 10.0,
+        'due_amount': 7.0,
+        'sync_status': 'synced',
+        'cloud_id': 'server-order-123',
+      });
+      await db.insert('cloud_order_refresh_versions', {
+        'cloud_id': 'server-order-123',
+        'seconds': 100,
+        'nanos': 42,
+        'must_refresh': 1,
+      });
+      final before = await db.query('orders', where: 'id=?', whereArgs: [id]);
+      final fences = await db.query('cloud_order_refresh_versions');
+      final review = await PendingOrderReviewService().load(
+        localOwnerId: owner,
+        currentActor: null,
+        currentShop: null,
+      );
+      expect(review.orders.single.cloudOrderReference, 'server-order-123');
+      expect(review.orders.single.hasRefreshHold, isTrue);
+      expect(review.orders.single.hasConflict, isFalse);
+      expect(await db.query('orders', where: 'id=?', whereArgs: [id]), before);
+      expect(await db.query('cloud_order_refresh_versions'), fences);
+      expect(await db.query('due_payments'), isEmpty);
+    },
+  );
 }

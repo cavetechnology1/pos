@@ -1,6 +1,9 @@
 const translationsEn = <String, String>{
   'pendingOrderReviewOpen': 'Review pending orders and payments',
   'pendingOrderReviewTitle': 'Pending local records',
+  'pendingOrderReviewSteps': 'For each record: verify the shop and authorized operator; compare the original receipt, order reference and payment references with the current server history and any payment provider. If evidence is missing or differs, keep the record on hold. This screen cannot resolve, send or change a payment.',
+  'pendingOrderReviewCloudReference': 'Order reference: {reference}',
+  'pendingOrderReviewRefreshHold': 'A verified server refresh is required before further collection.',
   'pendingOrderReviewExplanation': 'Read-only local information; the list can change during sync. Compare the original receipt and cloud payment history before collecting again or retrying. Matching account details do not prove identity or payment.',
   'pendingOrderReviewEmpty': 'No pending orders, payments or recorded conflicts were found on this device.',
   'pendingOrderReviewUnavailable': 'Could not load the local review. Only the active owner can open it.',
