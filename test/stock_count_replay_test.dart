@@ -10,6 +10,7 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/exact_wire_intent.dart';
 import 'package:cave_pos/core/services/order_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
@@ -91,7 +92,14 @@ void main() {
 
   Future<http.Response> server(http.Request req) async {
     if (req.method == 'GET' && req.url.path.contains('/shops/')) {
-      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
+      return http.Response(
+        jsonEncode({
+          'fields': encodeFirestoreFields({
+            'currencyConfig': {'baseCurrency': 'USD'},
+          }),
+        }),
+        200,
+      );
     }
 
     if (req.url.path.endsWith(':runQuery')) {
@@ -124,7 +132,12 @@ void main() {
       );
     }
     if (req.method == 'GET' && req.url.path.contains('/products/')) {
-      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId': 'shop', 'price': 1.0})}), 200);
+      return http.Response(
+        jsonEncode({
+          'fields': encodeFirestoreFields({'shopId': 'shop', 'price': 1.0}),
+        }),
+        200,
+      );
     }
     if (req.method == 'PATCH') {
       final fields = (jsonDecode(req.body) as Map)['fields'] as Map;
@@ -396,8 +409,26 @@ void main() {
       Map? sent;
       final fake = MockClient((req) async {
         if (req.method == 'GET') return http.Response('{}', 404);
-        sent = (jsonDecode(req.body) as Map)['data'] as Map;
-        return http.Response('{"result":{"created":true}}', 200);
+        final envelope = (jsonDecode(req.body) as Map)['data'] as Map;
+        final payload = envelope['payload'] as String;
+        sent = jsonDecode(payload) as Map;
+        final fingerprint = ExactWireIntentStore.fingerprint(
+          'order-create',
+          sent!['expectedActorUid'] as String,
+          payload,
+        );
+        return http.Response(
+          jsonEncode({
+            'result': {
+              'created': true,
+              'intentReceipt': {
+                'protocol': 'exact-wire-v2',
+                'fingerprint': fingerprint,
+              },
+            },
+          }),
+          200,
+        );
       });
       final items = await OrderService().getItems(sale.id);
       expect(
@@ -420,7 +451,7 @@ void main() {
         () => fake,
       );
       expect(result.success, false);
-      expect(result.error, 'BRANCH_RECONCILIATION_REQUIRED');
+      expect(result.error, 'ORDER_RECONCILIATION_REQUIRED');
       expect(
         (await AppDatabase.instance.db.query('orders')).single['branch_id'],
         isNull,
@@ -477,10 +508,24 @@ void main() {
       final pushed = await http.runWithClient(
         () => cloud.pushProductToCloud(result.id!),
         () => MockClient((req) async {
-    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
-      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
-    }
-          if (req.url.path.endsWith('mutateCatalogRecord') && (jsonDecode(req.body) as Map)['data']['action'] == 'pricing-policy') return http.Response('{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',200);
+          if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+            return http.Response(
+              jsonEncode({
+                'fields': encodeFirestoreFields({
+                  'currencyConfig': {'baseCurrency': 'USD'},
+                }),
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('mutateCatalogRecord') &&
+              (jsonDecode(req.body) as Map)['data']['action'] ==
+                  'pricing-policy') {
+            return http.Response(
+              '{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',
+              200,
+            );
+          }
           if (req.method == 'PATCH') return http.Response('{}', 200);
           request = (jsonDecode(req.body) as Map)['data'] as Map;
           return http.Response('{"result":{"created":true}}', 200);
@@ -496,10 +541,24 @@ void main() {
     () async {
       await mode(false);
       final observed = MockClient((req) async {
-        if (req.method == 'GET' && req.url.path.contains('/products/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId':'shop','price':1.0})}),200);
-    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
-      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
-    }
+        if (req.method == 'GET' && req.url.path.contains('/products/')) {
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({'shopId': 'shop', 'price': 1.0}),
+            }),
+            200,
+          );
+        }
+        if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({
+                'currencyConfig': {'baseCurrency': 'USD'},
+              }),
+            }),
+            200,
+          );
+        }
 
         if (req.url.path.endsWith(':runQuery')) {
           final query = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;

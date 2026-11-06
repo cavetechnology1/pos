@@ -37,6 +37,7 @@ import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/core/services/secret_store.dart';
+import 'package:cave_pos/core/services/exact_wire_intent.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 
@@ -3572,8 +3573,10 @@ class CloudSyncService {
       final requiredCurrencies =
           docs
               .map(
-                (item) =>
-                    inheritedCatalogCurrency(_getString(item['document']['fields']?['currency']), catalogBase),
+                (item) => inheritedCatalogCurrency(
+                  _getString(item['document']['fields']?['currency']),
+                  catalogBase,
+                ),
               )
               .toSet();
       if (!currencyCodes.containsAll(requiredCurrencies)) {
@@ -3613,8 +3616,10 @@ class CloudSyncService {
         final barcode = _getString(fields['barcode']) ?? '';
         final isActive = _getBool(fields['isAvailable']) ?? true;
         final lowStock = _getDouble(fields['lowStockThreshold']) ?? 5;
-        final currency =
-            inheritedCatalogCurrency(_getString(fields['currency']), catalogBase);
+        final currency = inheritedCatalogCurrency(
+          _getString(fields['currency']),
+          catalogBase,
+        );
         final reviewKey = 'catalog_currency_review_$docId';
         if (!catalogCurrencyCompatible(
           decodeFirestoreFields(fields),
@@ -4984,8 +4989,79 @@ class CloudSyncService {
     Map<String, Object?> row,
     String actor,
     String shopId,
-  ) =>
-      row['cloud_actor_uid'] == actor && row['cloud_shop_id'] == shopId;
+  ) => row['cloud_actor_uid'] == actor && row['cloud_shop_id'] == shopId;
+
+  Future<void> _sendFrozenOrder({
+    required int orderId,
+    required String actor,
+    required String shopId,
+    required String token,
+    required String baseline,
+  }) async {
+    final legacyGeneration = _legacyCredentialsGeneration;
+    final accountsGeneration = _accountsGeneration;
+    final session = await _db.db.transaction(_wireSessionSnapshot);
+    if (!await _matchesOrderIntentContext(
+      {'cloud_actor_uid': actor, 'cloud_shop_id': shopId},
+      token,
+      shopId,
+    )) {
+      throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+    }
+    final frozen = await _db.db.transaction((tx) async {
+      final current = await _wireOrderSnapshot(tx, orderId);
+      if (current != baseline) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      return ExactWireIntentStore.loadFrozen(
+        tx,
+        kind: 'order-create',
+        localId: orderId,
+        actor: actor,
+        shop: shopId,
+        snapshot: baseline,
+      );
+    });
+    final result = await _callFunction('createCapacityOrder', frozen.envelope);
+    if (!ExactWireIntentStore.verifyResponse(frozen, result)) {
+      throw StateError('ORDER_RECONCILIATION_REQUIRED');
+    }
+    if (!await _matchesOrderIntentContext(
+      {'cloud_actor_uid': actor, 'cloud_shop_id': shopId},
+      token,
+      shopId,
+    )) {
+      throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+    }
+    await _db.db.transaction((tx) async {
+      if (legacyGeneration != _legacyCredentialsGeneration ||
+          accountsGeneration != _accountsGeneration ||
+          await _wireSessionSnapshot(tx) != session) {
+        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      }
+      if (await _wireOrderSnapshot(tx, orderId) != baseline) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      await ExactWireIntentStore.loadFrozen(
+        tx,
+        kind: 'order-create',
+        localId: orderId,
+        actor: actor,
+        shop: shopId,
+        snapshot: baseline,
+      );
+      await tx.update(
+        'orders',
+        {'sync_status': 'synced'},
+        where: 'id=?',
+        whereArgs: [orderId],
+      );
+      if (legacyGeneration != _legacyCredentialsGeneration ||
+          accountsGeneration != _accountsGeneration) {
+        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      }
+    });
+  }
 
   /// Pushes [order] and its [items] to the Firestore `/orders` collection
   /// using the web app's `OrderRecord` schema, then marks local sync_status.
@@ -5353,9 +5429,40 @@ class CloudSyncService {
       await _prefs.setString('cloud_order_sync_error', '');
       await _prefs.setString('cloud_order_quota_error', '');
       final actor = uidFromIdToken(token);
-      if (actor == null || actor.isEmpty ||
-          !await _matchesOrderIntentContext({'cloud_actor_uid': actor, 'cloud_shop_id': shopId}, token, shopId)) {
+      if (actor == null ||
+          actor.isEmpty ||
+          !await _matchesOrderIntentContext(
+            {'cloud_actor_uid': actor, 'cloud_shop_id': shopId},
+            token,
+            shopId,
+          )) {
         throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      }
+      final prepared = await _db.db.transaction((tx) async {
+        final journal = await tx.query(
+          'exact_wire_intents',
+          where: 'kind=? AND local_id=?',
+          whereArgs: ['order-create', orderId],
+        );
+        if (journal.length != 1 ||
+            journal.single['actor_uid'] != actor ||
+            journal.single['shop_id'] != shopId) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        return (
+          baseline: await _wireOrderSnapshot(tx, orderId),
+          frozen: journal.single['payload'] != null,
+        );
+      });
+      if (prepared.frozen) {
+        await _sendFrozenOrder(
+          orderId: orderId,
+          actor: actor,
+          shopId: shopId,
+          token: token,
+          baseline: prepared.baseline,
+        );
+        return true;
       }
       final installation = await LicenseService().installationId();
       // Freeze payment state together. An offline due can be collected after
@@ -5372,7 +5479,8 @@ class CloudSyncService {
           whereArgs: [orderId],
           orderBy: 'id',
         );
-        if (orders.isEmpty || !_orderIntentBoundTo(orders.first, actor, shopId)) {
+        if (orders.isEmpty ||
+            !_orderIntentBoundTo(orders.first, actor, shopId)) {
           throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
         }
         for (final payment in payments) {
@@ -5389,6 +5497,40 @@ class CloudSyncService {
       });
       final current = snapshot.order;
       if (current == null) return false;
+      // Embedded due payments do not yet have separate exact receipts.
+      if (snapshot.payments.isNotEmpty) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      createdAt = current['created_at'] as String;
+      savedCloudId = current['cloud_id'] as String?;
+      receiptNumber = current['receipt_number'] as String?;
+      customerId = current['customer_id'] as int?;
+      notes = current['notes'] as String?;
+      subtotal = (current['subtotal'] as num).toDouble();
+      discountAmount = (current['discount_amount'] as num).toDouble();
+      taxAmount = (current['tax_amount'] as num).toDouble();
+      exchangeRate = (current['exchange_rate'] as num).toDouble();
+      paymentMethod = current['payment_method'] as String;
+      stockApplied = current['stock_applied'] == 1;
+      loyaltyRedeemed = current['loyalty_redeemed'] == 1;
+      tableNumber = current['table_number'] as String?;
+      serviceCharge = (current['service_charge'] as num).toDouble();
+      serviceChargePercent =
+          (current['service_charge_percent'] as num).toDouble();
+      itemRows =
+          (await _db.db.query(
+            'order_items',
+            where: 'order_id=?',
+            whereArgs: [orderId],
+            orderBy: 'id',
+          )).map((r) => Map<String, dynamic>.from(r)).toList();
+      tenderRows =
+          (await _db.db.query(
+            'order_tenders',
+            where: 'order_id=?',
+            whereArgs: [orderId],
+            orderBy: 'id',
+          )).map((r) => Map<String, dynamic>.from(r)).toList();
       paidAmount = (current['paid_amount'] as num).toDouble();
       dueAmount = (current['due_amount'] as num).toDouble();
       totalAmount = (current['total_amount'] as num).toDouble();
@@ -5436,7 +5578,7 @@ class CloudSyncService {
         createdAt,
         savedId: savedCloudId,
       );
-      if (await _getDoc('deletedOrders/$docId', token) != null) {
+      if (await _getDocStrict('deletedOrders/$docId', token) != null) {
         throw StateError('ORDER_DELETED_RECONCILIATION_REQUIRED');
       }
       // The customer's review link code (same one the receipt carries).
@@ -5539,7 +5681,10 @@ class CloudSyncService {
         });
       }
 
-      final existingOrder = await _getDoc('orders/$docId', token);
+      final existingOrder = await _getDocStrict('orders/$docId', token);
+      if (existingOrder != null) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
       final savedPayments =
           (existingOrder?['payments']?['arrayValue']?['values'] as List?) ?? [];
       if (savedPayments.isEmpty && existingOrder == null) {
@@ -5680,38 +5825,56 @@ class CloudSyncService {
         return value;
       }
 
-      await _callFunction('createCapacityOrder', {
+      final wireRequest = <String, dynamic>{
         'expectedActorUid': current['cloud_actor_uid'],
         'clientProtocol': 'canonical-bookkeeping-v1',
         'initialPaymentId': initialPaidUnits > 0 ? '${docId}_initial' : null,
         'initialPaidAmount': paymentPrecision.value(initialPaidUnits),
         'orderId': docId,
         'order': serialize(decodeFirestoreFields(fields)),
+      };
+      await _db.db.transaction((tx) async {
+        if (await _wireOrderSnapshot(tx, orderId) != prepared.baseline) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        await ExactWireIntentStore.freeze(
+          tx,
+          kind: 'order-create',
+          localId: orderId,
+          actor: actor,
+          shop: shopId,
+          request: wireRequest,
+          snapshot: prepared.baseline,
+        );
       });
-      if (!await _matchesOrderIntentContext(current, token, shopId)) {
-        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
-      }
-      final unchanged = await _db.db.transaction((tx) async {
-        final orders = await tx.query('orders', where: 'id=?', whereArgs: [orderId]);
-        final payments = await tx.query('due_payments', where: 'order_id=?', whereArgs: [orderId], orderBy: 'id');
-        final same = orders.length == 1 &&
-            jsonEncode(orders.single) == jsonEncode(current) &&
-            jsonEncode(payments) == jsonEncode(snapshot.payments);
-        if (same) await tx.update('orders', {'sync_status': 'synced'}, where: 'id=?', whereArgs: [orderId]);
-        return same;
-      });
-      if (!unchanged) throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      await _sendFrozenOrder(
+        orderId: orderId,
+        actor: actor,
+        shopId: shopId,
+        token: token,
+        baseline: prepared.baseline,
+      );
       await _prefs.setString('cloud_order_quota_error', '');
       return true;
     } catch (e) {
       if (e.toString().contains('ORDER_ACTOR_RECONCILIATION_REQUIRED')) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_ACTOR_RECONCILIATION_REQUIRED',
+        );
       }
-      if (e.toString().contains('ORDER_RECONCILIATION_REQUIRED')) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_RECONCILIATION_REQUIRED');
+      if (e.toString().contains('ORDER_RECONCILIATION_REQUIRED') ||
+          e.toString().contains('EXACT_INTENT_RECONCILIATION_REQUIRED')) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_RECONCILIATION_REQUIRED',
+        );
       }
       if (e.toString().contains('ORDER_DELETED_RECONCILIATION_REQUIRED')) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_DELETED_RECONCILIATION_REQUIRED');
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_DELETED_RECONCILIATION_REQUIRED',
+        );
       }
       if (e.toString().contains('CLOUD_ORDER_LIMIT')) {
         await _prefs.setString('cloud_order_quota_error', 'CLOUD_ORDER_LIMIT');
@@ -5829,176 +5992,185 @@ class CloudSyncService {
       final token = await _getValidToken();
       if (token == null) return false;
       final shopId = await getLinkedShopId();
-      if (shopId == null || !await _matchesOrderIntentContext(payment, token, shopId)) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      if (shopId == null ||
+          !await _matchesOrderIntentContext(payment, token, shopId)) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_ACTOR_RECONCILIATION_REQUIRED',
+        );
         return false;
       }
-      final installation = await LicenseService().installationId();
-      final stableId = await _db.db.transaction(
-        (tx) => _persistPaymentIdentity(tx, payment, installation),
-      );
-
+      final actor = payment['cloud_actor_uid'] as String;
+      final stableId = payment['cloud_payment_id'] as String?;
+      if (stableId == null || stableId.isEmpty) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      final prepared = await _db.db.transaction((tx) async {
+        final journal = await tx.query(
+          'exact_wire_intents',
+          where: 'kind=? AND local_id=?',
+          whereArgs: ['order-payment', localPaymentId],
+        );
+        if (journal.length != 1 ||
+            journal.single['actor_uid'] != actor ||
+            journal.single['shop_id'] != shopId) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        return (
+          baseline: await _wirePaymentSnapshot(tx, localPaymentId),
+          frozen: journal.single['payload'] != null,
+        );
+      });
       final orderRows = await _db.db.query(
         'orders',
-        columns: [
-          'created_at',
-          'cloud_id',
-          'currency_code',
-          'currency_decimal_places',
-          'cloud_shop_id',
-        ],
-        where: 'id = ?',
+        where: 'id=?',
         whereArgs: [orderId],
-        limit: 1,
       );
-      if (orderRows.isEmpty) return false;
-      final order = orderRows.first;
+      if (orderRows.length != 1) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      final order = orderRows.single;
       if (order['cloud_shop_id'] != null && order['cloud_shop_id'] != shopId) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
-        return false;
+        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
       }
-
-      // An order that came from the cloud (shop page, phone) is updated in
-      // its own document; this computer's sales live at pos_{id}_{date}.
       final cloudId = order['cloud_id'] as String?;
-      final String docId;
-      if (cloudId != null && cloudId.isNotEmpty) {
-        docId = cloudId;
-      } else {
-        final createdAt = order['created_at'] as String? ?? '';
-        final digits =
-            createdAt.codeUnits
-                .where((c) => c >= 48 && c <= 57)
-                .map(String.fromCharCode)
-                .join();
-        docId = 'pos_${orderId}_$digits';
+      if (cloudId == null ||
+          cloudId.isEmpty ||
+          order['sync_status'] != 'synced') {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
-
-      Future<void> done() async {
-        if (!await _matchesOrderIntentContext(payment, token, shopId)) {
-          throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
-        }
-        await _db.db.transaction((tx) async {
-          final rows = await tx.query('due_payments', where: 'id=?', whereArgs: [localPaymentId]);
-          const fields = ['order_id', 'amount', 'method', 'user_id', 'paid_at', 'cloud_actor_uid', 'cloud_shop_id'];
-          if (rows.length != 1 || rows.single['cloud_payment_id'] != stableId ||
-              !fields.every((field) => rows.single[field] == payment[field]) ||
-              !['pending', 'synced'].contains(rows.single['sync_status'])) {
-            throw StateError('ORDER_RECONCILIATION_REQUIRED');
-          }
-          await tx.update('due_payments', {'sync_status': 'synced'}, where: 'id=?', whereArgs: [localPaymentId]);
-        });
+      final existing = await _getDocStrict('orders/$cloudId', token);
+      if (existing == null || _getString(existing['shopId']) != shopId) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
-      final existing = await _getDoc('orders/$docId', token);
-      if (existing == null) {
-        // Keep the payment pending until its stable ID is acknowledged by
-        // the server. The first order upload carries the same IDs, so replay
-        // cannot count an offline due payment twice after a lost response.
-        return false;
-      }
-      if (_getString(existing['shopId']) != shopId) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
-        return false;
-      }
-
       final existingPayments =
           (existing['payments']?['arrayValue']?['values'] as List?) ?? [];
-      final exact =
-          existingPayments
-              .where(
-                (p) =>
-                    (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
-                    stableId,
-              )
-              .toList();
-      if (exact.isNotEmpty) {
-        if (exact.length != 1) {
-          await _savePaymentConflict(orderId, docId, existing);
-          return false;
-        }
-        final fields =
-            (exact.single as Map)['mapValue']['fields'] as Map<String, dynamic>;
-        final precision = MoneyPrecision(
-          order['currency_decimal_places'] as int? ??
-              currencyPreset(
-                order['currency_code'] as String? ?? 'USD',
-              )?.decimalPlaces ??
-              2,
+      if (!prepared.frozen &&
+          existingPayments.any(
+            (p) =>
+                (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
+                stableId,
+          )) {
+        await _savePaymentConflict(orderId, cloudId, existing);
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      if (!prepared.frozen) {
+        final installation = await LicenseService().installationId();
+        final request = duePaymentRequest(
+          orderDocId: cloudId,
+          installationId: installation,
+          localPaymentId: localPaymentId,
+          amount: amount,
+          method: method,
+          userId: userId,
+          paidAt: paidAt,
+          stablePaymentId: stableId,
+          expectedActorUid: actor,
         );
-        final normalizedMethod =
-            duePaymentRequest(
-              orderDocId: docId,
-              installationId: installation,
-              localPaymentId: localPaymentId,
-              amount: amount,
-              method: method,
-              userId: userId,
-            )['method'];
-        if (precision.units(_fDouble(fields['amount'])) !=
-                precision.units(amount) ||
-            _getString(fields['method']) != normalizedMethod ||
-            _getString(fields['recordedBy']) != payment['cloud_actor_uid']) {
-          await _savePaymentConflict(orderId, docId, existing);
-          return false;
+        await _db.db.transaction((tx) async {
+          if (await _wirePaymentSnapshot(tx, localPaymentId) !=
+              prepared.baseline) {
+            throw StateError('ORDER_RECONCILIATION_REQUIRED');
+          }
+          await ExactWireIntentStore.freeze(
+            tx,
+            kind: 'order-payment',
+            localId: localPaymentId,
+            actor: actor,
+            shop: shopId,
+            request: request,
+            snapshot: prepared.baseline,
+          );
+        });
+      }
+      final legacyGeneration = _legacyCredentialsGeneration;
+      final accountsGeneration = _accountsGeneration;
+      final session = await _db.db.transaction(_wireSessionSnapshot);
+      if (!await _matchesOrderIntentContext(payment, token, shopId)) {
+        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      }
+      final frozen = await _db.db.transaction((tx) async {
+        if (await _wirePaymentSnapshot(tx, localPaymentId) !=
+            prepared.baseline) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
         }
-        await done();
-        return true;
-      }
-      final legacyKey = 'pos_$localPaymentId';
-      final hasAmbiguousLegacy = existingPayments.any(
-        (p) =>
-            (p as Map)['mapValue']?['fields']?['id']?['stringValue'] ==
-            legacyKey,
-      );
-      if (hasAmbiguousLegacy) {
-        await _savePaymentConflict(orderId, docId, existing);
-        return false;
-      }
-      // The server adds the payment, updates the order's paid/due/status and
-      // lowers the linked customer's balance in one transaction, so another
-      // till paying at the same moment cannot erase this payment. The
-      // installation-scoped ID makes a retry harmless and keeps two tills'
-      // local payment numbers apart.
+        return ExactWireIntentStore.loadFrozen(
+          tx,
+          kind: 'order-payment',
+          localId: localPaymentId,
+          actor: actor,
+          shop: shopId,
+          snapshot: prepared.baseline,
+        );
+      });
+      Map<String, dynamic> response;
       try {
-        await _callFunction(
-          'recordOrderPayment',
-          duePaymentRequest(
-            orderDocId: docId,
-            installationId: installation,
-            localPaymentId: localPaymentId,
-            amount: amount,
-            method: method,
-            userId: userId,
-            paidAt: paidAt,
-            stablePaymentId: stableId,
-            expectedActorUid: payment['cloud_actor_uid'] as String?,
-          ),
-        );
-      } catch (e) {
-        final message = e.toString().toUpperCase();
+        response = await _callFunction('recordOrderPayment', frozen.envelope);
+      } catch (error) {
+        final message = error.toString().toUpperCase();
         if (message.contains('ORDER_CLOSED') ||
-            message.contains('ORDER_PAYMENT_CONFLICT')) {
-          await _savePaymentConflict(orderId, docId, existing);
-          return false;
-        }
-        if (message.contains('CURRENCY_RECONCILIATION_REQUIRED')) {
+            message.contains('ORDER_PAYMENT_CONFLICT') ||
+            message.contains('CURRENCY_RECONCILIATION_REQUIRED')) {
           await _savePaymentConflict(
             orderId,
-            docId,
+            cloudId,
             existing,
-            reason: 'CURRENCY_RECONCILIATION_REQUIRED',
+            reason:
+                message.contains('CURRENCY_RECONCILIATION_REQUIRED')
+                    ? 'CURRENCY_RECONCILIATION_REQUIRED'
+                    : 'ORDER_PAYMENT_CONFLICT',
           );
-          return false;
         }
         rethrow;
       }
-      await done();
+      if (!ExactWireIntentStore.verifyResponse(frozen, response)) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      if (!await _matchesOrderIntentContext(payment, token, shopId)) {
+        throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+      }
+      await _db.db.transaction((tx) async {
+        if (legacyGeneration != _legacyCredentialsGeneration ||
+            accountsGeneration != _accountsGeneration ||
+            await _wireSessionSnapshot(tx) != session) {
+          throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+        }
+        if (await _wirePaymentSnapshot(tx, localPaymentId) !=
+            prepared.baseline) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        await ExactWireIntentStore.loadFrozen(
+          tx,
+          kind: 'order-payment',
+          localId: localPaymentId,
+          actor: actor,
+          shop: shopId,
+          snapshot: prepared.baseline,
+        );
+        await tx.update(
+          'due_payments',
+          {'sync_status': 'synced'},
+          where: 'id=?',
+          whereArgs: [localPaymentId],
+        );
+        if (legacyGeneration != _legacyCredentialsGeneration ||
+            accountsGeneration != _accountsGeneration) {
+          throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
+        }
+      });
       return true;
     } catch (e) {
       if (e.toString().contains('ORDER_ACTOR_RECONCILIATION_REQUIRED')) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
-      } else if (e.toString().contains('ORDER_RECONCILIATION_REQUIRED')) {
-        await _prefs.setString('cloud_order_sync_error', 'ORDER_RECONCILIATION_REQUIRED');
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_ACTOR_RECONCILIATION_REQUIRED',
+        );
+      } else if (e.toString().contains('ORDER_RECONCILIATION_REQUIRED') ||
+          e.toString().contains('EXACT_INTENT_RECONCILIATION_REQUIRED')) {
+        await _prefs.setString(
+          'cloud_order_sync_error',
+          'ORDER_RECONCILIATION_REQUIRED',
+        );
       }
       debugPrint('[CloudSync] pushDuePaymentToCloud: error $e');
       return false;
@@ -6098,9 +6270,15 @@ class CloudSyncService {
         final cloudId = (document['name'] as String).split('/').last;
         final fields = document['fields'] as Map<String, dynamic>;
         final candidate = uidFromIdToken(token);
-        final actor = candidate != null &&
-                await _matchesOrderIntentContext({'cloud_actor_uid': candidate, 'cloud_shop_id': shopId}, token, shopId)
-            ? candidate : null;
+        final actor =
+            candidate != null &&
+                    await _matchesOrderIntentContext(
+                      {'cloud_actor_uid': candidate, 'cloud_shop_id': shopId},
+                      token,
+                      shopId,
+                    )
+                ? candidate
+                : null;
         final ok = await _reconcileCloudOrder(
           cloudId,
           fields,
@@ -6160,6 +6338,24 @@ class CloudSyncService {
     if (res.statusCode != 200) return null;
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     return data['fields'] as Map<String, dynamic>?;
+  }
+
+  /// A permission or network error is never evidence that a financial
+  /// operation is absent. Only a genuine 404 is an absent document.
+  Future<Map<String, dynamic>?> _getDocStrict(String path, String token) async {
+    final res = await _get(
+      Uri.parse('$_firestoreBase/$path'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) {
+      throw StateError('ORDER_RECONCILIATION_REQUIRED');
+    }
+    final data = jsonDecode(res.body);
+    if (data is! Map || data['fields'] is! Map<String, dynamic>) {
+      throw StateError('ORDER_RECONCILIATION_REQUIRED');
+    }
+    return data['fields'] as Map<String, dynamic>;
   }
 
   Future<String> _catalogBase(String shopId, String token) async {
@@ -6298,14 +6494,21 @@ class CloudSyncService {
           headers: {'Authorization': 'Bearer $token'},
         );
         if (response.statusCode == 404 || response.statusCode == 412) {
-          await _prefs.setString('cloud_product_missing_$localProductId', existingId);
+          await _prefs.setString(
+            'cloud_product_missing_$localProductId',
+            existingId,
+          );
           ProductService.invalidateGlobalCache();
           return const CloudPushResult.failed();
         }
         if (response.statusCode != 200) return const CloudPushResult.failed();
-        final current = (jsonDecode(response.body) as Map<String, dynamic>)['fields'];
+        final current =
+            (jsonDecode(response.body) as Map<String, dynamic>)['fields'];
         if (current is! Map<String, dynamic> ||
-            !catalogCurrencyCompatible(decodeFirestoreFields(current), catalogBase)) {
+            !catalogCurrencyCompatible(
+              decodeFirestoreFields(current),
+              catalogBase,
+            )) {
           throw StateError('CATALOG_CURRENCY_RECONCILIATION_REQUIRED');
         }
       }

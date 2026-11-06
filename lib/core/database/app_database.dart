@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'restore_recovery.dart';
 import 'inventory_schema.dart';
+import '../services/exact_wire_intent.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -9,7 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 29;
+  static const schemaVersion = 30;
 
   static const cloudOrderStateTableSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_state (
@@ -485,6 +486,7 @@ class AppDatabase {
       'CREATE INDEX idx_shift_opened_at ON shift_sessions(opened_at)',
     );
 
+    batch.execute(ExactWireIntentStore.schema);
     await batch.commit(noResult: true);
     await installInventorySchema(db, baseline: false);
   }
@@ -1071,12 +1073,14 @@ class AppDatabase {
       for (final table in ['orders', 'due_payments']) {
         final columns = await db.rawQuery('PRAGMA table_info($table)');
         for (final name in ['cloud_actor_uid', 'cloud_shop_id']) {
-          if (columns.isNotEmpty && !columns.any((row) => row['name'] == name)) {
+          if (columns.isNotEmpty &&
+              !columns.any((row) => row['name'] == name)) {
             await db.execute('ALTER TABLE $table ADD COLUMN $name TEXT');
           }
         }
       }
     }
+    if (oldVersion < 30) await db.execute(ExactWireIntentStore.schema);
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
     final archiveColumns =
         (await db.rawQuery(

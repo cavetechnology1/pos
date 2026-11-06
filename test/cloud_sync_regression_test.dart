@@ -74,7 +74,9 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    FlutterSecureStorage.setMockInitialValues({
+      'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
+    });
     await prefs.setString('cloud_sync_shop_id', 's1');
     await prefs.setString('cloud_sync_id_token', 'token');
     await prefs.setString(
@@ -306,8 +308,13 @@ void main() {
     expect(request.method, 'PATCH');
     expect(request.url.path, endsWith('/shops/s1'));
     final mask = request.url.queryParametersAll['updateMask.fieldPaths']!;
-    expect(mask.any((path) => path == 'currencyConfig' ||
-        path.startsWith('currencyConfig.')), isFalse);
+    expect(
+      mask.any(
+        (path) =>
+            path == 'currencyConfig' || path.startsWith('currencyConfig.'),
+      ),
+      isFalse,
+    );
     final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
     expect(fields.containsKey('currencyConfig'), isFalse);
   });
@@ -926,124 +933,20 @@ void main() {
         userId: 1,
         operationId: 'offline-first-upload',
       );
-      Map<String, dynamic>? remote;
-      Map<String, dynamic>? creation;
-      var increments = 0;
-      var rejectPrecision = false;
-      var loseCreationResponse = true;
-      Future<http.Response> handler(http.Request request) async {
-        if (request.method == 'GET') {
-          if (request.url.path.contains('/orders/') && remote != null) {
-            return http.Response(
-              jsonEncode({'fields': encodeFirestoreFields(remote!)}),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }
-        final data = (jsonDecode(request.body) as Map)['data'] as Map;
-        if (request.url.path.endsWith('createCapacityOrder')) {
-          expect(data['initialPaymentId'], '${stale.cloudId}_initial');
-          expect(data['initialPaidAmount'], 0.2);
-          if (rejectPrecision) {
-            return http.Response(
-              jsonEncode({
-                'error': {
-                  'message': 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED',
-                  'details': {
-                    'reason': 'currency_precision_reconciliation_required',
-                  },
-                },
-              }),
-              400,
-            );
-          }
-          creation = Map<String, dynamic>.from(data['order'] as Map);
-          creation!['payments'] = [for (final p in (creation!['payments'] as List? ?? [])) {...Map<String, dynamic>.from(p as Map), 'recordedBy': data['expectedActorUid']}];
-          remote ??= Map<String, dynamic>.from(creation!);
-          if (loseCreationResponse) {
-            loseCreationResponse = false;
-            throw http.ClientException('synthetic lost creation response');
-          }
-          return http.Response(
-            jsonEncode({
-              'result': {
-                'created': true,
-                'orderId': data['orderId'],
-                'bookkeepingVersion': 1,
-              },
-            }),
-            200,
-          );
-        }
-        if (request.url.path.endsWith('recordOrderPayment')) {
-          final payments = remote!['payments'] as List;
-          final seen = payments.any(
-            (payment) => (payment as Map)['id'] == data['paymentId'],
-          );
-          if (!seen) {
-            increments++;
-            remote!['paidAmount'] =
-                (remote!['paidAmount'] as num) + (data['amount'] as num);
-          }
-          return http.Response(
-            jsonEncode({
-              'result': {'alreadyRecorded': seen},
-            }),
-            200,
-          );
-        }
-        throw StateError(
-          'Unexpected synthetic request: ${request.method} ${request.url.path}',
-        );
-      }
-
+      var networkWrites = 0;
       final items = await orders.getItems(stale.id);
       final tenders = await orders.getTenders(stale.id);
-      final first = await http.runWithClient(
+      final result = await http.runWithClient(
         () => cloud.pushOrderToCloud(stale, items, tenders),
-        () => MockClient(handler),
+        () => MockClient((request) async {
+          if (request.method != 'GET') networkWrites++;
+          return http.Response('{}', 404);
+        }),
       );
-      expect(first.success, false);
-      final sent = await http.runWithClient(
-        () => cloud.pushOrderToCloud(stale, items, tenders),
-        () => MockClient(handler),
-      );
-      expect(sent.success, true);
-      expect(creation!['paidAmount'], 1);
-      expect(creation!['dueAmount'], 0);
-      expect(creation!['tenderBreakdown'], hasLength(2));
-      final history = creation!['payments'] as List;
-      expect(history, hasLength(2));
-      expect(history.map((row) => (row as Map)['amount']).toSet(), {0.2, 0.8});
-      expect(history.map((row) => (row as Map)['id']).toSet(), hasLength(2));
-      final replayed = await http.runWithClient(
-        () => cloud.pushDuePaymentToCloud(
-          orderId: stale.id,
-          localPaymentId: paymentId,
-          amount: 0.8,
-          method: 'cash',
-          userId: 1,
-        ),
-        () => MockClient(handler),
-      );
-      expect(replayed, true);
-      expect(increments, 0);
-      expect(remote!['paidAmount'], 1);
-      await db.update(
-        'orders',
-        {'sync_status': 'pending'},
-        where: 'id=?',
-        whereArgs: [stale.id],
-      );
-      rejectPrecision = true;
-      remote = null;
-      final blocked = await http.runWithClient(
-        () => cloud.pushOrderToCloud(stale, items),
-        () => MockClient(handler),
-      );
-      expect(blocked.success, false);
-      expect(blocked.error, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED');
+      expect(result.success, false);
+      expect(result.error, 'ORDER_RECONCILIATION_REQUIRED');
+      expect(networkWrites, 0);
+      expect((await orders.getById(stale.id))!.paidAmount, 1);
       expect(
         (await db.query(
           'orders',
@@ -1052,15 +955,13 @@ void main() {
         )).single['sync_status'],
         'pending',
       );
-      expect((await orders.getById(stale.id))!.paidAmount, 1);
-
       expect(
         (await db.query(
           'due_payments',
           where: 'id=?',
           whereArgs: [paymentId],
         )).single['sync_status'],
-        'synced',
+        'pending',
       );
     },
   );

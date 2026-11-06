@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/exact_wire_intent.dart';
 
 class OrderService {
   final _db = AppDatabase.instance;
@@ -176,6 +177,13 @@ class OrderService {
         'service_charge_percent': serviceChargePercent,
       });
 
+      await ExactWireIntentStore.enrollNew(
+        txn,
+        kind: 'order-create',
+        localId: id,
+        actor: cloudContext.actor,
+        shop: cloudContext.shop,
+      );
       await InventoryLedger.begin(
         txn,
         kind: 'sale',
@@ -465,6 +473,13 @@ class OrderService {
         'operation_id': operationId,
         'cloud_payment_id': 'pospay_${_uuid.v4()}',
       });
+      await ExactWireIntentStore.enrollNew(
+        txn,
+        kind: 'order-payment',
+        localId: paymentId,
+        actor: cloudContext.actor,
+        shop: cloudContext.shop,
+      );
       await txn.update(
         'orders',
         {

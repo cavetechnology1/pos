@@ -8,6 +8,89 @@ const _closedOrderStatuses = {
   'void',
 };
 
+/// The same SQLite transaction must capture and compare every local input.
+Future<String> _wireOrderSnapshot(DatabaseExecutor tx, int id) async {
+  final orders = await tx.query('orders', where: 'id=?', whereArgs: [id]);
+  if (orders.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  final items = await tx.query(
+    'order_items',
+    where: 'order_id=?',
+    whereArgs: [id],
+    orderBy: 'id',
+  );
+  final tenders = await tx.query(
+    'order_tenders',
+    where: 'order_id=?',
+    whereArgs: [id],
+    orderBy: 'id',
+  );
+  final payments = await tx.query(
+    'due_payments',
+    where: 'order_id=?',
+    whereArgs: [id],
+    orderBy: 'id',
+  );
+  final products = <Map<String, Object?>>[];
+  for (final productId
+      in items.map((i) => i['product_id']).toSet().toList()
+        ..sort((a, b) => (a as int).compareTo(b as int))) {
+    products.addAll(
+      await tx.query('products', where: 'id=?', whereArgs: [productId]),
+    );
+  }
+  final customerId = orders.single['customer_id'];
+  final customer =
+      customerId == null
+          ? []
+          : await tx.query('customers', where: 'id=?', whereArgs: [customerId]);
+  final shop = await tx.query('shop_profile', where: 'id=1');
+  final currencies = await tx.query(
+    'currencies',
+    where: 'code=?',
+    whereArgs: [orders.single['currency_code']],
+  );
+  return jsonEncode({
+    'order': orders.single,
+    'items': items,
+    'tenders': tenders,
+    'payments': payments,
+    'products': products,
+    'customer': customer,
+    'shop': shop,
+    'currencies': currencies,
+  });
+}
+
+Future<String> _wirePaymentSnapshot(DatabaseExecutor tx, int paymentId) async {
+  final payments = await tx.query(
+    'due_payments',
+    where: 'id=?',
+    whereArgs: [paymentId],
+  );
+  if (payments.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  final orders = await tx.query(
+    'orders',
+    where: 'id=?',
+    whereArgs: [payments.single['order_id']],
+  );
+  if (orders.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  return jsonEncode({'payment': payments.single, 'order': orders.single});
+}
+
+Future<String> _wireSessionSnapshot(DatabaseExecutor tx) async => jsonEncode(
+  await tx.query(
+    'app_settings',
+    where: 'key IN (?,?,?,?)',
+    whereArgs: [
+      SecretStore.credentialRevisionKey,
+      SecretStore.sessionDisabledKey,
+      SecretStore.activeSessionKey,
+      'cloud_sync_shop_id',
+    ],
+    orderBy: 'key',
+  ),
+);
+
 String _cloudStatus(String status, double paid, double due) =>
     _closedOrderStatuses.contains(status)
         ? (status == 'canceled'
@@ -294,6 +377,10 @@ extension CloudOrderReconciliation on CloudSyncService {
       } else {
         final local = existing.single;
         localId = local['id'] as int;
+        // A cloud ID alone cannot acknowledge a pending local sale.
+        if (local['sync_status'] == 'pending') {
+          return saveState(localId, 'ORDER_RECONCILIATION_REQUIRED');
+        }
         if (local['currency_code'] != currency ||
             (places != null &&
                 local['currency_decimal_places'] != null &&
@@ -323,8 +410,20 @@ extension CloudOrderReconciliation on CloudSyncService {
       var pendingUnits = 0;
       for (final payment in pending) {
         if (expectedActor == null ||
-            !CloudSyncService._orderIntentBoundTo(payment, expectedActor, shopId)) {
+            !CloudSyncService._orderIntentBoundTo(
+              payment,
+              expectedActor,
+              shopId,
+            )) {
           return saveState(localId, 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
+        }
+        final journal = await tx.query(
+          'exact_wire_intents',
+          where: 'kind=? AND local_id=?',
+          whereArgs: ['order-payment', payment['id']],
+        );
+        if (journal.length != 1) {
+          return saveState(localId, 'ORDER_RECONCILIATION_REQUIRED');
         }
         final id = await _persistPaymentIdentity(tx, payment, installation);
         final remote = remotePayments[id];
@@ -348,12 +447,9 @@ extension CloudOrderReconciliation on CloudSyncService {
               _getString(remote['recordedBy']) != expectedActor) {
             return saveState(localId, 'ORDER_PAYMENT_CONFLICT');
           }
-          await tx.update(
-            'due_payments',
-            {'sync_status': 'synced'},
-            where: 'id=?',
-            whereArgs: [payment['id']],
-          );
+          // The callable receipt, not a partial payment-field comparison,
+          // is the only acknowledgement of a local pending payment.
+          return saveState(localId, 'ORDER_RECONCILIATION_REQUIRED');
         }
       }
       if (pendingUnits > 0 &&
