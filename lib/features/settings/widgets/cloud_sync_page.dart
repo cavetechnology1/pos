@@ -10,6 +10,7 @@ import 'cloud_sync_tab.dart';
 import 'settings_shared.dart';
 import 'package:cave_pos/features/shared/cloud_sync_feedback.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/pending_order_review.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
 
@@ -33,6 +34,41 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
   int _syncStep = 0;
   int _syncTotal = 0;
   String _syncLabel = 'syncInProgress';
+  bool _reviewing = false;
+
+  Future<void> _reviewOrders() async {
+    if (_reviewing) return;
+    final user = ref.read(currentUserProvider);
+    if (user == null || user.role != 'owner') return;
+    setState(() => _reviewing = true);
+    try {
+      final cloud = ref.read(cloudSyncServiceProvider);
+      final review = await PendingOrderReviewService().load(
+        localOwnerId: user.id,
+        currentActor: await cloud.cachedCloudActorForIntent(),
+        currentShop: await cloud.getLinkedShopId(),
+      );
+      if (!mounted) return;
+      final current = ref.read(currentUserProvider);
+      if (current?.id != user.id || current?.role != 'owner') return;
+      await showDialog<void>(
+        context: context,
+        builder:
+            (_) =>
+                PendingOrderReviewDialog(review: review, localOwnerId: user.id),
+      );
+    } catch (_) {
+      if (mounted) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('pendingOrderReviewUnavailable'),
+          success: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
+    }
+  }
 
   Future<void> _syncNow(AppLocalizations t) async {
     if (_isSyncing) return;
@@ -143,6 +179,15 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 failureDetail: cloudSyncFailureText(t, status?.failures ?? {}),
                 onSyncNow: () => _syncNow(t),
               ),
+              if (widget.showSettings &&
+                  ref.watch(currentUserProvider)?.role == 'owner') ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _reviewing ? null : _reviewOrders,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(t.tr('pendingOrderReviewOpen')),
+                ),
+              ],
               if (quota != null && quota['limit'] != null) ...[
                 const SizedBox(height: 12),
                 Card(
@@ -186,6 +231,184 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Read-only local evidence. No action here retries or changes money or records.
+class PendingOrderReviewDialog extends ConsumerStatefulWidget {
+  const PendingOrderReviewDialog({
+    super.key,
+    required this.review,
+    required this.localOwnerId,
+  });
+  final PendingOrderReview review;
+  final int localOwnerId;
+
+  @override
+  ConsumerState<PendingOrderReviewDialog> createState() =>
+      _PendingOrderReviewDialogState();
+}
+
+class _PendingOrderReviewDialogState
+    extends ConsumerState<PendingOrderReviewDialog> {
+  late PendingOrderReview review = widget.review;
+  bool loading = false;
+  bool failed = false;
+
+  Future<void> _page(int offset) async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      failed = false;
+    });
+    try {
+      final cloud = ref.read(cloudSyncServiceProvider);
+      final next = await PendingOrderReviewService().load(
+        localOwnerId: widget.localOwnerId,
+        currentActor: await cloud.cachedCloudActorForIntent(),
+        currentShop: await cloud.getLinkedShopId(),
+        offset: offset,
+      );
+      if (!mounted) return;
+      final user = ref.read(currentUserProvider);
+      if (user?.id == widget.localOwnerId && user?.role == 'owner') {
+        setState(() => review = next);
+      }
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final user = ref.watch(currentUserProvider);
+    if (user?.id != widget.localOwnerId || user?.role != 'owner') {
+      return AlertDialog(
+        content: Text(t.tr('pendingOrderReviewUnavailable')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t.tr('close')),
+          ),
+        ],
+      );
+    }
+    return AlertDialog(
+      title: Text(t.tr('pendingOrderReviewTitle')),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t.tr('pendingOrderReviewExplanation')),
+              const SizedBox(height: 12),
+              if (review.orders.isEmpty)
+                Text(t.tr('pendingOrderReviewEmpty'))
+              else
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.35,
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: review.orders.length,
+                    itemBuilder: (context, index) {
+                      final item = review.orders[index];
+                      final identity = switch (item.identity) {
+                        'missing' => 'pendingOrderReviewMissing',
+                        'different' => 'pendingOrderReviewDifferent',
+                        'unavailable' => 'pendingOrderReviewUnavailableContext',
+                        'notApplicable' =>
+                          'pendingOrderReviewNoPendingIdentity',
+                        'matching' => 'pendingOrderReviewMatching',
+                        _ => 'pendingOrderReviewUnavailableContext',
+                      };
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.receipt,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              Text(item.createdAt),
+                              Text(t.tr(identity)),
+                              if (item.hasConflict)
+                                Text(t.tr('pendingOrderReviewConflict')),
+                              Text(
+                                t
+                                    .tr('pendingOrderReviewDue')
+                                    .replaceAll('{currency}', item.currency)
+                                    .replaceAll(
+                                      '{amount}',
+                                      item.due.toString(),
+                                    ),
+                              ),
+                              for (final payment in item.payments)
+                                Text(
+                                  t
+                                      .tr('pendingOrderReviewPayment')
+                                      .replaceAll(
+                                        '{amount}',
+                                        payment.amount.toString(),
+                                      )
+                                      .replaceAll('{currency}', item.currency)
+                                      .replaceAll('{method}', payment.method)
+                                      .replaceAll('{time}', payment.paidAt)
+                                      .replaceAll(
+                                        '{reference}',
+                                        payment.reference ??
+                                            t.tr(
+                                              'pendingOrderReviewNoReference',
+                                            ),
+                                      ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              if (failed) Text(t.tr('pendingOrderReviewUnavailable')),
+              if (review.offset > 0 || review.hasMore)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed:
+                          loading || review.offset == 0
+                              ? null
+                              : () => _page(
+                                (review.offset - 100).clamp(0, review.offset),
+                              ),
+                      child: Text(t.tr('pendingOrderReviewPrevious')),
+                    ),
+                    OutlinedButton(
+                      onPressed:
+                          loading || !review.hasMore
+                              ? null
+                              : () => _page(review.offset + 100),
+                      child: Text(t.tr('pendingOrderReviewNext')),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t.tr('close')),
+        ),
+      ],
     );
   }
 }

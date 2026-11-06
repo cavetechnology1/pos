@@ -58,7 +58,8 @@ String cloudErrorText(AppLocalizations t, Object? error) {
             has('BRANCH_RECONCILIATION_REQUIRED') =>
       'syncStockReconciliation',
     _
-        when has('ORDER_RECONCILIATION_REQUIRED') ||
+        when has('ORDER_ACTOR_RECONCILIATION_REQUIRED') ||
+            has('ORDER_RECONCILIATION_REQUIRED') ||
             has('ORDER_PAYMENT_CONFLICT') ||
             has('ORDER_DELETED_RECONCILIATION_REQUIRED') =>
       'syncOrderReconciliation',
