@@ -9,7 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 28;
+  static const schemaVersion = 29;
 
   static const cloudOrderStateTableSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_state (
@@ -332,6 +332,8 @@ class AppDatabase {
         is_archived     INTEGER NOT NULL DEFAULT 0,
         archive_id      TEXT,
         cloud_id        TEXT,
+        cloud_actor_uid TEXT,
+        cloud_shop_id TEXT,
         source          TEXT    NOT NULL DEFAULT 'pos',
         updated_at      TEXT,
         loyalty_redeemed INTEGER NOT NULL DEFAULT 0,
@@ -432,6 +434,8 @@ class AppDatabase {
         order_id INTEGER NOT NULL,
         operation_id TEXT,
         cloud_payment_id TEXT,
+        cloud_actor_uid TEXT,
+        cloud_shop_id TEXT,
         amount   REAL    NOT NULL,
         method   TEXT    NOT NULL DEFAULT 'cash',
         paid_at  TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -1061,6 +1065,16 @@ class AppDatabase {
         await db.execute(
           'ALTER TABLE products ADD COLUMN initial_stock_quantity REAL',
         );
+      }
+    }
+    if (oldVersion < 29) {
+      for (final table in ['orders', 'due_payments']) {
+        final columns = await db.rawQuery('PRAGMA table_info($table)');
+        for (final name in ['cloud_actor_uid', 'cloud_shop_id']) {
+          if (columns.isNotEmpty && !columns.any((row) => row['name'] == name)) {
+            await db.execute('ALTER TABLE $table ADD COLUMN $name TEXT');
+          }
+        }
       }
     }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.

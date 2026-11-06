@@ -98,6 +98,7 @@ extension CloudOrderReconciliation on CloudSyncService {
     Map<String, dynamic> fields,
     String shopId,
     String installation,
+    String? expectedActor,
   ) async {
     if (_getString(fields['shopId']) != shopId) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
@@ -321,6 +322,10 @@ extension CloudOrderReconciliation on CloudSyncService {
       );
       var pendingUnits = 0;
       for (final payment in pending) {
+        if (expectedActor == null ||
+            !CloudSyncService._orderIntentBoundTo(payment, expectedActor, shopId)) {
+          return saveState(localId, 'ORDER_ACTOR_RECONCILIATION_REQUIRED');
+        }
         final id = await _persistPaymentIdentity(tx, payment, installation);
         final remote = remotePayments[id];
         if (remote == null) {
@@ -339,7 +344,8 @@ extension CloudOrderReconciliation on CloudSyncService {
               )['method'];
           if (precision.units(_fDouble(remote['amount'])) !=
                   precision.units((payment['amount'] as num).toDouble()) ||
-              _getString(remote['method']) != method) {
+              _getString(remote['method']) != method ||
+              _getString(remote['recordedBy']) != expectedActor) {
             return saveState(localId, 'ORDER_PAYMENT_CONFLICT');
           }
           await tx.update(

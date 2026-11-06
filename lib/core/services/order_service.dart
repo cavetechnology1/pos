@@ -8,6 +8,7 @@ import 'package:cave_pos/core/utils/money.dart';
 import 'dart:convert';
 import 'package:cave_pos/core/utils/firestore_value.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 
 class OrderService {
   final _db = AppDatabase.instance;
@@ -15,6 +16,27 @@ class OrderService {
 
   String _receiptNumber() =>
       'R-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4().substring(0, 4).toUpperCase()}';
+
+  // Intent preconditions only: no cached value authenticates the actor.
+  // A missing or changing context leaves an unbound record for review.
+  Future<({String? actor, String? shop})> _captureCloudContext() async {
+    try {
+      final cloud = CloudSyncService();
+      final actor = await cloud.cachedCloudActorForIntent();
+      final shop = await cloud.getLinkedShopId();
+      if (actor == null ||
+          actor.isEmpty ||
+          shop == null ||
+          shop.isEmpty ||
+          actor != await cloud.cachedCloudActorForIntent() ||
+          shop != await cloud.getLinkedShopId()) {
+        return (actor: null, shop: null);
+      }
+      return (actor: actor, shop: shop);
+    } catch (_) {
+      return (actor: null, shop: null);
+    }
+  }
 
   /// Creates an order, inserts line items, adjusts stock, returns the full [OrderEntity].
   Future<OrderEntity> createOrder({
@@ -112,6 +134,8 @@ class OrderService {
       throw StateError('BRANCH_RECONCILIATION_REQUIRED');
     }
 
+    final cloudContext = await _captureCloudContext();
+
     final orderId = await _db.db.transaction<int>((txn) async {
       for (final item in items) {
         final missing = await txn.query(
@@ -124,6 +148,8 @@ class OrderService {
         }
       }
       final id = await txn.insert('orders', {
+        'cloud_actor_uid': cloudContext.actor,
+        'cloud_shop_id': cloudContext.shop,
         'cloud_id': 'pos_${_uuid.v4()}',
         'branch_id': branch?.id,
         'branch_name': branch?.localizedName(arabic: false),
@@ -347,6 +373,7 @@ class OrderService {
             !RegExp(r'^[A-Za-z0-9_.:-]{8,100}$').hasMatch(operationId))) {
       throw ArgumentError('Invalid payment');
     }
+    final cloudContext = await _captureCloudContext();
     late final int paymentId;
     await _db.db.transaction((txn) async {
       final rows = await txn.query(
@@ -429,6 +456,8 @@ class OrderService {
         );
       }
       paymentId = await txn.insert('due_payments', {
+        'cloud_actor_uid': cloudContext.actor,
+        'cloud_shop_id': cloudContext.shop,
         'order_id': orderId,
         'amount': precision.value(amountUnits),
         'method': method,

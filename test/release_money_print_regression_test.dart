@@ -14,6 +14,7 @@ import 'package:cave_pos/core/utils/restaurant.dart';
 import 'package:printing/printing.dart';
 import 'package:printing/src/interface.dart';
 import 'package:pdf/pdf.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _CancelledPrinter extends Fake
     with MockPlatformInterfaceMixin
@@ -325,6 +326,30 @@ void main() {
       );
     },
   );
+  test('v28 upgrade preserves unbound order and payment rows without inferring identity', () async {
+    await AppDatabase.instance.close();
+    for (final suffix in ['', '-wal', '-shm']) {
+      final file = File('${root.path}/cave_pos.db$suffix');
+      if (await file.exists()) await file.delete();
+    }
+    final old=await databaseFactoryFfi.openDatabase('${root.path}/cave_pos.db',options:OpenDatabaseOptions(version:28,onCreate:(db,_) async {
+      await db.execute('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, display_name TEXT, role TEXT, is_active INTEGER)');
+      await db.execute("INSERT INTO users VALUES (1,'existing','Existing','owner',1)");
+      await db.execute('CREATE TABLE currencies (code TEXT PRIMARY KEY)');await db.execute("INSERT INTO currencies VALUES ('USD')");
+      await db.execute('CREATE TABLE shop_profile (id INTEGER PRIMARY KEY)');await db.execute('INSERT INTO shop_profile VALUES (1)');
+      await db.execute('CREATE TABLE orders (id INTEGER PRIMARY KEY, total_amount REAL, paid_amount REAL, due_amount REAL)');
+      await db.execute('INSERT INTO orders VALUES (1,1,0.5,0.5)');
+      await db.execute('CREATE TABLE due_payments (id INTEGER PRIMARY KEY, order_id INTEGER, amount REAL, sync_status TEXT)');
+      await db.execute("INSERT INTO due_payments VALUES (1,1,0.5,'pending')");
+    }));
+    await old.close();await AppDatabase.instance.init();
+    final restored=(await AppDatabase.instance.db.query('orders',where:'id=?',whereArgs:[1])).single;
+    final due=(await AppDatabase.instance.db.query('due_payments',where:'id=?',whereArgs:[1])).single;
+    expect(restored['cloud_actor_uid'],isNull);expect(restored['cloud_shop_id'],isNull);
+    expect(due['cloud_actor_uid'],isNull);expect(due['cloud_shop_id'],isNull);
+    expect(due['sync_status'],'pending');expect(due['amount'],0.5);
+    expect(restored['due_amount'],0.5);
+  });
   test(
     'rounded invoice lines and tax sum to the amount charged by the cart',
     () async {

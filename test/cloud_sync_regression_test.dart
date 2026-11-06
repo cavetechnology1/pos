@@ -74,7 +74,7 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'token'});
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
     await prefs.setString('cloud_sync_shop_id', 's1');
     await prefs.setString('cloud_sync_id_token', 'token');
     await prefs.setString(
@@ -959,6 +959,7 @@ void main() {
             );
           }
           creation = Map<String, dynamic>.from(data['order'] as Map);
+          creation!['payments'] = [for (final p in (creation!['payments'] as List? ?? [])) {...Map<String, dynamic>.from(p as Map), 'recordedBy': data['expectedActorUid']}];
           remote ??= Map<String, dynamic>.from(creation!);
           if (loseCreationResponse) {
             loseCreationResponse = false;

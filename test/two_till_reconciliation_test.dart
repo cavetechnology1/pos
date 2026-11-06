@@ -46,7 +46,7 @@ void main() {
       DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
     );
     FlutterSecureStorage.setMockInitialValues({
-      'cloud_sync_id_token': 'synthetic',
+      'cloud_sync_id_token': 'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s',
     });
   }
 
@@ -116,6 +116,11 @@ void main() {
     }
     if (req.method == 'GET') {
       final id = req.url.pathSegments.last;
+      if (req.url.path.contains('/deletedOrders/')) {
+        return deleted.contains(id)
+            ? http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId':'shop'})}), 200)
+            : http.Response('{}', 404);
+      }
       return remote.containsKey(id)
           ? http.Response(
             jsonEncode({'fields': encodeFirestoreFields(remote[id]!)}),
@@ -145,7 +150,11 @@ void main() {
       expect(data['clientProtocol'], 'canonical-bookkeeping-v1');
       remote.putIfAbsent(
         data['orderId'],
-        () => Map<String, Object?>.from(data['order'] as Map),
+        () {
+          final order = Map<String, Object?>.from(data['order'] as Map);
+          order['payments'] = [for (final p in (order['payments'] as List? ?? [])) {...Map<String, Object?>.from(p as Map), 'recordedBy': data['expectedActorUid']}];
+          return order;
+        },
       );
       return http.Response(
         jsonEncode({
@@ -177,6 +186,7 @@ void main() {
           'id': data['paymentId'],
           'amount': data['amount'],
           'method': data['method'],
+          'recordedBy': data['expectedActorUid'],
         });
         order['paidAmount'] =
             (order['paidAmount'] as num) + (data['amount'] as num);
@@ -237,6 +247,150 @@ void main() {
     ),
     () => MockClient(server),
   );
+
+  test('separate due payment holds on account switch and retries with original actor', () async {
+    remote['sale']=sale();await pull();
+    final orderId=(await order('sale'))['id'] as int,paymentId=await due(orderId,3);
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s'});
+    expect(await push(orderId,paymentId),false);
+    var payment=(await AppDatabase.instance.db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    expect(payment['cloud_actor_uid'],'owner');expect(payment['cloud_shop_id'],'shop');expect(payment['sync_status'],'pending');
+    expect(requests.where((r)=>r['function']=='recordOrderPayment'),isEmpty);
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    await PreferencesService().setString('cloud_sync_shop_id','other-shop');
+    expect(await push(orderId,paymentId),false);
+    await PreferencesService().setString('cloud_sync_shop_id','shop');
+    expect(await push(orderId,paymentId),true);
+    expect(requests.last['expectedActorUid'],'owner');
+    payment=(await AppDatabase.instance.db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    expect(payment['sync_status'],'synced');
+  });
+  test('account switch after due commit leaves the receipt pending for its original actor',() async {
+    remote['sale']=sale();await pull();final orderId=(await order('sale'))['id'] as int,paymentId=await due(orderId,3);
+    final first=await http.runWithClient(
+      ()=>cloud.pushDuePaymentToCloud(orderId:orderId,localPaymentId:paymentId,amount:3,method:'cash',userId:1),
+      ()=>MockClient((request) async {
+        final response=await server(request);
+        if(request.url.path.endsWith('recordOrderPayment'))FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s'});
+        return response;
+      }),
+    );
+    expect(first,false);expect((remote['sale']!['payments'] as List),hasLength(1));
+    final db=AppDatabase.instance.db;
+    expect((await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single['sync_status'],'pending');
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    expect(await push(orderId,paymentId),true);
+    expect((remote['sale']!['payments'] as List),hasLength(1));
+    expect((await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single['sync_status'],'synced');
+  });
+  test('first order upload holds mixed-actor due payments without changing local money',() async {
+    final db=AppDatabase.instance.db;
+    final customer=await db.insert('customers',{'name':'Named','cloud_id':'customer','sync_status':'synced'});
+    final productId=await db.insert('products',{'name':'Product','sku':'P','barcode':'','cloud_id':'product','sell_price':10,'cost_price':0});
+    final product=ProductEntity.fromMap((await db.query('products',where:'id=?',whereArgs:[productId])).single);
+    final order=await OrderService().createOrder(items:[CartItem(product:product,qty:1,unitPrice:10)],userId:1,customerId:customer,discountAmount:0,taxAmount:0,paidAmount:0,paymentMethod:'due',currencyCode:'USD',exchangeRate:1);
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s'});
+    final paymentId=await due(order.id,3);
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    final items=await OrderService().getItems(order.id);
+    final result=await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server));
+    expect(result.success,false);expect(result.error,'ORDER_ACTOR_RECONCILIATION_REQUIRED');
+    expect(requests.where((r)=>r['function']=='createCapacityOrder'),isEmpty);
+    final saved=(await db.query('orders',where:'id=?',whereArgs:[order.id])).single;
+    final payment=(await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    expect(saved['paid_amount'],3);expect(saved['sync_status'],'pending');expect(payment['cloud_actor_uid'],'another');expect(payment['sync_status'],'pending');
+    await db.update('due_payments',{'cloud_actor_uid':'owner'},where:'id=?',whereArgs:[paymentId]);
+    await db.update('orders',{'cloud_actor_uid':null},where:'id=?',whereArgs:[order.id]);
+    expect((await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server))).success,false);
+    await db.update('orders',{'cloud_actor_uid':'owner'},where:'id=?',whereArgs:[order.id]);
+    await db.update('due_payments',{'cloud_actor_uid':null},where:'id=?',whereArgs:[paymentId]);
+    expect((await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server))).success,false);
+    expect((await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single['cloud_actor_uid'],isNull);
+    expect(requests.where((r)=>r['function']=='createCapacityOrder'),isEmpty);
+  });
+  test('unlinked offline sale and due remain local after later sign-in',() async {
+    final db=AppDatabase.instance.db;
+    final customer=await db.insert('customers',{'name':'Named','cloud_id':'customer','sync_status':'synced'});
+    final productId=await db.insert('products',{'name':'Product','sku':'P','barcode':'','cloud_id':'product','sell_price':10,'cost_price':0});
+    final product=ProductEntity.fromMap((await db.query('products',where:'id=?',whereArgs:[productId])).single);
+    FlutterSecureStorage.setMockInitialValues({});
+    final order=await OrderService().createOrder(items:[CartItem(product:product,qty:1,unitPrice:10)],userId:1,customerId:customer,discountAmount:0,taxAmount:0,paidAmount:0,paymentMethod:'due',currencyCode:'USD',exchangeRate:1);
+    final paymentId=await due(order.id,3);
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    final items=await OrderService().getItems(order.id);
+    expect((await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server))).success,false);
+    expect(await push(order.id,paymentId),false);
+    final saved=(await db.query('orders',where:'id=?',whereArgs:[order.id])).single;
+    final payment=(await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    expect(saved['cloud_actor_uid'],isNull);expect(payment['cloud_actor_uid'],isNull);
+    expect(saved['paid_amount'],3);expect(saved['sync_status'],'pending');expect(payment['sync_status'],'pending');
+    expect(requests.where((r)=>r['function']=='createCapacityOrder'||r['function']=='recordOrderPayment'),isEmpty);
+  });
+  test('unbound legacy due is not acknowledged merely because a matching cloud payment exists',() async {
+    remote['sale']=sale();await pull();final orderId=(await order('sale'))['id'] as int,paymentId=await due(orderId,3);
+    final db=AppDatabase.instance.db;final row=(await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    await db.update('due_payments',{'cloud_actor_uid':null,'cloud_shop_id':null},where:'id=?',whereArgs:[paymentId]);
+    remote['sale']={...sale(paid:3),'payments':[{'id':row['cloud_payment_id'],'amount':3,'method':'cash'}]};
+    expect((await pull()).success,false);
+    final preserved=(await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    expect(preserved['sync_status'],'pending');expect(preserved['cloud_actor_uid'],isNull);
+  });
+  test('matching amount and ID from a different remote actor cannot acknowledge a due payment',() async {
+    remote['sale']=sale();await pull();final orderId=(await order('sale'))['id'] as int,paymentId=await due(orderId,3);
+    final db=AppDatabase.instance.db;final row=(await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single;
+    remote['sale']={...sale(paid:3),'payments':[{'id':row['cloud_payment_id'],'amount':3,'method':'cash','recordedBy':'another'}]};
+    expect(await push(orderId,paymentId),false);
+    expect((await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single['sync_status'],'pending');
+    expect((await db.query('cloud_order_state',where:'order_id=?',whereArgs:[orderId])).single['conflict'],'ORDER_PAYMENT_CONFLICT');
+  });
+  test('account switch after order commit retains pending intent for original actor retry',() async {
+    final db=AppDatabase.instance.db;
+    final customer=await db.insert('customers',{'name':'Named','cloud_id':'customer','sync_status':'synced'});
+    final productId=await db.insert('products',{'name':'Product','sku':'P','barcode':'','cloud_id':'product','sell_price':10,'cost_price':0});
+    final product=ProductEntity.fromMap((await db.query('products',where:'id=?',whereArgs:[productId])).single);
+    final order=await OrderService().createOrder(items:[CartItem(product:product,qty:1,unitPrice:10)],userId:1,customerId:customer,discountAmount:0,taxAmount:0,paidAmount:0,paymentMethod:'due',currencyCode:'USD',exchangeRate:1);
+    final items=await OrderService().getItems(order.id);
+    final first=await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient((request) async {
+      final response=await server(request);
+      if(request.url.path.endsWith('createCapacityOrder'))FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoiYW5vdGhlciJ9.s'});
+      return response;
+    }));
+    expect(first.success,false);expect(remote.containsKey(order.cloudId),true);
+    expect((await db.query('orders',where:'id=?',whereArgs:[order.id])).single['sync_status'],'pending');
+    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token':'h.eyJ1c2VyX2lkIjoib3duZXIifQ.s'});
+    expect((await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server))).success,true);
+    expect(remote.keys.where((key)=>key==order.cloudId),hasLength(1));
+  });
+  test('a due payment added during order upload is not silently acknowledged',() async {
+    final db=AppDatabase.instance.db;
+    final customer=await db.insert('customers',{'name':'Named','cloud_id':'customer','sync_status':'synced'});
+    final productId=await db.insert('products',{'name':'Product','sku':'P','barcode':'','cloud_id':'product','sell_price':10,'cost_price':0});
+    final product=ProductEntity.fromMap((await db.query('products',where:'id=?',whereArgs:[productId])).single);
+    final order=await OrderService().createOrder(items:[CartItem(product:product,qty:1,unitPrice:10)],userId:1,customerId:customer,discountAmount:0,taxAmount:0,paidAmount:0,paymentMethod:'due',currencyCode:'USD',exchangeRate:1);
+    final items=await OrderService().getItems(order.id);int? paymentId;
+    final result=await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient((request) async {
+      final response=await server(request);
+      if(request.url.path.endsWith('createCapacityOrder'))paymentId=await due(order.id,3);
+      return response;
+    }));
+    expect(result.success,false);expect(result.error,'ORDER_RECONCILIATION_REQUIRED');
+    expect((await db.query('orders',where:'id=?',whereArgs:[order.id])).single['sync_status'],'pending');
+    expect((await db.query('due_payments',where:'id=?',whereArgs:[paymentId])).single['sync_status'],'pending');
+    expect(await push(order.id,paymentId!),true);
+    expect((remote[order.cloudId]!['payments'] as List),hasLength(1));
+  });
+  test('cloud deletion tombstone retains the pending local order for reconciliation',() async {
+    final db=AppDatabase.instance.db;
+    final customer=await db.insert('customers',{'name':'Named','cloud_id':'customer','sync_status':'synced'});
+    final productId=await db.insert('products',{'name':'Product','sku':'P','barcode':'','cloud_id':'product','sell_price':10,'cost_price':0});
+    final product=ProductEntity.fromMap((await db.query('products',where:'id=?',whereArgs:[productId])).single);
+    final order=await OrderService().createOrder(items:[CartItem(product:product,qty:1,unitPrice:10)],userId:1,customerId:customer,discountAmount:0,taxAmount:0,paidAmount:0,paymentMethod:'due',currencyCode:'USD',exchangeRate:1);
+    deleted.add(order.cloudId!);final items=await OrderService().getItems(order.id);
+    final result=await http.runWithClient(()=>cloud.pushOrderToCloud(order,items),()=>MockClient(server));
+    expect(result.success,false);expect(result.error,'ORDER_DELETED_RECONCILIATION_REQUIRED');
+    expect((await db.query('orders',where:'id=?',whereArgs:[order.id])).single['sync_status'],'pending');
+    expect(requests.where((r)=>r['function']=='createCapacityOrder'),isEmpty);
+  });
 
   test(
     'two tills sharing invoice labels import distinct immutable receipts exactly once',
