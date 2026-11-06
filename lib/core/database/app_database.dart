@@ -10,7 +10,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 30;
+  static const schemaVersion = 31;
+
+  static const cloudOrderRefreshVersionSql = '''
+    CREATE TABLE IF NOT EXISTS cloud_order_refresh_versions (
+      cloud_id TEXT PRIMARY KEY, seconds INTEGER, nanos INTEGER,
+      must_refresh INTEGER NOT NULL DEFAULT 0
+    )
+  ''';
 
   static const cloudOrderStateTableSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_state (
@@ -487,6 +494,7 @@ class AppDatabase {
     );
 
     batch.execute(ExactWireIntentStore.schema);
+    batch.execute(cloudOrderRefreshVersionSql);
     await batch.commit(noResult: true);
     await installInventorySchema(db, baseline: false);
   }
@@ -1081,6 +1089,19 @@ class AppDatabase {
       }
     }
     if (oldVersion < 30) await db.execute(ExactWireIntentStore.schema);
+    if (oldVersion < 31) {
+      await db.execute(cloudOrderRefreshVersionSql);
+      // Previous generic conflicts cannot be distinguished from an old
+      // post-ack refresh fence; do not silently clear them without a watermark.
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='cloud_order_state'",
+      );
+      if (tables.isNotEmpty) {
+        await db.execute(
+          "INSERT OR IGNORE INTO cloud_order_refresh_versions (cloud_id,seconds,nanos,must_refresh) SELECT cloud_id,NULL,NULL,1 FROM cloud_order_state WHERE conflict='ORDER_RECONCILIATION_REQUIRED'",
+        );
+      }
+    }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
     final archiveColumns =
         (await db.rawQuery(

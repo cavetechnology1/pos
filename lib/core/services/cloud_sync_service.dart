@@ -5030,6 +5030,13 @@ class CloudSyncService {
         result['intentCurrentChanged'] is! bool) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
     }
+    final requiredRevision =
+        result['intentCurrentChanged'] == true
+            ? _revisionFromServer(result['intentCurrentRevision'])
+            : null;
+    if (result['intentCurrentChanged'] == true && requiredRevision == null) {
+      throw StateError('ORDER_RECONCILIATION_REQUIRED');
+    }
     if (!await _matchesOrderIntentContext(
       {'cloud_actor_uid': actor, 'cloud_shop_id': shopId},
       token,
@@ -5072,6 +5079,30 @@ class CloudSyncService {
             previous?['conflict'] != 'ORDER_RECONCILIATION_REQUIRED') {
           throw StateError('ORDER_RECONCILIATION_REQUIRED');
         }
+        final oldVersions = await tx.query(
+          'cloud_order_refresh_versions',
+          where: 'cloud_id=?',
+          whereArgs: [cloudId],
+        );
+        final old = oldVersions.firstOrNull;
+        final oldRevision =
+            old == null
+                ? null
+                : _revisionFromServer({
+                  'seconds': old['seconds'],
+                  'nanos': old['nanos'],
+                });
+        final floor =
+            oldRevision != null &&
+                    _compareRevision(oldRevision, requiredRevision!) > 0
+                ? oldRevision
+                : requiredRevision!;
+        await tx.insert('cloud_order_refresh_versions', {
+          'cloud_id': cloudId,
+          'seconds': floor.seconds,
+          'nanos': floor.nanos,
+          'must_refresh': 1,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
         await tx.insert('cloud_order_state', {
           'cloud_id': cloudId,
           'order_id': orderId,
@@ -5872,6 +5903,7 @@ class CloudSyncService {
         'expectedActorUid': current['cloud_actor_uid'],
         'clientProtocol': 'canonical-bookkeeping-v1',
         'supportsChangedCurrent': true,
+        'supportsRevisionFence': true,
         'initialPaymentId': initialPaidUnits > 0 ? '${docId}_initial' : null,
         'initialPaidAmount': paymentPrecision.value(initialPaidUnits),
         'orderId': docId,
@@ -6174,7 +6206,14 @@ class CloudSyncService {
             whereArgs: [orderId],
             limit: 1,
           );
-          if (conflicts.isNotEmpty) {
+          final refreshHolds = await tx.query(
+            'cloud_order_refresh_versions',
+            columns: ['cloud_id'],
+            where: 'cloud_id=? AND must_refresh=1',
+            whereArgs: [cloudId],
+            limit: 1,
+          );
+          if (conflicts.isNotEmpty || refreshHolds.isNotEmpty) {
             throw StateError('ORDER_RECONCILIATION_REQUIRED');
           }
           await ExactWireIntentStore.freeze(
@@ -6395,6 +6434,7 @@ class CloudSyncService {
           shopId,
           installation,
           actor,
+          document['updateTime'] as String?,
         );
         conflicts = conflicts || !ok;
         count++;
@@ -6406,7 +6446,14 @@ class CloudSyncService {
         where: 'conflict IS NOT NULL',
         limit: 1,
       );
-      conflicts = conflicts || outstanding.isNotEmpty;
+      final refreshHolds = await _db.db.query(
+        'cloud_order_refresh_versions',
+        columns: ['cloud_id'],
+        where: 'must_refresh = 1',
+        limit: 1,
+      );
+      conflicts =
+          conflicts || outstanding.isNotEmpty || refreshHolds.isNotEmpty;
       // Each row has its own durable remote revision. A cursor is telemetry,
       // never authority to skip an unacknowledged payment or a crash retry.
       await _prefs.setString(_kLastOrderSync, DateTime.now().toIso8601String());

@@ -8,6 +8,36 @@ const _closedOrderStatuses = {
   'void',
 };
 
+typedef _FirestoreRevision = ({int seconds, int nanos});
+
+_FirestoreRevision? _revisionFromServer(dynamic value) {
+  if (value is! Map || value['seconds'] is! int || value['nanos'] is! int) {
+    return null;
+  }
+  final seconds = value['seconds'] as int, nanos = value['nanos'] as int;
+  if (seconds < 0 || nanos < 0 || nanos > 999999999) return null;
+  return (seconds: seconds, nanos: nanos);
+}
+
+_FirestoreRevision? _revisionFromDocument(dynamic value) {
+  if (value is! String) return null;
+  final match = RegExp(
+    r'^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$',
+  ).firstMatch(value);
+  if (match == null) return null;
+  final base = CloudSyncService.parseRecordedUtc('${match[1]}Z');
+  if (base == null || base.millisecondsSinceEpoch < 0) return null;
+  return (
+    seconds: base.millisecondsSinceEpoch ~/ 1000,
+    nanos: int.parse((match[2] ?? '').padRight(9, '0')),
+  );
+}
+
+int _compareRevision(_FirestoreRevision a, _FirestoreRevision b) =>
+    a.seconds != b.seconds
+        ? a.seconds.compareTo(b.seconds)
+        : a.nanos.compareTo(b.nanos);
+
 /// The same SQLite transaction must capture and compare every local input.
 Future<String> _wireOrderSnapshot(DatabaseExecutor tx, int id) async {
   final orders = await tx.query('orders', where: 'id=?', whereArgs: [id]);
@@ -506,11 +536,30 @@ extension CloudOrderReconciliation on CloudSyncService {
     String shopId,
     String installation,
     String? expectedActor,
+    String? documentUpdateTime,
   ) async {
     if (_getString(fields['shopId']) != shopId) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
     }
     return _db.db.transaction((tx) async {
+      final versions = await tx.query(
+        'cloud_order_refresh_versions',
+        where: 'cloud_id=?',
+        whereArgs: [cloudId],
+      );
+      final fence = versions.firstOrNull;
+      final incomingRevision = _revisionFromDocument(documentUpdateTime);
+      if (fence != null) {
+        final required = _revisionFromServer({
+          'seconds': fence['seconds'],
+          'nanos': fence['nanos'],
+        });
+        if (required == null ||
+            incomingRevision == null ||
+            _compareRevision(incomingRevision, required) < 0) {
+          return false;
+        }
+      }
       var existing = await tx.query(
         'orders',
         where: 'cloud_id=?',
@@ -605,6 +654,18 @@ extension CloudOrderReconciliation on CloudSyncService {
           'remote_updated_at': updated,
           'conflict': conflict,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
+        if (fence != null && incomingRevision != null) {
+          await tx.update(
+            'cloud_order_refresh_versions',
+            {
+              'seconds': incomingRevision.seconds,
+              'nanos': incomingRevision.nanos,
+              'must_refresh': conflict == null ? 0 : 1,
+            },
+            where: 'cloud_id=?',
+            whereArgs: [cloudId],
+          );
+        }
         return conflict == null;
       }
 

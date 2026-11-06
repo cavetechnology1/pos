@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -161,6 +162,8 @@ void main() {
               'document': {
                 'name':
                     'projects/test/databases/(default)/documents/$collection/${e.key}',
+                if (collection == 'orders')
+                  'updateTime': '1970-01-01T00:16:40.000000050Z',
                 'fields': encodeFirestoreFields(e.value),
               },
             },
@@ -263,6 +266,7 @@ void main() {
                   remote[data['orderId']]![key] != (data['order'] as Map)[key],
             ),
             'intentReceipt': {'protocol': 'exact-wire-v2', 'fingerprint': hash},
+            'intentCurrentRevision': {'seconds': 1000, 'nanos': 50},
             'intentOutcome': syntheticOrderOutcome(data),
           },
         }),
@@ -1682,6 +1686,30 @@ void main() {
         }),
       );
       expect(first.success, false);
+      final captured = Completer<http.Response>();
+      final release = Completer<void>();
+      final delayedPull = http.runWithClient(
+        () => cloud.syncOrdersFromCloud(),
+        () => MockClient((request) async {
+          final response = await server(request);
+          if (request.url.path.endsWith(':runQuery') &&
+              ((jsonDecode(request.body) as Map)['structuredQuery']['from']
+                          as List)
+                      .first['collectionId'] ==
+                  'orders') {
+            final body = jsonDecode(response.body) as List;
+            for (final row in body) {
+              row['document']['updateTime'] = '1970-01-01T00:16:40.000000049Z';
+            }
+            final stale = http.Response(jsonEncode(body), 200);
+            captured.complete(stale);
+            await release.future;
+            return stale;
+          }
+          return response;
+        }),
+      );
+      final staleResponse = await captured.future;
       remote[sale.cloudId]!['payments'] = [
         {
           'id': 'other-till-payment',
@@ -1716,6 +1744,17 @@ void main() {
         'ORDER_RECONCILIATION_REQUIRED',
       );
       await expectLater(due(sale.id, 1), throwsStateError);
+      release.complete();
+      expect((await delayedPull).success, false);
+      expect(
+        (await db.query(
+          'cloud_order_state',
+          where: 'order_id=?',
+          whereArgs: [sale.id],
+        )).single['conflict'],
+        'ORDER_RECONCILIATION_REQUIRED',
+      );
+      await expectLater(due(sale.id, 1), throwsStateError);
       expect((await pull()).success, true);
       expect(
         (await db.query(
@@ -1732,6 +1771,28 @@ void main() {
           whereArgs: [sale.id],
         )).single['conflict'],
         isNull,
+      );
+      final staleAgain = await http.runWithClient(
+        () => cloud.syncOrdersFromCloud(),
+        () => MockClient((request) async {
+          if (request.url.path.endsWith(':runQuery') &&
+              ((jsonDecode(request.body) as Map)['structuredQuery']['from']
+                          as List)
+                      .first['collectionId'] ==
+                  'orders') {
+            return staleResponse;
+          }
+          return server(request);
+        }),
+      );
+      expect(staleAgain.success, false);
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [sale.id],
+        )).single['due_amount'],
+        7,
       );
     },
   );

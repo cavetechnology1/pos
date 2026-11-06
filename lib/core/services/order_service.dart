@@ -448,7 +448,15 @@ class OrderService {
         whereArgs: [orderId],
         limit: 1,
       );
+      final refreshHolds = await txn.query(
+        'cloud_order_refresh_versions',
+        columns: ['cloud_id'],
+        where: 'cloud_id = ? AND must_refresh = 1',
+        whereArgs: [order['cloud_id']],
+        limit: 1,
+      );
       if (conflicts.isNotEmpty ||
+          refreshHolds.isNotEmpty ||
           ['cancelled', 'canceled'].contains(order['fulfillment_status']) ||
           [
             'refunded',

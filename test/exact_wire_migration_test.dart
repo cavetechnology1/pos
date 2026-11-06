@@ -62,4 +62,42 @@ void main() {
       }
     },
   );
+  test(
+    'v30 migration preserves unresolved conflicts with no assumed revision',
+    () async {
+      final previous = PathProviderPlatform.instance;
+      final temp = await Directory.systemTemp.createTemp('revision_migration_');
+      PathProviderPlatform.instance = _Paths(temp.path);
+      try {
+        await AppDatabase.instance.init();
+        final db = AppDatabase.instance.db;
+        await db.insert('cloud_order_state', {
+          'cloud_id': 'old-sale',
+          'snapshot_json': '{}',
+          'conflict': 'ORDER_RECONCILIATION_REQUIRED',
+        });
+        await db.execute('DROP TABLE cloud_order_refresh_versions');
+        await db.execute('PRAGMA user_version=30');
+        await AppDatabase.instance.close();
+        await AppDatabase.instance.init();
+        final rows = await AppDatabase.instance.db.query(
+          'cloud_order_refresh_versions',
+        );
+        expect(rows.single['cloud_id'], 'old-sale');
+        expect(rows.single['seconds'], isNull);
+        expect(rows.single['nanos'], isNull);
+        expect(rows.single['must_refresh'], 1);
+        expect(
+          (await AppDatabase.instance.db.query(
+            'cloud_order_state',
+          )).single['conflict'],
+          'ORDER_RECONCILIATION_REQUIRED',
+        );
+      } finally {
+        await AppDatabase.instance.close();
+        PathProviderPlatform.instance = previous;
+        await temp.delete(recursive: true);
+      }
+    },
+  );
 }
