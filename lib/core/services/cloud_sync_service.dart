@@ -70,6 +70,7 @@ class CloudSyncStatus {
     this.pendingCount = 0,
     this.lastFullSync,
     this.failures = const {},
+    this.hasOrderReview = false,
   });
 
   final DateTime? lastProductSync;
@@ -82,6 +83,7 @@ class CloudSyncStatus {
   final int pendingCount;
   final DateTime? lastFullSync;
   final Map<String, String> failures;
+  final bool hasOrderReview;
 }
 
 /// A shop the authenticated user has access to.
@@ -2919,6 +2921,25 @@ class CloudSyncService {
     } catch (_) {
       return 0;
     }
+  }
+
+  /// A financial hold is not an upload queue and must never be presented as
+  /// a completed sync, including when only the revision fence remains.
+  Future<bool> hasOrderReviewRequired() async {
+    final conflicts = await _db.db.query(
+      'cloud_order_state',
+      columns: ['cloud_id'],
+      where: 'conflict IS NOT NULL',
+      limit: 1,
+    );
+    if (conflicts.isNotEmpty) return true;
+    final fences = await _db.db.query(
+      'cloud_order_refresh_versions',
+      columns: ['cloud_id'],
+      where: 'must_refresh=1',
+      limit: 1,
+    );
+    return fences.isNotEmpty;
   }
 
   /// Total pending across every synced entity type, not just orders - used

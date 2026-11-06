@@ -1,5 +1,6 @@
 const translationsEn = <String, String>{
   'pendingOrderReviewOpen': 'Review pending orders and payments',
+  'syncOrderReviewRequired': 'An order or payment needs review. Open Review pending orders and payments before collecting again.',
   'pendingOrderReviewTitle': 'Pending local records',
   'pendingOrderReviewSteps': 'For each record: verify the shop and authorized operator; compare the original receipt, order reference and payment references with the current server history and any payment provider. If evidence is missing or differs, keep the record on hold. This screen cannot resolve, send or change a payment.',
   'pendingOrderReviewCloudReference': 'Order reference: {reference}',

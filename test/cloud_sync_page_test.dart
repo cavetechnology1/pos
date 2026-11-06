@@ -119,6 +119,25 @@ void main() {
     expect(find.text('Sync now'), findsOneWidget);
     expect(find.text('Everything is synced'), findsNothing);
   });
+  testWidgets(
+    'held financial order is incomplete even with no pending uploads',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          email: 'owner@example.com',
+          shopId: 's1',
+          status: CloudSyncStatus(
+            lastFullSync: DateTime(2026),
+            hasOrderReview: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sync incomplete'), findsOneWidget);
+      expect(find.textContaining('needs review'), findsOneWidget);
+      expect(find.text('Everything is synced'), findsNothing);
+    },
+  );
   testWidgets('signed out: offline mode, a sign-in prompt, no Sync now', (
     tester,
   ) async {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/services/pending_order_review.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -193,6 +194,7 @@ void main() {
       });
       final before = await db.query('orders', where: 'id=?', whereArgs: [id]);
       final fences = await db.query('cloud_order_refresh_versions');
+      expect(await CloudSyncService().hasOrderReviewRequired(), isTrue);
       final review = await PendingOrderReviewService().load(
         localOwnerId: owner,
         currentActor: null,
@@ -204,6 +206,14 @@ void main() {
       expect(await db.query('orders', where: 'id=?', whereArgs: [id]), before);
       expect(await db.query('cloud_order_refresh_versions'), fences);
       expect(await db.query('due_payments'), isEmpty);
+      await db.update('cloud_order_refresh_versions', {'must_refresh': 0});
+      expect(await CloudSyncService().hasOrderReviewRequired(), isFalse);
+      await db.insert('cloud_order_state', {
+        'cloud_id': 'other',
+        'snapshot_json': '{}',
+        'conflict': 'conflict',
+      });
+      expect(await CloudSyncService().hasOrderReviewRequired(), isTrue);
     },
   );
 }

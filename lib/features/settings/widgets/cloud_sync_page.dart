@@ -162,7 +162,9 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                   online: online,
                   pendingCount: pending,
                   lastSync: latestSync(status),
-                  syncIncomplete: status?.failures.isNotEmpty ?? false,
+                  syncIncomplete:
+                      (status?.failures.isNotEmpty ?? false) ||
+                      (status?.hasOrderReview ?? false),
                 ),
                 email: email,
                 shopName: shopName,
@@ -176,7 +178,11 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 syncLabel: t.tr(
                   activity?.running == true ? activity!.label : _syncLabel,
                 ),
-                failureDetail: cloudSyncFailureText(t, status?.failures ?? {}),
+                failureDetail:
+                    status?.hasOrderReview == true &&
+                            (status?.failures.isEmpty ?? true)
+                        ? t.tr('syncOrderReviewRequired')
+                        : cloudSyncFailureText(t, status?.failures ?? {}),
                 onSyncNow: () => _syncNow(t),
               ),
               if (widget.showSettings &&

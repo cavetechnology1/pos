@@ -850,7 +850,9 @@ class AppShell extends ConsumerWidget {
     final activity = ref.watch(cloudSyncActivityProvider).valueOrNull;
     final status = ref.watch(cloudSyncSyncStatusProvider).valueOrNull;
     final syncing = activity?.running ?? false;
-    final incomplete = status?.failures.isNotEmpty ?? false;
+    final incomplete =
+        (status?.failures.isNotEmpty ?? false) ||
+        (status?.hasOrderReview ?? false);
     if (isOnline && pendingCount == 0 && !syncing && !incomplete) return null;
 
     final t = AppLocalizations.of(context);

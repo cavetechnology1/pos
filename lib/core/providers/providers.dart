@@ -509,6 +509,7 @@ final cloudSyncSyncStatusProvider = FutureProvider<CloudSyncStatus>((
   return CloudSyncStatus(
     lastFullSync: await service.getLastFullSync(),
     failures: await service.getSyncFailures(),
+    hasOrderReview: await service.hasOrderReviewRequired(),
     lastProductSync: await service.getLastProductSync(),
     lastCustomerSync: await service.getLastCustomerSync(),
     lastOrderPush: await service.getLastOrderPush(),
