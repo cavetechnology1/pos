@@ -66,6 +66,26 @@ void main() {
       '2026-10-21T09:15:30.000Z',
     );
     expect(request(paidAt: 'garbage').containsKey('paidAt'), isFalse);
+    expect(
+      request(paidAt: '2026-10-21T09:15:30').containsKey('paidAt'),
+      isFalse,
+    );
+    expect(
+      request(paidAt: '2026-02-30 09:15:30').containsKey('paidAt'),
+      isFalse,
+    );
+    expect(
+      CloudSyncService.parseRecordedUtc(
+        '2026-10-21 09:15:30',
+      )?.toIso8601String(),
+      '2026-10-21T09:15:30.000Z',
+    );
+    expect(
+      CloudSyncService.parseRecordedUtc(
+        '2026-10-21T12:15:30+03:00',
+      )?.toIso8601String(),
+      '2026-10-21T09:15:30.000Z',
+    );
     expect(request(paidAt: '').containsKey('paidAt'), isFalse);
     expect(request().containsKey('paidAt'), isFalse);
   });

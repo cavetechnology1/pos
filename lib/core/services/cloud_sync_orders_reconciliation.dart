@@ -30,35 +30,124 @@ Future<String> _wireOrderSnapshot(DatabaseExecutor tx, int id) async {
     whereArgs: [id],
     orderBy: 'id',
   );
+  final paymentJournals = <Map<String, Object?>>[];
+  for (final payment in payments) {
+    paymentJournals.addAll(
+      await tx.query(
+        'exact_wire_intents',
+        where: 'kind=? AND local_id=?',
+        whereArgs: ['order-payment', payment['id']],
+      ),
+    );
+  }
+  return jsonEncode({
+    'order': orders.single,
+    'items': items,
+    'tenders': tenders,
+    'payments': payments,
+    'paymentJournals': paymentJournals,
+  });
+}
+
+/// Dependencies used to build the first request, checked before it is frozen.
+/// Once frozen, unrelated catalog/customer changes must not strand a retry.
+Future<String> _wireOrderResolutionSnapshot(DatabaseExecutor tx, int id) async {
+  final orders = await tx.query('orders', where: 'id=?', whereArgs: [id]);
+  if (orders.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  final items = await tx.query(
+    'order_items',
+    columns: ['product_id'],
+    where: 'order_id=?',
+    whereArgs: [id],
+  );
   final products = <Map<String, Object?>>[];
   for (final productId
       in items.map((i) => i['product_id']).toSet().toList()
         ..sort((a, b) => (a as int).compareTo(b as int))) {
     products.addAll(
-      await tx.query('products', where: 'id=?', whereArgs: [productId]),
+      await tx.query(
+        'products',
+        columns: ['id', 'cloud_id', 'sync_status'],
+        where: 'id=?',
+        whereArgs: [productId],
+      ),
     );
   }
   final customerId = orders.single['customer_id'];
   final customer =
       customerId == null
           ? []
-          : await tx.query('customers', where: 'id=?', whereArgs: [customerId]);
-  final shop = await tx.query('shop_profile', where: 'id=1');
+          : await tx.query(
+            'customers',
+            columns: ['id', 'name', 'phone', 'cloud_id', 'sync_status'],
+            where: 'id=?',
+            whereArgs: [customerId],
+          );
+  final shop = await tx.query(
+    'shop_profile',
+    columns: ['id', 'base_currency', 'track_stock'],
+    where: 'id=1',
+  );
   final currencies = await tx.query(
     'currencies',
+    columns: ['code', 'decimal_places'],
     where: 'code=?',
     whereArgs: [orders.single['currency_code']],
   );
   return jsonEncode({
-    'order': orders.single,
-    'items': items,
-    'tenders': tenders,
-    'payments': payments,
     'products': products,
     'customer': customer,
     'shop': shop,
     'currencies': currencies,
+    'stockPerBranch': await tx.query(
+      'app_settings',
+      columns: ['key', 'value'],
+      where: 'key=?',
+      whereArgs: ['stock_per_branch'],
+    ),
   });
+}
+
+/// An order receipt may cover due payments included in that exact request only
+/// when each was created locally with a bound, never-separately-sent journal.
+Future<List<int>> _eligibleEmbeddedPayments(
+  DatabaseExecutor tx,
+  int orderId,
+  String actor,
+  String shopId,
+) async {
+  final payments = await tx.query(
+    'due_payments',
+    where: 'order_id=?',
+    whereArgs: [orderId],
+    orderBy: 'id',
+  );
+  final ids = <int>[];
+  final cloudIds = <String>{};
+  for (final payment in payments) {
+    final id = payment['id'] as int, cloudId = payment['cloud_payment_id'];
+    final journal = await tx.query(
+      'exact_wire_intents',
+      where: 'kind=? AND local_id=?',
+      whereArgs: ['order-payment', id],
+    );
+    if (payment['sync_status'] != 'pending' ||
+        payment['cloud_actor_uid'] != actor ||
+        payment['cloud_shop_id'] != shopId ||
+        cloudId is! String ||
+        cloudId.isEmpty ||
+        !cloudIds.add(cloudId) ||
+        journal.length != 1 ||
+        journal.single['actor_uid'] != actor ||
+        journal.single['shop_id'] != shopId ||
+        journal.single['payload'] != null ||
+        journal.single['snapshot'] != null ||
+        journal.single['fingerprint'] != null) {
+      throw StateError('ORDER_RECONCILIATION_REQUIRED');
+    }
+    ids.add(id);
+  }
+  return ids;
 }
 
 Future<String> _wirePaymentSnapshot(DatabaseExecutor tx, int paymentId) async {
@@ -70,11 +159,117 @@ Future<String> _wirePaymentSnapshot(DatabaseExecutor tx, int paymentId) async {
   if (payments.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
   final orders = await tx.query(
     'orders',
+    columns: [
+      'id',
+      'cloud_id',
+      'cloud_shop_id',
+      'currency_code',
+      'currency_decimal_places',
+    ],
     where: 'id=?',
     whereArgs: [payments.single['order_id']],
   );
   if (orders.length != 1) throw StateError('ORDER_RECONCILIATION_REQUIRED');
   return jsonEncode({'payment': payments.single, 'order': orders.single});
+}
+
+/// Earlier versions stored entire mutable catalog/order rows in the journal.
+/// Compare only the audited immutable operation projection; never rewrite or
+/// infer identity, and reject unknown snapshot shapes.
+bool _compatibleWireSnapshots(String kind, String saved, String current) {
+  try {
+    dynamic projection(String source) {
+      final v = jsonDecode(source);
+      if (v is! Map) throw StateError('invalid');
+      if (kind == 'order-create') {
+        if (v.keys.any(
+              (k) =>
+                  !{
+                    'order',
+                    'items',
+                    'tenders',
+                    'payments',
+                    'paymentJournals',
+                    'products',
+                    'customer',
+                    'shop',
+                    'currencies',
+                  }.contains(k),
+            ) ||
+            v['order'] is! Map ||
+            v['items'] is! List ||
+            v['tenders'] is! List ||
+            v['payments'] is! List ||
+            (!v.containsKey('paymentJournals') &&
+                (v['payments'] as List).isNotEmpty) ||
+            (v.containsKey('paymentJournals') && v['paymentJournals'] is! List)) {
+          throw StateError('invalid');
+        }
+        return {
+          'order': v['order'],
+          'items': v['items'],
+          'tenders': v['tenders'],
+          'payments': v['payments'],
+          'paymentJournals': v['paymentJournals'] ?? [],
+        };
+      }
+      if (kind != 'order-payment' ||
+          v.keys.any((k) => !{'order', 'payment'}.contains(k)) ||
+          v['order'] is! Map ||
+          v['payment'] is! Map) {
+        throw StateError('invalid');
+      }
+      final order = v['order'] as Map;
+      const fields = [
+        'id',
+        'cloud_id',
+        'cloud_shop_id',
+        'currency_code',
+        'currency_decimal_places',
+      ];
+      if (fields.any((key) => !order.containsKey(key))) {
+        throw StateError('invalid');
+      }
+      return {
+        'payment': v['payment'],
+        'order': {for (final key in fields) key: order[key]},
+      };
+    }
+
+    return jsonEncode(projection(saved)) == jsonEncode(projection(current));
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<FrozenWireIntent> _loadCompatibleFrozen(
+  DatabaseExecutor tx, {
+  required String kind,
+  required int localId,
+  required String actor,
+  required String shop,
+  required String currentSnapshot,
+}) async {
+  final rows = await tx.query(
+    'exact_wire_intents',
+    columns: ['snapshot'],
+    where: 'kind=? AND local_id=?',
+    whereArgs: [kind, localId],
+  );
+  final saved = rows.firstOrNull?['snapshot'];
+  if (rows.length != 1 ||
+      saved is! String ||
+      !_compatibleWireSnapshots(kind, saved, currentSnapshot)) {
+    throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  }
+  return ExactWireIntentStore.loadFrozen(
+    tx,
+    kind: kind,
+    localId: localId,
+    actor: actor,
+    shop: shop,
+    snapshot: saved,
+  );
 }
 
 Future<String> _wireSessionSnapshot(DatabaseExecutor tx) async => jsonEncode(

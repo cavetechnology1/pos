@@ -28,6 +28,56 @@ class _Offline extends CloudSyncService {
   Future<bool> isSyncEnabled() async => false;
 }
 
+Map<String, dynamic> syntheticOrderOutcome(Map data) {
+  final order = data['order'] as Map;
+  return {
+    'orderId': data['orderId'],
+    'shopId': order['shopId'],
+    for (final key in [
+      'invoiceId',
+      'customerId',
+      'customerName',
+      'customerPhone',
+      'branchId',
+      'branchName',
+      'tableNumber',
+      'orderType',
+      'notes',
+      'reviewToken',
+      'source',
+    ])
+      key: order[key],
+    'createdBy': data['expectedActorUid'],
+    'loyaltyRedeemed': order['loyaltyRedeemed'] ?? false,
+    'saleDate': order['saleDate'],
+    'currency': order['currency'],
+    'currencyDecimalPlaces': order['currencyDecimalPlaces'],
+    'subtotal': order['subtotal'],
+    'discountAmount': order['discountAmount'],
+    'tax': order['tax'],
+    'serviceCharge': order['serviceCharge'] ?? 0,
+    'deliveryFee': order['deliveryFee'] ?? 0,
+    'serviceChargePercent': order['serviceChargePercent'] ?? 0,
+    'exchangeRate': order['exchangeRate'],
+    'totalAmount': order['totalAmount'],
+    'paidAmount': order['paidAmount'],
+    'dueAmount': order['dueAmount'],
+    'status': order['status'],
+    'fulfillmentStatus': order['fulfillmentStatus'],
+    'initialPaymentId': data['initialPaymentId'],
+    'initialPaidAmount': data['initialPaidAmount'],
+    'items': order['items'],
+    'tenders': order['tenderBreakdown'],
+    'payments': [
+      for (final payment in (order['payments'] as List))
+        {
+          ...Map<String, dynamic>.from(payment as Map),
+          'recordedBy': data['expectedActorUid'],
+        },
+    ],
+  };
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -421,6 +471,7 @@ void main() {
           jsonEncode({
             'result': {
               'created': true,
+              'intentOutcome': syntheticOrderOutcome(sent!),
               'intentReceipt': {
                 'protocol': 'exact-wire-v2',
                 'fingerprint': fingerprint,

@@ -87,6 +87,9 @@ class ExactWireIntentStore {
         throw StateError('EXACT_INTENT_RECONCILIATION_REQUIRED');
       }
     } else {
+      if (row['snapshot'] != null || row['fingerprint'] != null) {
+        throw StateError('EXACT_INTENT_RECONCILIATION_REQUIRED');
+      }
       await tx.update(
         'exact_wire_intents',
         {'payload': payload, 'snapshot': snapshot, 'fingerprint': hash},
@@ -141,6 +144,180 @@ class ExactWireIntentStore {
     return receipt is Map &&
         receipt['protocol'] == protocol &&
         receipt['fingerprint'] == intent.fingerprint;
+  }
+
+  /// The request hash proves the input, while this also checks the values the
+  /// server says it actually persisted. A missing or malformed outcome holds.
+  static bool verifyPaymentOutcome(
+    FrozenWireIntent intent,
+    Map<String, dynamic> response, {
+    required String actor,
+    required String currency,
+  }) {
+    if (!verifyResponse(intent, response)) return false;
+    try {
+      final input = jsonDecode(intent.payload);
+      final outcome = response['intentOutcome'];
+      if (input is! Map ||
+          outcome is! Map ||
+          input['amount'] is! num ||
+          outcome['amount'] is! num ||
+          input['paidAt'] is! String ||
+          outcome['paidAt'] is! String ||
+          input['cashierLocalId'] is! int) {
+        return false;
+      }
+      final inputTime = DateTime.tryParse(input['paidAt'] as String)?.toUtc();
+      final outcomeTime =
+          DateTime.tryParse(outcome['paidAt'] as String)?.toUtc();
+      return inputTime != null &&
+          outcomeTime != null &&
+          inputTime == outcomeTime &&
+          input['expectedActorUid'] == actor &&
+          outcome['recordedBy'] == actor &&
+          outcome['currency'] == currency &&
+          outcome['orderId'] == input['orderId'] &&
+          outcome['paymentId'] == input['paymentId'] &&
+          input['expectedCustomerId'] is String &&
+          outcome['customerId'] == input['expectedCustomerId'] &&
+          outcome['amount'] == input['amount'] &&
+          outcome['method'] == input['method'] &&
+          outcome['cashierLocalId'] == input['cashierLocalId'] &&
+          outcome['cashierName'] == input['cashierName'] &&
+          outcome['notes'] == input['notes'];
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Compare the historical financial fields saved by the create transaction.
+  /// This does not prove that the current cloud order is unchanged afterward.
+  static bool verifyOrderOutcome(
+    FrozenWireIntent intent,
+    Map<String, dynamic> response, {
+    required String actor,
+  }) {
+    if (!verifyResponse(intent, response)) return false;
+    try {
+      final input = jsonDecode(intent.payload);
+      final outcome = response['intentOutcome'];
+      if (input is! Map || input['order'] is! Map || outcome is! Map) {
+        return false;
+      }
+      final order = input['order'] as Map;
+      final saleDate =
+          order['saleDate'] is String
+              ? DateTime.tryParse(order['saleDate'] as String)?.toUtc()
+              : null;
+      final savedSaleDate =
+          outcome['saleDate'] is String
+              ? DateTime.tryParse(outcome['saleDate'] as String)?.toUtc()
+              : null;
+      if (saleDate == null ||
+          savedSaleDate == null ||
+          saleDate != savedSaleDate) {
+        return false;
+      }
+      if (input['expectedActorUid'] != actor ||
+          outcome['orderId'] != input['orderId'] ||
+          outcome['shopId'] != order['shopId'] ||
+          outcome['invoiceId'] != order['invoiceId'] ||
+          outcome['customerId'] != order['customerId'] ||
+          outcome['customerName'] != order['customerName'] ||
+          outcome['customerPhone'] != order['customerPhone'] ||
+          outcome['branchId'] != order['branchId'] ||
+          outcome['branchName'] != order['branchName'] ||
+          outcome['tableNumber'] != order['tableNumber'] ||
+          outcome['orderType'] != order['orderType'] ||
+          outcome['notes'] != order['notes'] ||
+          outcome['reviewToken'] != order['reviewToken'] ||
+          outcome['source'] != order['source'] ||
+          outcome['createdBy'] != actor ||
+          outcome['loyaltyRedeemed'] != (order['loyaltyRedeemed'] ?? false) ||
+          outcome['currency'] != order['currency'] ||
+          order['currencyDecimalPlaces'] is! int ||
+          outcome['currencyDecimalPlaces'] != order['currencyDecimalPlaces'] ||
+          outcome['subtotal'] != order['subtotal'] ||
+          outcome['discountAmount'] != order['discountAmount'] ||
+          outcome['tax'] != order['tax'] ||
+          outcome['serviceCharge'] != (order['serviceCharge'] ?? 0) ||
+          outcome['deliveryFee'] != (order['deliveryFee'] ?? 0) ||
+          outcome['serviceChargePercent'] !=
+              (order['serviceChargePercent'] ?? 0) ||
+          outcome['exchangeRate'] != order['exchangeRate'] ||
+          outcome['totalAmount'] != order['totalAmount'] ||
+          outcome['paidAmount'] != order['paidAmount'] ||
+          outcome['dueAmount'] != order['dueAmount'] ||
+          outcome['status'] != order['status'] ||
+          outcome['fulfillmentStatus'] != order['fulfillmentStatus'] ||
+          outcome['initialPaymentId'] != input['initialPaymentId'] ||
+          outcome['initialPaidAmount'] != input['initialPaidAmount']) {
+        return false;
+      }
+      bool fieldsMatch(dynamic left, dynamic right, List<String> keys) =>
+          left is Map &&
+          right is Map &&
+          keys.every((key) => left[key] == right[key]);
+      bool listMatch(dynamic left, dynamic right, List<String> keys) =>
+          left is List &&
+          right is List &&
+          left.length == right.length &&
+          List.generate(
+            left.length,
+            (i) => fieldsMatch(left[i], right[i], keys),
+          ).every((ok) => ok);
+      if (!listMatch(order['items'], outcome['items'], [
+            'productId',
+            'productName',
+            'productNameAr',
+            'sku',
+            'variationId',
+            'variationName',
+            'note',
+            'quantity',
+            'unitPrice',
+            'discount',
+            'total',
+            'cost',
+          ]) ||
+          !listMatch(order['tenderBreakdown'], outcome['tenders'], [
+            'kind',
+            'currency',
+            'amount',
+            'amountInBase',
+          ])) {
+        return false;
+      }
+      final sourcePayments = order['payments'];
+      final savedPayments = outcome['payments'];
+      if (sourcePayments is! List ||
+          savedPayments is! List ||
+          sourcePayments.length != savedPayments.length) {
+        return false;
+      }
+      for (var i = 0; i < sourcePayments.length; i++) {
+        final source = sourcePayments[i], saved = savedPayments[i];
+        if (!fieldsMatch(source, saved, [
+              'id',
+              'amount',
+              'method',
+              'cashierLocalId',
+              'cashierName',
+              'notes',
+            ]) ||
+            saved['recordedBy'] != actor ||
+            source['paidAt'] is! String ||
+            saved['paidAt'] is! String) {
+          return false;
+        }
+        final a = DateTime.tryParse(source['paidAt'] as String)?.toUtc(),
+            b = DateTime.tryParse(saved['paidAt'] as String)?.toUtc();
+        if (a == null || b == null || a != b) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 

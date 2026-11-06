@@ -872,7 +872,7 @@ void main() {
     );
   });
   test(
-    'offline due before first order upload keeps stable IDs and cannot count twice',
+    'legacy offline due without a journal is never embedded or resent',
     () async {
       final db = AppDatabase.instance.db;
       final customerId = await db.insert('customers', {
@@ -932,6 +932,11 @@ void main() {
         method: 'cash',
         userId: 1,
         operationId: 'offline-first-upload',
+      );
+      await db.delete(
+        'exact_wire_intents',
+        where: 'kind=? AND local_id=?',
+        whereArgs: ['order-payment', paymentId],
       );
       var networkWrites = 0;
       final items = await orders.getItems(stale.id);

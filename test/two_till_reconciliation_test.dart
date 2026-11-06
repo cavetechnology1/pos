@@ -23,6 +23,56 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   Future<String?> getApplicationSupportPath() async => path;
 }
 
+Map<String, dynamic> syntheticOrderOutcome(Map data) {
+  final order = data['order'] as Map;
+  return {
+    'orderId': data['orderId'],
+    'shopId': order['shopId'],
+    for (final key in [
+      'invoiceId',
+      'customerId',
+      'customerName',
+      'customerPhone',
+      'branchId',
+      'branchName',
+      'tableNumber',
+      'orderType',
+      'notes',
+      'reviewToken',
+      'source',
+    ])
+      key: order[key],
+    'createdBy': data['expectedActorUid'],
+    'loyaltyRedeemed': order['loyaltyRedeemed'] ?? false,
+    'saleDate': order['saleDate'],
+    'currency': order['currency'],
+    'currencyDecimalPlaces': order['currencyDecimalPlaces'],
+    'subtotal': order['subtotal'],
+    'discountAmount': order['discountAmount'],
+    'tax': order['tax'],
+    'serviceCharge': order['serviceCharge'] ?? 0,
+    'deliveryFee': order['deliveryFee'] ?? 0,
+    'serviceChargePercent': order['serviceChargePercent'] ?? 0,
+    'exchangeRate': order['exchangeRate'],
+    'totalAmount': order['totalAmount'],
+    'paidAmount': order['paidAmount'],
+    'dueAmount': order['dueAmount'],
+    'status': order['status'],
+    'fulfillmentStatus': order['fulfillmentStatus'],
+    'initialPaymentId': data['initialPaymentId'],
+    'initialPaidAmount': data['initialPaidAmount'],
+    'items': order['items'],
+    'tenders': order['tenderBreakdown'],
+    'payments': [
+      for (final payment in (order['payments'] as List))
+        {
+          ...Map<String, dynamic>.from(payment as Map),
+          'recordedBy': data['expectedActorUid'],
+        },
+    ],
+  };
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
@@ -55,6 +105,7 @@ void main() {
 
   Map<String, Object?> sale({String status = 'unpaid', double paid = 0}) => {
     'shopId': 'shop',
+    'customerId': 'customer',
     'source': 'pos',
     'invoiceId': 'SAME-LABEL',
     'subtotal': 10.0,
@@ -201,6 +252,7 @@ void main() {
           'result': {
             'created': true,
             'intentReceipt': {'protocol': 'exact-wire-v2', 'fingerprint': hash},
+            'intentOutcome': syntheticOrderOutcome(data),
           },
         }),
         200,
@@ -256,6 +308,17 @@ void main() {
           'result': {
             'recorded': true,
             'intentReceipt': {'protocol': 'exact-wire-v2', 'fingerprint': hash},
+            'intentOutcome': {
+              'orderId': data['orderId'],
+              'paymentId': data['paymentId'],
+              'customerId': data['expectedCustomerId'],
+              'amount': data['amount'],
+              'currency': order['currency'],
+              'method': data['method'],
+              'paidAt': data['paidAt'],
+              'recordedBy': data['expectedActorUid'],
+              'cashierLocalId': data['cashierLocalId'],
+            },
           },
         }),
         200,
@@ -567,6 +630,229 @@ void main() {
         )).single['payload'],
         isNotNull,
       );
+    },
+  );
+  test(
+    'lost order response survives another sale of the same SKU and an older snapshot shape',
+    () async {
+      final db = AppDatabase.instance.db;
+      await db.update('shop_profile', {'track_stock': 1}, where: 'id=1');
+      final customer = await db.insert('customers', {
+        'name': 'Named',
+        'cloud_id': 'customer',
+        'sync_status': 'synced',
+      });
+      final productId = await db.insert('products', {
+        'name': 'Product',
+        'sku': 'retry-sku',
+        'barcode': '',
+        'cloud_id': 'product',
+        'sell_price': 10,
+        'cost_price': 0,
+        'stock_qty': 10,
+      });
+      Future<ProductEntity> product() async => ProductEntity.fromMap(
+        (await db.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [productId],
+        )).single,
+      );
+      Future<OrderEntity> saleOfSameSku() async => OrderService().createOrder(
+        items: [CartItem(product: await product(), qty: 1, unitPrice: 10)],
+        userId: 1,
+        customerId: customer,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 10,
+        paymentMethod: 'cash',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+      );
+      final first = await saleOfSameSku(),
+          items = await OrderService().getItems(first.id);
+      final lost = await http.runWithClient(
+        () => cloud.pushOrderToCloud(first, items),
+        () => MockClient((request) async {
+          final result = await server(request);
+          if (request.url.path.endsWith('createCapacityOrder')) {
+            throw http.ClientException('lost');
+          }
+          return result;
+        }),
+      );
+      expect(lost.success, false);
+      expect(remote.containsKey(first.cloudId), true);
+      // Simulate an already-frozen 11b5b84 snapshot and later unrelated updates.
+      final row =
+          (await db.query(
+            'exact_wire_intents',
+            where: 'kind=? AND local_id=?',
+            whereArgs: ['order-create', first.id],
+          )).single;
+      final old = Map<String, dynamic>.from(
+        jsonDecode(row['snapshot'] as String) as Map,
+      )..remove('paymentJournals');
+      old['products'] = [
+        {'id': productId, 'stock_qty': 9},
+      ];
+      old['customer'] = [
+        {'id': customer},
+      ];
+      old['shop'] = [];
+      old['currencies'] = [];
+      await db.update(
+        'exact_wire_intents',
+        {'snapshot': jsonEncode(old)},
+        where: 'kind=? AND local_id=?',
+        whereArgs: ['order-create', first.id],
+      );
+      await saleOfSameSku();
+      await db.update(
+        'customers',
+        {'name': 'Updated name'},
+        where: 'id=?',
+        whereArgs: [customer],
+      );
+      await db.update('shop_profile', {
+        'name': 'Updated profile',
+      }, where: 'id=1');
+      final retry = await http.runWithClient(
+        () => cloud.pushOrderToCloud(first, items),
+        () => MockClient(server),
+      );
+      expect(retry.success, true);
+      expect(remote.keys.where((id) => id == first.cloudId), hasLength(1));
+      expect(
+        (await db.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [productId],
+        )).single['stock_qty'],
+        8,
+      );
+    },
+  );
+  test(
+    'lost payment A can retry after collecting B without duplicating either',
+    () async {
+      remote['sale'] = sale();
+      await pull();
+      final id = (await order('sale'))['id'] as int;
+      final a = await due(id, 3);
+      losePaymentResponse = true;
+      expect(await push(id, a), false);
+      final db = AppDatabase.instance.db;
+      final journal =
+          (await db.query(
+            'exact_wire_intents',
+            where: 'kind=? AND local_id=?',
+            whereArgs: ['order-payment', a],
+          )).single;
+      final old = Map<String, dynamic>.from(
+        jsonDecode(journal['snapshot'] as String) as Map,
+      );
+      old['order'] =
+          (await db.query('orders', where: 'id=?', whereArgs: [id])).single;
+      await db.update(
+        'exact_wire_intents',
+        {'snapshot': jsonEncode(old)},
+        where: 'kind=? AND local_id=?',
+        whereArgs: ['order-payment', a],
+      );
+      final b = await due(id, 2);
+      expect(await push(id, a), true);
+      expect(await push(id, b), true);
+      expect((remote['sale']!['payments'] as List), hasLength(2));
+      expect(remote['sale']!['paidAmount'], 5);
+    },
+  );
+  test(
+    'frozen payment retry tolerates unrelated fulfillment and timestamp changes',
+    () async {
+      remote['sale'] = sale();
+      await pull();
+      final id = (await order('sale'))['id'] as int;
+      final a = await due(id, 3);
+      losePaymentResponse = true;
+      expect(await push(id, a), false);
+      remote['sale']!['fulfillmentStatus'] = 'preparing';
+      expect((await pull()).success, false); // The pull never acknowledges A.
+      await AppDatabase.instance.db.update(
+        'orders',
+        {
+          'fulfillment_status': 'preparing',
+          'updated_at': '2026-11-06T01:02:03Z',
+        },
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      expect(await push(id, a), true);
+      expect((remote['sale']!['payments'] as List), hasLength(1));
+    },
+  );
+  test(
+    'invalid embedded amount or timestamp is held before sending a sale',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': 'Named',
+        'cloud_id': 'customer',
+        'sync_status': 'synced',
+      });
+      final productId = await db.insert('products', {
+        'name': 'Product',
+        'sku': 'corrupt-wire',
+        'barcode': '',
+        'cloud_id': 'product',
+        'sell_price': 10,
+        'cost_price': 0,
+      });
+      final product = ProductEntity.fromMap(
+        (await db.query(
+          'products',
+          where: 'id=?',
+          whereArgs: [productId],
+        )).single,
+      );
+      for (final invalid in [
+        {'amount': 3.001},
+        {'paid_at': 'not-a-time'},
+      ]) {
+        final sale = await OrderService().createOrder(
+          items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+          userId: 1,
+          customerId: customer,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 0,
+          paymentMethod: 'due',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+        );
+        final payment = await due(sale.id, 3);
+        await db.update(
+          'due_payments',
+          invalid,
+          where: 'id=?',
+          whereArgs: [payment],
+        );
+        final items = await OrderService().getItems(sale.id);
+        final result = await http.runWithClient(
+          () => cloud.pushOrderToCloud(sale, items),
+          () => MockClient(server),
+        );
+        expect(result.success, false);
+        expect(
+          (await db.query(
+            'due_payments',
+            where: 'id=?',
+            whereArgs: [payment],
+          )).single['sync_status'],
+          'pending',
+        );
+        expect(remote.containsKey(sale.cloudId), false);
+      }
     },
   );
   test(
@@ -1525,26 +1811,23 @@ void main() {
         () => cloud.pushOrderToCloud(order, items),
         () => MockClient(server),
       );
-      expect(result.success, false);
+      expect(result.success, true);
+      expect(remote[order.cloudId]!['currencyDecimalPlaces'], 3);
       expect(
-        requests.where((r) => r['function'] == 'createCapacityOrder'),
-        isEmpty,
+        (remote[order.cloudId]!['payments'] as List).single['id'],
+        payment['cloud_payment_id'],
       );
       expect(
-        (await db.query(
-          'orders',
-          where: 'id=?',
-          whereArgs: [order.id],
-        )).single['sync_status'],
-        'pending',
+        (remote[order.cloudId]!['payments'] as List).single['amount'],
+        0.001,
       );
       expect(
         (await db.query(
           'due_payments',
           where: 'id=?',
           whereArgs: [paymentId],
-        )).single['cloud_payment_id'],
-        payment['cloud_payment_id'],
+        )).single['sync_status'],
+        'synced',
       );
     },
   );

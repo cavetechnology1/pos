@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:cave_pos/core/services/exact_wire_intent.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,4 +261,230 @@ void main() {
       );
     },
   );
+  test(
+    'payment receipt alone or changed persisted fields never confirms the outcome',
+    () {
+      final payload = jsonEncode({
+        'orderId': 'sale',
+        'paymentId': 'payment',
+        'expectedCustomerId': 'customer',
+        'amount': 1.25,
+        'method': 'cash',
+        'paidAt': '2026-01-01T12:00:00.000Z',
+        'expectedActorUid': 'actor',
+        'cashierLocalId': 7,
+      });
+      final intent = FrozenWireIntent(
+        payload: payload,
+        fingerprint: ExactWireIntentStore.fingerprint(
+          'order-payment',
+          'actor',
+          payload,
+        ),
+      );
+      final receipt = {
+        'protocol': 'exact-wire-v2',
+        'fingerprint': intent.fingerprint,
+      };
+      final outcome = {
+        'orderId': 'sale',
+        'paymentId': 'payment',
+        'customerId': 'customer',
+        'amount': 1.25,
+        'method': 'cash',
+        'paidAt': '2026-01-01T12:00:00.000Z',
+        'recordedBy': 'actor',
+        'cashierLocalId': 7,
+        'currency': 'USD',
+      };
+      bool check(Map<String, dynamic> response) =>
+          ExactWireIntentStore.verifyPaymentOutcome(
+            intent,
+            response,
+            actor: 'actor',
+            currency: 'USD',
+          );
+      expect(check({'intentReceipt': receipt}), false);
+      expect(check({'intentReceipt': receipt, 'intentOutcome': outcome}), true);
+      for (final changed in [
+        {'amount': 1.2},
+        {'paidAt': '2026-01-01T12:00:01.000Z'},
+        {'currency': 'EUR'},
+        {'customerId': 'other'},
+        {'cashierLocalId': 8},
+        {'recordedBy': 'other'},
+        {'method': 'card'},
+      ]) {
+        expect(
+          check({
+            'intentReceipt': receipt,
+            'intentOutcome': {...outcome, ...changed},
+          }),
+          false,
+        );
+      }
+    },
+  );
+  test(
+    'order fingerprint cannot confirm a changed or absent financial outcome',
+    () {
+      final order = {
+        'shopId': 's',
+        'saleDate': '2026-01-01T00:00:00.000Z',
+        'currency': 'USD',
+        'currencyDecimalPlaces': 2,
+        'subtotal': 10.0,
+        'discountAmount': 0.0,
+        'tax': 0.0,
+        'exchangeRate': 1.0,
+        'totalAmount': 10.0,
+        'paidAmount': 3.0,
+        'dueAmount': 7.0,
+        'status': 'partially_paid',
+        'items': [
+          {
+            'productId': 'p',
+            'quantity': 1.0,
+            'unitPrice': 10.0,
+            'discount': 0.0,
+            'total': 10.0,
+            'cost': 2.0,
+          },
+        ],
+        'tenderBreakdown': [],
+        'payments': [
+          {
+            'id': 'p1',
+            'amount': 3.0,
+            'method': 'cash',
+            'paidAt': '2026-01-01T00:00:00.000Z',
+            'cashierLocalId': 1,
+          },
+        ],
+      };
+      final payload = jsonEncode({
+        'expectedActorUid': 'actor',
+        'orderId': 'o',
+        'initialPaymentId': null,
+        'initialPaidAmount': 0.0,
+        'order': order,
+      });
+      final intent = FrozenWireIntent(
+        payload: payload,
+        fingerprint: ExactWireIntentStore.fingerprint(
+          'order-create',
+          'actor',
+          payload,
+        ),
+      );
+      final receipt = {
+        'protocol': 'exact-wire-v2',
+        'fingerprint': intent.fingerprint,
+      };
+      final outcome = {
+        'orderId': 'o',
+        'shopId': 's',
+        'createdBy': 'actor',
+        'loyaltyRedeemed': false,
+        'saleDate': '2026-01-01T00:00:00.000Z',
+        'currency': 'USD',
+        'currencyDecimalPlaces': 2,
+        'subtotal': 10.0,
+        'discountAmount': 0.0,
+        'tax': 0.0,
+        'exchangeRate': 1.0,
+        'serviceCharge': 0.0,
+        'deliveryFee': 0.0,
+        'serviceChargePercent': 0.0,
+        'totalAmount': 10.0,
+        'paidAmount': 3.0,
+        'dueAmount': 7.0,
+        'status': 'partially_paid',
+        'fulfillmentStatus': null,
+        'initialPaymentId': null,
+        'initialPaidAmount': 0.0,
+        'items': order['items'],
+        'tenders': [],
+        'payments': [
+          {
+            'id': 'p1',
+            'amount': 3.0,
+            'method': 'cash',
+            'paidAt': '2026-01-01T00:00:00.000Z',
+            'cashierLocalId': 1,
+            'recordedBy': 'actor',
+          },
+        ],
+      };
+      bool check(Map<String, dynamic> data) =>
+          ExactWireIntentStore.verifyOrderOutcome(intent, data, actor: 'actor');
+      expect(check({'intentReceipt': receipt}), false);
+      expect(check({'intentReceipt': receipt, 'intentOutcome': outcome}), true);
+      for (final change in [
+        {'paidAmount': 2.99},
+        {'totalAmount': 11},
+        {'currencyDecimalPlaces': 0},
+        {'payments': []},
+        {'items': []},
+      ]) {
+        expect(
+          check({
+            'intentReceipt': receipt,
+            'intentOutcome': {...outcome, ...change},
+          }),
+          false,
+        );
+      }
+      final changedPayment = {
+        'id': 'p1',
+        'amount': 3.0,
+        'method': 'cash',
+        'paidAt': '2026-01-01T00:01:00.000Z',
+        'cashierLocalId': 1,
+        'recordedBy': 'actor',
+      };
+      expect(
+        check({
+          'intentReceipt': receipt,
+          'intentOutcome': {
+            ...outcome,
+            'payments': [changedPayment],
+          },
+        }),
+        false,
+      );
+    },
+  );
+  test('partially populated journal never becomes a new send', () async {
+    await db.transaction(
+      (tx) => ExactWireIntentStore.enrollNew(
+        tx,
+        kind: 'order-payment',
+        localId: 42,
+        actor: 'actor',
+        shop: 'shop',
+      ),
+    );
+    await db.update(
+      'exact_wire_intents',
+      {'fingerprint': 'orphaned'},
+      where: 'kind=? AND local_id=?',
+      whereArgs: ['order-payment', 42],
+    );
+    await expectLater(
+      db.transaction(
+        (tx) => ExactWireIntentStore.freeze(
+          tx,
+          kind: 'order-payment',
+          localId: 42,
+          actor: 'actor',
+          shop: 'shop',
+          request: {'expectedActorUid': 'actor'},
+          snapshot: 'state',
+        ),
+      ),
+      throwsStateError,
+    );
+    expect((await db.query('exact_wire_intents')).single['payload'], isNull);
+  });
 }

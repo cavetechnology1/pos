@@ -5013,17 +5013,22 @@ class CloudSyncService {
       if (current != baseline) {
         throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
-      return ExactWireIntentStore.loadFrozen(
+      await _eligibleEmbeddedPayments(tx, orderId, actor, shopId);
+      return _loadCompatibleFrozen(
         tx,
         kind: 'order-create',
         localId: orderId,
         actor: actor,
         shop: shopId,
-        snapshot: baseline,
+        currentSnapshot: baseline,
       );
     });
     final result = await _callFunction('createCapacityOrder', frozen.envelope);
-    if (!ExactWireIntentStore.verifyResponse(frozen, result)) {
+    if (!ExactWireIntentStore.verifyOrderOutcome(
+      frozen,
+      result,
+      actor: actor,
+    )) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
     }
     if (!await _matchesOrderIntentContext(
@@ -5042,14 +5047,28 @@ class CloudSyncService {
       if (await _wireOrderSnapshot(tx, orderId) != baseline) {
         throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
-      await ExactWireIntentStore.loadFrozen(
+      await _loadCompatibleFrozen(
         tx,
         kind: 'order-create',
         localId: orderId,
         actor: actor,
         shop: shopId,
-        snapshot: baseline,
+        currentSnapshot: baseline,
       );
+      final paymentIds = await _eligibleEmbeddedPayments(
+        tx,
+        orderId,
+        actor,
+        shopId,
+      );
+      for (final id in paymentIds) {
+        await tx.update(
+          'due_payments',
+          {'sync_status': 'synced'},
+          where: 'id=? AND order_id=? AND sync_status=?',
+          whereArgs: [id, orderId, 'pending'],
+        );
+      }
       await tx.update(
         'orders',
         {'sync_status': 'synced'},
@@ -5451,6 +5470,7 @@ class CloudSyncService {
         }
         return (
           baseline: await _wireOrderSnapshot(tx, orderId),
+          resolution: await _wireOrderResolutionSnapshot(tx, orderId),
           frozen: journal.single['payload'] != null,
         );
       });
@@ -5464,7 +5484,6 @@ class CloudSyncService {
         );
         return true;
       }
-      final installation = await LicenseService().installationId();
       // Freeze payment state together. An offline due can be collected after
       // the original OrderEntity was returned but before its first upload.
       final snapshot = await _db.db.transaction((txn) async {
@@ -5488,19 +5507,11 @@ class CloudSyncService {
             throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
           }
         }
-        final identifiedPayments = <Map<String, Object?>>[];
-        for (final payment in payments) {
-          final id = await _persistPaymentIdentity(txn, payment, installation);
-          identifiedPayments.add({...payment, 'cloud_payment_id': id});
-        }
-        return (order: orders.firstOrNull, payments: identifiedPayments);
+        await _eligibleEmbeddedPayments(txn, orderId, actor, shopId);
+        return (order: orders.firstOrNull, payments: payments);
       });
       final current = snapshot.order;
       if (current == null) return false;
-      // Embedded due payments do not yet have separate exact receipts.
-      if (snapshot.payments.isNotEmpty) {
-        throw StateError('ORDER_RECONCILIATION_REQUIRED');
-      }
       createdAt = current['created_at'] as String;
       savedCloudId = current['cloud_id'] as String?;
       receiptNumber = current['receipt_number'] as String?;
@@ -5542,6 +5553,12 @@ class CloudSyncService {
             currencyPreset(currencyCode)?.decimalPlaces ??
             2,
       );
+      for (final payment in snapshot.payments) {
+        final value = (payment['amount'] as num).toDouble();
+        if (!value.isFinite || value != paymentPrecision.round(value)) {
+          throw StateError('CURRENCY_PRECISION_RECONCILIATION_REQUIRED');
+        }
+      }
       final initialPaidUnits =
           paymentPrecision.units(paidAmount) -
           snapshot.payments.fold<int>(
@@ -5584,8 +5601,10 @@ class CloudSyncService {
       // The customer's review link code (same one the receipt carries).
       final reviewToken = await ReviewLink.token(docId);
 
-      final createdAtDt =
-          DateTime.tryParse(createdAt)?.toUtc() ?? DateTime.now().toUtc();
+      final createdAtDt = parseRecordedUtc(createdAt);
+      if (createdAtDt == null) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
       final now = DateTime.now().toUtc();
 
       // Every named customer must have its own acknowledged mapping, even on
@@ -5730,6 +5749,13 @@ class CloudSyncService {
             paidAt: payment['paid_at'] as String?,
             stablePaymentId: payment['cloud_payment_id'] as String?,
           );
+          if (request['paidAt'] is! String) {
+            throw StateError('ORDER_RECONCILIATION_REQUIRED');
+          }
+          if (request['method'] == 'other' &&
+              (payment['method'] as String).trim().toLowerCase() != 'other') {
+            throw StateError('ORDER_RECONCILIATION_REQUIRED');
+          }
           savedPayments.add({
             'mapValue': {
               'fields': {
@@ -5740,11 +5766,7 @@ class CloudSyncService {
                   ),
                 },
                 'method': {'stringValue': request['method'] as String},
-                'paidAt': {
-                  'timestampValue':
-                      request['paidAt'] as String? ??
-                      createdAtDt.toIso8601String(),
-                },
+                'paidAt': {'timestampValue': request['paidAt'] as String},
                 'cashierLocalId': {'integerValue': '${payment['user_id']}'},
               },
             },
@@ -5837,6 +5859,10 @@ class CloudSyncService {
         if (await _wireOrderSnapshot(tx, orderId) != prepared.baseline) {
           throw StateError('ORDER_RECONCILIATION_REQUIRED');
         }
+        if (await _wireOrderResolutionSnapshot(tx, orderId) !=
+            prepared.resolution) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
         await ExactWireIntentStore.freeze(
           tx,
           kind: 'order-create',
@@ -5921,6 +5947,45 @@ class CloudSyncService {
   /// If the order is not acknowledged in the cloud yet, its due payment
   /// remains pending. First creation carries the same stable payment IDs,
   /// making later payment replay safe after a lost response.
+  /// SQLite's zone-less timestamp convention is UTC, regardless of the
+  /// device's local timezone. Ambiguous ISO timestamps are held for review.
+  @visibleForTesting
+  static DateTime? parseRecordedUtc(String raw) {
+    final value = raw.trim();
+    final match = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})([ T])(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})?$',
+      caseSensitive: false,
+    ).firstMatch(value);
+    if (match == null) return null;
+    final year = int.parse(match[1]!),
+        month = int.parse(match[2]!),
+        day = int.parse(match[3]!);
+    final hour = int.parse(match[5]!),
+        minute = int.parse(match[6]!),
+        second = int.parse(match[7]!);
+    if (month < 1 ||
+        month > 12 ||
+        day < 1 ||
+        day > DateTime.utc(year, month + 1, 0).day ||
+        hour > 23 ||
+        minute > 59 ||
+        second > 59) {
+      return null;
+    }
+    final zone = match[8];
+    if (zone == null && match[4] != ' ') return null;
+    if (zone != null && zone.toUpperCase() != 'Z') {
+      final digits = zone.substring(1).replaceAll(':', '');
+      if (int.parse(digits.substring(0, 2)) > 23 ||
+          int.parse(digits.substring(2)) > 59) {
+        return null;
+      }
+    }
+    final normalized =
+        zone == null ? '${value.replaceFirst(' ', 'T')}Z' : value;
+    return DateTime.tryParse(normalized)?.toUtc();
+  }
+
   /// What the server needs to record one till payment. Pure, for tests.
   @visibleForTesting
   static Map<String, dynamic> duePaymentRequest({
@@ -5933,6 +5998,7 @@ class CloudSyncService {
     String? paidAt,
     String? stablePaymentId,
     String? expectedActorUid,
+    String? expectedCustomerId,
   }) {
     final installation = installationId
         .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
@@ -5944,18 +6010,12 @@ class CloudSyncService {
     );
     // SQLite stores UTC as "YYYY-MM-DD HH:MM:SS".
     final raw = paidAt?.trim() ?? '';
-    final parsed =
-        raw.isEmpty
-            ? null
-            : DateTime.tryParse(
-              raw.contains('T') || raw.endsWith('Z')
-                  ? raw
-                  : '${raw.replaceFirst(' ', 'T')}Z',
-            );
+    final parsed = raw.isEmpty ? null : parseRecordedUtc(raw);
     return {
       'orderId': orderDocId,
       'paymentId': stablePaymentId ?? 'pos_${installation}_$localPaymentId',
       if (expectedActorUid != null) 'expectedActorUid': expectedActorUid,
+      if (expectedCustomerId != null) 'expectedCustomerId': expectedCustomerId,
       'rejectOverpayment': true,
       'amount': amount,
       'method':
@@ -5985,6 +6045,9 @@ class CloudSyncService {
       );
       if (payments.isEmpty) return false;
       final payment = payments.single;
+      // An embedded payment already acknowledged with its parent order must
+      // never become a new separate payment attempt, including after restore.
+      if (payment['sync_status'] != 'pending') return false;
       amount = (payment['amount'] as num).toDouble();
       method = payment['method'] as String;
       userId = payment['user_id'] as int;
@@ -6055,6 +6118,10 @@ class CloudSyncService {
         throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
       if (!prepared.frozen) {
+        final expectedCustomerId = _getString(existing['customerId']);
+        if (expectedCustomerId == null || expectedCustomerId.isEmpty) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
         final installation = await LicenseService().installationId();
         final request = duePaymentRequest(
           orderDocId: cloudId,
@@ -6066,7 +6133,13 @@ class CloudSyncService {
           paidAt: paidAt,
           stablePaymentId: stableId,
           expectedActorUid: actor,
+          expectedCustomerId: expectedCustomerId,
         );
+        if (request['paidAt'] is! String ||
+            (request['method'] == 'other' &&
+                method.trim().toLowerCase() != 'other')) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
         await _db.db.transaction((tx) async {
           if (await _wirePaymentSnapshot(tx, localPaymentId) !=
               prepared.baseline) {
@@ -6094,13 +6167,13 @@ class CloudSyncService {
             prepared.baseline) {
           throw StateError('ORDER_RECONCILIATION_REQUIRED');
         }
-        return ExactWireIntentStore.loadFrozen(
+        return _loadCompatibleFrozen(
           tx,
           kind: 'order-payment',
           localId: localPaymentId,
           actor: actor,
           shop: shopId,
-          snapshot: prepared.baseline,
+          currentSnapshot: prepared.baseline,
         );
       });
       Map<String, dynamic> response;
@@ -6123,7 +6196,12 @@ class CloudSyncService {
         }
         rethrow;
       }
-      if (!ExactWireIntentStore.verifyResponse(frozen, response)) {
+      if (!ExactWireIntentStore.verifyPaymentOutcome(
+        frozen,
+        response,
+        actor: actor,
+        currency: order['currency_code'] as String,
+      )) {
         throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
       if (!await _matchesOrderIntentContext(payment, token, shopId)) {
@@ -6139,13 +6217,13 @@ class CloudSyncService {
             prepared.baseline) {
           throw StateError('ORDER_RECONCILIATION_REQUIRED');
         }
-        await ExactWireIntentStore.loadFrozen(
+        await _loadCompatibleFrozen(
           tx,
           kind: 'order-payment',
           localId: localPaymentId,
           actor: actor,
           shop: shopId,
-          snapshot: prepared.baseline,
+          currentSnapshot: prepared.baseline,
         );
         await tx.update(
           'due_payments',
