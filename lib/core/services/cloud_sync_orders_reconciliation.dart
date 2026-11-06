@@ -202,7 +202,8 @@ bool _compatibleWireSnapshots(String kind, String saved, String current) {
             v['payments'] is! List ||
             (!v.containsKey('paymentJournals') &&
                 (v['payments'] as List).isNotEmpty) ||
-            (v.containsKey('paymentJournals') && v['paymentJournals'] is! List)) {
+            (v.containsKey('paymentJournals') &&
+                v['paymentJournals'] is! List)) {
           throw StateError('invalid');
         }
         return {
@@ -240,6 +241,134 @@ bool _compatibleWireSnapshots(String kind, String saved, String current) {
   } catch (_) {
     return false;
   }
+}
+
+/// Narrow recovery for a sale frozen with no later due-payment rows: accept
+/// only subsequently appended, still-unsent bound dues and the exact local
+/// balance changes they explain. All original sale inputs must stay equal.
+bool _onlyAppendedUnsentDues(String saved, String current) {
+  try {
+    final before = jsonDecode(saved), after = jsonDecode(current);
+    if (before is! Map ||
+        after is! Map ||
+        before['order'] is! Map ||
+        after['order'] is! Map ||
+        before['items'] is! List ||
+        before['tenders'] is! List ||
+        before['payments'] is! List ||
+        after['payments'] is! List ||
+        (before['payments'] as List).isNotEmpty ||
+        (before['paymentJournals'] != null &&
+            before['paymentJournals'] is! List) ||
+        ((before['paymentJournals'] as List?) ?? []).isNotEmpty ||
+        after['paymentJournals'] is! List ||
+        (after['payments'] as List).isEmpty ||
+        jsonEncode(before['items']) != jsonEncode(after['items']) ||
+        jsonEncode(before['tenders']) != jsonEncode(after['tenders'])) {
+      return false;
+    }
+    const allowedKeys = {
+      'order',
+      'items',
+      'tenders',
+      'payments',
+      'paymentJournals',
+      'products',
+      'customer',
+      'shop',
+      'currencies',
+    };
+    if (before.keys.any((key) => !allowedKeys.contains(key)) ||
+        after.keys.any((key) => !allowedKeys.contains(key))) {
+      return false;
+    }
+    final old = Map<String, dynamic>.from(before['order'] as Map),
+        now = Map<String, dynamic>.from(after['order'] as Map);
+    final oldPaid = old.remove('paid_amount'),
+        oldDue = old.remove('due_amount'),
+        oldStatus = old.remove('status');
+    final nowPaid = now.remove('paid_amount'),
+        nowDue = now.remove('due_amount'),
+        nowStatus = now.remove('status');
+    if (jsonEncode(old) != jsonEncode(now) ||
+        old['sync_status'] != 'pending' ||
+        oldStatus != 'due' ||
+        oldPaid is! num ||
+        oldDue is! num ||
+        nowPaid is! num ||
+        nowDue is! num ||
+        old['total_amount'] is! num ||
+        old['currency_decimal_places'] is! int ||
+        (old['currency_decimal_places'] as int) < 0 ||
+        (old['currency_decimal_places'] as int) > 4) {
+      return false;
+    }
+    final precision = MoneyPrecision(old['currency_decimal_places'] as int);
+    int units(num value) {
+      final d = value.toDouble();
+      if (!d.isFinite || precision.round(d) != d) throw StateError('invalid');
+      return precision.units(d);
+    }
+
+    final total = units(old['total_amount'] as num),
+        priorPaid = units(oldPaid),
+        priorDue = units(oldDue);
+    if (priorPaid < 0 || priorDue <= 0 || priorPaid + priorDue != total) {
+      return false;
+    }
+    var added = 0;
+    for (final value in after['payments'] as List) {
+      if (value is! Map || value['amount'] is! num) return false;
+      final amount = units(value['amount'] as num);
+      if (amount <= 0) return false;
+      added += amount;
+    }
+    final remaining = priorDue - added;
+    return remaining >= 0 &&
+        units(nowPaid) == priorPaid + added &&
+        units(nowDue) == remaining &&
+        nowStatus == (remaining == 0 ? 'completed' : 'due');
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<({FrozenWireIntent intent, List<int> includedPaymentIds})>
+_loadFrozenOrderForCurrent(
+  DatabaseExecutor tx, {
+  required int orderId,
+  required String actor,
+  required String shop,
+  required String currentSnapshot,
+}) async {
+  final rows = await tx.query(
+    'exact_wire_intents',
+    columns: ['snapshot'],
+    where: 'kind=? AND local_id=?',
+    whereArgs: ['order-create', orderId],
+  );
+  final saved = rows.firstOrNull?['snapshot'];
+  if (rows.length != 1 || saved is! String) {
+    throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  }
+  final exact = _compatibleWireSnapshots(
+    'order-create',
+    saved,
+    currentSnapshot,
+  );
+  if (!exact && !_onlyAppendedUnsentDues(saved, currentSnapshot)) {
+    throw StateError('ORDER_RECONCILIATION_REQUIRED');
+  }
+  final eligible = await _eligibleEmbeddedPayments(tx, orderId, actor, shop);
+  final intent = await ExactWireIntentStore.loadFrozen(
+    tx,
+    kind: 'order-create',
+    localId: orderId,
+    actor: actor,
+    shop: shop,
+    snapshot: saved,
+  );
+  return (intent: intent, includedPaymentIds: exact ? eligible : <int>[]);
 }
 
 Future<FrozenWireIntent> _loadCompatibleFrozen(

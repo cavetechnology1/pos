@@ -251,6 +251,17 @@ void main() {
         jsonEncode({
           'result': {
             'created': true,
+            'intentCurrentChanged': [
+              'paidAmount',
+              'dueAmount',
+              'status',
+              'fulfillmentStatus',
+              'notes',
+              'customerId',
+            ].any(
+              (key) =>
+                  remote[data['orderId']]![key] != (data['order'] as Map)[key],
+            ),
             'intentReceipt': {'protocol': 'exact-wire-v2', 'fingerprint': hash},
             'intentOutcome': syntheticOrderOutcome(data),
           },
@@ -856,6 +867,90 @@ void main() {
     },
   );
   test(
+    'genuine old frozen payload and old receipt remain held after upgrade',
+    () async {
+      final old =
+          jsonDecode(
+                await File('test/fixtures/old_11b_payment.json').readAsString(),
+              )
+              as Map;
+      final receipt =
+          jsonDecode(
+                await File('test/fixtures/old_a4d_receipt.json').readAsString(),
+              )
+              as Map;
+      expect(old['sourceCommit'], '11b5b84ce222370f1f0cb13877080904df15e7c1');
+      expect(
+        receipt['sourceCommit'],
+        'a4d5a2602a864f9f8cd615b6762ba01882f601cf',
+      );
+      final saved = Map<String, dynamic>.from(old['snapshot'] as Map),
+          journal = Map<String, dynamic>.from(old['journal'] as Map);
+      final payment = Map<String, dynamic>.from(saved['payment'] as Map),
+          oldOrder = Map<String, dynamic>.from(saved['order'] as Map);
+      expect(
+        (jsonDecode(journal['payload'] as String) as Map).containsKey(
+          'expectedCustomerId',
+        ),
+        false,
+      );
+      expect((receipt['response'] as Map).containsKey('intentOutcome'), false);
+      final db = AppDatabase.instance.db;
+      await db.insert('orders', oldOrder);
+      await db.insert('due_payments', payment);
+      await db.insert('exact_wire_intents', journal);
+      remote['sale'] = {
+        ...sale(paid: 3),
+        'payments': [
+          {
+            'id': payment['cloud_payment_id'],
+            'amount': 3,
+            'method': 'cash',
+            'recordedBy': 'owner',
+          },
+        ],
+      };
+      var calls = 0;
+      final result = await http.runWithClient(
+        () => cloud.pushDuePaymentToCloud(
+          orderId: oldOrder['id'] as int,
+          localPaymentId: payment['id'] as int,
+          amount: 3,
+          method: 'cash',
+          userId: 1,
+        ),
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('recordOrderPayment')) {
+            calls++;
+            return http.Response(
+              jsonEncode({'result': receipt['response']}),
+              200,
+            );
+          }
+          return server(request);
+        }),
+      );
+      expect(result, false);
+      expect(calls, 1);
+      expect(
+        (await db.query(
+          'due_payments',
+          where: 'id=?',
+          whereArgs: [payment['id']],
+        )).single['sync_status'],
+        'pending',
+      );
+      expect(
+        (await db.query(
+          'exact_wire_intents',
+          where: 'kind=? AND local_id=?',
+          whereArgs: ['order-payment', payment['id']],
+        )).single['payload'],
+        journal['payload'],
+      );
+    },
+  );
+  test(
     'separate due payment holds on account switch and retries with original actor',
     () async {
       remote['sale'] = sale();
@@ -1297,7 +1392,7 @@ void main() {
     },
   );
   test(
-    'a due payment added during order upload is not silently acknowledged',
+    'a due added during upload remains pending while the original order is acknowledged',
     () async {
       final db = AppDatabase.instance.db;
       final customer = await db.insert('customers', {
@@ -1343,15 +1438,14 @@ void main() {
           return response;
         }),
       );
-      expect(result.success, false);
-      expect(result.error, 'ORDER_RECONCILIATION_REQUIRED');
+      expect(result.success, true);
       expect(
         (await db.query(
           'orders',
           where: 'id=?',
           whereArgs: [order.id],
         )).single['sync_status'],
-        'pending',
+        'synced',
       );
       expect(
         (await db.query(
@@ -1361,8 +1455,284 @@ void main() {
         )).single['sync_status'],
         'pending',
       );
-      expect(await push(order.id, paymentId!), false);
       expect((remote[order.cloudId]!['payments'] as List), isEmpty);
+      expect(await push(order.id, paymentId!), true);
+      expect((remote[order.cloudId]!['payments'] as List), hasLength(1));
+    },
+  );
+  for (final scenario in [
+    'lost-response',
+    'tampered-balance',
+    'different-actor',
+    'prior-embedded',
+  ]) {
+    test('post-freeze due handling: $scenario', () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': 'Named',
+        'cloud_id': 'customer',
+        'sync_status': 'synced',
+      });
+      final pid = await db.insert('products', {
+        'name': 'Product',
+        'sku': 'late-$scenario',
+        'barcode': '',
+        'cloud_id': 'product',
+        'sell_price': 10,
+        'cost_price': 0,
+      });
+      final product = ProductEntity.fromMap(
+        (await db.query('products', where: 'id=?', whereArgs: [pid])).single,
+      );
+      final sale = await OrderService().createOrder(
+        items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+        userId: 1,
+        customerId: customer,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0,
+        paymentMethod: 'due',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+      );
+      int? original;
+      if (scenario == 'prior-embedded') original = await due(sale.id, 2);
+      final items = await OrderService().getItems(sale.id);
+      int? added;
+      final first = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient((request) async {
+          final response = await server(request);
+          if (request.url.path.endsWith('createCapacityOrder')) {
+            added = await due(sale.id, 3);
+            if (scenario == 'tampered-balance') {
+              await db.update(
+                'orders',
+                {'paid_amount': 9},
+                where: 'id=?',
+                whereArgs: [sale.id],
+              );
+            }
+            if (scenario == 'different-actor') {
+              await db.update(
+                'due_payments',
+                {'cloud_actor_uid': 'other'},
+                where: 'id=?',
+                whereArgs: [added],
+              );
+              await db.update(
+                'exact_wire_intents',
+                {'actor_uid': 'other'},
+                where: 'kind=? AND local_id=?',
+                whereArgs: ['order-payment', added],
+              );
+            }
+            if (scenario == 'lost-response') {
+              throw http.ClientException('lost original order response');
+            }
+          }
+          return response;
+        }),
+      );
+      expect(first.success, false);
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [sale.id],
+        )).single['sync_status'],
+        'pending',
+      );
+      expect(
+        (await db.query(
+          'due_payments',
+          where: 'id=?',
+          whereArgs: [added],
+        )).single['sync_status'],
+        'pending',
+      );
+      if (scenario == 'lost-response') {
+        final retry = await http.runWithClient(
+          () => cloud.pushOrderToCloud(sale, items),
+          () => MockClient(server),
+        );
+        expect(retry.success, true);
+        expect(
+          (await db.query(
+            'due_payments',
+            where: 'id=?',
+            whereArgs: [added],
+          )).single['sync_status'],
+          'pending',
+        );
+        expect(await push(sale.id, added!), true);
+        expect((remote[sale.cloudId]!['payments'] as List), hasLength(1));
+      } else if (original != null) {
+        expect(
+          (await db.query(
+            'due_payments',
+            where: 'id=?',
+            whereArgs: [original],
+          )).single['sync_status'],
+          'pending',
+        );
+      }
+    });
+  }
+  test(
+    'older order response without changed-state evidence stays pending',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': 'Named',
+        'cloud_id': 'customer',
+        'sync_status': 'synced',
+      });
+      final pid = await db.insert('products', {
+        'name': 'Product',
+        'sku': 'no-change-flag',
+        'barcode': '',
+        'cloud_id': 'product',
+        'sell_price': 10,
+        'cost_price': 0,
+      });
+      final product = ProductEntity.fromMap(
+        (await db.query('products', where: 'id=?', whereArgs: [pid])).single,
+      );
+      final sale = await OrderService().createOrder(
+        items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+        userId: 1,
+        customerId: customer,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0,
+        paymentMethod: 'due',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+      );
+      final items = await OrderService().getItems(sale.id);
+      final first = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient((request) async {
+          final response = await server(request);
+          if (request.url.path.endsWith('createCapacityOrder')) {
+            final body = jsonDecode(response.body) as Map;
+            (body['result'] as Map).remove('intentCurrentChanged');
+            return http.Response(jsonEncode(body), 200);
+          }
+          return response;
+        }),
+      );
+      expect(first.success, false);
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [sale.id],
+        )).single['sync_status'],
+        'pending',
+      );
+      final retry = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient(server),
+      );
+      expect(retry.success, true);
+    },
+  );
+  test(
+    'later remote payment acknowledges original but blocks new dues until refreshed',
+    () async {
+      final db = AppDatabase.instance.db;
+      final customer = await db.insert('customers', {
+        'name': 'Named',
+        'cloud_id': 'customer',
+        'sync_status': 'synced',
+      });
+      final pid = await db.insert('products', {
+        'name': 'Product',
+        'sku': 'remote-after',
+        'barcode': '',
+        'cloud_id': 'product',
+        'sell_price': 10,
+        'cost_price': 0,
+      });
+      final product = ProductEntity.fromMap(
+        (await db.query('products', where: 'id=?', whereArgs: [pid])).single,
+      );
+      final sale = await OrderService().createOrder(
+        items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+        userId: 1,
+        customerId: customer,
+        discountAmount: 0,
+        taxAmount: 0,
+        paidAmount: 0,
+        paymentMethod: 'due',
+        currencyCode: 'USD',
+        exchangeRate: 1,
+      );
+      final items = await OrderService().getItems(sale.id);
+      final first = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient((request) async {
+          final response = await server(request);
+          if (request.url.path.endsWith('createCapacityOrder')) {
+            throw http.ClientException('lost');
+          }
+          return response;
+        }),
+      );
+      expect(first.success, false);
+      remote[sale.cloudId]!['payments'] = [
+        {
+          'id': 'other-till-payment',
+          'amount': 3.0,
+          'method': 'cash',
+          'recordedBy': 'owner',
+        },
+      ];
+      remote[sale.cloudId]!['paidAmount'] = 3.0;
+      remote[sale.cloudId]!['dueAmount'] = 7.0;
+      remote[sale.cloudId]!['status'] = 'partially_paid';
+      remote[sale.cloudId]!['updatedAt'] = DateTime.utc(2026, 11, 6, 23, 50);
+      final retry = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient(server),
+      );
+      expect(retry.success, true);
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [sale.id],
+        )).single['sync_status'],
+        'synced',
+      );
+      expect(
+        (await db.query(
+          'cloud_order_state',
+          where: 'order_id=?',
+          whereArgs: [sale.id],
+        )).single['conflict'],
+        'ORDER_RECONCILIATION_REQUIRED',
+      );
+      await expectLater(due(sale.id, 1), throwsStateError);
+      expect((await pull()).success, true);
+      expect(
+        (await db.query(
+          'orders',
+          where: 'id=?',
+          whereArgs: [sale.id],
+        )).single['due_amount'],
+        7,
+      );
+      expect(
+        (await db.query(
+          'cloud_order_state',
+          where: 'order_id=?',
+          whereArgs: [sale.id],
+        )).single['conflict'],
+        isNull,
+      );
     },
   );
   test(

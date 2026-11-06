@@ -242,6 +242,117 @@ void main() {
         expect(saved['paidAmount'], 6);
         expect(saved['dueAmount'], 4);
         expect(saved['payments'], hasLength(3));
+        final laterOrder = await service.createOrder(
+          items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+          userId: 1,
+          customerId: customer,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 0,
+          paymentMethod: 'due',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+        );
+        final laterItems = await service.getItems(laterOrder.id);
+        loseOrder = true;
+        Future<CloudSyncResult> sendLater() => http.runWithClient(
+          () => cloud.pushOrderToCloud(laterOrder, laterItems),
+          () => MockClient(handler),
+        );
+        expect((await sendLater()).success, false);
+        final appended = await service.recordDuePayment(
+          orderId: laterOrder.id,
+          amount: 2,
+          method: 'cash',
+          userId: 1,
+        );
+        expect((await sendLater()).success, true);
+        expect(
+          (await AppDatabase.instance.db.query(
+            'due_payments',
+            where: 'id=?',
+            whereArgs: [appended],
+          )).single['sync_status'],
+          'pending',
+        );
+        expect(
+          await http.runWithClient(
+            () => cloud.pushDuePaymentToCloud(
+              orderId: laterOrder.id,
+              localPaymentId: appended,
+              amount: 2,
+              method: 'cash',
+              userId: 1,
+            ),
+            () => MockClient(handler),
+          ),
+          true,
+        );
+        final later = Map<String, dynamic>.from(
+          await callBridge('read', {'orderId': laterOrder.cloudId}) as Map,
+        );
+        expect(later['paidAmount'], 2);
+        expect(later['dueAmount'], 8);
+        expect(later['payments'], hasLength(1));
+        final otherOrder = await service.createOrder(
+          items: [CartItem(product: product, qty: 1, unitPrice: 10)],
+          userId: 1,
+          customerId: customer,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 0,
+          paymentMethod: 'due',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+        );
+        final otherItems = await service.getItems(otherOrder.id);
+        loseOrder = true;
+        Future<CloudSyncResult> sendOther() => http.runWithClient(
+          () => cloud.pushOrderToCloud(otherOrder, otherItems),
+          () => MockClient(handler),
+        );
+        expect((await sendOther()).success, false);
+        final paidAt =
+            DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            ).toIso8601String();
+        final externalPayload = jsonEncode({
+          'orderId': otherOrder.cloudId,
+          'paymentId': 'other-device-payment',
+          'amount': 2,
+          'method': 'cash',
+          'paidAt': paidAt,
+          'cashierLocalId': 1,
+          'expectedActorUid': 'demo-wire-owner',
+          'expectedCustomerId': 'demo-wire-customer',
+          'rejectOverpayment': true,
+        });
+        await callBridge('call', {
+          'name': 'recordOrderPayment',
+          'data': {
+            'idempotencyProtocol': 'exact-wire-v2',
+            'payload': externalPayload,
+          },
+        });
+        expect((await sendOther()).success, true);
+        expect(
+          (await AppDatabase.instance.db.query(
+            'cloud_order_state',
+            where: 'order_id=?',
+            whereArgs: [otherOrder.id],
+          )).single['conflict'],
+          'ORDER_RECONCILIATION_REQUIRED',
+        );
+        await expectLater(
+          service.recordDuePayment(
+            orderId: otherOrder.id,
+            amount: 1,
+            method: 'cash',
+            userId: 1,
+          ),
+          throwsStateError,
+        );
       } finally {
         await AppDatabase.instance.close();
         PathProviderPlatform.instance = previous;

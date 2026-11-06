@@ -5013,22 +5013,21 @@ class CloudSyncService {
       if (current != baseline) {
         throw StateError('ORDER_RECONCILIATION_REQUIRED');
       }
-      await _eligibleEmbeddedPayments(tx, orderId, actor, shopId);
-      return _loadCompatibleFrozen(
+      return (await _loadFrozenOrderForCurrent(
         tx,
-        kind: 'order-create',
-        localId: orderId,
+        orderId: orderId,
         actor: actor,
         shop: shopId,
-        currentSnapshot: baseline,
-      );
+        currentSnapshot: current,
+      )).intent;
     });
     final result = await _callFunction('createCapacityOrder', frozen.envelope);
     if (!ExactWireIntentStore.verifyOrderOutcome(
-      frozen,
-      result,
-      actor: actor,
-    )) {
+          frozen,
+          result,
+          actor: actor,
+        ) ||
+        result['intentCurrentChanged'] is! bool) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
     }
     if (!await _matchesOrderIntentContext(
@@ -5044,23 +5043,45 @@ class CloudSyncService {
           await _wireSessionSnapshot(tx) != session) {
         throw StateError('ORDER_ACTOR_RECONCILIATION_REQUIRED');
       }
-      if (await _wireOrderSnapshot(tx, orderId) != baseline) {
-        throw StateError('ORDER_RECONCILIATION_REQUIRED');
-      }
-      await _loadCompatibleFrozen(
+      final latest = await _wireOrderSnapshot(tx, orderId);
+      final loaded = await _loadFrozenOrderForCurrent(
         tx,
-        kind: 'order-create',
-        localId: orderId,
+        orderId: orderId,
         actor: actor,
         shop: shopId,
-        currentSnapshot: baseline,
+        currentSnapshot: latest,
       );
-      final paymentIds = await _eligibleEmbeddedPayments(
-        tx,
-        orderId,
-        actor,
-        shopId,
-      );
+      if (loaded.intent.payload != frozen.payload ||
+          loaded.intent.fingerprint != frozen.fingerprint) {
+        throw StateError('ORDER_RECONCILIATION_REQUIRED');
+      }
+      final paymentIds = loaded.includedPaymentIds;
+      if (result['intentCurrentChanged'] == true) {
+        final payload = jsonDecode(frozen.payload) as Map;
+        final cloudId = payload['orderId'];
+        if (cloudId is! String || cloudId.isEmpty) {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        final state = await tx.query(
+          'cloud_order_state',
+          where: 'cloud_id=?',
+          whereArgs: [cloudId],
+        );
+        final previous = state.firstOrNull;
+        if (previous?['conflict'] != null &&
+            previous?['conflict'] != 'ORDER_RECONCILIATION_REQUIRED') {
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
+        await tx.insert('cloud_order_state', {
+          'cloud_id': cloudId,
+          'order_id': orderId,
+          'snapshot_json':
+              previous?['snapshot_json'] ?? '{"requires_refresh":true}',
+          'receipt_json': previous?['receipt_json'],
+          'remote_updated_at': previous?['remote_updated_at'],
+          'conflict': 'ORDER_RECONCILIATION_REQUIRED',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       for (final id in paymentIds) {
         await tx.update(
           'due_payments',
@@ -5850,6 +5871,7 @@ class CloudSyncService {
       final wireRequest = <String, dynamic>{
         'expectedActorUid': current['cloud_actor_uid'],
         'clientProtocol': 'canonical-bookkeeping-v1',
+        'supportsChangedCurrent': true,
         'initialPaymentId': initialPaidUnits > 0 ? '${docId}_initial' : null,
         'initialPaidAmount': paymentPrecision.value(initialPaidUnits),
         'orderId': docId,
@@ -6143,6 +6165,16 @@ class CloudSyncService {
         await _db.db.transaction((tx) async {
           if (await _wirePaymentSnapshot(tx, localPaymentId) !=
               prepared.baseline) {
+            throw StateError('ORDER_RECONCILIATION_REQUIRED');
+          }
+          final conflicts = await tx.query(
+            'cloud_order_state',
+            columns: ['cloud_id'],
+            where: 'order_id=? AND conflict IS NOT NULL',
+            whereArgs: [orderId],
+            limit: 1,
+          );
+          if (conflicts.isNotEmpty) {
             throw StateError('ORDER_RECONCILIATION_REQUIRED');
           }
           await ExactWireIntentStore.freeze(

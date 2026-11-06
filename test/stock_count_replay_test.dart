@@ -471,6 +471,7 @@ void main() {
           jsonEncode({
             'result': {
               'created': true,
+              'intentCurrentChanged': false,
               'intentOutcome': syntheticOrderOutcome(sent!),
               'intentReceipt': {
                 'protocol': 'exact-wire-v2',
