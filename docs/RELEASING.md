@@ -76,8 +76,15 @@ universal Apple Silicon and Intel build), signs it with the hardened runtime and
 `CavePOS-<version>-beta-macos.dmg`, notarizes and staples it, stages it in
 `website/files/`, and updates the page and feed.
 
-Without `SIGN_IDENTITY`, the DMG is unsigned: users must right-click the app and
-choose Open the first time.
+Without `SIGN_IDENTITY`, the app is not signed with an Apple distribution
+identity or notarized. Gatekeeper may warn or block installation; do not promise
+that a particular opening method works. Test the intended macOS versions and
+make the limitation clear before offering the manual beta.
+
+The script also changes the shared update-feed version and can fetch other
+installers. Do not run it for a Mac-only manual beta that must preserve the
+Windows download and shared update feed. Build and review that candidate
+separately, then stage its distinct download with explicit beta warnings.
 
 Already prepared for the Mac build (checked from Windows, not run on a Mac):
 

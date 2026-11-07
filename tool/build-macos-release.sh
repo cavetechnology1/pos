@@ -36,7 +36,7 @@ if [[ "${1:-}" != "--website-only" ]]; then
     codesign --verify --deep --strict --verbose=2 "$APP"
   else
     echo "NOTE: SIGN_IDENTITY not set. The app is not signed for distribution;"
-    echo "      Gatekeeper will warn users (right-click > Open on first launch)."
+    echo "      Gatekeeper may warn or block installation; verify on the target macOS version."
   fi
 
   STAGE=$(mktemp -d)
