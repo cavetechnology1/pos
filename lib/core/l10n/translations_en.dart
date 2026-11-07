@@ -226,6 +226,7 @@ const translationsEn = <String, String>{
   'inv_history_start': "Starting balance at history activation",
   'invEditViaCount': 'Change existing quantities from Inventory → Setup and counts.',
   'returnTitle': "Returns and refunds",
+  'returnPaymentReview': 'This sale has return history. Review the return and payment records before collecting or retrying.',
   'returnScope': "Owner-only credit notes for fully paid sales. No payment provider is contacted. Linked sales require an online server preview; a pending request is not a confirmed refund.",
   'returnBackendRequired': "The linked shop has not enabled the supported server return workflow. Local return history remains protected.",
   'returnQuantityExceeded': "The quantity exceeds what remains returnable on the original receipt.",

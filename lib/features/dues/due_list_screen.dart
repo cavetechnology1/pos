@@ -161,7 +161,8 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
       if (mounted) {
         CaveToast.show(
           context,
-          error.toString().contains('CURRENCY_RECONCILIATION_REQUIRED')
+          error.toString().contains('CURRENCY_RECONCILIATION_REQUIRED') ||
+                  error.toString().contains('RETURNED_SALE_IMMUTABLE')
               ? cloudErrorText(t, error)
               : t.tr('paymentBalanceChanged'),
         );

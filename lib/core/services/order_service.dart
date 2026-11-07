@@ -448,6 +448,18 @@ class OrderService {
         whereArgs: [orderId],
         limit: 1,
       );
+      // Credit notes only apply to fully paid sales. If local history and
+      // balance disagree, keep the existing payment and credit for review.
+      final returns = await txn.query(
+        'sale_returns',
+        columns: ['id'],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+        limit: 1,
+      );
+      if (returns.isNotEmpty) {
+        throw StateError('RETURNED_SALE_IMMUTABLE');
+      }
       final refreshHolds = await txn.query(
         'cloud_order_refresh_versions',
         columns: ['cloud_id'],

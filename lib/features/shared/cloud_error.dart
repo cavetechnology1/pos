@@ -53,6 +53,7 @@ String cloudErrorText(AppLocalizations t, Object? error) {
       'syncCurrencyReconciliation',
     _ when has('STOCK_POLICY_RECONCILIATION_REQUIRED') =>
       'syncStockReconciliation',
+    _ when has('RETURNED_SALE_IMMUTABLE') => 'returnPaymentReview',
     _
         when has('STOCK_RECONCILIATION_REQUIRED') ||
             has('BRANCH_RECONCILIATION_REQUIRED') =>

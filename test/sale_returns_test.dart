@@ -215,6 +215,84 @@ void main() {
     },
   );
   test(
+    'contradictory legacy return and due balance hold new payments but retain exact retry',
+    () async {
+      final db = AppDatabase.instance.db;
+      // A synthetic imported inconsistency: normal return creation requires a
+      // fully paid original and cannot produce this combination.
+      await db.update(
+        'orders',
+        {'paid_amount': 16.5, 'due_amount': 1.0, 'status': 'due'},
+        where: 'id=?',
+        whereArgs: [sale.id],
+      );
+      final service = OrderService();
+      final paymentId = await service.recordDuePayment(
+        orderId: sale.id,
+        amount: 0.5,
+        method: 'cash',
+        userId: 1,
+        operationId: 'prior-payment-1',
+      );
+      await db.insert('sale_returns', {
+        'id': 'legacy-credit',
+        'fingerprint': 'fixture',
+        'order_id': sale.id,
+        'actor_id': 1,
+        'actor_name': 'Owner',
+        'reason': 'fixture',
+        'method': 'manual',
+        'currency_code': 'USD',
+        'decimal_places': 2,
+        'amount': 1.0,
+        'tax_amount': 0.0,
+        'discount_amount': 0.0,
+        'subtotal': 1.0,
+        'service_charge': 0.0,
+        'created_at': '2026-01-01T00:00:00Z',
+      });
+      final before = await db.query(
+        'orders',
+        where: 'id=?',
+        whereArgs: [sale.id],
+      );
+      final payments = await db.query('due_payments');
+      final credits = await db.query('sale_returns');
+      expect(
+        await service.recordDuePayment(
+          orderId: sale.id,
+          amount: 0.5,
+          method: 'cash',
+          userId: 1,
+          operationId: 'prior-payment-1',
+        ),
+        paymentId,
+      );
+      await expectLater(
+        service.recordDuePayment(
+          orderId: sale.id,
+          amount: 0.5,
+          method: 'cash',
+          userId: 1,
+          operationId: 'new-payment-123',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'RETURNED_SALE_IMMUTABLE',
+          ),
+        ),
+      );
+      expect(
+        await db.query('orders', where: 'id=?', whereArgs: [sale.id]),
+        before,
+      );
+      expect(await db.query('due_payments'), payments);
+      expect(await db.query('sale_returns'), credits);
+    },
+  );
+  test(
     'concurrent different operations cannot return a sold quantity twice',
     () async {
       final lines = [ReturnLine(items[0].id, 3, restock: true)];
