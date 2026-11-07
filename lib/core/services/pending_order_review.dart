@@ -24,6 +24,7 @@ class PendingOrderReviewItem {
     required this.hasConflict,
     this.cloudOrderReference,
     this.hasRefreshHold = false,
+    this.requiresManualReview = false,
   });
   final String receipt, createdAt, currency, identity;
   final double due;
@@ -31,6 +32,7 @@ class PendingOrderReviewItem {
   final bool hasConflict;
   final String? cloudOrderReference;
   final bool hasRefreshHold;
+  final bool requiresManualReview;
 }
 
 class PendingPaymentReview {
@@ -60,7 +62,10 @@ class PendingOrderReviewService {
         SELECT o.id,o.cloud_id,o.receipt_number,o.remote_receipt_number,o.created_at,
                o.currency_code,o.due_amount,o.sync_status,o.cloud_actor_uid,o.cloud_shop_id,
                EXISTS(SELECT 1 FROM cloud_order_state s WHERE s.order_id=o.id AND s.conflict IS NOT NULL) AS has_conflict,
-               EXISTS(SELECT 1 FROM cloud_order_refresh_versions v WHERE v.cloud_id=o.cloud_id AND v.must_refresh=1) AS has_refresh_hold
+               EXISTS(SELECT 1 FROM cloud_order_refresh_versions v WHERE v.cloud_id=o.cloud_id AND v.must_refresh=1) AS has_refresh_hold,
+               EXISTS(SELECT 1 FROM cloud_order_refresh_versions v WHERE v.cloud_id=o.cloud_id AND v.must_refresh=1 AND
+                 (v.seconds IS NULL OR v.nanos IS NULL OR typeof(v.seconds)<>'integer' OR typeof(v.nanos)<>'integer'
+                  OR v.seconds<0 OR v.nanos<0 OR v.nanos>999999999)) AS requires_manual_review
         FROM orders o
         WHERE o.sync_status='pending'
            OR EXISTS(SELECT 1 FROM due_payments p WHERE p.order_id=o.id AND p.sync_status='pending')
@@ -130,6 +135,7 @@ class PendingOrderReviewService {
             hasConflict: row['has_conflict'] == 1,
             cloudOrderReference: row['cloud_id'] as String?,
             hasRefreshHold: row['has_refresh_hold'] == 1,
+            requiresManualReview: row['requires_manual_review'] == 1,
           ),
         );
       }

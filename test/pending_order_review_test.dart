@@ -202,10 +202,33 @@ void main() {
       );
       expect(review.orders.single.cloudOrderReference, 'server-order-123');
       expect(review.orders.single.hasRefreshHold, isTrue);
+      expect(review.orders.single.requiresManualReview, isFalse);
       expect(review.orders.single.hasConflict, isFalse);
       expect(await db.query('orders', where: 'id=?', whereArgs: [id]), before);
       expect(await db.query('cloud_order_refresh_versions'), fences);
       expect(await db.query('due_payments'), isEmpty);
+      await db.update('cloud_order_refresh_versions', {
+        'seconds': null,
+        'nanos': null,
+      });
+      final manual = await PendingOrderReviewService().load(
+        localOwnerId: owner,
+        currentActor: null,
+        currentShop: null,
+      );
+      expect(manual.orders.single.requiresManualReview, isTrue);
+      expect(manual.orders.single.hasRefreshHold, isTrue);
+      expect(await db.query('orders', where: 'id=?', whereArgs: [id]), before);
+      await db.update('cloud_order_refresh_versions', {
+        'seconds': 100,
+        'nanos': -1,
+      });
+      final invalid = await PendingOrderReviewService().load(
+        localOwnerId: owner,
+        currentActor: null,
+        currentShop: null,
+      );
+      expect(invalid.orders.single.requiresManualReview, isTrue);
       await db.update('cloud_order_refresh_versions', {'must_refresh': 0});
       expect(await CloudSyncService().hasOrderReviewRequired(), isFalse);
       await db.insert('cloud_order_state', {

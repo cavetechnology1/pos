@@ -48,6 +48,7 @@ void main() {
                         hasConflict: false,
                         cloudOrderReference: 'server-order-123',
                         hasRefreshHold: true,
+                        requiresManualReview: true,
                         payments: [
                           PendingPaymentReview(
                             reference: 'payment-456',
@@ -68,6 +69,14 @@ void main() {
         expect(find.text('receipt-123'), findsOneWidget);
         expect(find.textContaining('payment-456'), findsOneWidget);
         expect(find.textContaining('server-order-123'), findsOneWidget);
+        expect(
+          find.text(
+            language == 'ar'
+                ? 'تجب المراجعة اليدوية. لا يمكن للمزامنة وحدها إزالة هذا التعليق.'
+                : 'Manual review is required. Syncing alone cannot clear this hold.',
+          ),
+          findsOneWidget,
+        );
         expect(find.byType(FilledButton), findsNothing);
         container.read(currentUserProvider.notifier).state = null;
         await tester.pumpAndSettle();

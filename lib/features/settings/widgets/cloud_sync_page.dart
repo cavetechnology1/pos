@@ -358,7 +358,9 @@ class _PendingOrderReviewDialogState
                               Text(t.tr(identity)),
                               if (item.hasConflict)
                                 Text(t.tr('pendingOrderReviewConflict')),
-                              if (item.hasRefreshHold)
+                              if (item.requiresManualReview)
+                                Text(t.tr('pendingOrderReviewManualHold'))
+                              else if (item.hasRefreshHold)
                                 Text(t.tr('pendingOrderReviewRefreshHold')),
                               Text(
                                 t
