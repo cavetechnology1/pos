@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -290,6 +291,126 @@ void main() {
       );
       expect(await db.query('due_payments'), payments);
       expect(await db.query('sale_returns'), credits);
+    },
+  );
+  test(
+    'uncertain return blocks new payment until confirmed cancelled',
+    () async {
+      final db = AppDatabase.instance.db;
+      await db.update(
+        'orders',
+        {
+          'paid_amount': 16.5,
+          'due_amount': 1.0,
+          'status': 'due',
+          'cloud_id': 'synthetic-order',
+        },
+        where: 'id=?',
+        whereArgs: [sale.id],
+      );
+      await db.insert('return_sync', {
+        'id': 'uncertain-return',
+        'order_id': sale.id,
+        'actor_id': 1,
+        'shop_id': 'synthetic-shop',
+        'actor_uid': 'synthetic-owner',
+        'status': 'pending',
+        'created_at': '2026-01-01T00:00:00Z',
+      });
+      final before = await db.query(
+        'orders',
+        where: 'id=?',
+        whereArgs: [sale.id],
+      );
+      await expectLater(
+        OrderService().recordDuePayment(
+          orderId: sale.id,
+          amount: 0.5,
+          method: 'cash',
+          userId: 1,
+          operationId: 'pending-return-pay',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'RETURNED_SALE_IMMUTABLE',
+          ),
+        ),
+      );
+      expect(
+        await db.query('orders', where: 'id=?', whereArgs: [sale.id]),
+        before,
+      );
+      expect(await db.query('due_payments'), isEmpty);
+      // Simulate a server-confirmed cancellation in this disposable fixture.
+      await db.update(
+        'return_sync',
+        {'status': 'cancelled'},
+        where: 'id=?',
+        whereArgs: ['uncertain-return'],
+      );
+      await expectLater(
+        OrderService().recordDuePayment(
+          orderId: sale.id,
+          amount: 0.5,
+          method: 'cash',
+          userId: 1,
+          operationId: 'missing-evidence-pay',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'RETURNED_SALE_IMMUTABLE',
+          ),
+        ),
+      );
+      final evidence = {
+        'protocol': 'idempotent-order-returns-v1',
+        'status': 'cancelled',
+        'orderId': 'another-order',
+        'operationId': 'uncertain-return',
+        'shopId': 'synthetic-shop',
+        'actorUid': 'synthetic-owner',
+      };
+      await db.update(
+        'return_sync',
+        {'receipt_json': jsonEncode(evidence)},
+        where: 'id=?',
+        whereArgs: ['uncertain-return'],
+      );
+      await expectLater(
+        OrderService().recordDuePayment(
+          orderId: sale.id,
+          amount: 0.5,
+          method: 'cash',
+          userId: 1,
+          operationId: 'mismatch-evidence-pay',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'RETURNED_SALE_IMMUTABLE',
+          ),
+        ),
+      );
+      evidence['orderId'] = 'synthetic-order';
+      await db.update(
+        'return_sync',
+        {'receipt_json': jsonEncode(evidence)},
+        where: 'id=?',
+        whereArgs: ['uncertain-return'],
+      );
+      final paymentId = await OrderService().recordDuePayment(
+        orderId: sale.id,
+        amount: 0.5,
+        method: 'cash',
+        userId: 1,
+        operationId: 'cancelled-return-pay',
+      );
+      expect(paymentId, greaterThan(0));
     },
   );
   test(

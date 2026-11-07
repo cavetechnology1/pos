@@ -457,7 +457,44 @@ class OrderService {
         whereArgs: [orderId],
         limit: 1,
       );
-      if (returns.isNotEmpty) {
+      final returnRequests = await txn.query(
+        'return_sync',
+        columns: [
+          'id',
+          'status',
+          'canonical_id',
+          'receipt_json',
+          'shop_id',
+          'actor_uid',
+        ],
+        where: 'order_id=?',
+        whereArgs: [orderId],
+      );
+      bool hasCancellationEvidence(Map<String, Object?> request) {
+        bool nonempty(Object? value) => value is String && value.isNotEmpty;
+        if (request['status'] != 'cancelled' ||
+            request['canonical_id'] != null ||
+            !nonempty(order['cloud_id']) ||
+            !nonempty(request['id']) ||
+            !nonempty(request['shop_id']) ||
+            !nonempty(request['actor_uid'])) {
+          return false;
+        }
+        try {
+          final evidence = jsonDecode(request['receipt_json'] as String) as Map;
+          return evidence['protocol'] == 'idempotent-order-returns-v1' &&
+              evidence['status'] == 'cancelled' &&
+              evidence['orderId'] == order['cloud_id'] &&
+              evidence['operationId'] == request['id'] &&
+              evidence['shopId'] == request['shop_id'] &&
+              evidence['actorUid'] == request['actor_uid'];
+        } catch (_) {
+          return false;
+        }
+      }
+
+      if (returns.isNotEmpty ||
+          returnRequests.any((r) => !hasCancellationEvidence(r))) {
         throw StateError('RETURNED_SALE_IMMUTABLE');
       }
       final refreshHolds = await txn.query(
