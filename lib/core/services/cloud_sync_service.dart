@@ -5113,6 +5113,11 @@ class CloudSyncService {
                   'seconds': old['seconds'],
                   'nanos': old['nanos'],
                 });
+        if (old != null && old['must_refresh'] == 1 && oldRevision == null) {
+          // A manual hold with no trusted revision cannot be cleared by an
+          // unrelated or delayed acknowledgement.
+          throw StateError('ORDER_RECONCILIATION_REQUIRED');
+        }
         final floor =
             oldRevision != null &&
                     _compareRevision(oldRevision, requiredRevision!) > 0
@@ -6275,6 +6280,7 @@ class CloudSyncService {
         final message = error.toString().toUpperCase();
         if (message.contains('ORDER_CLOSED') ||
             message.contains('ORDER_PAYMENT_CONFLICT') ||
+            message.contains('RETURNED_SALE_IMMUTABLE') ||
             message.contains('CURRENCY_RECONCILIATION_REQUIRED')) {
           await _savePaymentConflict(
             orderId,
@@ -6284,6 +6290,7 @@ class CloudSyncService {
                 message.contains('CURRENCY_RECONCILIATION_REQUIRED')
                     ? 'CURRENCY_RECONCILIATION_REQUIRED'
                     : 'ORDER_PAYMENT_CONFLICT',
+            requireManualReview: message.contains('RETURNED_SALE_IMMUTABLE'),
           );
         }
         rethrow;

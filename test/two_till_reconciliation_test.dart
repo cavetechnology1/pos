@@ -384,6 +384,73 @@ void main() {
   );
 
   test(
+    'returned-sale rejection holds payment and blocks further collection',
+    () async {
+      remote['sale'] = sale();
+      expect((await pull()).success, true);
+      final localId = (await order('sale'))['id'] as int;
+      final paymentId = await due(localId, 3);
+      final accepted = await http.runWithClient(
+        () => cloud.pushDuePaymentToCloud(
+          orderId: localId,
+          localPaymentId: paymentId,
+          amount: 3,
+          method: 'cash',
+          userId: 1,
+        ),
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('recordOrderPayment')) {
+            return http.Response(
+              jsonEncode({
+                'error': {'message': 'RETURNED_SALE_IMMUTABLE'},
+              }),
+              400,
+            );
+          }
+          return server(request);
+        }),
+      );
+      expect(accepted, isFalse);
+      final db = AppDatabase.instance.db;
+      expect(
+        (await db.query(
+          'due_payments',
+          where: 'id=?',
+          whereArgs: [paymentId],
+        )).single['sync_status'],
+        'pending',
+      );
+      expect(
+        (await db.query(
+          'cloud_order_state',
+          where: 'order_id=?',
+          whereArgs: [localId],
+        )).single['conflict'],
+        'ORDER_PAYMENT_CONFLICT',
+      );
+      final hold =
+          (await db.query(
+            'cloud_order_refresh_versions',
+            where: 'cloud_id=?',
+            whereArgs: ['sale'],
+          )).single;
+      expect(hold['must_refresh'], 1);
+      expect(hold['seconds'], isNull);
+      await expectLater(due(localId, 1), throwsStateError);
+      expect((await pull()).success, isFalse);
+      await expectLater(due(localId, 1), throwsStateError);
+      expect(
+        (await db.query(
+          'due_payments',
+          where: 'id=?',
+          whereArgs: [paymentId],
+        )).single['sync_status'],
+        'pending',
+      );
+    },
+  );
+
+  test(
     'a legacy success without a matching receipt never acknowledges money',
     () async {
       remote['sale'] = sale();
@@ -1722,6 +1789,31 @@ void main() {
       remote[sale.cloudId]!['dueAmount'] = 7.0;
       remote[sale.cloudId]!['status'] = 'partially_paid';
       remote[sale.cloudId]!['updatedAt'] = DateTime.utc(2026, 11, 6, 23, 50);
+      await db.insert('cloud_order_refresh_versions', {
+        'cloud_id': sale.cloudId,
+        'seconds': null,
+        'nanos': null,
+        'must_refresh': 1,
+      });
+      final heldRetry = await http.runWithClient(
+        () => cloud.pushOrderToCloud(sale, items),
+        () => MockClient(server),
+      );
+      expect(heldRetry.success, false);
+      expect(
+        (await db.query(
+          'cloud_order_refresh_versions',
+          where: 'cloud_id=?',
+          whereArgs: [sale.cloudId],
+        )).single['seconds'],
+        isNull,
+      );
+      // Reset this disposable fixture to exercise the separate revision race.
+      await db.delete(
+        'cloud_order_refresh_versions',
+        where: 'cloud_id=?',
+        whereArgs: [sale.cloudId],
+      );
       final bothReturned = Completer<void>();
       final allowHigh = Completer<void>();
       final allowLow = Completer<void>();

@@ -488,21 +488,34 @@ extension CloudOrderReconciliation on CloudSyncService {
     String cloudId,
     Map<String, dynamic> fields, {
     String reason = 'ORDER_PAYMENT_CONFLICT',
+    bool requireManualReview = false,
   }) async {
-    final existing = await _db.db.query(
-      'cloud_order_state',
-      where: 'cloud_id=?',
-      whereArgs: [cloudId],
-    );
-    await _db.db.insert('cloud_order_state', {
-      'cloud_id': cloudId,
-      'order_id': orderId,
-      'snapshot_json': jsonEncode(fields),
-      'conflict': reason,
-      'remote_updated_at': fields['updatedAt']?['timestampValue'],
-      'receipt_json':
-          existing.firstOrNull?['receipt_json'] ?? jsonEncode(fields),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _db.db.transaction((tx) async {
+      final existing = await tx.query(
+        'cloud_order_state',
+        where: 'cloud_id=?',
+        whereArgs: [cloudId],
+      );
+      if (requireManualReview) {
+        // The rejection does not carry an authoritative document revision.
+        // No pull, including one started earlier, may clear this unknown floor.
+        await tx.insert('cloud_order_refresh_versions', {
+          'cloud_id': cloudId,
+          'seconds': null,
+          'nanos': null,
+          'must_refresh': 1,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await tx.insert('cloud_order_state', {
+        'cloud_id': cloudId,
+        'order_id': orderId,
+        'snapshot_json': jsonEncode(fields),
+        'conflict': reason,
+        'remote_updated_at': fields['updatedAt']?['timestampValue'],
+        'receipt_json':
+            existing.firstOrNull?['receipt_json'] ?? jsonEncode(fields),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   /// A network acknowledgement belongs only to the exact uploaded snapshot.
