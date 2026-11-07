@@ -8,11 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
+import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/utils/accounting.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
+
+final accountingExpenseServiceProvider = Provider((_) => ExpenseService());
 
 /// Tax & exports, as on the web and the phone: this till's VAT month by
 /// month (when the shop is registered) and its sales, items and expenses
@@ -33,16 +36,42 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
   final _rateCtrl = TextEditingController(text: '11');
   List<({DateTime date, dynamic order})>? _orders;
   List<LocalExpense> _expenses = const [];
+  // A report and its exports belong to one period/session generation. Never
+  // publish a completion from a superseded request, including picker results.
+  int _generation = 0;
+  bool _settingsReady = false;
+  bool _failed = false;
+  bool _exporting = false;
+  // Captured from the loaded range, not recomputed after asynchronous work.
+  String _stamp = 'all';
+  late final ProviderSubscription<UserSession?> _sessionSubscription;
+
+  bool _current(int generation) => mounted && generation == _generation;
+  bool get _ready => _orders != null && _settingsReady && !_failed;
 
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    _sessionSubscription = ref.listenManual(currentUserProvider, (_, next) {
+      _settingsReady = false;
+      if (next == null) {
+        _generation++;
+        setState(() {
+          _orders = null;
+          _expenses = const [];
+          _failed = true;
+        });
+      } else {
+        _load();
+      }
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _generation++;
+    _sessionSubscription.close();
     _rateCtrl.dispose();
     super.dispose();
   }
@@ -62,19 +91,6 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
     };
   }
 
-  Future<void> _loadSettings() async {
-    final prefs = ref.read(preferencesServiceProvider);
-    final reg = await prefs.getString(_registeredKey);
-    final rate = double.tryParse(await prefs.getString(_rateKey) ?? '') ?? 11;
-    if (!mounted) return;
-    setState(() {
-      _registered = reg == 'true';
-      _rate = rate;
-      _rateCtrl.text =
-          rate == rate.roundToDouble() ? '${rate.toInt()}' : '$rate';
-    });
-  }
-
   Future<void> _saveSettings() async {
     final prefs = ref.read(preferencesServiceProvider);
     await prefs.setString(_registeredKey, '$_registered');
@@ -82,25 +98,75 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
   }
 
   Future<void> _load() async {
+    if (ref.read(currentUserProvider) == null) return;
+    final generation = ++_generation;
     final (from, to) = _range();
-    final orders = await ref
-        .read(orderServiceProvider)
-        .listOrders(from: from, to: to, financialEntries: true);
-    final expenses = await ExpenseService().list(from: from, to: to);
-    if (!mounted) return;
+    final service = ref.read(orderServiceProvider);
+    final expensesService = ref.read(accountingExpenseServiceProvider);
+    final prefs = ref.read(preferencesServiceProvider);
     setState(() {
-      _orders = [
-        for (final o in orders)
-          (
-            date: DateTime.tryParse(o.createdAt)?.toLocal() ?? DateTime.now(),
-            order: o,
-          ),
-      ];
-      _expenses = expenses;
+      _orders = null;
+      _expenses = const [];
+      _failed = false;
     });
+    try {
+      if (!_settingsReady) {
+        final reg = await prefs.getString(_registeredKey);
+        final rate =
+            double.tryParse(await prefs.getString(_rateKey) ?? '') ?? 11;
+        if (!_current(generation)) return;
+        _registered = reg == 'true';
+        _rate = rate;
+        _rateCtrl.text =
+            rate == rate.roundToDouble() ? '${rate.toInt()}' : '$rate';
+      }
+      final orders = await service.listOrders(
+        from: from,
+        to: to,
+        financialEntries: true,
+      );
+      if (!_current(generation)) return;
+      final expenses = await expensesService.list(from: from, to: to);
+      if (!_current(generation)) return;
+      setState(() {
+        _settingsReady = true;
+        _stamp = from == null ? 'all' : isoDay(from);
+        _orders = [
+          for (final o in orders)
+            (
+              date: DateTime.tryParse(o.createdAt)?.toLocal() ?? DateTime.now(),
+              order: o,
+            ),
+        ];
+        _expenses = expenses;
+      });
+    } catch (_) {
+      if (!_current(generation)) return;
+      setState(() => _failed = true);
+    }
   }
 
-  Future<void> _save(String name, String content) async {
+  Future<void> _export(Future<void> Function(int, String) action) async {
+    if (!_ready || _exporting) return;
+    final generation = _generation;
+    final stamp = _stamp;
+    setState(() => _exporting = true);
+    try {
+      await action(generation, stamp);
+    } catch (_) {
+      if (mounted && _current(generation)) {
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('accountingExportFailed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _save(String name, String content, int generation) async {
+    if (!_current(generation)) return;
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final path = await FilePicker.platform.saveFile(
@@ -109,18 +175,15 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
       type: FileType.custom,
       allowedExtensions: const ['csv'],
     );
-    if (path == null) return;
+    if (path == null || !_current(generation)) return;
     final finalPath = path.toLowerCase().endsWith('.csv') ? path : '$path.csv';
     await File(finalPath).writeAsString(content, encoding: utf8);
-    CaveToast.showOn(messenger, '${t.tr('accountingSaved')} $finalPath');
+    if (_current(generation)) {
+      CaveToast.showOn(messenger, '${t.tr('accountingSaved')} $finalPath');
+    }
   }
 
-  String get _stamp {
-    final (from, _) = _range();
-    return from == null ? 'all' : isoDay(from);
-  }
-
-  Future<void> _exportSales() async {
+  Future<void> _exportSales(int generation, String stamp) async {
     final ar = AppLocalizations.of(context).isRtl;
     final header =
         ar
@@ -153,8 +216,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
               'Status',
             ];
     final rows = [
-      for (final r
-          in (_orders ?? const [])..sort((a, b) => a.date.compareTo(b.date)))
+      for (final r in [..._orders!]..sort((a, b) => a.date.compareTo(b.date)))
         () {
           final o = r.order;
           final double total = o.totalAmount;
@@ -184,16 +246,18 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
           ];
         }(),
     ];
-    await _save('sales-$_stamp.csv', toCsv(header, rows));
+    await _save('sales-$stamp.csv', toCsv(header, rows), generation);
   }
 
-  Future<void> _exportItems() async {
+  Future<void> _exportItems(int generation, String stamp) async {
     final ar = AppLocalizations.of(context).isRtl;
     final service = ref.read(orderServiceProvider);
     final rows = <List<Object?>>[];
     for (final r in (_orders ?? const [])) {
       if (r.order.status == 'refunded') continue;
-      for (final it in await service.getItems(r.order.id)) {
+      final items = await service.getItems(r.order.id);
+      if (!_current(generation)) return;
+      for (final it in items) {
         rows.add([
           isoDay(r.date),
           r.order.receiptNumber,
@@ -215,10 +279,10 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
               'المجموع',
             ]
             : ['Date', 'Receipt', 'Product', 'Quantity', 'Unit price', 'Total'];
-    await _save('items-$_stamp.csv', toCsv(header, rows));
+    await _save('items-$stamp.csv', toCsv(header, rows), generation);
   }
 
-  Future<void> _exportExpenses() async {
+  Future<void> _exportExpenses(int generation, String stamp) async {
     final t = AppLocalizations.of(context);
     final header =
         t.isRtl
@@ -233,7 +297,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
           e.note,
         ],
     ];
-    await _save('expenses-$_stamp.csv', toCsv(header, rows));
+    await _save('expenses-$stamp.csv', toCsv(header, rows), generation);
   }
 
   @override
@@ -289,16 +353,20 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                             contentPadding: EdgeInsets.zero,
                             title: Text(t.tr('accountingVatRegistered')),
                             value: _registered,
-                            onChanged: (v) {
-                              setState(() => _registered = v);
-                              _saveSettings();
-                            },
+                            onChanged:
+                                !_settingsReady
+                                    ? null
+                                    : (v) {
+                                      setState(() => _registered = v);
+                                      _saveSettings();
+                                    },
                           ),
                           if (_registered)
                             SizedBox(
                               width: 160,
                               child: TextField(
                                 controller: _rateCtrl,
+                                enabled: _settingsReady,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
                                   labelText: t.tr('accountingVatRate'),
@@ -314,14 +382,15 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                               ),
                             ),
                           const SizedBox(height: 8),
-                          Text(
-                            _registered
-                                ? t
-                                    .tr('accountingVatHint')
-                                    .replaceAll('{rate}', _rateCtrl.text)
-                                : t.tr('accountingVatOff'),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
+                          if (_settingsReady)
+                            Text(
+                              _registered
+                                  ? t
+                                      .tr('accountingVatHint')
+                                      .replaceAll('{rate}', _rateCtrl.text)
+                                  : t.tr('accountingVatOff'),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                         ],
                       ),
                     ),
@@ -350,13 +419,19 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                             label: Text(
                               '${t.tr('accountingExportSales')} (${orders?.length ?? 0})',
                             ),
-                            onPressed: orders == null ? null : _exportSales,
+                            onPressed:
+                                !_ready || _exporting
+                                    ? null
+                                    : () => _export(_exportSales),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             icon: const Icon(Icons.download),
                             label: Text(t.tr('accountingExportItems')),
-                            onPressed: orders == null ? null : _exportItems,
+                            onPressed:
+                                !_ready || _exporting
+                                    ? null
+                                    : () => _export(_exportItems),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
@@ -364,7 +439,10 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                             label: Text(
                               '${t.tr('accountingExportExpenses')} (${_expenses.length})',
                             ),
-                            onPressed: _exportExpenses,
+                            onPressed:
+                                !_ready || _exporting
+                                    ? null
+                                    : () => _export(_exportExpenses),
                           ),
                         ],
                       ),
@@ -416,7 +494,19 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    if (summary == null)
+                    if (_failed)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(t.tr('accountingLoadFailed')),
+                          TextButton.icon(
+                            onPressed: _load,
+                            icon: const Icon(Icons.refresh),
+                            label: Text(t.tr('retry')),
+                          ),
+                        ],
+                      )
+                    else if (summary == null)
                       const Padding(
                         padding: EdgeInsets.all(24),
                         child: Center(child: CircularProgressIndicator()),
@@ -424,44 +514,47 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                     else if (summary.total.orders == 0)
                       Text(t.tr('accountingNone'))
                     else
-                      DataTable(
-                        columns: [
-                          DataColumn(label: Text(t.tr('accountingMonth'))),
-                          DataColumn(
-                            label: Text(t.tr('accountingOrders')),
-                            numeric: true,
-                          ),
-                          DataColumn(
-                            label: Text(t.tr('accountingSales')),
-                            numeric: true,
-                          ),
-                          DataColumn(
-                            label: Text(t.tr('accountingVatCol')),
-                            numeric: true,
-                          ),
-                          DataColumn(
-                            label: Text(t.tr('accountingNet')),
-                            numeric: true,
-                          ),
-                        ],
-                        rows: [
-                          for (final m in [...summary.months, summary.total])
-                            DataRow(
-                              cells: [
-                                DataCell(
-                                  Text(
-                                    m.key == 'total'
-                                        ? t.tr('accountingTotal')
-                                        : m.key,
-                                  ),
-                                ),
-                                DataCell(Text('${m.orders}')),
-                                DataCell(Text(money(m.sales))),
-                                DataCell(Text(money(m.vat))),
-                                DataCell(Text(money(m.net))),
-                              ],
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          columns: [
+                            DataColumn(label: Text(t.tr('accountingMonth'))),
+                            DataColumn(
+                              label: Text(t.tr('accountingOrders')),
+                              numeric: true,
                             ),
-                        ],
+                            DataColumn(
+                              label: Text(t.tr('accountingSales')),
+                              numeric: true,
+                            ),
+                            DataColumn(
+                              label: Text(t.tr('accountingVatCol')),
+                              numeric: true,
+                            ),
+                            DataColumn(
+                              label: Text(t.tr('accountingNet')),
+                              numeric: true,
+                            ),
+                          ],
+                          rows: [
+                            for (final m in [...summary.months, summary.total])
+                              DataRow(
+                                cells: [
+                                  DataCell(
+                                    Text(
+                                      m.key == 'total'
+                                          ? t.tr('accountingTotal')
+                                          : m.key,
+                                    ),
+                                  ),
+                                  DataCell(Text('${m.orders}')),
+                                  DataCell(Text(money(m.sales))),
+                                  DataCell(Text(money(m.vat))),
+                                  DataCell(Text(money(m.net))),
+                                ],
+                              ),
+                          ],
+                        ),
                       ),
                   ],
                 ),

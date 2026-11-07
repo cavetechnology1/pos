@@ -1516,6 +1516,9 @@ const translationsEn = <String, String>{
   'accountingExportSales': 'Sales',
   'accountingExportItems': 'Items sold',
   'accountingExportExpenses': 'Expenses',
+  'accountingLoadFailed':
+      'Could not load this period. Totals and exports are unavailable. Retry to load the report.',
+  'accountingExportFailed': 'Export failed. Please try again.',
   'accountingSaved': 'Saved:',
   'accountingSummary': 'VAT summary',
   'accountingThisYear': 'This year',

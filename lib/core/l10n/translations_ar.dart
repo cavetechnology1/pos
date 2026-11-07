@@ -1508,6 +1508,9 @@ const translationsAr = <String, String>{
   'accountingExportSales': 'المبيعات',
   'accountingExportItems': 'المنتجات المباعة',
   'accountingExportExpenses': 'المصاريف',
+  'accountingLoadFailed':
+      'تعذر تحميل هذه الفترة. الإجماليات والتصدير غير متاحين. أعد المحاولة لتحميل التقرير.',
+  'accountingExportFailed': 'تعذر التصدير. يرجى إعادة المحاولة.',
   'accountingSaved': 'تم الحفظ:',
   'accountingSummary': 'ملخص الضريبة',
   'accountingThisYear': 'هذه السنة',
