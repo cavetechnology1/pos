@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/connectivity_service.dart';
-import 'package:cave_pos/core/services/trusted_clock.dart';
 
 /// Makes cloud sync behave like an always-on app instead of something that
 /// only happens when a cashier remembers to click "Retry"/"Full Sync" in
@@ -142,21 +141,6 @@ class SyncScheduler {
       branchName: branch?.localizedName(arabic: false),
       pendingCount: await _cloudSync.getTotalPendingCount(),
       appVersion: '${info.version}+${info.buildNumber}',
-      deviceInfo: {
-        'os': Platform.operatingSystem,
-        'osVersion': Platform.operatingSystemVersion,
-        'processors': Platform.numberOfProcessors,
-        'locale': Platform.localeName,
-        'runtimeVersion': Platform.version,
-        'timezone': DateTime.now().timeZoneName,
-        'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
-        'clockRollbackDetected':
-            TrustedClock.instance.lastHealth.rollbackDetected,
-        'clockTampered': TrustedClock.instance.lastHealth.tampered,
-        if (TrustedClock.instance.lastHealth.serverSkew != null)
-          'clockSkewSeconds':
-              TrustedClock.instance.lastHealth.serverSkew!.inSeconds,
-      },
     );
   }
 

@@ -131,13 +131,13 @@ extension CloudSyncNotifications on CloudSyncService {
     String? branchName,
     required int pendingCount,
     required String appVersion,
-    Map<String, Object?>? deviceInfo,
   }) async {
     try {
       final token = await _getValidToken();
       final shopId = await getLinkedShopId();
       if (token == null || shopId == null) return;
-      final failures = await getSyncFailures();
+      // Match the existing Shops till allowlist. Sync diagnostics stay local;
+      // extra fields cause Firestore to reject the entire heartbeat.
       final fields = {
         'name': name,
         'branchId': branchId ?? '',
@@ -146,10 +146,6 @@ extension CloudSyncNotifications on CloudSyncService {
         'lastSyncAt': DateTime.now(),
         'pendingCount': pendingCount,
         'appVersion': appVersion,
-        'lastFullSyncAt': await getLastFullSync(),
-        'syncIncomplete': failures.isNotEmpty || pendingCount > 0,
-        'syncFailures': failures,
-        if (deviceInfo != null) 'deviceInfo': deviceInfo,
       };
       final response = await _patch(
         Uri.parse(

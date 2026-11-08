@@ -576,38 +576,6 @@ void main() {
   });
 
   test(
-    'till report sends diagnostics with a mask preserving other cloud fields',
-    () async {
-      await http.runWithClient(
-        () => cloud.reportTillSync(
-          tillId: 't1',
-          name: 'Till',
-          pendingCount: 0,
-          appVersion: '1.2.0+3',
-          deviceInfo: {'os': 'windows', 'timezoneOffsetMinutes': 180},
-        ),
-        () => MockClient((request) async {
-          final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
-          expect(
-            fields['deviceInfo']['mapValue']['fields']['os']['stringValue'],
-            'windows',
-          );
-          expect(fields['syncIncomplete']['booleanValue'], isFalse);
-          expect(
-            request.url.queryParametersAll['updateMask.fieldPaths'],
-            containsAll([
-              'deviceInfo',
-              'pendingCount',
-              'lastFullSyncAt',
-              'syncFailures',
-            ]),
-          );
-          return http.Response('{}', 200);
-        }),
-      );
-    },
-  );
-  test(
     'product currencies automatically import from the global catalog',
     () async {
       docs['currencies'] = [];
