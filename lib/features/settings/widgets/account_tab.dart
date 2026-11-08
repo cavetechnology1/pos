@@ -24,8 +24,8 @@ class AccountTab extends ConsumerStatefulWidget {
 
 class _AccountTabState extends ConsumerState<AccountTab>
     with WidgetsBindingObserver {
-  String? _email, _name, _nameAr, _phone, _photo, _appVersion;
-  AccountIdentity? _identity;
+  // The linked email is only a local sign-in indicator, not a profile source.
+  String? _email, _appVersion;
   bool _refreshing = false, _refreshAgain = false, _signingOut = false;
   Future<void>? _refreshTask;
   @override
@@ -80,42 +80,14 @@ class _AccountTabState extends ConsumerState<AccountTab>
         if (await cloud.refreshRegistration() && mounted) {
           ref.invalidate(localCapacityProvider);
         }
-        try {
-          await cloud.ensureUserProfile();
-          final profile = await cloud.fetchAccountProfile();
-          if (mounted) {
-            setState(() {
-              _name = profile.displayName;
-              _photo = profile.photoUrl;
-            });
-          }
-        } catch (_) {
-          /* The account profile is optional; activation has already run. */
-        }
-        // The rest of the profile: also optional, never blocks activation.
-        try {
-          final identity = await cloud.fetchAccountIdentity();
-          final details = await cloud.fetchAccountDetails();
-          final user = details.user;
-          if (mounted) {
-            setState(() {
-              _identity = identity ?? _identity;
-              if (user != null) {
-                String? text(Object? v) =>
-                    v is String && v.trim().isNotEmpty ? v.trim() : null;
-                _nameAr = text(user['displayNameAr']);
-                _phone = text(user['phoneNumber']);
-                _photo = text(user['photoURL']) ?? _photo;
-                _name = text(user['displayName']) ?? _name;
-              }
-            });
-          }
-        } catch (_) {
-          /* Offline: what was last shown stays. */
-        }
+        // Personal identity belongs to Cave Accounts. The Shops web profile
+        // relay is bound to its web client and does not authorize POS native
+        // sessions. Until a native self-profile contract is approved, show an
+        // explicit unavailable state without reading or retaining legacy
+        // Auth/users profile fields. Activation and business sync are separate.
       }
     } catch (_) {
-      /* Cached identity and verified activation stay available offline. */
+      /* Local sign-in state and verified activation stay available offline. */
     } finally {
       if (mounted) {
         ref.invalidate(cloudSyncLinkedEmailProvider);
@@ -134,9 +106,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
   Future<void> _openAccount() async {
     try {
       final opened = await launchUrl(
-        CloudSyncService.useCentralAccounts
-            ? Uri.https('accounts.cave.technology', '/account')
-            : Uri.https('shops.cave.technology', '/account'),
+        Uri.https('accounts.cave.technology', '/account'),
         mode: LaunchMode.externalApplication,
       );
       if (!opened) throw StateError('browser');
@@ -154,20 +124,21 @@ class _AccountTabState extends ConsumerState<AccountTab>
     final t = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.tr('accountSignOut')),
-        content: Text(t.tr('caveSignOutBody')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(t.tr('cancel')),
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(t.tr('accountSignOut')),
+            content: Text(t.tr('caveSignOutBody')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t.tr('cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t.tr('confirm')),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(t.tr('confirm')),
-          ),
-        ],
-      ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _signingOut = true);
@@ -181,11 +152,6 @@ class _AccountTabState extends ConsumerState<AccountTab>
     if (!mounted) return;
     setState(() {
       _email = null;
-      _name = null;
-      _nameAr = null;
-      _phone = null;
-      _photo = null;
-      _identity = null;
     });
     await _refresh();
   }
@@ -206,7 +172,6 @@ class _AccountTabState extends ConsumerState<AccountTab>
     final activeLicense =
         license != null && !license.softLocked ? license.license : null;
     String when(DateTime? d) => d == null ? '' : _date(d);
-    final identity = _identity;
     return SingleChildScrollView(
       padding: kSettingsPagePadding,
       child: Center(
@@ -223,17 +188,9 @@ class _AccountTabState extends ConsumerState<AccountTab>
               if (signedIn) ...[
                 ProfileHeader(
                   busy: _refreshing,
-                  avatar: ProfileAvatar(
-                    image:
-                        _photo == null || _photo!.isEmpty
-                            ? null
-                            : NetworkImage(ApiRoute.image(_photo!)),
-                    initials: initialsOf(_name ?? _email),
-                  ),
-                  title: _name?.isNotEmpty == true ? _name! : _email!,
-                  secondary: _nameAr,
-                  subtitle: _name?.isNotEmpty == true ? _email : null,
-                  subtitleLtr: true,
+                  avatar: const Icon(Icons.account_circle_outlined, size: 76),
+                  title: t.tr('caveAccount'),
+                  subtitle: t.tr('accProfileManagedInAccounts'),
                   chips: [
                     CaveBadge(
                       t.tr(unlimited ? 'accRegistered' : 'accGuest'),
@@ -242,28 +199,6 @@ class _AccountTabState extends ConsumerState<AccountTab>
                               ? CaveToneKind.success
                               : CaveToneKind.neutral,
                     ),
-                    if (identity?.usesGoogle == true)
-                      CaveBadge(
-                        t.tr('accProviderGoogle'),
-                        kind: CaveToneKind.info,
-                      ),
-                    if (identity?.usesPassword == true)
-                      CaveBadge(
-                        t.tr('accProviderPassword'),
-                        kind: CaveToneKind.info,
-                      ),
-                    if (identity != null)
-                      CaveBadge(
-                        t.tr(
-                          identity.emailVerified
-                              ? 'accEmailVerified'
-                              : 'accEmailNotVerified',
-                        ),
-                        kind:
-                            identity.emailVerified
-                                ? CaveToneKind.success
-                                : CaveToneKind.warning,
-                      ),
                   ],
                   actions: [
                     FilledButton.icon(
@@ -284,51 +219,13 @@ class _AccountTabState extends ConsumerState<AccountTab>
                 ),
                 if (!online) ...[
                   const SizedBox(height: 8),
-                  SettingsOfflineNote(text: t.tr('accOffline')),
+                  SettingsOfflineNote(text: t.tr('accProfileOffline')),
                 ],
                 kSettingsSectionGap,
-                ProfileFacts(
+                SettingsSectionCard(
                   icon: Icons.person_outline,
                   title: t.tr('accountDetails'),
-                  copiedLabel: t.tr('shopCopied'),
-                  facts: [
-                    ProfileFact(Icons.badge_outlined, t.tr('accName'), _name),
-                    ProfileFact(Icons.translate, t.tr('accNameAr'), _nameAr),
-                    ProfileFact(
-                      Icons.alternate_email,
-                      t.tr('accEmail'),
-                      _email,
-                      ltr: true,
-                      copy: true,
-                    ),
-                    ProfileFact(
-                      Icons.phone_outlined,
-                      t.tr('accPhone'),
-                      _phone,
-                      ltr: true,
-                    ),
-                    ProfileFact(
-                      Icons.login,
-                      t.tr('accSignInWith'),
-                      identity == null || identity.providers.isEmpty
-                          ? null
-                          : [
-                            if (identity.usesGoogle) t.tr('accProviderGoogle'),
-                            if (identity.usesPassword)
-                              t.tr('accProviderPassword'),
-                          ].join(' · '),
-                    ),
-                    ProfileFact(
-                      Icons.event_outlined,
-                      t.tr('accMemberSince'),
-                      when(identity?.createdAt),
-                    ),
-                    ProfileFact(
-                      Icons.history,
-                      t.tr('accLastSignIn'),
-                      when(identity?.lastLoginAt),
-                    ),
-                  ],
+                  child: Text(t.tr('accProfileUnavailable')),
                 ),
                 kSettingsSectionGap,
                 if (CloudSyncService.useCentralAccounts) ...[
@@ -434,8 +331,9 @@ class _ConnectedShopCard extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     t.tr('accConnectedShop'),
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -486,8 +384,11 @@ class _ConnectedShopCard extends ConsumerWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.storefront_outlined),
                   label: Text(t.tr('accOpenShopPage')),
-                  onPressed: () => Navigator.of(context)
-                      .pushReplacementNamed(Routes.settings, arguments: 'shop'),
+                  onPressed:
+                      () => Navigator.of(context).pushReplacementNamed(
+                        Routes.settings,
+                        arguments: 'shop',
+                      ),
                 ),
                 if (linked)
                   OutlinedButton.icon(

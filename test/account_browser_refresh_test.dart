@@ -40,7 +40,7 @@ void main() {
     await root.delete(recursive: true);
   });
   testWidgets(
-    'browser return queued during an old refresh loads the new signed-in identity',
+    'browser return queued during an old refresh updates sign-in without a legacy profile',
     (tester) async {
       final cloud = _Cloud();
       await tester.pumpWidget(
@@ -81,7 +81,12 @@ void main() {
         await tester.pump();
       }
       expect(cloud.reads, greaterThanOrEqualTo(2));
-      expect(find.text('owner@example.test'), findsWidgets);
+      expect(find.text('owner@example.test'), findsNothing);
+      expect(find.text('Cave Account'), findsOneWidget);
+      expect(
+        find.text('Your personal profile is managed in Cave Accounts.'),
+        findsOneWidget,
+      );
       expect(cloud.reads, greaterThanOrEqualTo(2));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

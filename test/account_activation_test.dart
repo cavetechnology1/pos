@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/settings/widgets/account_tab.dart';
+import 'package:cave_pos/features/shared/profile_ui.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.path);
@@ -31,9 +33,16 @@ class _Cloud extends CloudSyncService {
   final String token;
   bool activate = true, profileFails = false;
   Completer<void>? profileReady;
-  int activations = 0;
+  int activations = 0, legacyProfileCalls = 0, signOuts = 0;
+  String? linkedEmail = 'owner@example.test';
   @override
-  Future<String?> getLinkedEmail() async => 'owner@example.test';
+  Future<String?> getLinkedEmail() async => linkedEmail;
+  @override
+  Future<void> unlinkAccount() async {
+    signOuts++;
+    linkedEmail = null;
+  }
+
   @override
   Future<bool> refreshRegistration() async {
     activations++;
@@ -42,25 +51,43 @@ class _Cloud extends CloudSyncService {
 
   @override
   Future<void> ensureUserProfile() async {
+    legacyProfileCalls++;
     await profileReady?.future;
     if (profileFails) throw StateError('Profile unavailable');
   }
 
   @override
-  Future<AccountIdentity?> fetchAccountIdentity() async => null;
+  Future<AccountIdentity?> fetchAccountIdentity() async {
+    legacyProfileCalls++;
+    return const AccountIdentity(providers: ['password'], emailVerified: true);
+  }
 
   @override
   Future<({Map<String, dynamic>? user, String? error})>
-  fetchAccountDetails() async => (user: null, error: 'offline');
+  fetchAccountDetails() async {
+    legacyProfileCalls++;
+    return (
+      user: {
+        'displayName': 'Legacy user',
+        'displayNameAr': 'اسم قديم',
+        'phoneNumber': '555-OLD',
+        'photoURL': 'https://legacy.invalid/avatar',
+      },
+      error: null,
+    );
+  }
 
   @override
   Future<({bool success, String? displayName, String? photoUrl, String? error})>
-  fetchAccountProfile() async => (
-    success: true,
-    displayName: 'Owner',
-    photoUrl: null,
-    error: null,
-  );
+  fetchAccountProfile() async {
+    legacyProfileCalls++;
+    return (
+      success: true,
+      displayName: 'Legacy Auth name',
+      photoUrl: 'https://legacy.invalid/auth-avatar',
+      error: null,
+    );
+  }
 }
 
 Future<void> _settleIo(WidgetTester tester) async {
@@ -104,8 +131,11 @@ void main() {
         licenseStatusProvider.overrideWith((_) => const Stream.empty()),
         // The connected-shop card reads the profile: no database timers here.
         shopProfileProvider.overrideWith(
-          (_) async => const ShopProfile(name: 'Test Shop', baseCurrency: 'USD'),
+          (_) async =>
+              const ShopProfile(name: 'Test Shop', baseCurrency: 'USD'),
         ),
+        cloudSyncLinkedShopIdProvider.overrideWith((_) async => 'test-shop'),
+        cloudSyncLinkedShopNameProvider.overrideWith((_) async => 'Test Shop'),
         currentUserProvider.overrideWith(
           (_) => const UserSession(
             id: 1,
@@ -174,7 +204,9 @@ void main() {
       );
       await mount(tester);
       expect(cloud.activations, greaterThan(0));
-      expect(find.text('owner@example.test'), findsWidgets);
+      expect(find.text('Cave Account'), findsOneWidget);
+      expect(find.text('owner@example.test'), findsNothing);
+      expect(cloud.legacyProfileCalls, 0);
       expect(find.text('Unlock unlimited local records'), findsNothing);
       expect(
         find.text(
@@ -222,20 +254,21 @@ void main() {
   );
 
   testWidgets(
-    'optional profile failure cannot prevent verified local activation',
+    'legacy profile reads and writes are not needed for verified activation',
     (tester) async {
       cloud.profileFails = true;
       await mount(tester);
       expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
       expect(find.text('Unlock unlimited local records'), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(cloud.legacyProfileCalls, 0);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
     timeout: const Timeout(Duration(seconds: 45)),
   );
 
-  testWidgets('slow profile cannot delay the verified activation display', (
+  testWidgets('a stalled legacy profile lookup is never started', (
     tester,
   ) async {
     cloud.profileReady = Completer<void>();
@@ -278,6 +311,113 @@ void main() {
     timeout: const Timeout(Duration(seconds: 45)),
   );
 
+  testWidgets('refresh and browser return never display legacy personal data', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Refresh').first);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settleIo(tester);
+    expect(cloud.activations, greaterThan(1));
+    expect(cloud.legacyProfileCalls, 0);
+    for (final value in [
+      'Legacy user',
+      'Legacy Auth name',
+      'اسم قديم',
+      '555-OLD',
+      'owner@example.test',
+    ]) {
+      expect(find.text(value), findsNothing);
+    }
+    final header = tester.widget<ProfileHeader>(find.byType(ProfileHeader));
+    expect(header.avatar, isA<Icon>());
+    expect(header.title, 'Cave Account');
+    expect(
+      find.text(
+        'Your Cave Accounts profile is unavailable in this app. Open Cave Accounts to view or update it.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'offline refresh preserves shop display without personal fallback',
+    (tester) async {
+      await mount(tester);
+      connectivity.add(false);
+      await _settleIo(tester);
+      final activations = cloud.activations;
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Refresh').first);
+      await _settleIo(tester);
+      expect(cloud.activations, activations);
+      expect(cloud.legacyProfileCalls, 0);
+      expect(find.text('Test Shop'), findsOneWidget);
+      expect(
+        find.text(
+          'You are offline. Your personal profile is unavailable. Local sales and saved shop information remain available.',
+        ),
+        findsOneWidget,
+      );
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('account management always opens Accounts, never Shops', (
+    tester,
+  ) async {
+    String? url;
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') {
+        url = (call.arguments as Map)['url'] as String;
+      }
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await mount(tester);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Manage Cave account in browser'),
+    );
+    await tester.pump();
+    expect(url, 'https://accounts.cave.technology/account');
+    expect(cloud.legacyProfileCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cancel and confirm sign-out cannot retain a personal profile', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(cloud.signOuts, 0);
+    expect(find.byType(ProfileHeader), findsOneWidget);
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await _settleIo(tester);
+    expect(cloud.signOuts, 1);
+    expect(find.byType(ProfileHeader), findsNothing);
+    expect(cloud.legacyProfileCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final locale in ['en', 'ar']) {
     testWidgets(
       'verified activation remains offline and sign-out is translated ($locale)',
@@ -291,6 +431,15 @@ void main() {
         await tester.pump();
         await mount(tester, locale: locale);
         expect(cloud.activations, 0);
+        expect(cloud.legacyProfileCalls, 0);
+        expect(
+          find.text(
+            locale == 'en'
+                ? 'Your personal profile is managed in Cave Accounts.'
+                : 'تُدار بيانات ملفك الشخصي في حسابات كهف.',
+          ),
+          findsOneWidget,
+        );
         expect(
           container.read(localCapacityProvider).valueOrNull?['products'],
           0,

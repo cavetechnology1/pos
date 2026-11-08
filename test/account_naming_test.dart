@@ -9,6 +9,8 @@ void main() {
   const accountKeys = [
     'caveAccount',
     'manageCaveAccount',
+    'accProfileManagedInAccounts',
+    'accProfileUnavailable',
     'signInWithCave',
     'createCaveAccount',
     'registerWithCave',
