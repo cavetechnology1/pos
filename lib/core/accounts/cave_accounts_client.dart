@@ -91,6 +91,18 @@ class NativeLaunch {
 }
 
 class CaveAccountsClient {
+  // Display invalidation only: no new session authority or persistence.
+  static final _sessionChanges = StreamController<String>.broadcast(sync: true);
+  static Stream<String> get sessionChanges => _sessionChanges.stream;
+  static final _sessionRevisions = <String, int>{};
+  static int sessionRevisionFor(String projectId) =>
+      _sessionRevisions[projectId] ?? 0;
+  void _notifySessionChange() {
+    _sessionRevisions[productProjectId] =
+        sessionRevisionFor(productProjectId) + 1;
+    _sessionChanges.add(productProjectId);
+  }
+
   final Uri accountsOrigin, productExchange;
   final String clientId, productProjectId, firebaseApiKey;
   final CredentialVault vault;
@@ -109,7 +121,9 @@ class CaveAccountsClient {
       if (generation != _generation) {
         throw const CaveAuthException('sign_in_cancelled');
       }
+      _notifySessionChange();
       await vault.write(_key, jsonEncode(session.toJson()));
+      _notifySessionChange();
       if (generation != _generation) {
         await vault.delete(_key);
         throw const CaveAuthException('sign_in_cancelled');
@@ -460,6 +474,7 @@ class CaveAccountsClient {
 
   Future<void> cancelSignIn() async {
     _generation++;
+    _notifySessionChange();
     final result = _callbackResult;
     if (result != null && !result.isCompleted) {
       result.completeError(const CaveAuthException('sign_in_cancelled'));
@@ -515,6 +530,7 @@ class CaveAccountsClient {
         /* Corrupt local state is still cleared. */
       }
       await vault.delete(_key);
+      _notifySessionChange();
     });
     _vaultWrites = clearing.catchError((Object _) {});
     await cancellation;
@@ -538,7 +554,9 @@ class CaveAccountsClient {
       final current = await restore();
       if (current?.idToken == session.idToken &&
           current?.productUid == session.productUid) {
+        _notifySessionChange();
         await vault.delete(_key);
+        _notifySessionChange();
       }
     });
     _vaultWrites = operation.catchError((Object _) {});

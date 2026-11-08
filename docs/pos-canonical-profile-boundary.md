@@ -2,6 +2,8 @@
 
 ## Status
 
+Historical note: the neutral correction was published as `661d1faccec99f2e4631160afdade9f64c430b48`. The separate default-off source consumer is documented in [pos-native-profile-consumer.md](pos-native-profile-consumer.md). It does not establish live native profile permission or release acceptance; the neutral unavailable state remains the default.
+
 This is a fail-closed display correction, **not completed canonical profile functionality or customer-release approval**. The POS Account tab deliberately shows an Accounts-managed/unavailable personal profile until a separately approved native self-profile contract exists. The management button always opens `https://accounts.cave.technology/account`.
 
 The view does not call `ensureUserProfile`, `fetchAccountProfile`, `fetchAccountIdentity`, or `fetchAccountDetails`. It displays no cached/product Auth or `users/{uid}` personal names, email, phone, provider badges, account dates, or avatar. The locally linked email is used only to determine whether this computer has linked sign-in state. Personal state is never silently retained after a failed read because the view neither reads nor stores it.

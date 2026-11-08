@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
+import 'support/canonical_profile_fixture.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -32,6 +34,20 @@ class _Cloud extends CloudSyncService {
   final LicenseService license;
   final String token;
   bool activate = true, profileFails = false;
+  CanonicalAccountProfile? canonicalResult;
+  Completer<CanonicalAccountProfile?>? canonicalReady;
+  final invalidations = StreamController<String>.broadcast(sync: true);
+  int canonicalReads = 0;
+  @override
+  Stream<String> get accountProfileInvalidations => invalidations.stream;
+  @override
+  Future<CanonicalAccountProfile?> fetchCanonicalAccountProfile() async {
+    canonicalReads++;
+    final pending = canonicalReady;
+    canonicalReady = null;
+    return pending == null ? canonicalResult : pending.future;
+  }
+
   Completer<void>? profileReady;
   int activations = 0, legacyProfileCalls = 0, signOuts = 0;
   String? linkedEmail = 'owner@example.test';
@@ -158,6 +174,7 @@ void main() {
     TrustedClock.instanceOverride?.stop();
     TrustedClock.instanceOverride = null;
     container.dispose();
+    await cloud.invalidations.close();
     await connectivity.close();
     await AppDatabase.instance.close();
     await root.delete(recursive: true);
@@ -413,6 +430,161 @@ void main() {
     await _settleIo(tester);
     expect(cloud.signOuts, 1);
     expect(find.byType(ProfileHeader), findsNothing);
+    expect(cloud.legacyProfileCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('only the canonical projection supplies personal names', (
+    tester,
+  ) async {
+    cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+      () => syntheticProfile(),
+    );
+    await mount(tester);
+    expect(find.text('Canonical Owner'), findsWidgets);
+    expect(find.text('الاسم المركزي'), findsWidgets);
+    expect(find.text('owner@example.test'), findsNothing);
+    expect(cloud.legacyProfileCalls, 0);
+    expect(find.text('Test Shop'), findsOneWidget);
+    expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'a pending or failed refresh clears the prior canonical profile',
+    (tester) async {
+      cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+        () => syntheticProfile(),
+      );
+      await mount(tester);
+      expect(find.text('Canonical Owner'), findsWidgets);
+      final pending = Completer<CanonicalAccountProfile?>();
+      cloud.canonicalReady = pending;
+      cloud.canonicalResult = null;
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Refresh').first);
+      await tester.pump();
+      expect(find.text('Canonical Owner'), findsNothing);
+      pending.complete(null);
+      await _settleIo(tester);
+      expect(find.text('Canonical Owner'), findsNothing);
+      expect(find.textContaining('profile is unavailable'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'offline and background transitions clear canonical names immediately',
+    (tester) async {
+      cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+        () => syntheticProfile(),
+      );
+      await mount(tester);
+      expect(find.text('Canonical Owner'), findsWidgets);
+      connectivity.add(false);
+      await tester.pump();
+      expect(container.read(isOnlineProvider).valueOrNull, false);
+      await tester.pump();
+      expect(find.text('Canonical Owner'), findsNothing);
+      expect(find.text('Test Shop'), findsOneWidget);
+      connectivity.add(true);
+      await _settleIo(tester);
+      expect(find.text('Canonical Owner'), findsWidgets);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.text('Canonical Owner'), findsNothing);
+      cloud.canonicalResult = null;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settleIo(tester);
+      expect(find.text('Canonical Owner'), findsNothing);
+      expect(cloud.legacyProfileCalls, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('session changes clear an already visible canonical profile', (
+    tester,
+  ) async {
+    cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+      () => syntheticProfile(),
+    );
+    await mount(tester);
+    expect(find.text('Canonical Owner'), findsWidgets);
+    cloud.invalidations.add('cave-shops');
+    await tester.pump();
+    expect(find.text('Canonical Owner'), findsNothing);
+    expect(find.text('Test Shop'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a session change during a read suppresses the late profile', (
+    tester,
+  ) async {
+    final profile = await tester.runAsync<CanonicalAccountProfile?>(
+      () => syntheticProfile(),
+    );
+    final pending = Completer<CanonicalAccountProfile?>();
+    cloud.canonicalReady = pending;
+    await mount(tester);
+    expect(cloud.canonicalReads, 1);
+    cloud.invalidations.add('cave-shops');
+    pending.complete(profile);
+    await _settleIo(tester);
+    expect(cloud.canonicalReads, greaterThan(1));
+    expect(find.text('Canonical Owner'), findsNothing);
+    expect(cloud.legacyProfileCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('canonical display expires without extending source session', (
+    tester,
+  ) async {
+    cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+      () => syntheticProfile(lifetimeMs: 1000),
+    );
+    await mount(tester);
+    expect(find.text('Canonical Owner'), findsWidgets);
+    final reads = cloud.canonicalReads;
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Canonical Owner'), findsNothing);
+    expect(cloud.canonicalReads, reads);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'a background-mounted Account view does not request a personal profile',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+        () => syntheticProfile(),
+      );
+      await mount(tester);
+      expect(cloud.canonicalReads, 0);
+      expect(find.text('Canonical Owner'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('canonical names render in the Arabic account layout', (
+    tester,
+  ) async {
+    cloud.canonicalResult = await tester.runAsync<CanonicalAccountProfile?>(
+      () => syntheticProfile(),
+    );
+    await mount(tester, locale: 'ar');
+    expect(find.text('الاسم المركزي'), findsWidgets);
+    expect(
+      Directionality.of(tester.element(find.byType(ProfileHeader))),
+      TextDirection.rtl,
+    );
     expect(cloud.legacyProfileCalls, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

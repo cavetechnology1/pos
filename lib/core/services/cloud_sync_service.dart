@@ -1,5 +1,6 @@
 import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
+import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -383,13 +384,61 @@ class CloudSyncService {
     'CAVE_ACCOUNTS_ENABLED',
     defaultValue: false,
   );
+  // Source-only opt-in. Native sign-in is not approval for profile reads.
+  static const useCanonicalProfiles = bool.fromEnvironment(
+    'CAVE_POS_CANONICAL_PROFILE_ENABLED',
+    defaultValue: false,
+  );
   CloudSyncService({
     CaveAccountsClient? accountsClient,
     bool? centralAccounts,
+    bool? canonicalProfiles,
+    CanonicalAccountProfileClient? canonicalProfileClient,
     SecretStore? secretStore,
-  }) : _accountsOverride = accountsClient,
+  }) : _canonicalProfilesEnabled = canonicalProfiles ?? useCanonicalProfiles,
+       _canonicalProfileClient = canonicalProfileClient,
+       _accountsOverride = accountsClient,
        _secretsOverride = secretStore,
        _centralAccountsEnabled = centralAccounts ?? useCentralAccounts;
+  final bool _canonicalProfilesEnabled;
+  final CanonicalAccountProfileClient? _canonicalProfileClient;
+  Stream<String> get accountProfileInvalidations =>
+      CaveAccountsClient.sessionChanges;
+
+  /// Read-only native projection. Never substitutes legacy Auth/users fields.
+  Future<CanonicalAccountProfile?> fetchCanonicalAccountProfile() async {
+    if (!_centralAccountsEnabled || !_canonicalProfilesEnabled) return null;
+    final generation = _accountsGeneration;
+    try {
+      // Profile reads do not renew tokens or extend a session. The relay and
+      // fresh own-session receipt re-prove the existing product bearer.
+      final revision = CaveAccountsClient.sessionRevisionFor(_projectId);
+      Future<CloudSession?> current() async {
+        final session = await _accounts.restore();
+        if (session == null ||
+            session.projectId != _projectId ||
+            await _prefs.getString('cloud_central_product_uid') !=
+                session.productUid) {
+          return null;
+        }
+        final shop = await getLinkedShopId();
+        if (shop != null &&
+            await _prefs.getString('cloud_central_shop_id') != shop) {
+          return null;
+        }
+        return generation == _accountsGeneration &&
+                revision == CaveAccountsClient.sessionRevisionFor(_projectId)
+            ? session
+            : null;
+      }
+
+      return await (_canonicalProfileClient ?? CanonicalAccountProfileClient())
+          .read(currentSession: current);
+    } catch (_) {
+      return null;
+    }
+  }
+
   final CaveAccountsClient? _accountsOverride;
   final SecretStore? _secretsOverride;
   final bool _centralAccountsEnabled;

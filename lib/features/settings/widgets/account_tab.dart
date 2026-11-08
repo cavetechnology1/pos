@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/services/api_route.dart';
@@ -26,12 +28,35 @@ class _AccountTabState extends ConsumerState<AccountTab>
     with WidgetsBindingObserver {
   // The linked email is only a local sign-in indicator, not a profile source.
   String? _email, _appVersion;
+  CanonicalAccountProfile? _profile;
+  Timer? _profileExpiry;
+  StreamSubscription<String>? _profileInvalidations;
+  int _profileGeneration = 0;
+  bool _foreground = true;
+
+  void _clearProfile() {
+    _profileGeneration++;
+    _profileExpiry?.cancel();
+    _profileExpiry = null;
+    if (mounted && _profile != null) setState(() => _profile = null);
+  }
+
   bool _refreshing = false, _refreshAgain = false, _signingOut = false;
   Future<void>? _refreshTask;
   @override
   void initState() {
     super.initState();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    _profileInvalidations = ref
+        .read(cloudSyncServiceProvider)
+        .accountProfileInvalidations
+        .listen((project) {
+          if (project != 'cave-shops') return;
+          _clearProfile();
+          if (_refreshTask != null && !_signingOut) _refreshAgain = true;
+        }, onError: (_) => _clearProfile());
     _refresh();
     AppInfoService.versionLabel().then((v) {
       if (mounted) setState(() => _appVersion = v);
@@ -41,12 +66,17 @@ class _AccountTabState extends ConsumerState<AccountTab>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _profileGeneration++;
+    _profileExpiry?.cancel();
+    _profileInvalidations?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    _foreground = state == AppLifecycleState.resumed;
+    _clearProfile();
+    if (_foreground) _refresh();
   }
 
   Future<void> _refresh() {
@@ -69,6 +99,8 @@ class _AccountTabState extends ConsumerState<AccountTab>
 
   Future<void> _performRefresh() async {
     if (_refreshing) return;
+    _clearProfile();
+    final generation = _profileGeneration;
     setState(() => _refreshing = true);
     try {
       final cloud = ref.read(cloudSyncServiceProvider);
@@ -80,11 +112,20 @@ class _AccountTabState extends ConsumerState<AccountTab>
         if (await cloud.refreshRegistration() && mounted) {
           ref.invalidate(localCapacityProvider);
         }
-        // Personal identity belongs to Cave Accounts. The Shops web profile
-        // relay is bound to its web client and does not authorize POS native
-        // sessions. Until a native self-profile contract is approved, show an
-        // explicit unavailable state without reading or retaining legacy
-        // Auth/users profile fields. Activation and business sync are separate.
+        // This optional read has a separate default-off purpose gate. No
+        // product Auth/users fields or persisted personal cache are fallbacks.
+        if (_foreground) {
+          final profile = await cloud.fetchCanonicalAccountProfile();
+          if (mounted &&
+              generation == _profileGeneration &&
+              !_signingOut &&
+              _foreground &&
+              (ref.read(isOnlineProvider).valueOrNull ?? true) &&
+              profile?.isFresh == true) {
+            setState(() => _profile = profile);
+            _profileExpiry = Timer(profile!.remainingLifetime, _clearProfile);
+          }
+        }
       }
     } catch (_) {
       /* Local sign-in state and verified activation stay available offline. */
@@ -141,6 +182,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
           ),
     );
     if (confirmed != true || !mounted) return;
+    _clearProfile();
     setState(() => _signingOut = true);
     try {
       await _refreshTask;
@@ -161,10 +203,15 @@ class _AccountTabState extends ConsumerState<AccountTab>
     final t = AppLocalizations.of(context);
     final online = ref.watch(isOnlineProvider).valueOrNull ?? true;
     ref.listen(isOnlineProvider, (previous, next) {
+      if (next.valueOrNull != true) _clearProfile();
       if (next.valueOrNull == true && previous?.valueOrNull != true) {
         _refresh();
       }
     });
+    final profile =
+        online && _foreground && !_signingOut && _profile?.isFresh == true
+            ? _profile
+            : null;
     final unlimited =
         ref.watch(localCapacityProvider).valueOrNull?['products'] == 0;
     final signedIn = _email?.isNotEmpty == true;
@@ -188,8 +235,22 @@ class _AccountTabState extends ConsumerState<AccountTab>
               if (signedIn) ...[
                 ProfileHeader(
                   busy: _refreshing,
-                  avatar: const Icon(Icons.account_circle_outlined, size: 76),
-                  title: t.tr('caveAccount'),
+                  avatar:
+                      profile == null
+                          ? const Icon(Icons.account_circle_outlined, size: 76)
+                          : ProfileAvatar(
+                            image:
+                                profile.avatarBytes == null
+                                    ? null
+                                    : ResizeImage.resizeIfNeeded(
+                                      128,
+                                      128,
+                                      MemoryImage(profile.avatarBytes!),
+                                    ),
+                            initials: initialsOf(profile.displayName),
+                          ),
+                  title: profile?.displayName ?? t.tr('caveAccount'),
+                  secondary: profile?.displayNameAr,
                   subtitle: t.tr('accProfileManagedInAccounts'),
                   chips: [
                     CaveBadge(
@@ -222,11 +283,29 @@ class _AccountTabState extends ConsumerState<AccountTab>
                   SettingsOfflineNote(text: t.tr('accProfileOffline')),
                 ],
                 kSettingsSectionGap,
-                SettingsSectionCard(
-                  icon: Icons.person_outline,
-                  title: t.tr('accountDetails'),
-                  child: Text(t.tr('accProfileUnavailable')),
-                ),
+                if (profile == null)
+                  SettingsSectionCard(
+                    icon: Icons.person_outline,
+                    title: t.tr('accountDetails'),
+                    child: Text(t.tr('accProfileUnavailable')),
+                  )
+                else
+                  ProfileFacts(
+                    icon: Icons.person_outline,
+                    title: t.tr('accountDetails'),
+                    facts: [
+                      ProfileFact(
+                        Icons.badge_outlined,
+                        t.tr('accName'),
+                        profile.displayName,
+                      ),
+                      ProfileFact(
+                        Icons.translate,
+                        t.tr('accNameAr'),
+                        profile.displayNameAr,
+                      ),
+                    ],
+                  ),
                 kSettingsSectionGap,
                 if (CloudSyncService.useCentralAccounts) ...[
                   CaveBrowserSignIn(onSignedIn: _refresh, enabled: online),
