@@ -1511,7 +1511,7 @@ const translationsEn = <String, String>{
   'accountingVat': 'VAT',
   'accountingVatRegistered': 'My shop is registered for VAT',
   'accountingVatRate': 'VAT rate',
-  'accountingVatHint': 'Your prices include {rate}% VAT: each sale\'s VAT is worked out from its total.',
+  'accountingVatHint': 'Current fallback: estimate VAT included in the total at {rate}% only when historical tax is zero or missing. This is not a verified historical tax rate; stored nonzero tax and return credits retain their amounts.',
   'accountingVatOff': "Turn this on if your shop charges VAT: you'll see how much VAT your sales hold.",
   'accountingExports': 'Files for your accountant',
   'accountingExportsHint': 'For the period below. CSV files open in Excel, Arabic included.',
@@ -1528,6 +1528,18 @@ const translationsEn = <String, String>{
   'accountingMonth': 'Month',
   'accountingOrders': 'Orders',
   'accountingSales': 'Sales',
+  'accountingVatInferenceWarning':
+      'VAT and net totals include estimates based on current settings. Zero and missing historical tax cannot be distinguished; these estimates do not establish the original tax treatment. Review with your accountant. Stored transactions are unchanged.',
+  'accountingVatBasis': 'VAT basis',
+  'accountingVatInferredCount': '{count} estimated sale(s)',
+  'accountingVatStored': 'Stored amount (tax treatment unverified)',
+  'accountingVatInferredBasis':
+      'Estimated using current rate; zero/missing tax unresolved',
+  'accountingVatOffBasis':
+      'Current VAT setting is off; zero/missing tax unresolved',
+  'accountingVatUnavailableBasis':
+      'Unavailable: unknown currency precision; zero/missing tax unresolved',
+  'accountingVatRefundExcluded': 'Refunded sale excluded from VAT',
   'accountingVatCol': 'VAT',
   'accountingNet': 'Without VAT',
   'accountingTotal': 'Total',

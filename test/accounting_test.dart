@@ -33,6 +33,37 @@ void main() {
     expect(r.total.vat, 38);
   });
 
+  test(
+    'VAT provenance counts fallback without changing amounts or credits',
+    () {
+      final rows = [
+        s('2026-09-01', 111),
+        s('2026-09-02', -111),
+        s('2026-10-01', 50, tax: 5),
+        s('2026-10-02', -50, tax: -5, status: 'return_credit'),
+        s('2026-10-03', -10, status: 'return_credit'),
+        s('2026-10-04', 999, status: 'refunded'),
+        s('2026-10-05', 999, status: 'cancelled'),
+        s('2026-10-06', 0),
+      ];
+      for (final rate in [11.0, 0.0]) {
+        final r = vatSummary(rows, rate: rate);
+        expect(r.total.inferredVatOrders, 3);
+        expect(r.months.map((m) => m.inferredVatOrders), [2, 1]);
+        expect(r.total.orders, 4);
+        expect(r.total.vat, 0);
+        expect(r.total.sales, -10);
+        expect(r.total.net, -10);
+      }
+      final stored = vatSummary([
+        s('2026-10-01', 50, tax: 5),
+        s('2026-10-02', -10, status: 'return_credit'),
+      ], rate: 11);
+      expect(stored.total.inferredVatOrders, 0);
+      expect(stored.total.vat, 5);
+    },
+  );
+
   test('CSV cells and the BOM', () {
     expect(csvCell('a,b'), '"a,b"');
     expect(csvCell('=SUM(A1)'), "'=SUM(A1)");

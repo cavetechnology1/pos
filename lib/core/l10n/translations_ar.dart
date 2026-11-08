@@ -1503,7 +1503,7 @@ const translationsAr = <String, String>{
   'accountingVat': 'ضريبة القيمة المضافة',
   'accountingVatRegistered': 'متجري مسجّل في ضريبة القيمة المضافة',
   'accountingVatRate': 'نسبة الضريبة',
-  'accountingVatHint': 'أسعارك تشمل {rate}٪ ضريبة: تُحسب ضريبة كل عملية من مجموعها.',
+  'accountingVatHint': 'التقدير الحالي: احتساب الضريبة المشمولة في الإجمالي بنسبة {rate}٪ فقط عندما تكون الضريبة التاريخية صفراً أو مفقودة. هذه ليست نسبة تاريخية متحققة؛ تبقى الضريبة غير الصفرية وإشعارات الإرجاع بمبالغها المحفوظة.',
   'accountingVatOff': 'فعّل هذا إن كان متجرك يتقاضى الضريبة: سترى كم تحمل مبيعاتك منها.',
   'accountingExports': 'ملفات لمحاسبك',
   'accountingExportsHint': 'للفترة أدناه. ملفات CSV تفتح في Excel، والعربية مدعومة.',
@@ -1520,6 +1520,18 @@ const translationsAr = <String, String>{
   'accountingMonth': 'الشهر',
   'accountingOrders': 'الطلبات',
   'accountingSales': 'المبيعات',
+  'accountingVatInferenceWarning':
+      'تتضمن إجماليات الضريبة والصافي تقديرات وفق الإعدادات الحالية. لا يمكن التمييز بين الضريبة التاريخية الصفرية والمفقودة؛ ولا تثبت هذه التقديرات المعالجة الضريبية الأصلية. راجع محاسبك. المعاملات المحفوظة لم تتغير.',
+  'accountingVatBasis': 'مصدر الضريبة',
+  'accountingVatInferredCount': '{count} عملية بيع تقديرية',
+  'accountingVatStored': 'مبلغ محفوظ (المعالجة الضريبية غير متحققة)',
+  'accountingVatInferredBasis':
+      'تقدير بالنسبة الحالية؛ الضريبة الصفرية أو المفقودة غير محسومة',
+  'accountingVatOffBasis':
+      'إعداد الضريبة الحالي معطل؛ الضريبة الصفرية أو المفقودة غير محسومة',
+  'accountingVatUnavailableBasis':
+      'غير متاح: دقة العملة مجهولة؛ الضريبة الصفرية أو المفقودة غير محسومة',
+  'accountingVatRefundExcluded': 'عملية مستردة مستبعدة من الضريبة',
   'accountingVatCol': 'الضريبة',
   'accountingNet': 'دون الضريبة',
   'accountingTotal': 'المجموع',

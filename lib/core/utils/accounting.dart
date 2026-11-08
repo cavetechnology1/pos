@@ -30,6 +30,9 @@ class VatMonth {
   double sales = 0;
   double vat = 0;
   int orders = 0;
+  // Zero and missing historical tax are indistinguishable in the order model.
+  // Count fallback use even at a zero rate; it is not proof of tax treatment.
+  int inferredVatOrders = 0;
   double get net => MoneyPrecision(
     decimalPlaces,
   ).productSum([(quantity: 1, price: sales), (quantity: -1, price: vat)]);
@@ -69,6 +72,7 @@ typedef VatSale =
   final total = VatMonth('total', code, places);
   for (final s in included) {
     final key = '${s.date.year}-${s.date.month.toString().padLeft(2, '0')}';
+    final inferred = s.status != 'return_credit' && s.tax == 0;
     final vat =
         s.status == 'return_credit' || s.tax != 0
             ? s.tax
@@ -76,8 +80,10 @@ typedef VatSale =
     final m = months.putIfAbsent(key, () => VatMonth(key, code, places));
     amounts.putIfAbsent(m, () => []).add((sales: s.total, vat: vat));
     if (s.status != 'return_credit') m.orders += 1;
+    if (inferred) m.inferredVatOrders += 1;
     amounts.putIfAbsent(total, () => []).add((sales: s.total, vat: vat));
     if (s.status != 'return_credit') total.orders += 1;
+    if (inferred) total.inferredVatOrders += 1;
   }
   for (final m in [...months.values, total]) {
     final entries = amounts[m] ?? [];

@@ -184,7 +184,8 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
   }
 
   Future<void> _exportSales(int generation, String stamp) async {
-    final ar = AppLocalizations.of(context).isRtl;
+    final t = AppLocalizations.of(context);
+    final ar = t.isRtl;
     final header =
         ar
             ? [
@@ -200,6 +201,9 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
               'المتبقي',
               'العملة',
               'الحالة',
+              'الضريبة المحفوظة',
+              'مصدر الضريبة',
+              'النسبة الحالية المستخدمة (%)',
             ]
             : [
               'Date',
@@ -214,6 +218,9 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
               'Owed',
               'Currency',
               'Status',
+              'Stored VAT',
+              'VAT basis',
+              'Current fallback rate (%)',
             ];
     final rows = [
       for (final r in [..._orders!]..sort((a, b) => a.date.compareTo(b.date)))
@@ -236,6 +243,20 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                       ? null
                       : vatIn(total, _rate, decimalPlaces: places))
                   : 0;
+          final fallback =
+              o.status != 'return_credit' &&
+              o.status != 'refunded' &&
+              o.taxAmount == 0;
+          final basis =
+              o.status == 'refunded'
+                  ? 'accountingVatRefundExcluded'
+                  : !fallback
+                  ? 'accountingVatStored'
+                  : !_registered
+                  ? 'accountingVatOffBasis'
+                  : places == null
+                  ? 'accountingVatUnavailableBasis'
+                  : 'accountingVatInferredBasis';
           return <Object?>[
             isoDay(r.date),
             o.receiptNumber,
@@ -249,6 +270,9 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
             csvNum(o.dueAmount),
             o.currencyCode,
             o.status,
+            csvNum(o.taxAmount),
+            t.tr(basis),
+            fallback && vat != null ? csvNum(_registered ? _rate : 0) : null,
           ];
         }(),
     ];
@@ -530,12 +554,18 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                       )
                     else if (summary.months.isEmpty)
                       Text(t.tr('accountingNone'))
-                    else
+                    else ...[
+                      if (summary.total.inferredVatOrders > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(t.tr('accountingVatInferenceWarning')),
+                        ),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: DataTable(
                           columns: [
                             DataColumn(label: Text(t.tr('accountingMonth'))),
+                            DataColumn(label: Text(t.tr('accountingVatBasis'))),
                             DataColumn(
                               label: Text(t.tr('accountingOrders')),
                               numeric: true,
@@ -564,6 +594,18 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                                           : m.key,
                                     ),
                                   ),
+                                  DataCell(
+                                    Text(
+                                      m.inferredVatOrders == 0
+                                          ? t.tr('accountingVatStored')
+                                          : t
+                                              .tr('accountingVatInferredCount')
+                                              .replaceAll(
+                                                '{count}',
+                                                '${m.inferredVatOrders}',
+                                              ),
+                                    ),
+                                  ),
                                   DataCell(Text('${m.orders}')),
                                   DataCell(Text(money(m, m.sales))),
                                   DataCell(Text(money(m, m.vat))),
@@ -573,6 +615,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                           ],
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),

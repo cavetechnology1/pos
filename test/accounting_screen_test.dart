@@ -531,4 +531,117 @@ void main() {
       expect(enabled(tester, 'Sales (1)'), isTrue);
     },
   );
+  for (final lang in ['en', 'ar']) {
+    testWidgets('VAT provenance warning and CSV alignment in $lang', (
+      tester,
+    ) async {
+      await show(tester, lang: lang);
+      await complete(tester, 0, [
+        sale(1),
+        sale(2, tax: 5),
+        sale(3, total: -111),
+        sale(4, total: -11, tax: -1, status: 'return_credit'),
+        sale(5, total: -11, status: 'return_credit'),
+        sale(6, status: 'refunded'),
+      ]);
+      final t = AppLocalizations.of(
+        tester.element(find.byType(AccountingScreen)),
+      );
+      expect(find.text(t.tr('accountingVatInferenceWarning')), findsOneWidget);
+      expect(
+        find.text(
+          t.tr('accountingVatInferredCount').replaceAll('{count}', '2'),
+        ),
+        findsNWidgets(2),
+      );
+      picker.pending = Completer<String?>();
+      tester
+          .widget<OutlinedButton>(
+            exportButton('${t.tr('accountingExportSales')} (6)'),
+          )
+          .onPressed!();
+      await tester.pump();
+      final target = File('${temp.path}/vat-$lang.csv');
+      picker.pending!.complete(target.path);
+      await _settle(tester);
+      final csv = (await tester.runAsync(() => target.readAsString()))!;
+      final lines = csv.trim().split('\r\n');
+      expect(lines, hasLength(7));
+      // These fixtures and localized provenance labels contain no commas.
+      for (final line in lines) {
+        expect(line.split(','), hasLength(15));
+      }
+      expect(lines[1], contains(',0,${t.tr('accountingVatInferredBasis')},11'));
+      expect(lines[2], endsWith(',5,${t.tr('accountingVatStored')},'));
+      expect(lines[3], contains('cash,-111,0,-11,-111,-111,0,USD,completed'));
+      expect(lines[4], endsWith(',-1,${t.tr('accountingVatStored')},'));
+      expect(lines[5], endsWith(',0,${t.tr('accountingVatStored')},'));
+      expect(lines[6], endsWith(',0,${t.tr('accountingVatRefundExcluded')},'));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('zero-rate VAT-off and unknown precision remain uncertain', (
+    tester,
+  ) async {
+    await show(tester);
+    await complete(tester, 0, [sale(1, currency: 'UNKNOWN')]);
+    picker.pending = Completer<String?>();
+    tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
+    await tester.pump();
+    final unknown = File('${temp.path}/vat-unknown.csv');
+    picker.pending!.complete(unknown.path);
+    await _settle(tester);
+    final unknownCsv = await tester.runAsync(() => unknown.readAsString());
+    expect(
+      unknownCsv,
+      contains(
+        'cash,111,0,,111,111,0,UNKNOWN,completed,0,Unavailable: unknown currency precision; zero/missing tax unresolved,',
+      ),
+    );
+    tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged!(
+      false,
+    );
+    await tester.pump();
+    picker.pending = Completer<String?>();
+    tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
+    await tester.pump();
+    final off = File('${temp.path}/vat-off.csv');
+    picker.pending!.complete(off.path);
+    await _settle(tester);
+    final offCsv = await tester.runAsync(() => off.readAsString());
+    expect(
+      offCsv,
+      contains(
+        'cash,111,0,0,111,111,0,UNKNOWN,completed,0,Current VAT setting is off; zero/missing tax unresolved,0',
+      ),
+    );
+    await period(tester, 'year');
+    await complete(tester, 1, [sale(2)]);
+    expect(
+      find.textContaining('VAT and net totals include estimates'),
+      findsOneWidget,
+    );
+    expect(find.text('1 estimated sale(s)'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stored-only and zero-tax credit totals do not claim inference', (
+    tester,
+  ) async {
+    await show(tester);
+    await complete(tester, 0, [
+      sale(1, tax: 5),
+      sale(2, total: -11, status: 'return_credit'),
+    ]);
+    expect(
+      find.textContaining('VAT and net totals include estimates'),
+      findsNothing,
+    );
+    expect(
+      find.text('Stored amount (tax treatment unverified)'),
+      findsNWidgets(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
