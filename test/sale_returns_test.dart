@@ -202,6 +202,8 @@ void main() {
             total: o.totalAmount,
             tax: o.taxAmount,
             status: o.status,
+            currencyCode: o.currencyCode,
+            decimalPlaces: o.currencyDecimalPlaces,
           ),
       ], rate: 11);
       expect(vat.total.sales, closeTo(0, 1e-8));

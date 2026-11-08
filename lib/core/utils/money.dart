@@ -34,6 +34,34 @@ class MoneyPrecision {
     return value(rounded.toInt());
   }
 
+  /// The percentage already included in an amount: amount * rate / (100 +
+  /// rate). Keep the ratio decimal-exact until the final minor-unit rounding.
+  double includedPercentage(double amount, double percent) {
+    if (!amount.isFinite || !percent.isFinite || percent < 0) {
+      throw ArgumentError('Invalid monetary percentage');
+    }
+    final base = _decimal(amount);
+    final rate = _decimal(percent);
+    final exponent = rate.exponent < 0 ? rate.exponent : 0;
+    final ten = BigInt.from(10);
+    final rateUnits = rate.coefficient * ten.pow(rate.exponent - exponent);
+    var numerator = base.coefficient * rateUnits;
+    var denominator = BigInt.from(100) * ten.pow(-exponent) + rateUnits;
+    final shift = places + base.exponent;
+    if (shift >= 0) {
+      numerator *= ten.pow(shift);
+    } else {
+      denominator *= ten.pow(-shift);
+    }
+    final rounded =
+        (numerator.abs() * BigInt.two + denominator) ~/
+        (denominator * BigInt.two);
+    if (rounded > BigInt.from(9007199254740991)) {
+      throw ArgumentError('Invalid monetary amount');
+    }
+    return value((numerator.isNegative ? -rounded : rounded).toInt());
+  }
+
   /// Multiply and sum the original decimal inputs, rounding only the total.
   double productSum(Iterable<({double quantity, double price})> lines) {
     final products =

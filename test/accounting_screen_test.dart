@@ -177,20 +177,26 @@ class _Picker extends FilePicker {
   }
 }
 
-OrderEntity sale(int id) => OrderEntity(
+OrderEntity sale(
+  int id, {
+  String currency = 'USD',
+  double total = 111,
+  String status = 'completed',
+  double tax = 0,
+}) => OrderEntity(
   id: id,
   receiptNumber: 'TEST-$id',
   userId: 1,
-  subtotal: 111,
+  subtotal: total,
   discountAmount: 0,
-  taxAmount: 0,
-  totalAmount: 111,
-  paidAmount: 111,
+  taxAmount: tax,
+  totalAmount: total,
+  paidAmount: total,
   dueAmount: 0,
-  currencyCode: 'USD',
+  currencyCode: currency,
   exchangeRate: 1,
   paymentMethod: 'cash',
-  status: 'completed',
+  status: status,
   createdAt: '2026-11-01T12:00:00',
 );
 Finder exportButton(String kind) => find.widgetWithText(OutlinedButton, kind);
@@ -473,6 +479,56 @@ void main() {
       await _settle(tester);
       expect(target.existsSync(), isFalse);
       expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('JOD credit-only report and CSV preserve smallest signed unit', (
+    tester,
+  ) async {
+    await show(tester);
+    await complete(tester, 0, [
+      sale(
+        1,
+        currency: 'JOD',
+        total: -0.001,
+        tax: -0.001,
+        status: 'return_credit',
+      ),
+    ]);
+    expect(find.byType(DataTable), findsOneWidget);
+    expect(find.text('JOD -0.001'), findsWidgets);
+    picker.pending = Completer<String?>();
+    tester.widget<OutlinedButton>(exportButton('Sales (1)')).onPressed!();
+    await tester.pump();
+    final target = File('${temp.path}/jod-credit.csv');
+    picker.pending!.complete(target.path);
+    await _settle(tester);
+    final csv = await tester.runAsync(() => target.readAsString());
+    expect(
+      csv,
+      contains('cash,-0.001,0,-0.001,-0.001,-0.001,0,JOD,return_credit'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'mixed and unknown currencies show warning while export stays available',
+    (tester) async {
+      await show(tester);
+      await complete(tester, 0, [sale(1), sale(2, currency: 'JOD')]);
+      expect(find.byType(DataTable), findsNothing);
+      expect(
+        find.textContaining('A combined total is unavailable'),
+        findsOneWidget,
+      );
+      expect(enabled(tester, 'Sales (2)'), isTrue);
+      await period(tester, 'year');
+      await complete(tester, 1, [sale(3, currency: '')]);
+      expect(find.byType(DataTable), findsNothing);
+      expect(
+        find.textContaining('A combined total is unavailable'),
+        findsOneWidget,
+      );
+      expect(enabled(tester, 'Sales (1)'), isTrue);
     },
   );
 }

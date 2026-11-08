@@ -1504,6 +1504,8 @@ const translationsEn = <String, String>{
   'shopAreaHint': 'Where your shop is (Hamra, Jounieh...): the shops directory finds you by it.',
   'shopMapsUrl': 'Google Maps link',
   'navAccounting': 'Tax & exports',
+  'accountingCurrencyWarning':
+      'A combined total is unavailable: currencies or recorded precision differ, or currency information is missing. Export sales to review the recorded amounts separately. Unavailable calculated VAT is left blank.',
   'accountingTitle': 'Tax & exports',
   'accountingSubtitle': "This till's VAT month by month, and its sales, items and expenses as files for your accountant.",
   'accountingVat': 'VAT',

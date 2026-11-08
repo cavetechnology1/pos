@@ -220,7 +220,11 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
         () {
           final o = r.order;
           final double total = o.totalAmount;
-          final double vat =
+          final places = accountingPlaces(
+            o.currencyCode,
+            o.currencyDecimalPlaces,
+          );
+          final double? vat =
               o.status == 'return_credit'
                   ? o.taxAmount
                   : o.status == 'refunded'
@@ -228,7 +232,9 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                   : o.taxAmount != 0
                   ? o.taxAmount
                   : _registered
-                  ? vatIn(total, _rate)
+                  ? (places == null
+                      ? null
+                      : vatIn(total, _rate, decimalPlaces: places))
                   : 0;
           return <Object?>[
             isoDay(r.date),
@@ -237,7 +243,7 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
             o.paymentMethod,
             csvNum(o.subtotal),
             csvNum(o.discountAmount),
-            csvNum(vat),
+            vat == null ? null : csvNum(vat),
             csvNum(total),
             csvNum(o.paidAmount),
             csvNum(o.dueAmount),
@@ -303,20 +309,29 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final money = ref.watch(moneyFormatterProvider);
+    String money(VatMonth m, double amount) =>
+        '${m.currencyCode} ${csvNum(amount)}';
     final orders = _orders;
-    final summary =
-        orders == null
-            ? null
-            : vatSummary([
-              for (final r in orders)
-                (
-                  date: r.date,
-                  total: (r.order.totalAmount as double),
-                  tax: (r.order.taxAmount as double),
-                  status: r.order.status as String,
-                ),
-            ], rate: _registered ? _rate : 0);
+    ({List<VatMonth> months, VatMonth total})? summary;
+    var incompatible = false;
+    try {
+      summary =
+          orders == null
+              ? null
+              : vatSummary([
+                for (final r in orders)
+                  (
+                    date: r.date,
+                    total: (r.order.totalAmount as double),
+                    tax: (r.order.taxAmount as double),
+                    status: r.order.status as String,
+                    currencyCode: r.order.currencyCode as String?,
+                    decimalPlaces: r.order.currencyDecimalPlaces as int?,
+                  ),
+              ], rate: _registered ? _rate : 0);
+    } on StateError {
+      incompatible = true;
+    }
 
     return AppShell(
       currentRoute: Routes.accounting,
@@ -506,12 +521,14 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                           ),
                         ],
                       )
+                    else if (incompatible)
+                      Text(t.tr('accountingCurrencyWarning'))
                     else if (summary == null)
                       const Padding(
                         padding: EdgeInsets.all(24),
                         child: Center(child: CircularProgressIndicator()),
                       )
-                    else if (summary.total.orders == 0)
+                    else if (summary.months.isEmpty)
                       Text(t.tr('accountingNone'))
                     else
                       SingleChildScrollView(
@@ -548,9 +565,9 @@ class _AccountingScreenState extends ConsumerState<AccountingScreen> {
                                     ),
                                   ),
                                   DataCell(Text('${m.orders}')),
-                                  DataCell(Text(money(m.sales))),
-                                  DataCell(Text(money(m.vat))),
-                                  DataCell(Text(money(m.net))),
+                                  DataCell(Text(money(m, m.sales))),
+                                  DataCell(Text(money(m, m.vat))),
+                                  DataCell(Text(money(m, m.net))),
                                 ],
                               ),
                           ],

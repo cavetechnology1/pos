@@ -6,49 +6,87 @@
 /// counts that. Refunded sales don't count.
 library;
 
-double _round2(double v) => (v * 100).roundToDouble() / 100;
+import 'currency_utils.dart';
+import 'money.dart';
 
-double vatIn(double total, double rate) =>
-    rate > 0 ? _round2(total * rate / (100 + rate)) : 0;
+/// Use a recorded precision first, then a known currency preset. Never assume
+/// that an unidentified legacy amount is USD or has two decimal places.
+int? accountingPlaces(String? code, int? snapshot) {
+  if (code == null || code.trim().isEmpty) return null;
+  if (snapshot != null) return snapshot >= 0 && snapshot <= 4 ? snapshot : null;
+  return currencyPreset(code)?.decimalPlaces;
+}
+
+double vatIn(double total, double rate, {required int decimalPlaces}) =>
+    rate > 0
+        ? MoneyPrecision(decimalPlaces).includedPercentage(total, rate)
+        : 0;
 
 class VatMonth {
-  VatMonth(this.key);
+  VatMonth(this.key, this.currencyCode, this.decimalPlaces);
   final String key; // yyyy-MM
+  final String currencyCode;
+  final int decimalPlaces;
   double sales = 0;
   double vat = 0;
   int orders = 0;
-  double get net => _round2(sales - vat);
+  double get net => MoneyPrecision(
+    decimalPlaces,
+  ).productSum([(quantity: 1, price: sales), (quantity: -1, price: vat)]);
 }
 
-/// A sale for the summary: when, its total, its recorded tax, its status.
-typedef VatSale = ({DateTime date, double total, double tax, String status});
+typedef VatSale =
+    ({
+      DateTime date,
+      double total,
+      double tax,
+      String status,
+      String? currencyCode,
+      int? decimalPlaces,
+    });
 
+/// Reject incompatible or unidentified units instead of presenting a false
+/// grand total. The source rows remain available in the sales export.
 ({List<VatMonth> months, VatMonth total}) vatSummary(
   List<VatSale> sales, {
   required double rate,
 }) {
+  final included =
+      sales
+          .where((s) => s.status != 'refunded' && s.status != 'cancelled')
+          .toList();
+  final units = <(String, int)>{};
+  for (final s in included) {
+    final places = accountingPlaces(s.currencyCode, s.decimalPlaces);
+    if (places == null) throw StateError('Unidentified accounting currency');
+    units.add((s.currencyCode!.trim().toUpperCase(), places));
+  }
+  if (units.length > 1) throw StateError('Incompatible accounting currencies');
+  final (code, places) = units.isEmpty ? ('', 2) : units.single;
+  final precision = MoneyPrecision(places);
   final months = <String, VatMonth>{};
-  final total = VatMonth('total');
-  for (final s in sales) {
-    if (s.status == 'refunded' || s.status == 'cancelled') continue;
+  final amounts = <VatMonth, List<({double sales, double vat})>>{};
+  final total = VatMonth('total', code, places);
+  for (final s in included) {
     final key = '${s.date.year}-${s.date.month.toString().padLeft(2, '0')}';
     final vat =
-        s.status == 'return_credit'
+        s.status == 'return_credit' || s.tax != 0
             ? s.tax
-            : s.tax != 0
-            ? s.tax
-            : vatIn(s.total, rate);
-    final m = months.putIfAbsent(key, () => VatMonth(key));
-    m.sales += s.total;
-    m.vat += vat;
+            : vatIn(s.total, rate, decimalPlaces: places);
+    final m = months.putIfAbsent(key, () => VatMonth(key, code, places));
+    amounts.putIfAbsent(m, () => []).add((sales: s.total, vat: vat));
     if (s.status != 'return_credit') m.orders += 1;
-    total.sales += s.total;
-    total.vat += vat;
+    amounts.putIfAbsent(total, () => []).add((sales: s.total, vat: vat));
     if (s.status != 'return_credit') total.orders += 1;
   }
   for (final m in [...months.values, total]) {
-    m.sales = _round2(m.sales);
-    m.vat = _round2(m.vat);
+    final entries = amounts[m] ?? [];
+    m.sales = precision.productSum(
+      entries.map((e) => (quantity: 1, price: e.sales)),
+    );
+    m.vat = precision.productSum(
+      entries.map((e) => (quantity: 1, price: e.vat)),
+    );
   }
   final list = months.values.toList()..sort((a, b) => a.key.compareTo(b.key));
   return (months: list, total: total);
@@ -71,8 +109,9 @@ String toCsv(List<Object?> header, List<List<Object?>> rows) =>
 String isoDay(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// A number as the CSV shows it: no trailing .0.
+/// Export recorded numbers without discarding fractional units, including
+/// quantities and legacy amounts whose currency precision is not known.
 Object csvNum(double v) {
-  final r = _round2(v);
-  return r == r.roundToDouble() ? r.toInt() : r;
+  if (!v.isFinite) throw ArgumentError('Invalid accounting amount');
+  return v == v.roundToDouble() ? v.toInt() : v;
 }
