@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cave_pos/core/accounts/identity_build_policy.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/app/startup_window.dart';
@@ -28,6 +30,7 @@ import 'package:cave_pos/core/services/print_station.dart';
 import 'package:cave_pos/core/services/platform_theme.dart';
 
 Future<void> main() async {
+  IdentityBuildPolicy.verifyEntrypoint();
   WidgetsFlutterBinding.ensureInitialized();
 
   // The customer display is a second window with its own engine that runs this

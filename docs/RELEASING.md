@@ -14,9 +14,27 @@ it in `website/files/`, and updates the download page and the update feed
   The database file is `cave_pos.db` (an older `pos_desktop.db` is renamed on
   first launch, and older backups still restore).
 
+## Identity gate: validation is not distribution
+
+Read [POS identity release requirements](pos-release-identity.md) first. Current
+source publication does not establish live Accounts/profile/provenance/retirement
+acceptance. Bare release builds now fail without an explicit build purpose.
+Isolated release-mode QA uses `CAVE_POS_BUILD_PURPOSE=validation` and must not be
+distributed, staged or installed against real user state. This path remains
+available before acceptance so release-mode validation is not a circular gate.
+
+Customer packagers require both `CAVE_ACCOUNTS_ENABLED=true` and
+`CAVE_POS_CANONICAL_PROFILE_ENABLED=true`, plus
+`CAVE_POS_RELEASE_ACCEPTANCE_FILE` pointing to a separately reviewed, exact-source,
+target-platform evidence record. They never enable these values themselves.
+The preflight checks local record/artifact integrity, not live truth or authority.
+No record is supplied here. Old-output reuse (`--website-only` / `-SkipBuild`) is
+unsupported. No signing, packaging, staging or installer downloads begin if the
+preflight fails. Final customer artifact smoke/hash checks remain mandatory.
+
 ## Before any release
 
-1. `git pull`, then `flutter pub get` and `flutter analyze`.
+1. Complete the identity gate above, then `git pull`, `flutter pub get` and `flutter analyze`.
 2. `flutter test` (about 5 minutes).
 3. Bump `version:` in `pubspec.yaml` and commit.
 

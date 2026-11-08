@@ -228,6 +228,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               RegistrationCard(
+                showSignInActions: !CloudSyncService.useCentralAccounts,
                 signedIn: signedIn,
                 activating: _refreshing,
                 onRetry: online && !_refreshing ? _refresh : null,

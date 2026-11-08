@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/accounts/identity_build_policy.dart';
 import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
@@ -380,15 +381,10 @@ class CloudSyncService {
     String name,
     Map<String, dynamic> data,
   ) => _returnCall(name, data);
-  static const useCentralAccounts = bool.fromEnvironment(
-    'CAVE_ACCOUNTS_ENABLED',
-    defaultValue: false,
-  );
+  static const useCentralAccounts = IdentityBuildPolicy.accountsEnabled;
   // Source-only opt-in. Native sign-in is not approval for profile reads.
-  static const useCanonicalProfiles = bool.fromEnvironment(
-    'CAVE_POS_CANONICAL_PROFILE_ENABLED',
-    defaultValue: false,
-  );
+  static const useCanonicalProfiles =
+      IdentityBuildPolicy.canonicalProfileEnabled;
   CloudSyncService({
     CaveAccountsClient? accountsClient,
     bool? centralAccounts,
@@ -847,6 +843,7 @@ class CloudSyncService {
   /// Never changes an existing profile. Best effort: sign-in doesn't fail
   /// on it.
   Future<void> ensureUserProfile() async {
+    if (_centralAccountsEnabled) return;
     try {
       final token = await _getValidToken();
       final uid = token == null ? null : uidFromIdToken(token);
@@ -997,6 +994,14 @@ class CloudSyncService {
   /// fresh each time the Account tab opens.
   Future<({bool success, String? displayName, String? photoUrl, String? error})>
   fetchAccountProfile() async {
+    if (_centralAccountsEnabled) {
+      return (
+        success: false,
+        displayName: null,
+        photoUrl: null,
+        error: 'manage_profile_in_accounts',
+      );
+    }
     final token = await _getValidToken();
     if (token == null) {
       return (
@@ -1050,6 +1055,7 @@ class CloudSyncService {
   /// How the account signs in, when it was made and when it last signed in
   /// (`accounts:lookup`). Null when signed out or offline.
   Future<AccountIdentity?> fetchAccountIdentity() async {
+    if (_centralAccountsEnabled) return null;
     try {
       final token = await _getValidToken();
       if (token == null) return null;
@@ -1077,6 +1083,9 @@ class CloudSyncService {
   Future<({bool success, String? error})> updateAccountDisplayName(
     String displayName,
   ) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_profile_in_accounts');
+    }
     final token = await _getValidToken();
     if (token == null) {
       return (success: false, error: 'Please sign in first.');
@@ -1107,6 +1116,9 @@ class CloudSyncService {
   /// Online only.
   Future<({Map<String, dynamic>? user, String? error})>
   fetchAccountDetails() async {
+    if (_centralAccountsEnabled) {
+      return (user: null, error: 'manage_profile_in_accounts');
+    }
     try {
       final token = await _getValidToken();
       final uid = token == null ? null : uidFromIdToken(token);
@@ -1144,6 +1156,9 @@ class CloudSyncService {
     String? newPhotoPath,
     bool removePhoto = false,
   }) async {
+    if (_centralAccountsEnabled) {
+      return (success: false, error: 'manage_profile_in_accounts');
+    }
     try {
       final token = await _getValidToken();
       final uid = token == null ? null : uidFromIdToken(token);

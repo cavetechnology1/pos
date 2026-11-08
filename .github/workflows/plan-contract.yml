@@ -24,3 +24,21 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Verify canonical identity mode with synthetic fixtures
+        run: >-
+          flutter test --no-pub
+          --dart-define=CAVE_ACCOUNTS_ENABLED=true
+          --dart-define=CAVE_POS_CANONICAL_PROFILE_ENABLED=true
+          test/central_identity_boundary_test.dart
+          test/release_identity_preflight_test.dart
+          test/release_identity_compilation_test.dart
+          test/release_identity_cli_test.dart
+          test/registration_central_entry_test.dart
+          test/central_accounts_continuity_test.dart
+          test/central_accounts_exchange_test.dart
+          test/central_browser_sign_in_test.dart
+          test/account_activation_test.dart
+          test/account_browser_refresh_test.dart
+          test/account_naming_test.dart
+          test/canonical_account_profile_test.dart
+          test/canonical_profile_binding_test.dart
