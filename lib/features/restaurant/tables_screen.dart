@@ -134,12 +134,12 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
         cloud.localProductForCloudId,
       );
       final lines = [
-        for (final item in add)
+        for (var index = 0; index < add.length; index++)
           KitchenLine(
-            item.qty,
-            item.product.name,
-            note: item.note,
-            productId: item.product.id,
+            add[index].qty,
+            order.items[index].name,
+            note: add[index].note,
+            productId: add[index].product.id,
           ),
       ];
       await _svc.addSentLines(order.table, add);

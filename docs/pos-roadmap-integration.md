@@ -29,10 +29,13 @@ record or overwrite a remote catalog. Existing cloud plan quotas still apply.
   refresh failure before claiming complete multi-branch support. No invented
   default remote branch ID: unbranched/global stock stays distinct from a real
   branch, and branch-stock mode requires an actual permitted branch.
-- Partner renewals: separate client/domain foundation in progress; no pricing,
-  entitlements, redemption endpoint or paid service is implicitly enabled.
-- Web order conversion: separate durable staging/safety work in progress; global
-  claim and stock handoff need coordinated Shops backend implementation.
+- Partner renewals: signed client/domain foundation implemented and tested; no
+  live UI, persistent redemption adapter, endpoint, pricing or paid gates enabled.
+  Customer system reference does not require a customer Cave Account.
+- Web order conversion: durable local staging/conflict detection implemented.
+  QR import rejects missing/invalid lines before writes and prevents overlapping
+  clicks. Global claim and stock handoff still need coordinated Shops backend
+  implementation; the staging API deliberately cannot finalize a conversion.
 
 ## Controlled catalog synchronization contract
 
@@ -80,3 +83,10 @@ conversion/reconnect, branch switch and pending-stock preservation, restore into
 same/new register, historical totals, partner expiry/replay/device mismatch,
 optional account cancellation and final identity candidate checks. No live
 customer data, real refunds, charges or production writes are test prerequisites.
+
+## Current branch verification
+
+Combined focused suite: 120 tests passed across 13 test files after integration.
+New foundation files and touched restaurant UI: static analysis clean. This
+includes prior free-offline policy/UI/backup regression coverage; it is not a
+full app suite or native build. Production and customer records untouched.
