@@ -90,6 +90,45 @@ void main() {
       expect(paths, ['/claimPosOnlineOrder', '/recordPosOrderProjection']);
     },
   );
+  test(
+    'same UID credential replacement invalidates pending response',
+    () async {
+      final ops = NativeShopsProjectionOperations(
+        cloud: cloud,
+        request: request,
+        qualified: true,
+      );
+      await http.runWithClient(
+        () async {
+          await expectLater(
+            ops.record(request.toServerInput()),
+            throwsStateError,
+          );
+        },
+        () => MockClient((_) async {
+          await PreferencesService().setString(
+            'cloud_sync_credential_revision',
+            'replacement',
+          );
+          return http.Response(
+            jsonEncode({
+              'result': {'receipt': {}, 'replay': false},
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+  test('immediate auth cancellation invalidates even unchanged UID', () async {
+    final ops = NativeShopsProjectionOperations(
+      cloud: cloud,
+      request: request,
+      qualified: true,
+    );
+    await cloud.cancelAccountsSignIn();
+    await expectLater(ops.currentActorUid(), throwsStateError);
+  });
   test('wrong shop or register fails before HTTP', () async {
     final ops = NativeShopsProjectionOperations(
       cloud: cloud,

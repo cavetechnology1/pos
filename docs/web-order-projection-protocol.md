@@ -121,3 +121,14 @@ precondition. Five isolated fake-HTTP tests passed, including context mismatch,
 response-time context change and server rejection. This is NOT a real-provider
 qualification. Shared gate wiring across every identity/branch/restore path must
 still be reconciled with the separate beta identity candidate before activation.
+
+Native-session guard follow-up: adapter instances capture central and legacy auth
+generations, central session revision and database identity; they also bind the
+credential revision on first token acquisition. Same-UID replacement or immediate
+auth cancellation invalidates pending response acceptance. Seven fake-HTTP tests
+pass. This preserves existing immediate cancellation rather than putting browser
+sign-in behind FIFO. Audit identified remaining explicit commit/restore gates:
+createShop writes a link before linkShop; branch refresh also saves; backup restore
+replaces SQLite and credentials. These must be integrated together, recreating
+clients after restore, not patched only at an Account-tab button. No assertion
+that all lifecycle transitions are now wired.

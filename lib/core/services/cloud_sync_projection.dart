@@ -10,14 +10,45 @@ class NativeShopsProjectionOperations
     required this.cloud,
     required this.request,
     this.qualified = false,
-  });
+  }) : _accountsGeneration = cloud._accountsGeneration,
+       _legacyGeneration = CloudSyncService._legacyCredentialsGeneration,
+       _sessionRevision = CaveAccountsClient.sessionRevisionFor(
+         CloudSyncService._projectId,
+       ),
+       _database = cloud._db.db;
+  final int _accountsGeneration, _legacyGeneration, _sessionRevision;
+  final Object _database;
+  String? _credentialRevision;
+  bool _hasCredentialRevision = false;
   final CloudSyncService cloud;
   final WebOrderProjectionRequest request;
   final bool qualified;
 
+  void _checkSession() {
+    if (_accountsGeneration != cloud._accountsGeneration ||
+        _legacyGeneration != CloudSyncService._legacyCredentialsGeneration ||
+        _sessionRevision !=
+            CaveAccountsClient.sessionRevisionFor(
+              CloudSyncService._projectId,
+            ) ||
+        !identical(_database, cloud._db.db)) {
+      throw StateError('WEB_ORDER_PROJECTION_SESSION_CHANGED');
+    }
+  }
+
   Future<String> _token() async {
     if (!qualified) throw StateError('WEB_ORDER_PROJECTION_DISABLED');
+    _checkSession();
     final token = await cloud._getValidToken();
+    _checkSession();
+    final revision = await cloud._prefs.getString(
+      SecretStore.credentialRevisionKey,
+    );
+    if (_hasCredentialRevision && revision != _credentialRevision) {
+      throw StateError('WEB_ORDER_PROJECTION_SESSION_CHANGED');
+    }
+    _credentialRevision = revision;
+    _hasCredentialRevision = true;
     if (token == null ||
         CloudSyncService.uidFromIdToken(token) != request.actorUid ||
         await cloud.getLinkedShopId() != request.shopId ||
