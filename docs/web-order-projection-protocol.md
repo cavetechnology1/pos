@@ -150,3 +150,13 @@ late acknowledgement fences, unchanged fake sale/debt/stock, exact replay and
 forged tombstone rejection. Focused analysis clean. UI cancellation status and
 human recovery for deferred events still require integration; released is not an
 automatic authorization to replay financial operations.
+
+## Synthetic account revocation continuity
+
+`pos_account_revocation_continuity_test.dart` adds two client-side acceptance
+cases: existing central session with expired or denied admission, failed reconnect
+and discarded replacement, blocked product/order uploads with no product API
+calls, and unchanged local orders/products/staff/settings. Uses real client
+admission parsing and vault logic with synthetic browser/HTTP responses only.
+Both tests pass; focused analysis clean. This does NOT prove backend account
+deletion propagation or immediate revocation during an already-valid cached lease.
