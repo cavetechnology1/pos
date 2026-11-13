@@ -1,3 +1,5 @@
+import 'web_order_projection_session.dart';
+import 'web_order_projection_store.dart';
 import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
@@ -52,6 +54,7 @@ part 'cloud_sync_orders_reconciliation.dart';
 part 'cloud_sync_stock_counts.dart';
 part 'cloud_sync_billing_attempts.dart';
 part 'cloud_sync_returns.dart';
+part 'cloud_sync_projection.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 

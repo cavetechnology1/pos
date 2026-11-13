@@ -110,3 +110,14 @@ The isolated Shops callable mapping names `claimPosOnlineOrder` and
 remain off. Existing native Shops Firebase callable transport is the intended
 bridge, not the Accounts API. Follow-up27 focused synthetic tests passed, analysis
 clean; no native acceptance or live network requests performed.
+
+Native bridge increment: `NativeShopsProjectionOperations` uses the existing
+Shops Firebase callable origin and current product token. It is default-disabled,
+unwired and never called by a released UI. It verifies actor/shop/branch/register
+before dispatch and after response, captures the checked token for the request,
+and rejects failed/malformed callable responses. The server still verifies actual
+authentication and transactional admission; decoding a local JWT is only a scope
+precondition. Five isolated fake-HTTP tests passed, including context mismatch,
+response-time context change and server rejection. This is NOT a real-provider
+qualification. Shared gate wiring across every identity/branch/restore path must
+still be reconciled with the separate beta identity candidate before activation.
