@@ -1,5 +1,10 @@
 # POS local accounts, capacity and recovery
 
+> Feature-branch update (13 November 2026): local catalog counts no longer
+> require account activation. The October deployment notes below are historical,
+> not current release evidence. See [free offline preview](free-offline-core-preview.md)
+> and [roadmap integration](pos-roadmap-integration.md).
+
 Implementation updated 2026-10-13. Source version **1.2.0+3** is for the next desktop release.
 The Cedar Pharmacy images are already uploaded to the live demo. Desktop app,
 website, backend and Firestore rule changes still need their normal deployment
@@ -73,13 +78,12 @@ stock validation, cloud sync, backup types, security, archiving and optimization
 
 ## Local capacity and premium features
 
-Guest: 100 active products, 100 customers and one cashier, plus the owner.
-Registered Free: unlimited local products and customers, with three active local
-employees plus the main local owner. Categories, brands and local orders also
-have no plan count ceiling. Register with Cave online and sign in once in
-Account settings for permanent activation.
-The dashboard and Account page explain this action. Registration does not upload
-local data or publish a storefront.
+Standalone Free: unlimited local products and customers, one cashier plus the
+owner, without a Cave Account or linked online shop. Existing signed registration
+retains three active local employees plus the owner. Categories, brands and local
+orders also have no plan count ceiling. Account connection is optional and does
+not itself upload local data or publish a storefront. Employee and paid module
+packaging is unchanged pending the partner policy decision.
 
 Signed older activations containing 500/500/3 remain valid: verified registration
 unlocks the current built-in local policy (unlimited catalog and three employees).
