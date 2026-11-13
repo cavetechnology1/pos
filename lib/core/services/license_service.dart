@@ -174,10 +174,11 @@ TTPRBEzT+ZK4qrEXv4u8ULGmF+VovREtmDV3eZRTrLGeYo3KUopLpKdqNfNlsiCr
 bQIDAQAB
 -----END PUBLIC KEY-----''';
 
-  /// Guest works immediately; registration is permanently verified offline.
+  /// The local catalog works without an account, shop link or activation.
+  /// Existing employee allowances are retained until partner policy is settled.
   static const Map<String, int?> freeTierLimits = {
-    'products': 100,
-    'customers': 100,
+    'products': 0,
+    'customers': 0,
     'cashiers': 1,
     'categories': 0,
     'brands': 0,
@@ -369,7 +370,7 @@ Map<String, int?> effectiveLocalLimits(
           : LicenseService.freeTierLimits;
   final limits = {...baseline};
   final license = status.license;
-  // Products/customers remain unlimited after registration. Additional
+  // Products/customers remain unlimited without registration. Additional
   // employees require a usable signed plan with an explicit allowance.
   if (license != null &&
       !status.softLocked &&

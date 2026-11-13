@@ -149,11 +149,13 @@ Widget _host({
   String? shopId,
   bool online = true,
   LicensePayload? license,
+  Map<String, int?> capacity = LicenseService.freeTierLimits,
   List<ShopPayment> payments = const [],
   _FakeCloud? cloud,
 }) {
   return ProviderScope(
     overrides: [
+      localCapacityProvider.overrideWith((_) async => capacity),
       addonsApiProvider.overrideWithValue(_FakeAddonsApi()),
       cloudSyncLinkedEmailProvider.overrideWith((_) async => email),
       cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
@@ -202,6 +204,27 @@ void _inApp(String name, Future<void> Function(WidgetTester) body) {
 }
 
 void main() {
+  for (final employees in [1, 3]) {
+    testWidgets(
+      'free catalog summary reports $employees employees without claiming registration',
+      (tester) async {
+        await tester.pumpWidget(
+          _host(
+            capacity: {'products': 0, 'customers': 0, 'cashiers': employees},
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Free local catalog'), findsOneWidget);
+        expect(
+          find.textContaining('Local employee allowance: $employees,'),
+          findsOneWidget,
+        );
+        expect(find.text('Registered Free'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('signed out: free tier summary and a sign-in prompt', (
     tester,
   ) async {
@@ -236,7 +259,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('POS Pro'), findsOneWidget);
-    expect(find.textContaining('5000'), findsOneWidget);
+    // Cloud plan quotas do not cap the local catalog.
+    expect(find.textContaining('5000'), findsNothing);
     expect(find.textContaining('Unlimited'), findsOneWidget);
     expect(find.text('Connect to the internet to see this.'), findsOneWidget);
   });

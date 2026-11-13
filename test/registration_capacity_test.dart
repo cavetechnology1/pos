@@ -58,11 +58,20 @@ void main() {
     expect(limitAllowsCreation(limits['products'], 2000), isTrue);
   });
   test(
-    'Guest has caps while registration unlocks unlimited catalogs and three employees',
+    'Free offline catalogs need no registration; existing employee allowances are preserved',
     () {
       final status = evaluateLicense(null, ClockHealth.ok(DateTime.utc(2026)));
-      expect(effectiveLocalLimits(status, registered: false)['customers'], 100);
+      expect(effectiveLocalLimits(status, registered: false)['customers'], 0);
       expect(effectiveLocalLimits(status, registered: true)['customers'], 0);
+      for (final registered in [false, true]) {
+        final limits = effectiveLocalLimits(status, registered: registered);
+        for (final resource in ['products', 'customers']) {
+          expect(limits[resource], 0);
+          for (final count in [0, 99, 100, 101, 100000]) {
+            expect(limitAllowsCreation(limits[resource], count), isTrue);
+          }
+        }
+      }
       expect(effectiveLocalLimits(status, registered: false)['cashiers'], 1);
       expect(effectiveLocalLimits(status, registered: true)['cashiers'], 3);
     },

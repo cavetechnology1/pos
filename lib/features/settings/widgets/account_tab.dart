@@ -254,7 +254,7 @@ class _AccountTabState extends ConsumerState<AccountTab>
                   subtitle: t.tr('accProfileManagedInAccounts'),
                   chips: [
                     CaveBadge(
-                      t.tr(unlimited ? 'accRegistered' : 'accGuest'),
+                      t.tr(unlimited ? 'accOfflineReady' : 'accGuest'),
                       kind:
                           unlimited
                               ? CaveToneKind.success
@@ -319,10 +319,8 @@ class _AccountTabState extends ConsumerState<AccountTab>
                   facts: [
                     ProfileFact(
                       Icons.verified_user_outlined,
-                      t.tr('accRegistered'),
-                      t.tr(
-                        unlimited ? 'caveLocalRecordsActivated' : 'accGuest',
-                      ),
+                      t.tr('accLocalCatalog'),
+                      t.tr(unlimited ? 'accLocalCatalogUnlimited' : 'accGuest'),
                     ),
                     ProfileFact(
                       Icons.workspace_premium_outlined,
