@@ -70,3 +70,32 @@ Verification on 13 November: 66 projection/import/two-till regression tests
 passed; focused new-code analysis clean. Existing reconciliation-test file has
 pre-existing style-only lint findings; no runtime or compilation finding in the
 focused check. No full suite, production transport or native installer tested.
+
+## Disabled authenticated-session and receipt preview increment
+
+Added `WebOrderProjectionSession`: FIFO serialization for projection work and
+explicit identity/shop/register transitions. Failed operations do not poison
+queued sign-out. The disabled-by-default authenticated operations adapter checks
+the authenticated actor before claim, before record and after record, whitelists
+the five server fields, and bounds auth/claim/record waits to 15 seconds each.
+A late claim response after timeout cannot start recording. A timed-out record
+may already exist server-side: recover the original persisted request and replay,
+never create a compensating sale. The future native invoker should cancel its
+underlying HTTP request when possible; timeout alone cannot undo server work.
+
+The adapter is injected, not a concrete live HTTP endpoint. No tokens, endpoints,
+route bindings, account service changes or backend exports were introduced.
+Every actual context transition must use the shared gate before activation;
+external auth revocation is also checked but still requires server enforcement.
+Offline receipt reads must be authorized before passing a projection to the UI.
+
+The new read-only receipt widget displays the original Shops invoice snapshot
+with explicit no-new-sale wording. EN/AR RTL, narrow320px and 2x text-scale widget
+tests pass. It exposes no checkout/payment/return/print callbacks and has no route.
+
+23 focused store/session/widget tests passed, including a fake authenticated
+operation through the session and isolated SQLite, repeated acknowledgement,
+same-ID local sale preservation, sign-out and hung-request recovery. This is
+fake end-to-end acceptance, NOT live-provider or backend emulator integration.
+Server fences/enrollment, native session wiring, scoped receipt access, backend
+endpoint export and cross-process acceptance still gate activation.
