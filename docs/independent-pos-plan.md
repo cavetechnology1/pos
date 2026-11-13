@@ -128,3 +128,18 @@ free at completion). Generated Pod checksum-only changes were not retained.
 This is build verification, not a native customer-data launch, notarization,
 installation, deployment or complete release qualification. Independent online
 Accounts/plans backend and interactive end-to-end native checks remain pending.
+
+## Independent Accounts transport increment
+
+Added a disabled-by-default `PosAccountsConfiguration` reusing the existing
+central Accounts client, with fixed POS project/credential namespace and a new
+proposed client ID. Account switching fails closed; fake tests preserve prior
+credentials. Added a disabled backend native-exchange/session transport adapter
+with dependency-injected reviewed bridge, session verifier and rate limiter.
+See `server/README.md` for exact provenance and missing trusted composition.
+
+27 Flutter protocol/layout tests and 12 opted-in archived continuity tests passed;
+8 backend synthetic tests exercise request gates without any provider or database.
+This is not completed registration, provisioning, paid plans or live sign-in.
+The previous native build predates this source-only increment; no newer native
+artifact or deployment is claimed.
