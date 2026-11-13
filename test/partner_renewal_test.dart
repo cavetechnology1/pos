@@ -31,7 +31,7 @@ void main() {
   }) => PartnerRenewalRequest(
     code: 'synthetic-code',
     partnerId: 'partner',
-    customerAccountId: 'customer',
+    customerReference: 'customer',
     installationId: 'installation',
     referralId: 'referral',
     period: period,
@@ -76,7 +76,7 @@ void main() {
       'purpose',
       'requestId',
       'partnerId',
-      'customerAccountId',
+      'customerReference',
       'installationId',
       'referralId',
       'period',
@@ -176,7 +176,7 @@ void main() {
       () => PartnerRenewalRequest(
         code: '',
         partnerId: 'p',
-        customerAccountId: 'c',
+        customerReference: 'c',
         installationId: 'i',
         referralId: 'r',
         period: PartnerRenewalPeriod.monthly,
