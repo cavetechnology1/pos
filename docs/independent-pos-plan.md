@@ -105,3 +105,26 @@ Strict load is checked both at route admission and before changing the cart or
 active table. Missing products show a review message; the original saved bill is
 unchanged. A temporary-database regression verifies its rows remain identical.
 The legacy restaurant adapter behavior is retained for its separate review.
+
+## Broader retail verification — 2026-11-13
+
+Run `bash scripts/check_retail.sh` for the current focused retail gate (86 tests),
+covering first setup, startup fallback/locale/window, local sale returns/tenders,
+stock ledger and reconciliation, accounting, DB durability, receipts, local
+capacity, standalone boundaries, recovery and services UI. Set FLUTTER_BIN if
+Flutter is not on PATH. `--legacy-protocols` additionally runs 21 archived Shops
+stock/purchase protocol tests with explicit test-only opt-in. The original
+combined run had 17 failing cloud expectations because Shops is disabled;
+separated retail and opted-in legacy suites both pass. Do not weaken retail
+isolation to make archived cloud expectations pass.
+
+Native release build succeeded at this revision using the already-installed
+Homebrew CocoaPods (system /usr/local/bin/pod has a Ruby Logger error):
+`PATH=/opt/homebrew/bin:/opt/homebrew/opt/ruby/bin:$PATH flutter build macos --release --no-pub`.
+Output: `build/macos/Build/Products/Release/Cave POS.app`, 76.8 MB. Plugin Swift /
+macOS deprecation warnings remain. Disk stayed above the 2 GiB reserve (4.3 GiB
+free at completion). Generated Pod checksum-only changes were not retained.
+
+This is build verification, not a native customer-data launch, notarization,
+installation, deployment or complete release qualification. Independent online
+Accounts/plans backend and interactive end-to-end native checks remain pending.
