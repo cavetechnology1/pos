@@ -99,3 +99,9 @@ TableTabService.load skips saved lines whose product no longer exists. That can
 persist a reduced cart after a restored bill is opened. This increment does not
 fix that pre-existing behavior; fail-closed missing-product handling and a
 restored/deleted-product test are required before release/recovery qualification.
+
+Follow-up: the missing-product issue above is now fail-closed for retail recovery.
+Strict load is checked both at route admission and before changing the cart or
+active table. Missing products show a review message; the original saved bill is
+unchanged. A temporary-database regression verifies its rows remain identical.
+The legacy restaurant adapter behavior is retained for its separate review.

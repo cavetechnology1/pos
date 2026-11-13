@@ -28,9 +28,14 @@ class RetailTableRecoveryPage extends StatefulWidget {
 }
 
 class _RetailTableRecoveryPageState extends State<RetailTableRecoveryPage> {
-  late final Future<bool> _open = TableTabService().openTabs().then(
-    (tabs) => tabs.containsKey(widget.table),
-  );
+  late final Future<bool> _open = _admit();
+  Future<bool> _admit() async {
+    final service = TableTabService();
+    if (!(await service.openTabs()).containsKey(widget.table)) return false;
+    await service.load(widget.table, requireAllProducts: true);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
     future: _open,
@@ -38,7 +43,18 @@ class _RetailTableRecoveryPageState extends State<RetailTableRecoveryPage> {
       if (snapshot.connectionState != ConnectionState.done) {
         return const Center(child: CircularProgressIndicator());
       }
-      if (snapshot.hasError || snapshot.data != true) {
+      if (snapshot.hasError) {
+        return AppShell(
+          currentRoute: Routes.tables,
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              AppLocalizations.of(context).tr('restaurantRecoveryReview'),
+            ),
+          ),
+        );
+      }
+      if (snapshot.data != true) {
         return const RestaurantUnavailablePage();
       }
       return PosScreen(table: widget.table);

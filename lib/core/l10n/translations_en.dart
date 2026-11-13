@@ -1,4 +1,5 @@
 const translationsEn = <String, String>{
+  'restaurantRecoveryReview': 'This saved bill needs review before opening. A product may be missing or the bill could not be read. No bill data was changed.',
   'restaurantSeparate': 'Restaurant tools are part of Cave Restaurants, not retail POS. Existing records are preserved.',
   'restaurantRecovery': 'Existing table bills are available for recovery and settlement. New restaurant workflows are unavailable in retail POS.',
   'posServicesTitle': 'POS account and plans',

@@ -82,6 +82,28 @@ void main() {
     },
   );
 
+  test(
+    'strict recovery refuses missing product without rewriting bill',
+    () async {
+      final svc = TableTabService();
+      await svc.save('restored', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      final before = await AppDatabase.instance.db.query('table_tabs');
+      await AppDatabase.instance.db.delete(
+        'products',
+        where: 'id = ?',
+        whereArgs: [tea.id],
+      );
+      await expectLater(
+        svc.load('restored', requireAllProducts: true),
+        throwsStateError,
+      );
+      expect(await AppDatabase.instance.db.query('table_tabs'), before);
+      expect((await svc.openTabs())['restored']!.items, 2);
+    },
+  );
+
   test('a bill is kept, and kitchen tickets only carry what is new', () async {
     final svc = TableTabService();
     await svc.save('5', [

@@ -440,12 +440,31 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   Future<void> _enterTable() async {
     final active = ref.read(activeTableProvider);
     if (active == _table) return;
-    final cart = ref.read(cartProvider.notifier);
-    if (active != null) cart.clear();
-    ref.read(activeTableProvider.notifier).state = _table;
-    if (_table != null) {
-      cart.replaceAll(await _tabs.load(_table!));
+    final table = _table;
+    List<CartItem>? items;
+    if (table != null) {
+      try {
+        items = await _tabs.load(
+          table,
+          requireAllProducts: !PosProductBoundary.restaurantEnabled,
+        );
+      } catch (_) {
+        if (!mounted) return;
+        CaveToast.show(
+          context,
+          AppLocalizations.of(context).tr('restaurantRecoveryReview'),
+          success: false,
+        );
+        Navigator.pushReplacementNamed(context, Routes.tables);
+        return;
+      }
     }
+    if (!mounted) return;
+    final cart = ref.read(cartProvider.notifier);
+    // Read/validate before changing either current cart or persisted bill.
+    if (active != null) cart.clear();
+    ref.read(activeTableProvider.notifier).state = table;
+    if (items != null) cart.replaceAll(items);
   }
 
   /// Prints a kitchen ticket with what's new on this table's bill.
