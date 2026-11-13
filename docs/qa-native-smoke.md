@@ -60,3 +60,24 @@ Do not route around app access refusal or operate a production app as a substitu
 
 No installer, deployment, default PDF/application association, cloud resource,
 OS user, system permission setting or customer data change is part of this task.
+
+## QA-to-retail build reset verification
+
+After the QA build, a new retail build of source `ed1648e` passed (76.8 MB).
+The per-command Xcode override was removed and `lib/main.dart` explicitly selected
+with QA, legacy Shops and restaurant flags all false. Generated build settings
+confirmed those exact values. Built bundle ID is `technology.cave.pos`; deep
+strict signature verification passed. Signed entitlements returned to the existing
+retail sandbox/network/printing/user-selected-file set (plus development
+get-task-allow), not the QA-only entitlement set. No production entitlements were
+added or removed by the QA flavor. This is development signing, not notarization
+or production-distribution approval.
+
+Retail App.framework/App SHA-256:
+`af584f28f966dd7dc8f1ecdbe38bece49859fa595a7197c806666d39ff8e8f45`.
+Disk remained above reserve, 3.2 GiB free at completion. Build-generated Pod
+checksum-only changes were restored. Neither app was launched during this check.
+
+The QA build does not appear to leave sticky identity/entrypoint settings in a
+subsequent explicitly configured retail build. Native visual smoke and live
+optional backend qualification remain pending as described above.
