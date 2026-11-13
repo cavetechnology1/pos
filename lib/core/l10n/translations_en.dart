@@ -1,4 +1,10 @@
 const translationsEn = <String, String>{
+  'posServicesTitle': 'POS account and plans',
+  'posOfflineTitle': 'Free offline POS',
+  'posOfflineBody': 'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',
+  'posAccountsPending': 'Optional online sign-in will use Cave Accounts. Independent POS online services are not available yet. No Shops account is linked by this page.',
+  'posPlansTitle': 'POS plans',
+  'posPlansPending': 'The free offline baseline is available. Online plans and renewals are not available yet. No purchase or subscription can be started here.',
   'invLegacyRetained': 'Retained linked test data is preserved. Shops integration is disabled; cloud stock actions are unavailable.',
   'pendingOrderReviewOpen': 'Review pending orders and payments',
   'syncOrderReviewRequired': 'An order or payment needs review. Open Review pending orders and payments before collecting again.',

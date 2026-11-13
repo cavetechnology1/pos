@@ -10,6 +10,7 @@ import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'widgets/account_tab.dart';
+import 'widgets/pos_services_page.dart';
 import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
@@ -29,6 +30,7 @@ import 'package:cave_pos/features/customer_display/ui/customer_display_settings_
 /// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
 abstract final class SettingsPages {
   static const account = 'account';
+  static const posServices = 'posServices';
   static const localOwner = 'localOwner';
   static const subscription = 'subscription';
   static const cloudSync = 'cloudSync';
@@ -83,6 +85,16 @@ class _GroupDef {
 }
 
 final _groups = <_GroupDef>[
+  if (!PosProductBoundary.legacyShopsEnabled)
+    _GroupDef('settingsGroupAccount', [
+      _PageDef(
+        SettingsPages.posServices,
+        'posServicesTitle',
+        Icons.workspace_premium_outlined,
+        () => const PosServicesPage(),
+        Permission.manageAccountAndCloud,
+      ),
+    ]),
   if (PosProductBoundary.legacyShopsEnabled)
     _GroupDef('settingsGroupAccount', [
       _PageDef(
