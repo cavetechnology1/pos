@@ -14,7 +14,7 @@ class PartnerRenewalRequest {
   PartnerRenewalRequest({
     required this.code,
     required this.partnerId,
-    required this.customerAccountId,
+    required this.customerReference,
     required this.installationId,
     required this.referralId,
     required this.period,
@@ -22,7 +22,7 @@ class PartnerRenewalRequest {
     for (final value in [
       code,
       partnerId,
-      customerAccountId,
+      customerReference,
       installationId,
       referralId,
     ]) {
@@ -34,7 +34,10 @@ class PartnerRenewalRequest {
 
   final String code;
   final String partnerId;
-  final String customerAccountId;
+
+  /// Partner customer/system reference, NOT a Cave Account or login proof.
+  /// The backend binds this reference to the installation for this partner.
+  final String customerReference;
   final String installationId;
   final String referralId;
   final PartnerRenewalPeriod period;
@@ -43,7 +46,7 @@ class PartnerRenewalRequest {
   Map<String, Object> toJson() => {
     'code': code,
     'partnerId': partnerId,
-    'customerAccountId': customerAccountId,
+    'customerReference': customerReference,
     'installationId': installationId,
     'referralId': referralId,
     'period': period.name,
@@ -122,7 +125,7 @@ class PartnerRenewalVerifier {
         'purpose': 'partner-renewal',
         'requestId': request.requestId,
         'partnerId': request.partnerId,
-        'customerAccountId': request.customerAccountId,
+        'customerReference': request.customerReference,
         'installationId': request.installationId,
         'referralId': request.referralId,
         'period': request.period.name,

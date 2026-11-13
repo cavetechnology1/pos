@@ -7,7 +7,7 @@ is not an end-to-end partner program and cannot activate a customer's software.
 ## Client/domain contract
 
 `PartnerRenewalRequest` carries a monthly/yearly request, redemption code,
-partner, customer account, installation and referral identifiers. It generates
+partner, customer/system reference, installation and referral identifiers. It generates
 an immutable UUID request ID. Retrying the same request keeps that ID. A code is
 never interpreted as a local date/feature unlock; its text is excluded from
 `toString`. Do not log or persist `toJson()` (it contains the redeemable code).
@@ -30,7 +30,10 @@ renewal, anniversary/year boundaries, stacking and authorized dates.
 
 - Implement an approved authenticated HTTPS service. Derive partner eligibility
   from verified identity/roles, never these caller-provided IDs. Authorize the
-  customer, installation and referral association against trusted records.
+  customer/system reference, installation and referral association against trusted
+  records. The partner must authenticate with an eligible partner account. The
+  customer does not need a Cave Account: `customerReference` is a partner-scoped
+  customer/system reference, not login proof or a cloud account identifier.
 - Consume codes atomically; enforce expiry/revocation, exact scope and use count.
   Bind the idempotency key to the full request: repeated identical request returns
   its original result; different content with the same ID is rejected. Handle
