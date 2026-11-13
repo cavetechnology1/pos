@@ -57,9 +57,11 @@ server acknowledgement. Two registers must not finalize the same online order.
 
 Before enablement, a shop-authorized server endpoint must atomically claim the
 source order, bind conversion ID to register/branch and expected source revision,
-and define whether its stock is reserved, applied or not yet applied. The stock
-handoff must be performed exactly once in that transaction/ledger. Retry returns
-the same receipt. Conflict, missing product, changed totals or invalid scope
+and preserve the original economic ledger. The coordinated v1 protocol now
+uses a non-economic projection because the web order already owns stock, revenue
+and debt; all three economic actions are `none`. It must never route through
+ordinary POS checkout. Retry returns the same receipt. See
+[projection protocol](web-order-projection-protocol.md). Conflict, missing product, changed totals or invalid scope
 requires review, never silent partial checkout. Financial totals are recomputed
 and validated server-side using the source currency precision.
 

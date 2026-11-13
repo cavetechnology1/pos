@@ -551,6 +551,15 @@ extension CloudOrderReconciliation on CloudSyncService {
     String? expectedActor,
     String? documentUpdateTime,
   ) async {
+    // Projection acknowledgements never belong to the economic /orders feed.
+    // Fail closed even for an unknown projection version; never reinterpret a
+    // misrouted receipt as a sale or overwrite a pending local order with it.
+    final protocol = _getString(fields['protocol']);
+    if (protocol?.startsWith('cave-pos-web-order-projection-') == true ||
+        fields.containsKey('economicOwner') ||
+        fields.containsKey('bookkeepingAction')) {
+      return false;
+    }
     if (_getString(fields['shopId']) != shopId) {
       throw StateError('ORDER_RECONCILIATION_REQUIRED');
     }

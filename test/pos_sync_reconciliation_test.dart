@@ -30,7 +30,8 @@ void main() {
     final prefs = PreferencesService();
     await prefs.ensureTable();
     FlutterSecureStorage.setMockInitialValues({
-      'cloud_sync_id_token': 'h.${base64Url.encode(utf8.encode("{\"user_id\":\"owner\"}")).replaceAll("=", "")}.s',
+      'cloud_sync_id_token':
+          'h.${base64Url.encode(utf8.encode("{\"user_id\":\"owner\"}")).replaceAll("=", "")}.s',
     });
     await prefs.setString('cloud_sync_shop_id', 'review-shop');
     await prefs.setString(
@@ -48,11 +49,13 @@ void main() {
     required String status,
     double paid = 0,
     double due = 10,
+    Map<String, Object?> extra = const {},
+    bool expectedSuccess = true,
   }) async {
     await http.runWithClient(
       () async {
         final r = await cloud.syncOrdersFromCloud();
-        expect(r.success, true);
+        expect(r.success, expectedSuccess);
       },
       () => MockClient((req) async {
         final q = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;
@@ -78,6 +81,7 @@ void main() {
                         'currency': 'USD',
                         'createdAt': DateTime.now().toUtc().toIso8601String(),
                         'items': <Object>[],
+                        ...extra,
                       }),
                     },
                   },
@@ -88,6 +92,52 @@ void main() {
       }),
     );
   }
+
+  test(
+    'misrouted projection never creates or overwrites economic order',
+    () async {
+      final db = AppDatabase.instance.db;
+      for (final marker in <Map<String, Object?>>[
+        {'protocol': 'cave-pos-web-order-projection-v1'},
+        {'protocol': 'cave-pos-web-order-projection-v999'},
+        {'economicOwner': 'shops-original-order'},
+        {'bookkeepingAction': 'none'},
+      ]) {
+        await pull(
+          source: 'web-whatsapp',
+          status: 'paid',
+          extra: marker,
+          expectedSuccess: false,
+        );
+        expect(await db.query('orders'), isEmpty);
+      }
+      await db.insert('orders', {
+        'receipt_number': 'pending-local',
+        'user_id': 1,
+        'subtotal': 8.0,
+        'total_amount': 8.0,
+        'paid_amount': 3.0,
+        'due_amount': 5.0,
+        'currency_code': 'USD',
+        'payment_method': 'cash',
+        'status': 'due',
+        'cloud_id': 'remote-sale',
+        'source': 'pos',
+        'sync_status': 'pending',
+      });
+      final before = await db.query('orders');
+      await pull(
+        source: 'web-whatsapp',
+        status: 'paid',
+        paid: 10,
+        due: 0,
+        extra: {'protocol': 'cave-pos-web-order-projection-v1'},
+        expectedSuccess: false,
+      );
+      expect(await db.query('orders'), before);
+      expect(await db.query('cloud_order_state'), isEmpty);
+    },
+  );
 
   test('a sale from another till is imported', () async {
     await pull(source: 'pos', status: 'unpaid');
@@ -137,20 +187,35 @@ void main() {
         () => cloud.pushProductToCloud(id),
         () => MockClient((request) async {
           if (request.method == 'GET' && request.url.path.contains('/shops/')) {
-            return http.Response(jsonEncode({'fields': encodeFirestoreFields({
-              'currencyConfig': {'baseCurrency': 'USD'},
-            })}), 200);
+            return http.Response(
+              jsonEncode({
+                'fields': encodeFirestoreFields({
+                  'currencyConfig': {'baseCurrency': 'USD'},
+                }),
+              }),
+              200,
+            );
           }
-          if (request.method == 'GET' && request.url.path.contains('/products/')) {
-            return http.Response(jsonEncode({'fields': encodeFirestoreFields({
-              'shopId': 'review-shop', if (label != null) 'currency': label,
-            })}), 200);
+          if (request.method == 'GET' &&
+              request.url.path.contains('/products/')) {
+            return http.Response(
+              jsonEncode({
+                'fields': encodeFirestoreFields({
+                  'shopId': 'review-shop',
+                  if (label != null) 'currency': label,
+                }),
+              }),
+              200,
+            );
           }
-          if (request.method == 'PATCH' && request.url.path.contains('/products/')) {
+          if (request.method == 'PATCH' &&
+              request.url.path.contains('/products/')) {
             final fields = (jsonDecode(request.body) as Map)['fields'] as Map;
             expect(fields.containsKey('currency'), isFalse);
-            expect(request.url.queryParametersAll['updateMask.fieldPaths'],
-                isNot(contains('currency')));
+            expect(
+              request.url.queryParametersAll['updateMask.fieldPaths'],
+              isNot(contains('currency')),
+            );
             expect((fields['price'] as Map)['doubleValue'], 12.5);
             observed = true;
           }
@@ -180,10 +245,18 @@ void main() {
         await cloud.pushProductToCloud(id);
       },
       () => MockClient((req) async {
-    if (req.method == 'GET' && req.url.path.contains('/shops/')) {
-      return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}), 200);
-    }
-        if (req.method == 'GET' && req.url.path.contains('/products/')) return http.Response('{"fields":{}}',200);
+        if (req.method == 'GET' && req.url.path.contains('/shops/')) {
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({
+                'currencyConfig': {'baseCurrency': 'USD'},
+              }),
+            }),
+            200,
+          );
+        }
+        if (req.method == 'GET' && req.url.path.contains('/products/'))
+          return http.Response('{"fields":{}}', 200);
         if (!changed &&
             req.method == 'PATCH' &&
             req.url.path.endsWith('/products/review-product')) {
@@ -304,11 +377,32 @@ void main() {
       double? remotePrice;
       var created = 0;
       Future<http.Response> handler(http.Request request) async {
-        if (request.method == 'GET' && request.url.path.contains('/shops/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'currencyConfig': {'baseCurrency': 'USD'}})}),200);
-        if (request.method == 'GET' && request.url.path.contains('/products/')) return http.Response(jsonEncode({'fields': encodeFirestoreFields({'shopId':'review-shop', 'price':remotePrice})}),200);
+        if (request.method == 'GET' && request.url.path.contains('/shops/'))
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({
+                'currencyConfig': {'baseCurrency': 'USD'},
+              }),
+            }),
+            200,
+          );
+        if (request.method == 'GET' && request.url.path.contains('/products/'))
+          return http.Response(
+            jsonEncode({
+              'fields': encodeFirestoreFields({
+                'shopId': 'review-shop',
+                'price': remotePrice,
+              }),
+            }),
+            200,
+          );
         if (request.url.path.endsWith('mutateCatalogRecord')) {
           final data = (jsonDecode(request.body) as Map)['data'] as Map;
-          if (data['action'] == 'pricing-policy') return http.Response('{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',200);
+          if (data['action'] == 'pricing-policy')
+            return http.Response(
+              '{"result":{"pricingProtocol":"shop-default-v1","baseCurrency":"USD"}}',
+              200,
+            );
           expect(data['pricingProtocol'], 'shop-default-v1');
           expect(data['expectedBaseCurrency'], 'USD');
           expect((data['record'] as Map).containsKey('currency'), false);
