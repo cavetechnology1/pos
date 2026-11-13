@@ -84,3 +84,29 @@ never caller-selected request IDs. A verified plan is bound to exact POS organiz
 window; otherwise only the free offline baseline remains. Feature names in tests
 are fictional fixtures, not product commitments. It is not wired into runtime
 licensing and does not grant product membership or account authorization.
+
+## Access retirement and entitlement verification qualification
+
+`pos-access-retirement.cjs` implements the Accounts `912a1ff` retire-access
+contract in source: exact central/product UID + operation ID + consecutive epoch,
+atomic terminal admission latch, and exact idempotent receipt. Its separate
+service-only ingress defaults disabled and requires a real workload-token
+verifier matching pinned identity/audience before accessing the store. Synthetic
+tests close a previously valid lease, retry the same operation and prove orders,
+stock and profile fixture documents remain unchanged. No Auth deletion or
+business data deletion is performed. General central logout/revoke delivery,
+real service authentication/registration and runtime routing remain unconnected.
+
+`pos-entitlement-signature.cjs` supplies real cryptographic verification for the
+existing desktop two-part RSA/SHA-256 envelope using only a trusted pinned RSA
+public key (minimum 2048 bits), not token-provided algorithms or keys. A current
+entitlement/revocation predicate is mandatory. Synthetic tests generate ephemeral
+keys in memory and check wrong keys, modified tokens, expiration, wrong scope and
+revocation. No production key, issuer, price, provider or paid catalog exists.
+This server-side verifier is not a new offline local authorization mechanism;
+if the current-state verifier is unavailable, the resolver returns free offline.
+
+25 Node synthetic tests pass at this increment. This is source qualification,
+not emulator deployment or real Firebase/provider testing. Next enabling work
+still requires trusted SDK/store/verifier composition, source provisioning,
+registry/IAM review, exact region/cost decision and deployment authorization.

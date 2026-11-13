@@ -153,3 +153,13 @@ with signature-verifier/catalog injection, exact scope and expiry gates and free
 offline fallback. No paid prices/features, SDK configuration, provisioning,
 central revocation delivery or runtime feature enablement was added. See server
 README for the one-hour session limitation and explicit live blockers.
+
+## Retirement/signature follow-up
+
+Added disabled service-only terminal access retirement based on Accounts' exact
+operation/epoch receipt contract. Source tests demonstrate retirement denies an
+existing POS lease without deleting business documents. Added pinned RSA public
+key verification for the existing token envelope plus mandatory current-state
+check; only ephemeral synthetic keys were used. 25 Node tests pass. Real workload
+verification, provider store, Accounts registration, general revoke propagation,
+provisioning and live runtime wiring are still not configured.
