@@ -1874,7 +1874,7 @@ const translationsAr = <String, String>{
   'tablesLocalLabel': 'الطاولات (مثلاً 1-12)',
   'tablesFree': 'فارغة',
   'tablesMinutes': '{n} د',
-  'tablesMissingProducts': 'غير موجودة على هذا الكمبيوتر بعد (زامن ثم أضفها يدوياً): {names}',
+  'tablesMissingProducts': 'لم تتم إضافة أي شيء. هذه المنتجات غير موجودة على هذا الكمبيوتر بعد. زامنها ثم أعد محاولة إضافة الطلب كاملاً: {names}',
   'tablesQrFailed': 'تعذرت إضافة الطلب. تحقق من الإنترنت وحاول مرة أخرى.',
   'kitchenNothingNew': 'لا شيء جديد لإرساله إلى المطبخ.',
   'kitchenNote': 'ملاحظة للمطبخ (اختياري)',

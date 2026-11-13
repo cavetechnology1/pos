@@ -1885,7 +1885,7 @@ const translationsEn = <String, String>{
   'tablesLocalLabel': 'Tables (e.g. 1-12)',
   'tablesFree': 'Free',
   'tablesMinutes': '{n} min',
-  'tablesMissingProducts': 'Not on this computer yet (sync, then add by hand): {names}',
+  'tablesMissingProducts': 'Nothing was added. These products are not on this computer yet. Sync them, then retry the complete order: {names}',
   'tablesQrFailed': 'Couldn\'t add the order. Check the internet and try again.',
   'kitchenNothingNew': 'Nothing new to send to the kitchen.',
   'kitchenNote': 'Note for the kitchen (optional)',
