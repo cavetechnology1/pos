@@ -19,6 +19,12 @@ class WebOrderProjectionSession {
   Future<T> transition<T>(Future<T> Function() changeContext) =>
       _exclusive(changeContext);
 
+  Future<void> release(
+    WebOrderProjectionClient client,
+    WebOrderProjectionRequest request,
+    WebOrderReleaseTransport transport,
+  ) => _exclusive(() => client.release(request, transport));
+
   Future<WebOrderReceiptProjection?> loadSaved(
     WebOrderProjectionClient client,
     WebOrderProjectionRequest request,

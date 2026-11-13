@@ -6,6 +6,10 @@ abstract interface class WebOrderProjectionTransport {
   Future<Map<String, Object?>> claimAndRecord(Map<String, Object?> serverInput);
 }
 
+abstract interface class WebOrderReleaseTransport {
+  Future<Map<String, Object?>> release(Map<String, Object?> serverInput);
+}
+
 /// Isolated orchestration only. It never calls staffCheckout or changes any
 /// economic ledger. A reconnect uses the stored original request; source changes
 /// need explicit review instead of silently issuing a different operation.
@@ -46,6 +50,30 @@ class WebOrderProjectionClient {
       throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
     }
     return receipt;
+  }
+
+  Future<void> release(
+    WebOrderProjectionRequest request,
+    WebOrderReleaseTransport releaseTransport,
+  ) async {
+    if (!await isCurrentContext(request)) {
+      throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+    }
+    await store.prepareRelease(request);
+    final response = await releaseTransport
+        .release(request.toServerInput())
+        .timeout(const Duration(seconds: 15));
+    if (!await isCurrentContext(request)) {
+      throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+    }
+    if (response['replay'] is! bool ||
+        response['receipt'] is! Map<String, Object?>) {
+      throw StateError('WEB_ORDER_RELEASE_INVALID_RESPONSE');
+    }
+    await store.recordRelease(
+      request,
+      response['receipt'] as Map<String, Object?>,
+    );
   }
 
   Future<WebOrderReceiptProjection> record(

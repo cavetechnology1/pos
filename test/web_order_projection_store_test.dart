@@ -14,6 +14,14 @@ class _Transport implements WebOrderProjectionTransport {
       call(input);
 }
 
+class _Release implements WebOrderReleaseTransport {
+  _Release(this.call);
+  final Future<Map<String, Object?>> Function(Map<String, Object?>) call;
+  @override
+  Future<Map<String, Object?>> release(Map<String, Object?> input) =>
+      call(input);
+}
+
 void main() {
   late Directory root;
   late Database db;
@@ -86,6 +94,116 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('release intent blocks late ack and retains original history', () async {
+    final req = request();
+    await store.prepare(req);
+    await store.recordAcknowledgement(req, ack(req));
+    await store.prepareRelease(req);
+    expect(await store.releaseState(req), 'pending');
+    await expectLater(store.prepare(req), throwsStateError);
+    await expectLater(
+      store.recordAcknowledgement(req, ack(req)),
+      throwsStateError,
+    );
+    expect(await store.load(req.receiptId), isNotNull);
+    await db.close();
+    db = await databaseFactoryFfi.openDatabase('${root.path}/test.db');
+    store = WebOrderProjectionStore(db);
+    expect(await store.releaseState(req), 'pending');
+    await expectLater(
+      store.recordAcknowledgement(req, ack(req)),
+      throwsStateError,
+    );
+    expect((await db.query('orders')).single['sync_status'], 'pending');
+    expect((await db.query('orders')).single['due'], 4);
+    expect((await db.query('products')).single['stock'], 8);
+  });
+  test(
+    'backend release fixture replays and rejects forged tombstone',
+    () async {
+      final req = WebOrderProjectionRequest(
+        shopId: 'shop',
+        orderId: 'order',
+        registerId: 'till',
+        branchId: 'main',
+        actorUid: 'owner',
+        sourceVersion: '1:2',
+      );
+      final fixture =
+          jsonDecode(
+                File(
+                  'test/fixtures/pos-order-release-v1.json',
+                ).readAsStringSync(),
+              )
+              as Map;
+      final release = Map<String, Object?>.from(fixture['receipt'] as Map);
+      await store.prepare(req);
+      await store.prepareRelease(req);
+      await Future.wait([
+        store.recordRelease(req, release),
+        store.recordRelease(req, release),
+      ]);
+      expect(await store.releaseState(req), 'released');
+      await expectLater(store.prepare(req), throwsStateError);
+      expect((await db.query('web_order_projection_requests')).length, 1);
+      await expectLater(
+        store.recordRelease(req, {...release, 'canFinalize': true}),
+        throwsStateError,
+      );
+      await expectLater(
+        store.recordRelease(req, {...release, 'economicOwner': 'pos'}),
+        throwsStateError,
+      );
+    },
+  );
+  test('lost release response remains pending until exact retry', () async {
+    final req = request();
+    await store.prepare(req);
+    final client = WebOrderProjectionClient(
+      store: store,
+      transport: _Transport((_) async => throw StateError('Never claim')),
+      isCurrentContext: (_) async => true,
+    );
+    await expectLater(
+      client.release(
+        req,
+        _Release((_) async {
+          expect(await store.releaseState(req), 'pending');
+          throw StateError('Lost response');
+        }),
+      ),
+      throwsStateError,
+    );
+    await expectLater(client.record(req), throwsStateError);
+    await client.release(
+      req,
+      _Release(
+        (_) async => {
+          'replay': true,
+          'receipt': <String, Object?>{
+            'protocol': 'cave-pos-web-order-release-v1',
+            'state': 'released',
+            'canFinalize': false,
+            'deferredEventsRequireReview': true,
+            'key': req.receiptId,
+            ...req.toServerInput(),
+            'actorUid': req.actorUid,
+          },
+        },
+      ),
+    );
+    expect(await store.releaseState(req), 'released');
+  });
+  test('unprepared and wrong actor cannot request release', () async {
+    final req = request();
+    await expectLater(store.prepareRelease(req), throwsStateError);
+    await store.prepare(req);
+    await expectLater(
+      store.prepareRelease(request(actor: 'other')),
+      throwsStateError,
+    );
+    expect(await store.releaseState(req), isNull);
+  });
   test(
     'client sends only server fields and persists request across lost response',
     () async {

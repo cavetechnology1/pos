@@ -132,3 +132,21 @@ createShop writes a link before linkShop; branch refresh also saves; backup rest
 replaces SQLite and credentials. These must be integrated together, recreating
 clients after restore, not patched only at an Account-tab button. No assertion
 that all lifecycle transitions are now wired.
+
+## Cancellation preflight, still disabled
+
+Local `web_order_projection_releases` stores an immutable scoped request before
+any release network call. Pending and released states both block new claim/record
+preparation and late record acknowledgements transactionally. Release retains
+original request, saved projection and all economic tables. A lost response stays
+pending and may retry only the same release; it never reclaims automatically.
+The exact Shops `cave-pos-web-order-release-v1` fixture validates release status,
+actor/register/branch/version, no-finalization and deferred-events-review flags.
+Unknown/economic fields fail closed. The default-disabled native mapping calls
+only proposed `releasePosOnlineOrder`; no route or endpoint activation.
+
+38 focused tests passed; cancellation tests include real SQLite close/reopen,
+late acknowledgement fences, unchanged fake sale/debt/stock, exact replay and
+forged tombstone rejection. Focused analysis clean. UI cancellation status and
+human recovery for deferred events still require integration; released is not an
+automatic authorization to replay financial operations.

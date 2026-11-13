@@ -5,7 +5,7 @@ part of 'cloud_sync_service.dart';
 /// inspection is a context precondition, not authentication. No production
 /// route constructs this class, and dispatch is disabled by default.
 class NativeShopsProjectionOperations
-    implements ProjectionAuthenticatedOperations {
+    implements ProjectionAuthenticatedOperations, WebOrderReleaseTransport {
   NativeShopsProjectionOperations({
     required this.cloud,
     required this.request,
@@ -102,4 +102,7 @@ class NativeShopsProjectionOperations
   @override
   Future<Map<String, Object?>> record(Map<String, Object?> input) =>
       _invoke('recordPosOrderProjection', input);
+  @override
+  Future<Map<String, Object?>> release(Map<String, Object?> input) =>
+      _invoke('releasePosOnlineOrder', input);
 }

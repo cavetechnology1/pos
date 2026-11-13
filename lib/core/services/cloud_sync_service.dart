@@ -1,3 +1,4 @@
+import 'web_order_projection_client.dart';
 import 'web_order_projection_session.dart';
 import 'web_order_projection_store.dart';
 import 'package:cave_pos/core/utils/catalog_pricing.dart';

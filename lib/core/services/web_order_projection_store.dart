@@ -79,12 +79,126 @@ class WebOrderProjectionStore {
     );
   }
 
+  Future<void> _releaseSchema(DatabaseExecutor txn) => txn.execute(
+    "CREATE TABLE IF NOT EXISTS web_order_projection_releases (receipt_id TEXT PRIMARY KEY, request_json TEXT NOT NULL, acknowledgement_json TEXT)",
+  );
+
+  Future<void> _requireNotClosing(DatabaseExecutor txn, String id) async {
+    await _releaseSchema(txn);
+    if ((await txn.query(
+      'web_order_projection_releases',
+      where: 'receipt_id = ?',
+      whereArgs: [id],
+    )).isNotEmpty) {
+      throw StateError('WEB_ORDER_PROJECTION_CLOSING_OR_RELEASED');
+    }
+  }
+
+  /// Durable cancellation intent blocks late record responses even if the
+  /// network release response is lost. Never deletes requests or receipts.
+  Future<void> prepareRelease(WebOrderProjectionRequest request) async {
+    await db.transaction((txn) async {
+      await _schema(txn);
+      await _releaseSchema(txn);
+      final encoded = _encode(request.toJson());
+      final prepared = await txn.query(
+        'web_order_projection_requests',
+        where: 'receipt_id = ?',
+        whereArgs: [request.receiptId],
+      );
+      if (prepared.isEmpty || prepared.single['request_json'] != encoded) {
+        throw StateError('WEB_ORDER_PROJECTION_NOT_PREPARED');
+      }
+      final existing = await txn.query(
+        'web_order_projection_releases',
+        where: 'receipt_id = ?',
+        whereArgs: [request.receiptId],
+      );
+      if (existing.isNotEmpty) {
+        if (existing.single['request_json'] != encoded) {
+          throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+        }
+        return;
+      }
+      await txn.insert('web_order_projection_releases', {
+        'receipt_id': request.receiptId,
+        'request_json': encoded,
+      });
+    });
+  }
+
+  Future<void> recordRelease(
+    WebOrderProjectionRequest request,
+    Map<String, Object?> acknowledgement,
+  ) async {
+    final expected = <String, Object?>{
+      'protocol': 'cave-pos-web-order-release-v1',
+      'state': 'released',
+      'canFinalize': false,
+      'deferredEventsRequireReview': true,
+      'key': request.receiptId,
+      'shopId': request.shopId,
+      'orderId': request.orderId,
+      'registerId': request.registerId,
+      'branchId': request.branchId,
+      'actorUid': request.actorUid,
+      'sourceVersion': request.sourceVersion,
+    };
+    if (acknowledgement.length != expected.length ||
+        expected.entries.any((e) => acknowledgement[e.key] != e.value)) {
+      throw StateError('WEB_ORDER_RELEASE_ACK_MISMATCH');
+    }
+    final encoded = _encode(acknowledgement);
+    await db.transaction((txn) async {
+      await _releaseSchema(txn);
+      final rows = await txn.query(
+        'web_order_projection_releases',
+        where: 'receipt_id = ?',
+        whereArgs: [request.receiptId],
+      );
+      if (rows.isEmpty ||
+          rows.single['request_json'] != _encode(request.toJson())) {
+        throw StateError('WEB_ORDER_RELEASE_NOT_PREPARED');
+      }
+      final previous = rows.single['acknowledgement_json'];
+      if (previous != null && previous != encoded) {
+        throw StateError('WEB_ORDER_RELEASE_ACK_CHANGED');
+      }
+      await txn.update(
+        'web_order_projection_releases',
+        {'acknowledgement_json': encoded},
+        where: 'receipt_id = ?',
+        whereArgs: [request.receiptId],
+      );
+    });
+  }
+
+  /// null means open, pending means retry release only; released is terminal.
+  Future<String?> releaseState(WebOrderProjectionRequest request) async {
+    return db.transaction((txn) async {
+      await _releaseSchema(txn);
+      final rows = await txn.query(
+        'web_order_projection_releases',
+        where: 'receipt_id = ?',
+        whereArgs: [request.receiptId],
+      );
+      if (rows.isEmpty) return null;
+      if (rows.single['request_json'] != _encode(request.toJson())) {
+        throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+      }
+      return rows.single['acknowledgement_json'] == null
+          ? 'pending'
+          : 'released';
+    });
+  }
+
   /// Call before any future network request. Retrying must use exactly the same
   /// persisted context; account/register/source changes require explicit review.
   Future<void> prepare(WebOrderProjectionRequest request) async {
     final encoded = _encode(request.toJson());
     await db.transaction((txn) async {
       await _schema(txn);
+      await _requireNotClosing(txn, request.receiptId);
       final existing = await txn.query(
         'web_order_projection_requests',
         where: 'receipt_id = ?',
@@ -235,6 +349,7 @@ class WebOrderProjectionStore {
     final encoded = _encode(acknowledgement);
     return db.transaction((txn) async {
       await _schema(txn);
+      await _requireNotClosing(txn, request.receiptId);
       final prepared = await txn.query(
         'web_order_projection_requests',
         where: 'receipt_id = ?',
