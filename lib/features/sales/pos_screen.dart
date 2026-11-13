@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/services/retail_table_session.dart';
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -44,6 +46,11 @@ class PosScreen extends ConsumerStatefulWidget {
 }
 
 class _PosScreenState extends ConsumerState<PosScreen> {
+  late final _retailTableSession = RetailTableSession(widget.table);
+  String? get _table =>
+      PosProductBoundary.restaurantEnabled
+          ? widget.table
+          : _retailTableSession.table;
   final _searchCtrl = TextEditingController();
   final _searchFieldFocus = FocusNode();
   final _focusNode = FocusNode();
@@ -129,7 +136,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   /// The service charge on this bill: only for a table.
   double _serviceChargeFor(double subtotal) {
-    if (widget.table == null) return 0;
+    if (_table == null) return 0;
     final precision = ref.read(cartProvider.notifier).precision;
     return serviceChargeFor(
       precision.round(subtotal - precision.round(_discountAmount)),
@@ -432,20 +439,21 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   /// opening the till normally), so bills never mix.
   Future<void> _enterTable() async {
     final active = ref.read(activeTableProvider);
-    if (active == widget.table) return;
+    if (active == _table) return;
     final cart = ref.read(cartProvider.notifier);
     if (active != null) cart.clear();
-    ref.read(activeTableProvider.notifier).state = widget.table;
-    if (widget.table != null) {
-      cart.replaceAll(await _tabs.load(widget.table!));
+    ref.read(activeTableProvider.notifier).state = _table;
+    if (_table != null) {
+      cart.replaceAll(await _tabs.load(_table!));
     }
   }
 
   /// Prints a kitchen ticket with what's new on this table's bill.
   Future<void> _sendToKitchen() async {
+    if (!PosProductBoundary.restaurantEnabled) return;
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final table = widget.table;
+    final table = _table;
     if (table == null) return;
     final items = ref.read(cartProvider);
     final lines = await _tabs.unsent(table, items);
@@ -539,7 +547,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${t.tr('tableLabel')} ${widget.table}',
+              '${t.tr('tableLabel')} $_table',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -562,12 +570,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             ),
             const SizedBox(width: 6),
           ],
-          FilledButton.tonalIcon(
-            onPressed: _splitRest != null ? null : _sendToKitchen,
-            icon: const Icon(Icons.soup_kitchen, size: 18),
-            label: Text(t.tr('kitchenSend')),
-          ),
-          const SizedBox(width: 6),
+          if (PosProductBoundary.restaurantEnabled) ...[
+            FilledButton.tonalIcon(
+              onPressed: _splitRest != null ? null : _sendToKitchen,
+              icon: const Icon(Icons.soup_kitchen, size: 18),
+              label: Text(t.tr('kitchenSend')),
+            ),
+            const SizedBox(width: 6),
+          ],
           TextButton(
             style: TextButton.styleFrom(foregroundColor: cs.onPrimary),
             onPressed: () {
@@ -1499,7 +1509,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               baseCurrencyCode: baseCurrency,
             ),
             loyaltyRedeemed: _useReward && _rewardReady,
-            tableNumber: widget.table,
+            tableNumber: _table,
             serviceCharge: serviceCharge,
             serviceChargePercent: serviceCharge > 0 ? _serviceChargePercent : 0,
           );
@@ -1567,15 +1577,25 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       );
     }
     final rest = _splitRest;
-    if (widget.table != null && rest != null && rest.isNotEmpty) {
+    if (_table != null && rest != null && rest.isNotEmpty) {
       // Part of the bill is paid: the rest stays on the table.
-      await _tabs.keepRest(widget.table!, rest);
+      await _tabs.keepRest(_table!, rest);
       _splitRest = null;
       ref.read(cartProvider.notifier).replaceAll(rest);
     } else {
       _splitRest = null;
       // The table is paid: its bill is closed.
-      if (widget.table != null) unawaited(_tabs.close(widget.table!));
+      final settledTable = _table;
+      if (settledTable != null) {
+        // Revoke retail recovery before awaiting: the next cart must not reopen
+        // the old table, including while printing/receipt dialogs are active.
+        if (!PosProductBoundary.restaurantEnabled) {
+          _retailTableSession.complete();
+          ref.read(activeTableProvider.notifier).state = null;
+        }
+        await _tabs.close(settledTable);
+        if (mounted) ref.invalidate(restaurantModeProvider);
+      }
     }
     setState(() {
       _discountAmount = 0;
@@ -1865,7 +1885,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     // A table's bill is saved as it changes (works offline) - not while
     // a split part is being paid.
     ref.listen<List<CartItem>>(cartProvider, (_, next) {
-      final table = widget.table;
+      final table = _table;
       if (table != null &&
           _splitRest == null &&
           ref.read(activeTableProvider) == table) {
@@ -2583,7 +2603,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                 const SizedBox(height: 8),
                               ],
 
-                              if (widget.table != null) _tableBar(t),
+                              if (_table != null) _tableBar(t),
                               customersAsync.when(
                                 data:
                                     (customers) => Row(

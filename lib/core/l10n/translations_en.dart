@@ -1,4 +1,6 @@
 const translationsEn = <String, String>{
+  'restaurantSeparate': 'Restaurant tools are part of Cave Restaurants, not retail POS. Existing records are preserved.',
+  'restaurantRecovery': 'Existing table bills are available for recovery and settlement. New restaurant workflows are unavailable in retail POS.',
   'posServicesTitle': 'POS account and plans',
   'posOfflineTitle': 'Free offline POS',
   'posOfflineBody': 'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',

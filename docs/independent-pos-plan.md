@@ -71,3 +71,31 @@ remove restaurant choices for new staff only, and preserve existing roles,
 backups, schema/history and open-bill recovery. Review table arguments into POS
 and restored restaurant settings. Fork Cave Restaurants before removing its UI;
 no restaurant data or workflow has been removed in this increment.
+
+## Retail restaurant boundary (third increment)
+
+Default retail builds now disable TABLE_ORDERING even if an old license contains
+it. Kitchen navigation/direct routes are disabled; new staff choices exclude
+waiter/kitchen while existing staff roles remain editable without relabeling.
+Tables appear only when existing open bills need recovery. Empty/old table routes
+cannot start a new restaurant bill. An admitted recovery session becomes ordinary
+POS after final settlement; kitchen-send is hidden and guarded. Split bills keep
+the remainder accessible. No schema, saved table settings, roles, bills or source
+code was deleted. Archived restaurant test builds may explicitly enable
+`CAVE_POS_RESTAURANT_ENABLED=true`, never a retail release.
+
+Validation covers isolated temporary-database bill preservation, remaining split
+bills, recovery mode, route types, role choices, and session revocation; it does
+not claim a complete native interactive sale/receipt regression.
+
+Actual optional Accounts sign-in remains blocked by a missing qualified POS
+exchange/backend: the existing client targets
+`shops.cave.technology/api/auth/cave/native-exchange` and the Shops Firebase
+project. Repointing the URL/project alone cannot implement or authorize a new
+protocol. No live backend resources or permissions have been changed.
+
+Remaining recovery qualification issue found by review: the pre-existing
+TableTabService.load skips saved lines whose product no longer exists. That can
+persist a reduced cart after a restored bill is opened. This increment does not
+fix that pre-existing behavior; fail-closed missing-product handling and a
+restored/deleted-product test are required before release/recovery qualification.

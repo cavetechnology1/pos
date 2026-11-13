@@ -120,6 +120,9 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  if (feature == 'TABLE_ORDERING' && !PosProductBoundary.restaurantEnabled) {
+    return false;
+  }
   if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') ==
       true) {
     return true;
@@ -619,6 +622,7 @@ final activeTableProvider = StateProvider<String?>((ref) => null);
 /// The shop's plan includes Restaurant (TABLE_ORDERING): tables, the
 /// kitchen, table QR orders and kitchen printing.
 final restaurantPlanProvider = FutureProvider<bool>((ref) async {
+  if (!PosProductBoundary.restaurantEnabled) return false;
   final status = await LicenseService().status();
   return !status.softLocked &&
       (status.license?.hasFeature('TABLE_ORDERING') ?? false);

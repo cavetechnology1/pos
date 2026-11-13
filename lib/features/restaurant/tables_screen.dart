@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'retail_restaurant_boundary.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -183,6 +185,11 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final unlocked = ref.watch(
       premiumFeatureAvailableProvider('TABLE_ORDERING'),
     );
+    if (_tables != null &&
+        !PosProductBoundary.restaurantEnabled &&
+        _open.isEmpty) {
+      return const RestaurantUnavailablePage();
+    }
     if (_tables != null && !unlocked && _open.isEmpty) {
       return const AppShell(
         currentRoute: Routes.tables,
@@ -222,7 +229,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       ),
                     ],
                   ),
-                  Text(t.tr('tablesSubtitle')),
+                  Text(
+                    t.tr(
+                      PosProductBoundary.restaurantEnabled
+                          ? 'tablesSubtitle'
+                          : 'restaurantRecovery',
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   // Off the plan: open bills can still be closed.
                   if (!(ref.watch(restaurantPlanProvider).valueOrNull ?? true))
@@ -230,7 +243,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       color: cs.secondaryContainer,
                       child: ListTile(
                         leading: const Icon(Icons.lock_outline),
-                        title: Text(t.tr('restaurantLocked')),
+                        title: Text(
+                          t.tr(
+                            PosProductBoundary.restaurantEnabled
+                                ? 'restaurantLocked'
+                                : 'restaurantRecovery',
+                          ),
+                        ),
                       ),
                     ),
                   if (_qrOrders.isNotEmpty || _qrLoading) ...[

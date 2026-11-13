@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -212,7 +213,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final role in staffRoleNames)
+                for (final role in staffRoleNames.where(
+                  (role) => PosProductBoundary.mayAssignRole(role),
+                ))
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -458,9 +461,13 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      CaveToast.show(context, e.toString().contains('CASHIER_LIMIT_REACHED')
-                ? t.tr('cashierLimitReached')
-                : '${t.tr('error')}: $e', success: false);
+      CaveToast.show(
+        context,
+        e.toString().contains('CASHIER_LIMIT_REACHED')
+            ? t.tr('cashierLimitReached')
+            : '${t.tr('error')}: $e',
+        success: false,
+      );
     }
   }
 
@@ -509,7 +516,12 @@ class _UserDialogState extends ConsumerState<_UserDialog> {
                   Icons.admin_panel_settings_outlined,
                 ),
                 items: [
-                  for (final r in staffRoleNames)
+                  for (final r in staffRoleNames.where(
+                    (role) => PosProductBoundary.mayAssignRole(
+                      role,
+                      existingRole: widget.user?.role,
+                    ),
+                  ))
                     DropdownMenuItem(value: r, child: Text(roleLabel(t, r))),
                 ],
                 onChanged: (v) => setState(() => _role = v ?? _role),
