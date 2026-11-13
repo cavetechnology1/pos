@@ -7,7 +7,7 @@ const CLIENT_ID = 'cave-pos-independent-desktop';
  * verifier and rate limiter. This module cannot mint or verify tokens itself.
  */
 function createPosNativeHandler({ enabled = false, productOrigin, bridge,
-  sessionLease, rateLimit } = {}) {
+  sessionLease, logout, rateLimit } = {}) {
   let validOrigin = false;
   try {
     const origin = new URL(productOrigin);
@@ -63,6 +63,13 @@ function createPosNativeHandler({ enabled = false, productOrigin, bridge,
           return fail(503, 'pos_online_not_available');
         }
         return response(200, { customToken: grant.customToken, productUid: grant.productUid });
+      }
+      if (request.action === 'logout') {
+        if (typeof logout !== 'function') return fail(503, 'pos_online_not_available');
+        if (Object.keys(body).length !== 0 ||
+            !/^Bearer \S+$/.test(headers.authorization || '')) return fail(401, 'sign_in_required');
+        await logout(headers.authorization.slice(7));
+        return response(200, { ok: true });
       }
       if (request.action === 'session') {
         if (Object.keys(body).length !== 0 ||

@@ -52,3 +52,35 @@ Reviewed source references (read-only, not changed by this increment):
 The tests use injected fake bridge/lease implementations and fake credentials.
 They verify transport constraints and client namespace/protocol behavior, not
 central grant verification or live Firebase behavior. No real provider was called.
+
+## Source composition and plans foundation
+
+`pos-accounts-bridge.cjs` now composes the transport with POS-bound, injected
+Auth/store/backchannel dependencies. It checks central grant project, current
+admission UID/epoch/state, atomically consumes session IDs, requests custom token
+minting only after admission, validates revoked Firebase tokens with exact
+project issuer/audience and custom-provider claims, and supplies required
+session leases and own-session logout. Only `caveSessions` records are written;
+no product provisioning, profile, staff, sale or stock writes occur.
+
+The reference Accounts broker at `912a1ff` returns grant `expiresAt` as
+`clock() + 60000` at redemption (`server/broker.ts`), a redemption deadline.
+The reference bridge creates a one-hour product session; this composition uses
+that convention. There is no lease extension endpoint: after one hour a fresh
+central sign-in is needed. Firebase token refresh alone does not extend admission.
+
+**Enablement still blocked:** trusted workload backchannel, genuinely POS-bound
+Auth/store, central registry, new-product provisioning and verified central
+revocation/retire-access delivery are not wired. `centralSessionId` is retained
+but this module does not itself query central state. A session can only reflect
+central logout/deletion once verified revocation updates its admission/session
+records, so that propagation must be qualified before any enablement.
+
+`pos-plan-entitlements.cjs` is a pure, disabled plans-only resolver. Signature
+verification/revocation and the feature catalog are trusted injected services;
+no signing keys, algorithms, paid catalog, prices or billing are implemented.
+The comparison scope must come from verified installation/membership authorization,
+never caller-selected request IDs. A verified plan is bound to exact POS organization/branch/register and validity
+window; otherwise only the free offline baseline remains. Feature names in tests
+are fictional fixtures, not product commitments. It is not wired into runtime
+licensing and does not grant product membership or account authorization.

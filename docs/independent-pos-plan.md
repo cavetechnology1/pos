@@ -143,3 +143,13 @@ See `server/README.md` for exact provenance and missing trusted composition.
 This is not completed registration, provisioning, paid plans or live sign-in.
 The previous native build predates this source-only increment; no newer native
 artifact or deployment is claimed.
+
+## Bridge composition follow-up
+
+Source-only POS bridge now performs grant/admission/replay/session checks through
+injected dependencies and supports own-session logout. Synthetic composition
+checks preserve business records. Added disabled plans-only entitlement resolver
+with signature-verifier/catalog injection, exact scope and expiry gates and free
+offline fallback. No paid prices/features, SDK configuration, provisioning,
+central revocation delivery or runtime feature enablement was added. See server
+README for the one-hour session limitation and explicit live blockers.
