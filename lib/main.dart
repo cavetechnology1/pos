@@ -1,3 +1,4 @@
+import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'dart:async';
 import 'dart:io';
 
@@ -28,6 +29,7 @@ import 'package:cave_pos/core/services/print_station.dart';
 import 'package:cave_pos/core/services/platform_theme.dart';
 
 Future<void> main() async {
+  if (qaBuild) throw StateError('QA builds must use qa_main.dart');
   WidgetsFlutterBinding.ensureInitialized();
 
   // The customer display is a second window with its own engine that runs this
