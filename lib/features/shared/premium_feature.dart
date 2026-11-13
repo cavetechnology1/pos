@@ -42,7 +42,9 @@ class PremiumFeature extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   t.tr(
-                    feature == 'TABLE_ORDERING'
+                    !PosProductBoundary.legacyShopsEnabled
+                        ? 'independentPosFeatureUnavailable'
+                        : feature == 'TABLE_ORDERING'
                         ? 'premiumRestaurantBody'
                         : feature == 'CUSTOMER_DISPLAY'
                         ? 'premiumCustomerDisplayBody'

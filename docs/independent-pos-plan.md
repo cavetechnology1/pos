@@ -177,3 +177,71 @@ installation scope and signature/catalog verification. 27 backend synthetic test
 pass, including native exchange -> signed plan -> foreign-device denial ->
 terminal retirement -> free fallback with business documents preserved. This
 is not production integration, and no release build after this UI fix is claimed.
+
+## Refreshed native artifact (2026-11-13)
+
+Rebuilt source `4fb841a` with the default retail flags (legacy Shops and restaurant
+features off), using the same per-command Homebrew CocoaPods PATH above. Native
+macOS release build passed: 76.8 MB, universal arm64/x86_64. Executable SHA-256:
+`d788ed009bd371ddf911716e9954cc77511c91ea72c6324e839e9e5229ee5e91`.
+The monitored build retained the 2 GiB reserve; 3.4 GiB remained at completion.
+The build-only Pod checksum delta was restored, with no dependency changes.
+Node synthetic suite rerun: 27 passed. The latest 88-test retail run and
+independent review remain the source qualification, not a claim of interactive
+native QA. No native launch against customer files, distribution, signing,
+notarization or deployment was performed.
+
+## Real backend enablement and cost gate
+
+No cloud resources were created or changed. Optional online functionality remains
+disabled; free local operation is not blocked by this decision.
+
+Required before real online testing:
+- Choose the POS backend region and approved spending policy; inspect billing
+  usage before claiming any free allowance remains.
+- Provision a POS-owned database, Auth/Admin binding, API runtime and trusted
+  workload identity. Register the distinct POS client and service audience in
+  central Accounts, without importing Shops roles or profiles.
+- Implement bounded request handling/rate limits, idempotent provisioning,
+  installation membership and central revocation/retirement delivery.
+- Qualify the exact SDK/store/IAM bindings and failure/retry paths with isolated
+  fake records; do not enable merely because injected fake tests pass.
+- Define plans/features and entitlement issuer/key rotation. No prices or paid
+  features are inferred from synthetic test fixtures.
+
+Official pricing checked 2026-11-13:
+- Firestore permits one free-quota database per project: 1 GiB storage, 50,000
+  reads/day, 20,000 writes/day, 20,000 deletes/day, 10 GiB egress/month. TTL,
+  backup/PITR and restore operations have no free usage.
+  https://firebase.google.com/docs/firestore/quotas
+- Cloud Run has a free tier, but build/artifact storage and outbound transfer
+  are separate billable dimensions. An exact monthly total cannot be established
+  without region, traffic, resource sizes and current shared billing usage.
+  https://cloud.google.com/run/pricing
+- Artifact Registry's first 0.5 GiB-month allowance is shared across a billing
+  account, not renewed for each project. Do not assume a new POS project means
+  another free artifact allowance.
+  https://cloud.google.com/artifact-registry/pricing
+
+Recommendation: finish the free offline beta independently. For online plans,
+obtain an explicit allowable cloud-cost policy rather than promise guaranteed
+zero costs on Blaze. Scale-to-zero and quotas can reduce usage but do not by
+themselves establish a zero-dollar guarantee across all services.
+
+## Final entitlement-boundary review correction
+
+Independent review found cached legacy Shops licenses could still grant optional
+features through the shared premium provider. Retail now ignores those grants
+without deleting the cached token; desktop baseline features remain available.
+An explicit test proves the standalone paid-feature path never reads the legacy
+license provider. Archived opt-in tests retain legacy grant behavior. Standalone
+locked-feature copy no longer advertises Shops add-ons or unavailable purchases.
+
+Focused retail gate: 91 passed; archived capability checks: 3 passed; affected
+analysis: no issues. Backend synthetic rerun: 27 passed. A final monitored macOS build after these corrections passed (76.8 MB, universal
+arm64/x86_64), retaining 3.4 GiB free. The compiled App.framework/App SHA-256 is
+`b22812f1bbf3036cfd4cf66f09f6e88cb35ff882d0b3c728b50870ea92579e65`.
+This is the Dart application payload; the native runner hash above remains
+unchanged. Obsolete Shops subscription banners are hidden after preserving
+local low-disk warnings. Interactive isolated native smoke tests, signing and
+distribution remain unperformed.

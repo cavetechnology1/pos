@@ -822,6 +822,7 @@ const translationsEn = <String, String>{
   'cdTabletStatusError': 'It could not start: {error}',
   'cdTabletFirewall': 'If Windows asks, allow Cave POS on private networks. The tablet must be on the same Wi-Fi.',
   'cdTabletPrivacy': 'Anyone on this Wi-Fi with the code can see the customer screen. Change the code to disconnect them.',
+  'independentPosFeatureUnavailable': 'This optional feature is not available in the independent POS yet. Free local sales remain available.',
   'premiumCustomerDisplayBody': 'The customer display is part of Cave plans with the Customer display add-on. Open your plans to add it.',
   'feature_CUSTOMER_DISPLAY': 'Customer display',
   'brandDisplay': 'Cave | كهف',

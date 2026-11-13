@@ -15,7 +15,7 @@ flutter_bin="${FLUTTER_BIN:-flutter}"
   test/accounting_test.dart test/db_durability_test.dart test/receipt_bidi_test.dart \
   test/local_capacity_limits_test.dart test/standalone_boundary_test.dart \
   test/retail_restaurant_boundary_test.dart test/table_tabs_test.dart \
-  test/pos_online_service_test.dart
+  test/pos_online_service_test.dart test/premium_capabilities_test.dart
 # Archived Shops protocol suites require an explicit opt-in. They are not
 # proof that Shops is enabled in a retail app, and never configure a release.
 if [[ "${1:-}" == "--legacy-protocols" ]]; then

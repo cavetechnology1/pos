@@ -134,6 +134,9 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
       Platform.environment['CAVE_DISPLAY_UNLOCK'] == '1') {
     return true;
   }
+  // Retain cached Shops tokens for recovery, but never grant independent POS
+  // features from them. The POS entitlement runtime is not yet qualified.
+  if (!PosProductBoundary.legacyShopsEnabled) return false;
   final status = ref.watch(licenseStatusProvider).valueOrNull;
   return status != null &&
       !status.softLocked &&

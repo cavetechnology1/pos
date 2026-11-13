@@ -934,6 +934,8 @@ class AppShell extends ConsumerWidget {
         ],
       );
     }
+    // Local disk warnings still apply; archived Shops subscriptions do not.
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     final status = ref.watch(licenseStatusProvider).valueOrNull;
     if (status == null || !status.needsAttention) return null;
 

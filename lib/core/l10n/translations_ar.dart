@@ -819,6 +819,7 @@ const translationsAr = <String, String>{
   'cdTabletStatusError': 'تعذّر البدء: {error}',
   'cdTabletFirewall': 'إذا سأل ويندوز، اسمح لنقطة مبيع كهف على الشبكات الخاصة. يجب أن يكون الجهاز على نفس شبكة الواي فاي.',
   'cdTabletPrivacy': 'يستطيع أي شخص على هذه الشبكة يملك الرمز رؤية شاشة الزبون. غيّر الرمز لفصلهم.',
+  'independentPosFeatureUnavailable': 'هذه الميزة الاختيارية غير متاحة بعد في نظام نقاط البيع المستقل. يبقى البيع المحلي مجانيًا ومتاحًا.',
   'premiumCustomerDisplayBody': 'شاشة الزبون جزء من اشتراكات كهف التي تتضمن إضافة شاشة الزبون. افتح الاشتراكات لإضافتها.',
   'feature_CUSTOMER_DISPLAY': 'شاشة الزبون',
   'brandDisplay': 'كهف',
