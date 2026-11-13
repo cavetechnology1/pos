@@ -110,3 +110,14 @@ if the current-state verifier is unavailable, the resolver returns free offline.
 not emulator deployment or real Firebase/provider testing. Next enabling work
 still requires trusted SDK/store/verifier composition, source provisioning,
 registry/IAM review, exact region/cost decision and deployment authorization.
+
+## Fake end-to-end online plan gate
+
+`pos-online-plan-gate.cjs` composes the bridge admission lease with a required
+server-side installation/membership authorizer and the signed-plan resolver.
+Scope/catalog/roles are not taken from caller claims. Disabled/offline or failed
+admission returns free; it never blocks local sales. The integration fixture
+starts with native exchange, checks the signed plan for an authorized device,
+rejects a foreign device, retires Accounts access, then confirms free fallback
+without another installation authorization or business document changes.
+All dependencies are still fake/unconfigured; no real provider was contacted.

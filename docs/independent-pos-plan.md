@@ -163,3 +163,17 @@ key verification for the existing token envelope plus mandatory current-state
 check; only ephemeral synthetic keys were used. 25 Node tests pass. Real workload
 verification, provider store, Accounts registration, general revoke propagation,
 provisioning and live runtime wiring are still not configured.
+
+## Customer-facing offline setup and integrated fake gate
+
+Found and fixed a remaining first-run UX issue: after local setup the retail
+build still offered the old Shops connection chooser. It now goes directly to
+the local dashboard after the existing recovery-key step. English/Arabic widget
+tests exercise the actual setup form and navigation with fake local Auth.
+The focused retail script now includes these two tests (88 total).
+
+The disabled source online plan gate now joins bridge admission, server-authorized
+installation scope and signature/catalog verification. 27 backend synthetic tests
+pass, including native exchange -> signed plan -> foreign-device denial ->
+terminal retirement -> free fallback with business documents preserved. This
+is not production integration, and no release build after this UI fix is claimed.

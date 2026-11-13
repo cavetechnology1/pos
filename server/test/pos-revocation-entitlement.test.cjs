@@ -18,8 +18,10 @@ function retirementFixture(){
  body:{centralUid:'central',productUid:'u',operationId:'o'.repeat(43),priorEpoch:1,targetEpoch:2}};
  const opts={enabled:true,projectId:'cave-pos',store,centralServiceIdentity:'accounts@fixture',serviceAudience:'https://pos.example.test',
  verifyCentralCaller:async()=>({identity:'accounts@fixture',audience:'https://pos.example.test'}),rateLimit:async()=>{}};
- const bridge=createPosAccountsBridge({enabled:true,projectId:'cave-pos',store,backchannel:{},auth:{verifyIdToken:async()=>({uid:'u',aud:'cave-pos',iss:'https://securetoken.google.com/cave-pos',firebase:{sign_in_provider:'custom'},cave_sid:sessionId,cave_epoch:1,exp:Math.floor(now/1000)+3600})}});
- return {rows,request,opts,bridge};
+ const bridge=createPosAccountsBridge({enabled:true,projectId:'cave-pos',store,backchannel:{post:async()=>({projectId:'cave-pos',productUid:'u',centralUid:'central',epoch:1,
+ sessionId,centralSessionId:'c'.repeat(43),authTime:Math.floor(now/1000),expiresAt:now+60000,mfa:false})},auth:{
+ getUser:async()=>({uid:'u',disabled:false}),createCustomToken:async()=> 'synthetic',verifyIdToken:async()=>({uid:'u',aud:'cave-pos',iss:'https://securetoken.google.com/cave-pos',firebase:{sign_in_provider:'custom'},cave_sid:sessionId,cave_epoch:1,exp:Math.floor(now/1000)+3600})}});
+ return {rows,request,opts,bridge,sessionId};
 }
 test('authenticated retirement closes existing lease, exact retry preserves all business data',async()=>{
  const f=retirementFixture(),before=new Map(f.rows),handler=createPosRetirementHandler(f.opts);
@@ -53,4 +55,28 @@ test('wrong pinned key or missing current-state verifier rejects signed token',a
  const other=generateKeyPairSync('rsa',{modulusLength:2048}).publicKey.export({type:'spki',format:'pem'});
  for(const options of [{publicKey:other,verifyCurrentEntitlement:async()=>true},{publicKey:pem}])
  await assert.rejects(createPosEntitlementVerifier(options)(signed(claim)));
+});
+const {createPosOnlinePlanGate}=require('../pos-online-plan-gate.cjs');
+test('online plan follows admitted identity and installation, then retirement returns free',async()=>{
+ const f=retirementFixture();let authorized=[];
+ f.rows.delete(`caveSessions/${f.sessionId}`);
+ await f.bridge.nativeExchange({clientId:CLIENT_ID,code:'x'.repeat(43),verifier:'v'.repeat(43),redirectUri:'http://127.0.0.1:12345/cave/callback'});
+ const verifier=createPosEntitlementVerifier({publicKey:pem,verifyCurrentEntitlement:async()=>true});
+ const gate=createPosOnlinePlanGate({enabled:true,bridge:f.bridge,now:()=>100,
+   authorizeInstallation:async input=>{authorized.push(input);return input.productUid==='u'&&input.installationId==='registered-device'?claim:null;},
+   catalog:new Map([['fixture',{enabled:true,features:['FIXTURE']}]]),verifySignedEntitlement:verifier});
+ const request={bearer:'synthetic',installationId:'registered-device',signedEntitlement:signed(claim)};
+ assert.equal((await gate(request)).onlinePlan,true);
+ assert.deepEqual(authorized[0],{productUid:'u',installationId:'registered-device'});
+ assert.equal((await gate({...request,installationId:'foreign-device'})).planId,'free_offline');
+ const retire=createPosRetirementHandler(f.opts);assert.equal((await retire(f.request)).status,200);
+ const calls=authorized.length;
+ assert.equal((await gate(request)).planId,'free_offline');assert.equal(authorized.length,calls);
+ assert.deepEqual(f.rows.get('orders/real'),{total:5});assert.deepEqual(f.rows.get('stock/real'),{qty:4});
+});
+test('offline/default plan gate does not contact online dependencies',async()=>{
+ let called=false;const gate=createPosOnlinePlanGate({bridge:{projectId:'cave-pos',sessionLease:async()=>{called=true;}},
+ authorizeInstallation:async()=>{called=true;}});
+ assert.equal((await gate({bearer:'fake',installationId:'device',signedEntitlement:'fake'})).planId,'free_offline');
+ assert.equal(called,false);
 });

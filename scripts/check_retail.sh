@@ -8,7 +8,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--legacy-protocols" ) ]]; then
 fi
 flutter_bin="${FLUTTER_BIN:-flutter}"
 "$flutter_bin" test --no-pub \
-  test/first_run_setup_test.dart \
+  test/first_run_setup_test.dart test/retail_first_run_ui_test.dart \
   test/startup_test.dart test/startup_locale_test.dart test/startup_window_test.dart \
   test/sale_returns_test.dart test/order_tenders_test.dart \
   test/inventory_ledger_test.dart test/inventory_reconciliation_test.dart \
