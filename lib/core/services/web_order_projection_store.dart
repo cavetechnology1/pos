@@ -229,7 +229,7 @@ class WebOrderProjectionStore {
         (order['currency'] as String).isEmpty ||
         places is! int ||
         places < 0 ||
-        places > 6) {
+        places > 4) {
       throw StateError('WEB_ORDER_PROJECTION_INVALID_SNAPSHOT');
     }
     final encoded = _encode(acknowledgement);

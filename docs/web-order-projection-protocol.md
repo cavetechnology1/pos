@@ -99,3 +99,14 @@ same-ID local sale preservation, sign-out and hung-request recovery. This is
 fake end-to-end acceptance, NOT live-provider or backend emulator integration.
 Server fences/enrollment, native session wiring, scoped receipt access, backend
 endpoint export and cross-process acceptance still gate activation.
+
+Follow-up alignment with Shops backend `5c9ff72`: precision is restricted to0–4;
+weighted fractional line totals remain raw (0.335 + 0.335 keeps server aggregate
+0.67, never sums rounded display lines). A scoped client/session receipt read
+checks current context before and after load, persisted actor/register/branch and
+source revision. Views must still close on context changes once routes are wired.
+The isolated Shops callable mapping names `claimPosOnlineOrder` and
+`recordPosOrderProjection` are injectable, not live bindings; backend exports
+remain off. Existing native Shops Firebase callable transport is the intended
+bridge, not the Accounts API. Follow-up27 focused synthetic tests passed, analysis
+clean; no native acceptance or live network requests performed.

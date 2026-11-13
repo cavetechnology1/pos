@@ -30,7 +30,7 @@ class WebOrderProjectionReceipt extends StatelessWidget {
           order['currency'] is! String ||
           order['currencyDecimalPlaces'] is! int ||
           (order['currencyDecimalPlaces'] as int) < 0 ||
-          (order['currencyDecimalPlaces'] as int) > 6) {
+          (order['currencyDecimalPlaces'] as int) > 4) {
         order = null;
       }
     } catch (_) {

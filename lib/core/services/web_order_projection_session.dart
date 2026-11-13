@@ -19,6 +19,11 @@ class WebOrderProjectionSession {
   Future<T> transition<T>(Future<T> Function() changeContext) =>
       _exclusive(changeContext);
 
+  Future<WebOrderReceiptProjection?> loadSaved(
+    WebOrderProjectionClient client,
+    WebOrderProjectionRequest request,
+  ) => _exclusive(() => client.loadSaved(request));
+
   Future<WebOrderReceiptProjection> record(
     WebOrderProjectionClient client,
     WebOrderProjectionRequest request,
@@ -94,4 +99,35 @@ class AuthenticatedWebOrderProjectionTransport
     await _checkActor();
     return result;
   }
+}
+
+/// Callable-protocol mapping for a native Shops Firebase bridge. The invoker
+/// must already be bound to the issuing Shops project and authenticated session;
+/// it must not accept an arbitrary endpoint or use an Accounts API bearer.
+/// Names are coordinated but backend exports remain disabled. No production
+/// caller constructs this adapter in this branch.
+class ShopsProjectionCallableOperations
+    implements ProjectionAuthenticatedOperations {
+  const ShopsProjectionCallableOperations({
+    required this.actor,
+    required this.invoke,
+  });
+  final Future<String?> Function() actor;
+  final Future<Map<String, Object?>> Function(
+    String callable,
+    Map<String, Object?> input,
+  )
+  invoke;
+
+  @override
+  Future<String?> currentActorUid() => actor();
+
+  @override
+  Future<void> claim(Map<String, Object?> input) async {
+    await invoke('claimPosOnlineOrder', input);
+  }
+
+  @override
+  Future<Map<String, Object?>> record(Map<String, Object?> input) =>
+      invoke('recordPosOrderProjection', input);
 }

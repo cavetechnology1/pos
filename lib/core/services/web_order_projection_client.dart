@@ -22,6 +22,32 @@ class WebOrderProjectionClient {
   /// The real adapter must serialize context switches with this operation.
   final Future<bool> Function(WebOrderProjectionRequest) isCurrentContext;
 
+  /// Authorized UI read: raw store.load is not an access-control boundary.
+  /// Use inside the shared session gate, then close the view on context change.
+  Future<WebOrderReceiptProjection?> loadSaved(
+    WebOrderProjectionRequest request,
+  ) async {
+    if (!await isCurrentContext(request)) {
+      throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+    }
+    final prepared = await store.recoverPrepared(
+      shopId: request.shopId,
+      orderId: request.orderId,
+      registerId: request.registerId,
+      actorUid: request.actorUid,
+      branchId: request.branchId,
+    );
+    if (prepared == null) return null;
+    if (prepared.sourceVersion != request.sourceVersion) {
+      throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+    }
+    final receipt = await store.load(request.receiptId);
+    if (!await isCurrentContext(request)) {
+      throw StateError('WEB_ORDER_PROJECTION_CONTEXT_CHANGED');
+    }
+    return receipt;
+  }
+
   Future<WebOrderReceiptProjection> record(
     WebOrderProjectionRequest request,
   ) async {

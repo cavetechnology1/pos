@@ -43,6 +43,27 @@ void main() {
     'branchId': 'main',
     'sourceVersion': '1:2',
   };
+  test(
+    'Shops callable mapping uses only coordinated claim and record',
+    () async {
+      final names = <String>[];
+      final operations = ShopsProjectionCallableOperations(
+        actor: () async => 'owner',
+        invoke: (name, payload) async {
+          names.add(name);
+          expect(payload, input);
+          return {'receipt': <String, Object?>{}, 'replay': false};
+        },
+      );
+      final adapter = AuthenticatedWebOrderProjectionTransport(
+        operations: operations,
+        expectedActorUid: 'owner',
+        enabled: true,
+      );
+      await adapter.claimAndRecord(input);
+      expect(names, ['claimPosOnlineOrder', 'recordPosOrderProjection']);
+    },
+  );
   test('fake authenticated session and isolated SQLite acceptance', () async {
     sqfliteFfiInit();
     final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);

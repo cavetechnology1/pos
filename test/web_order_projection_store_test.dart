@@ -164,6 +164,80 @@ void main() {
     },
   );
 
+  test(
+    'scoped receipt reads reject another actor and source revision',
+    () async {
+      final req = request();
+      await store.prepare(req);
+      await store.recordAcknowledgement(req, ack(req));
+      var authorized = true;
+      final client = WebOrderProjectionClient(
+        store: store,
+        transport: _Transport(
+          (_) async => throw StateError('No network expected'),
+        ),
+        isCurrentContext: (_) async => authorized,
+      );
+      expect((await client.loadSaved(req))?.receiptId, req.receiptId);
+      await expectLater(
+        client.loadSaved(request(actor: 'other')),
+        throwsStateError,
+      );
+      await expectLater(
+        client.loadSaved(request(version: '9:9')),
+        throwsStateError,
+      );
+      authorized = false;
+      await expectLater(client.loadSaved(req), throwsStateError);
+    },
+  );
+
+  test(
+    'fractional weighted line totals remain raw with server aggregate',
+    () async {
+      final req = request();
+      final payload = ack(req);
+      final order = payload['order'] as Map<String, Object?>;
+      order['items'] = [
+        {
+          'productId': 'p1',
+          'productName': 'Weighted A',
+          'quantity': 0.1,
+          'total': 0.335,
+          'stockDeducted': true,
+        },
+        {
+          'productId': 'p2',
+          'productName': 'Weighted B',
+          'quantity': 0.1,
+          'total': 0.335,
+          'stockDeducted': true,
+        },
+      ];
+      order['subtotal'] = 0.67;
+      order['totalAmount'] = 0.67;
+      order['paidAmount'] = 0;
+      order['dueAmount'] = 0.67;
+      order['status'] = 'unpaid';
+      await store.prepare(req);
+      final saved = await store.recordAcknowledgement(req, payload);
+      final decoded = jsonDecode(saved.acknowledgementJson);
+      expect(decoded['order']['items'][0]['total'], 0.335);
+      expect(decoded['order']['totalAmount'], 0.67);
+    },
+  );
+
+  test('precision outside backend zero to four is rejected', () async {
+    final req = request();
+    final payload = ack(req);
+    (payload['order'] as Map<String, Object?>)['currencyDecimalPlaces'] = 5;
+    await store.prepare(req);
+    await expectLater(
+      store.recordAcknowledgement(req, payload),
+      throwsStateError,
+    );
+  });
+
   test('exact Shops-generated protocol fixture is interoperable', () async {
     final fixture =
         jsonDecode(
