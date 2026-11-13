@@ -1,4 +1,5 @@
 const translationsEn = <String, String>{
+  'invLegacyRetained': 'Retained linked test data is preserved. Shops integration is disabled; cloud stock actions are unavailable.',
   'pendingOrderReviewOpen': 'Review pending orders and payments',
   'syncOrderReviewRequired': 'An order or payment needs review. Open Review pending orders and payments before collecting again.',
   'pendingOrderReviewTitle': 'Pending local records',

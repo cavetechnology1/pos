@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -46,7 +47,7 @@ class ApiRoute {
   /// [url] as this computer can reach it: unchanged when Google answers
   /// directly (or it isn't a Google address), else its proxy address.
   static Uri route(Uri url) {
-    if (!_viaProxy) return url;
+    if (!PosProductBoundary.legacyShopsEnabled || !_viaProxy) return url;
     final prefix = _proxyPaths[url.host];
     if (prefix == null) return url;
     return Uri.parse(
@@ -83,6 +84,7 @@ class ApiRoute {
     http.Client? client,
     PreferencesService? prefs,
   }) async {
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     final c = client ?? http.Client();
     try {
       bool? viaProxy;

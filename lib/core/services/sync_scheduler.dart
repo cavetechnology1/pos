@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/core/services/register_identity.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -59,6 +60,7 @@ class SyncScheduler {
   bool _started = false;
 
   void start() {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (_started) return;
     _started = true;
     _instances.add(this);
@@ -87,6 +89,7 @@ class SyncScheduler {
   }
 
   Future<void> runPushSweep() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (_paused ||
         _pushInFlight ||
         _pullInFlight ||
@@ -139,6 +142,7 @@ class SyncScheduler {
   }
 
   Future<void> runPullSweep() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (_paused ||
         _pullInFlight ||
         _pushInFlight ||

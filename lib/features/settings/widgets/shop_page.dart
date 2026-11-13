@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:io';
 import 'package:cave_pos/core/services/api_route.dart';
 
@@ -90,8 +91,10 @@ class _ShopPageState extends ConsumerState<ShopPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const ShopConnectionCard(),
-              kSettingsSectionGap,
+              if (PosProductBoundary.legacyShopsEnabled) ...[
+                const ShopConnectionCard(),
+                kSettingsSectionGap,
+              ],
               if (!linked) ...[
                 const _LocalShopForm(),
                 kSettingsSectionGap,

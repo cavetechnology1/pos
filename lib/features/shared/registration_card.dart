@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,6 +19,7 @@ class RegistrationCard extends ConsumerWidget {
   final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!PosProductBoundary.legacyShopsEnabled) return const SizedBox.shrink();
     final capacity = ref.watch(localCapacityProvider).valueOrNull;
     if (ref.watch(currentUserProvider)?.role != 'owner' ||
         capacity == null ||
@@ -75,7 +77,10 @@ class RegistrationCard extends ConsumerWidget {
                           );
                         } catch (_) {}
                         if (!opened && context.mounted) {
-                          CaveToast.show(context, t.tr('registerBrowserFailed'));
+                          CaveToast.show(
+                            context,
+                            t.tr('registerBrowserFailed'),
+                          );
                         }
                       },
                     ),

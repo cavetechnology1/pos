@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
@@ -448,6 +449,7 @@ final cloudSyncLinkedEmailProvider = FutureProvider<String?>((ref) async {
 });
 
 final cloudSyncLinkedShopIdProvider = FutureProvider<String?>((ref) async {
+  if (!PosProductBoundary.legacyShopsEnabled) return null;
   return ref.read(cloudSyncServiceProvider).getLinkedShopId();
 });
 

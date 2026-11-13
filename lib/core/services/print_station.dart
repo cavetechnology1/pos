@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -45,6 +46,7 @@ class PrintStation {
   }
 
   void start({CloudSyncService? cloud, PrintService? print}) {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (cloud != null) _cloud = cloud;
     if (print != null) _print = print;
     _timer?.cancel();
@@ -59,6 +61,7 @@ class PrintStation {
 
   /// Prints what's new. Returns how many orders printed.
   Future<int> tick() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return 0;
     if (_busy) return 0;
     _busy = true;
     try {

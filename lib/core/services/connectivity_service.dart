@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -47,6 +48,7 @@ class ConnectivityService {
   /// Starts watching. Safe to call more than once - only the first call
   /// does anything.
   void start() {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (_started) return;
     _started = true;
 
@@ -74,6 +76,7 @@ class ConnectivityService {
   /// Probes reachability immediately and updates [lastKnownOnline] /
   /// [onStatusChanged]. Returns the fresh result.
   Future<bool> checkNow() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return false;
     // Google, or (where Google is blocked) Cave's proxy: either is "online".
     final online =
         await _connects(_probeHost) || await _connects(ApiRoute.proxyHost);

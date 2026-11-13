@@ -1,4 +1,5 @@
 const translationsAr = <String, String>{
+  'invLegacyRetained': 'تم الاحتفاظ ببيانات الاختبار المرتبطة. تكامل متاجر كهف معطّل، وإجراءات المخزون السحابي غير متاحة.',
   'pendingOrderReviewOpen': 'مراجعة الطلبات والدفعات المعلقة',
   'syncOrderReviewRequired': 'هناك طلب أو دفعة تحتاج إلى مراجعة. افتح مراجعة الطلبات والدفعات المعلقة قبل التحصيل مجددًا.',
   'pendingOrderReviewTitle': 'السجلات المحلية المعلقة',

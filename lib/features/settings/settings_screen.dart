@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/features/shared/setting_help.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,30 +83,33 @@ class _GroupDef {
 }
 
 final _groups = <_GroupDef>[
-  _GroupDef('settingsGroupAccount', [
-    _PageDef(
-      SettingsPages.account,
-      'caveAccount',
-      Icons.cloud_outlined,
-      () => const AccountTab(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
-      SettingsPages.subscription,
-      'settingsPagePlanBilling',
-      Icons.workspace_premium_outlined,
-      () => const SubscriptionPage(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
-      SettingsPages.cloudSync,
-      'cloudSync',
-      Icons.cloud_sync_outlined,
-      () =>
-          const PremiumFeature(feature: 'DESKTOP_SYNC', child: CloudSyncPage()),
-      Permission.manageAccountAndCloud,
-    ),
-  ]),
+  if (PosProductBoundary.legacyShopsEnabled)
+    _GroupDef('settingsGroupAccount', [
+      _PageDef(
+        SettingsPages.account,
+        'caveAccount',
+        Icons.cloud_outlined,
+        () => const AccountTab(),
+        Permission.manageAccountAndCloud,
+      ),
+      _PageDef(
+        SettingsPages.subscription,
+        'settingsPagePlanBilling',
+        Icons.workspace_premium_outlined,
+        () => const SubscriptionPage(),
+        Permission.manageAccountAndCloud,
+      ),
+      _PageDef(
+        SettingsPages.cloudSync,
+        'cloudSync',
+        Icons.cloud_sync_outlined,
+        () => const PremiumFeature(
+          feature: 'DESKTOP_SYNC',
+          child: CloudSyncPage(),
+        ),
+        Permission.manageAccountAndCloud,
+      ),
+    ]),
   _GroupDef('settingsGroupShop', [
     _PageDef(
       SettingsPages.shop,
@@ -226,6 +230,12 @@ List<_GroupDef> _visibleGroups(String? role, {bool hideCloud = false}) => [
 ({String page, String? appTab}) resolveSettingsPage(String? requested) =>
     switch (requested) {
       null => (page: SettingsPages.localOwner, appTab: null),
+      SettingsPages.account ||
+      SettingsPages.subscription ||
+      SettingsPages.cloudSync ||
+      SettingsPages.legacyAccountCloud
+          when !PosProductBoundary.legacyShopsEnabled =>
+        (page: SettingsPages.localOwner, appTab: null),
       SettingsPages.legacyAccountCloud => (
         page: SettingsPages.account,
         appTab: null,
