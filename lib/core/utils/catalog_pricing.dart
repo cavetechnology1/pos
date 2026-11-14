@@ -1,8 +1,22 @@
 /// Active catalog amounts inherit shop currency. Legacy labels only quarantine unresolved amounts.
 const catalogPricingProtocol = 'shop-default-v1';
-String inheritedCatalogCurrency(String? value, String base) =>
-    value == null || value.isEmpty ? base : value.trim().toUpperCase();
+
+/// Only an explicitly configured shop default may denominate active catalog prices.
+String requireCatalogBaseCurrency(Object? value) {
+  if (value is! String || !RegExp(r'^[A-Z]{3}$').hasMatch(value)) {
+    throw StateError('CATALOG_CURRENCY_UNAVAILABLE');
+  }
+  return value;
+}
+
+String inheritedCatalogCurrency(String? value, String base) {
+  final selected = requireCatalogBaseCurrency(base);
+  // Preserve conflicting legacy provenance for the existing review queue.
+  return value == null || value.isEmpty ? selected : value;
+}
+
 bool catalogCurrencyCompatible(Map<String, dynamic> product, String base) {
+  if (!RegExp(r'^[A-Z]{3}$').hasMatch(base)) return false;
   final currency = product['currency'];
   if (currency != null && currency != '' && currency != base) return false;
   final variants = product['variations'];
@@ -18,7 +32,12 @@ bool catalogCurrencyCompatible(Map<String, dynamic> product, String base) {
 }
 
 Map<String, dynamic> inheritedCatalogFields(Map<String, dynamic> source) {
-  final result = Map<String, dynamic>.from(source)..remove('currency');
+  final result =
+      Map<String, dynamic>.from(source)
+        ..remove('currency')
+        ..remove(
+          'pricingProtocol',
+        ); // Reserved server metadata, not a client write.
   if (result['variations'] is List) {
     result['variations'] =
         (result['variations'] as List)

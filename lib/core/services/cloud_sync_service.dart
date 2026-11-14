@@ -6610,10 +6610,9 @@ class CloudSyncService {
   Future<String> _catalogBase(String shopId, String token) async {
     final fields = await _getDoc('shops/$shopId', token);
     if (fields == null) throw StateError('CATALOG_CURRENCY_UNAVAILABLE');
-    return _getString(
-          _getMapFields(fields['currencyConfig'])?['baseCurrency'],
-        ) ??
-        'USD';
+    return requireCatalogBaseCurrency(_getString(
+      _getMapFields(fields['currencyConfig'])?['baseCurrency'],
+    ));
   }
 
   Future<Map<int, double>> pendingStockQuantities() async {
