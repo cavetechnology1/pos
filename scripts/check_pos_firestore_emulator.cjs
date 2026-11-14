@@ -29,13 +29,13 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  }));
  assert.equal((await db.doc(`caveSessions/${uid}`).get()).exists,false);
  // Real emulator persistence, fake Accounts/Auth/verifier: no live provider.
- const time=Date.now(),sid=randomUUID().replaceAll('-','').padEnd(43,'s');
- let minted=0;
+ const time=Date.now(),newSession=()=>randomUUID().replaceAll('-','').padEnd(43,'s');
+ let sid=newSession(),minted=0,failMint=false;
  const bridge=createPosAccountsBridge({enabled:true,projectId:'cave-pos',store,
   backchannel:{post:async()=>({projectId:'cave-pos',productUid:uid,centralUid:uid,
    epoch:1,sessionId:sid,centralSessionId:'c'.repeat(43),authTime:Math.floor(time/1000),
    expiresAt:time+60000,mfa:false})},
-  auth:{getUser:async()=>({uid,disabled:false}),createCustomToken:async()=>{minted++;return 'fake-custom';},
+  auth:{getUser:async()=>({uid,disabled:false}),createCustomToken:async()=>{minted++;if(failMint)throw Error('synthetic mint failure');return 'fake-custom';},
    verifyIdToken:async()=>({uid,aud:'cave-pos',iss:'https://securetoken.google.com/cave-pos',
     firebase:{sign_in_provider:'custom'},cave_sid:sid,cave_epoch:1,exp:Math.floor(time/1000)+3600})}});
  const exchange={clientId:CLIENT_ID,code:'x'.repeat(43),verifier:'v'.repeat(43),redirectUri:'http://127.0.0.1:12345/cave/callback'};
@@ -50,6 +50,28 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  const planRequest={bearer:'fake',installationId:'fixture-device',signedEntitlement:'fake'};
  assert.equal((await gate(planRequest)).onlinePlan,true);
  assert.equal((await gate({...planRequest,installationId:'foreign-device'})).planId,'free_offline');
+ // Persisted logout is idempotent and cannot be reopened by replay.
+ await bridge.logout('fake');
+ const logoutRow=(await db.doc(`caveSessions/${sid}`).get()).data();
+ assert.equal(typeof logoutRow.revokedAt,'number');
+ await bridge.logout('fake');
+ assert.deepEqual((await db.doc(`caveSessions/${sid}`).get()).data(),logoutRow);
+ await assert.rejects(bridge.sessionLease('fake'));
+ await assert.rejects(bridge.nativeExchange(exchange));assert.equal(minted,1);
+ assert.equal((await gate(planRequest)).planId,'free_offline');
+ // Mint failure consumes the grant, persists a tombstone and denies retries.
+ sid=newSession();failMint=true;
+ await assert.rejects(bridge.nativeExchange(exchange));
+ const failedRow=(await db.doc(`caveSessions/${sid}`).get()).data();
+ assert.equal(typeof failedRow.revokedAt,'number');
+ await assert.rejects(bridge.nativeExchange(exchange));assert.equal(minted,2);
+ assert.deepEqual((await db.doc(`caveSessions/${sid}`).get()).data(),failedRow);
+ await assert.rejects(bridge.sessionLease('fake'));
+ // Fake backchannel supplies a different session for the same synthetic input.
+ // Tests product-session replay only, not real broker code consumption.
+ sid=newSession();failMint=false;
+ await bridge.nativeExchange(exchange);assert.equal(minted,3);
+ assert.equal((await gate(planRequest)).onlinePlan,true);
  const handler=createPosRetirementHandler({enabled:true,projectId:'cave-pos',store,
    centralServiceIdentity:'fixture',serviceAudience:'fixture',rateLimit:async()=>{},
    verifyCentralCaller:async()=>({identity:'fixture',audience:'fixture'})});
@@ -61,5 +83,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, scoped plan, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});
