@@ -137,3 +137,28 @@ installation membership, a disabled catalog plan, membership/verifier exceptions
 and an unavailable lease provider. Each failure returns the free baseline and
 preserves fake business records; restored valid dependencies allow online plan
 resolution again. These are injected failures, not live provider qualification.
+
+## Restricted Firestore persistence adapter
+
+`pos-firestore-store.cjs` supplies an explicitly disabled-by-default transaction
+adapter for an injected `cave-pos` Firestore instance. Only admission, session,
+retirement receipt and rollout reads are allowed; rollout and all business-data
+writes are rejected. It creates no SDK, database, credentials or listener.
+
+33 synthetic Node tests pass. A separate real local Firestore emulator run
+verified concurrent transaction retry, rejected-write rollback, idempotent
+retirement and unchanged fake order data. Emulator lock contention was retried
+successfully by the SDK. No deployed Firestore rules/IAM or real Auth were tested.
+
+To repeat, start a fresh, disposable Firestore emulator on `127.0.0.1:18089`, then run:
+```
+FIRESTORE_EMULATOR_HOST=127.0.0.1:18089 POS_FIREBASE_ADMIN_PATH=/absolute/path/to/installed/firebase-admin node scripts/check_pos_firestore_emulator.cjs
+```
+The opt-in harness uses the Firestore SDK dependency from that explicit installed
+package, an explicit local host and synthetic documents only. It does not use
+Admin credential initialization or initialize any live Firebase application.
+The harness overwrites the emulator rollout fixture and leaves synthetic records;
+never run it against a shared emulator containing other test work. Stop the owned
+disposable emulator afterward. This is not backend enablement:
+registration, admission provisioning, service identity, rate limiting, HTTP
+runtime, real token verification and plans issuance still require qualification.
