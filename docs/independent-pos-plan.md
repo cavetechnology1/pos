@@ -277,3 +277,32 @@ with the user's no-added-cost constraint. Inspect actual service/budget eligibil
 and all charge categories, not just a budget-alert amount. Existing offline
 operation remains available. No database, billing setting, budget, IAM, service
 configuration or production data was changed during this check.
+
+## Region / free-quota decision note (2026-11-14)
+
+No region has been selected. Candidate recommendation: a regional database and
+API co-located in `europe-west1` (Belgium), subject to default-resource constraints
+and measured customer latency. This is not a zero-cost region guarantee or a
+provisioning instruction. Firebase documents regional locations as lower-cost
+than multi-region and location as immutable after creation:
+https://firebase.google.com/docs/firestore/locations
+
+Published Standard free allowance remains 1GiB, 50,000 reads/day, 20,000
+writes/day, 20,000 deletes/day and 10GiB outbound/month. This is an allowance,
+not verified remaining billing capacity or an operating budget. Spark does not
+include Cloud Functions; the proposed server runtime cannot be described as a
+complete guaranteed-free Spark SaaS:
+https://firebase.google.com/pricing
+https://firebase.google.com/docs/firestore/quotas
+
+Source-level floor before retries: native exchange reads two documents and
+writes one session; an admission lease reads two; first retirement reads three
+and writes two. Plan membership/current-entitlement checks add reads not yet
+specified. Illustration only: 100 registers polling a two-read lease every five
+minutes for 24 hours consume 57,600 reads/day, already beyond 50,000 before other
+operations. Keep local sales independent of network polling; online frequency
+and complete traffic assumptions must be measured before cost promises.
+
+Decision needed for live enablement: approve the exact immutable region and a
+bounded billed-service policy, or keep hosted SaaS off while releasing offline.
+No price, paid plan catalog, billing enrollment or service setting is changed.

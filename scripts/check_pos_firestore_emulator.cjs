@@ -10,6 +10,9 @@ const installedRequire=createRequire(require.resolve(process.env.POS_FIREBASE_AD
 const {Firestore}=installedRequire('@google-cloud/firestore');
 const {createPosFirestoreStore}=require('../server/pos-firestore-store.cjs');
 const {createPosRetirementHandler}=require('../server/pos-access-retirement.cjs');
+const {createPosAccountsBridge}=require('../server/pos-accounts-bridge.cjs');
+const {createPosOnlinePlanGate}=require('../server/pos-online-plan-gate.cjs');
+const {CLIENT_ID}=require('../server/pos-native-handler.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -25,6 +28,28 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
    tx.set(`caveSessions/${uid}`,{fixture:true});tx.set(business,{total:99});
  }));
  assert.equal((await db.doc(`caveSessions/${uid}`).get()).exists,false);
+ // Real emulator persistence, fake Accounts/Auth/verifier: no live provider.
+ const time=Date.now(),sid=randomUUID().replaceAll('-','').padEnd(43,'s');
+ let minted=0;
+ const bridge=createPosAccountsBridge({enabled:true,projectId:'cave-pos',store,
+  backchannel:{post:async()=>({projectId:'cave-pos',productUid:uid,centralUid:uid,
+   epoch:1,sessionId:sid,centralSessionId:'c'.repeat(43),authTime:Math.floor(time/1000),
+   expiresAt:time+60000,mfa:false})},
+  auth:{getUser:async()=>({uid,disabled:false}),createCustomToken:async()=>{minted++;return 'fake-custom';},
+   verifyIdToken:async()=>({uid,aud:'cave-pos',iss:'https://securetoken.google.com/cave-pos',
+    firebase:{sign_in_provider:'custom'},cave_sid:sid,cave_epoch:1,exp:Math.floor(time/1000)+3600})}});
+ const exchange={clientId:CLIENT_ID,code:'x'.repeat(43),verifier:'v'.repeat(43),redirectUri:'http://127.0.0.1:12345/cave/callback'};
+ assert.equal((await bridge.nativeExchange(exchange)).productUid,uid);
+ await assert.rejects(bridge.nativeExchange(exchange));assert.equal(minted,1);
+ assert.equal((await bridge.sessionLease('fake')).productUid,uid);
+ const scope={organizationId:'fixture-org',branchId:'fixture-branch',registerId:'fixture-register'};
+ const gate=createPosOnlinePlanGate({enabled:true,bridge,
+  authorizeInstallation:async input=>input.productUid===uid&&input.installationId==='fixture-device'?scope:null,
+  catalog:new Map([['fixture-plan',{enabled:true,features:['FIXTURE_ONLY']}]]),
+  verifySignedEntitlement:async()=>({...scope,projectId:'cave-pos',kind:'pos-plan',planId:'fixture-plan',validFrom:time-1,expiresAt:time+60000})});
+ const planRequest={bearer:'fake',installationId:'fixture-device',signedEntitlement:'fake'};
+ assert.equal((await gate(planRequest)).onlinePlan,true);
+ assert.equal((await gate({...planRequest,installationId:'foreign-device'})).planId,'free_offline');
  const handler=createPosRetirementHandler({enabled:true,projectId:'cave-pos',store,
    centralServiceIdentity:'fixture',serviceAudience:'fixture',rateLimit:async()=>{},
    verifyCentralCaller:async()=>({identity:'fixture',audience:'fixture'})});
@@ -33,6 +58,8 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  const first=await handler(request);assert.equal(first.status,200);
  assert.deepEqual(await handler(request),first);
  assert.equal((await db.doc(admission).get()).data().state,'revoking');
+ await assert.rejects(bridge.sessionLease('fake'));
+ assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, retirement retry, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, scoped plan, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});

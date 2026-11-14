@@ -162,3 +162,9 @@ never run it against a shared emulator containing other test work. Stop the owne
 disposable emulator afterward. This is not backend enablement:
 registration, admission provisioning, service identity, rate limiting, HTTP
 runtime, real token verification and plans issuance still require qualification.
+
+The local emulator harness also now composes the real Firestore adapter with
+fake Accounts/Auth and plan dependencies: native session persistence, duplicate
+exchange denial before a second mint, valid versus foreign installation, then
+retirement denial and free-plan fallback. This passes with real emulator
+transactions; central identity and cryptographic plan issuance remain fake.
