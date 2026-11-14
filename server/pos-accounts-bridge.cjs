@@ -24,7 +24,7 @@ function createPosAccountsBridge({ enabled = false, projectId, auth, store,
     const time = now();
     if (!grant || grant.projectId !== PROJECT_ID || !uid(grant.productUid) ||
         !uid(grant.centralUid) || !sid(grant.sessionId) || !sid(grant.centralSessionId) ||
-        !Number.isSafeInteger(grant.epoch) || grant.epoch < 1 ||
+        !Number.isSafeInteger(grant.epoch) || grant.epoch < 0 ||
         !Number.isSafeInteger(grant.authTime) || grant.authTime < 0 ||
         !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= time ||
         typeof grant.mfa !== 'boolean') deny();
@@ -63,7 +63,7 @@ function createPosAccountsBridge({ enabled = false, projectId, auth, store,
     if (!token || token.aud !== PROJECT_ID ||
         token.iss !== `https://securetoken.google.com/${PROJECT_ID}` ||
         token.firebase?.sign_in_provider !== 'custom' || !uid(token.uid) ||
-        !sid(token.cave_sid) || !Number.isSafeInteger(token.cave_epoch) ||
+        !sid(token.cave_sid) || !Number.isSafeInteger(token.cave_epoch) || token.cave_epoch < 0 ||
         !Number.isSafeInteger(token.exp) || token.exp * 1000 <= now()) deny();
     return token;
   }

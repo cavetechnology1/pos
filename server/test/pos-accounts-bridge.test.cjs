@@ -86,3 +86,26 @@ test('composed transport exchanges, leases and logs out fake POS identity', asyn
   assert.equal((await handler({...request,action:'session'})).status,503);
   assert.deepEqual(f.rows.get('sales/real-preserved'),{amount:5});
 });
+
+test('canonical new-central epoch zero can exchange and lease, then revokes',async()=>{
+  const f=fixture();f.grant.epoch=0;f.token.cave_epoch=0;
+  f.rows.set('accountAdmission/u',{state:'central-managed',centralUid:'central',epoch:0});
+  const before=[...f.rows];
+  assert.equal((await f.bridge.nativeExchange(input())).productUid,'u');
+  assert.equal((await f.bridge.sessionLease('synthetic')).productUid,'u');
+  for(const[k,v]of before)assert.deepEqual(f.rows.get(k),v);
+  f.rows.set('accountAdmission/u',{state:'revoking',centralUid:'central',epoch:1});
+  await assert.rejects(f.bridge.sessionLease('synthetic'));
+  await assert.rejects(f.bridge.nativeExchange(input()));
+  assert.equal(f.minted(),1);
+});
+test('negative/fractional/absent epochs cannot mint or admit even matching records',async()=>{
+  for(const epoch of [-1,0.5,undefined,NaN]){
+    const f=fixture();f.grant.epoch=epoch;
+    f.rows.set('accountAdmission/u',{state:'central-managed',centralUid:'central',epoch});
+    await assert.rejects(f.bridge.nativeExchange(input()));assert.equal(f.minted(),0);
+    f.token.cave_epoch=epoch;
+    f.rows.set(`caveSessions/${f.sessionId}`,{productUid:'u',centralUid:'central',brokerClientId:CLIENT_ID,epoch,revokedAt:null,expiresAt:Date.now()+60000});
+    await assert.rejects(f.bridge.sessionLease('synthetic'));
+  }
+});
