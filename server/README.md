@@ -323,3 +323,15 @@ fake creator/operator identities and ephemeral keys remain explicit. Audit
 write-failure rollback is synthetic-tested. Production enrollment/identity,
 validity policy, client-write restrictions, key custody and runtime remain
 unconfigured; no shared admin panel or shared SaaS was added.
+
+## Desktop plan overview boundary
+
+The desktop POS services page now supports an optional display-only trusted
+`PosPlanOverviewSource`: localized catalog descriptions and verified current
+activation/expiry. It never changes premium permissions or issues a plan.
+“Check activation” only refreshes status; no price, purchase, renewal or code-entry
+flow is fabricated. Production still constructs the page without a source, so
+online unavailable/free offline messaging stays honest and no HTTP starts.
+A real authenticated POS status/catalog adapter and deployed service are still
+required before this becomes a live account/plan UI. The tests use fake loaders,
+not provider or native visual acceptance.

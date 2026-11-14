@@ -1,11 +1,169 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:cave_pos/core/services/pos_plan_overview.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
 
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
-class PosServicesPage extends StatelessWidget {
-  const PosServicesPage({super.key});
+class PosServicesPage extends StatefulWidget {
+  const PosServicesPage({super.key, this.source, this.now});
+  final PosPlanOverviewSource? source;
+  final DateTime Function()? now;
+
+  @override
+  State<PosServicesPage> createState() => _PosServicesPageState();
+}
+
+class _PosServicesPageState extends State<PosServicesPage> {
+  DateTime _now() => widget.now?.call() ?? DateTime.now();
+  PosPlanOverview? _overview;
+  bool _loading = false;
+  bool _failed = false;
+  int _generation = 0;
+  Timer? _expiry;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.source != null) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant PosServicesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source) {
+      _generation++;
+      _expiry?.cancel();
+      _overview = null;
+      _failed = false;
+      _loading = false;
+      if (widget.source != null) _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final source = widget.source;
+    if (source == null || _loading) return;
+    final generation = ++_generation;
+    _expiry?.cancel();
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _overview = null;
+    });
+    try {
+      final overview = await source.loadOverview().timeout(
+        const Duration(seconds: 15),
+      );
+      overview.validate();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _overview = overview;
+        _loading = false;
+      });
+      final expiry = overview.expiresAt;
+      if (expiry != null && expiry.isAfter(_now())) {
+        _expiry = Timer(expiry.difference(_now()), () {
+          if (mounted && generation == _generation) setState(() {});
+        });
+      }
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+        _overview = null;
+      });
+    }
+  }
+
+  String _text(String en, String ar) =>
+      AppLocalizations.of(context).isRtl ? ar : en;
+
+  Widget _plans(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final overview = _overview;
+    final active = overview?.activeAt(_now());
+    final String status;
+    if (widget.source == null) {
+      status = t.tr('posPlansPending');
+    } else if (_loading) {
+      status = _text('Checking activation…', 'جارٍ التحقق من التفعيل…');
+    } else if (_failed) {
+      status = _text(
+        'Activation could not be checked. Free offline use is still available.',
+        'تعذر التحقق من التفعيل. يبقى الاستخدام المجاني دون اتصال متاحاً.',
+      );
+    } else if (active != null) {
+      final expiry = MaterialLocalizations.of(
+        context,
+      ).formatFullDate(overview!.expiresAt!.toLocal());
+      status = _text(
+        'Active plan: ${active.name(false)}. Valid until $expiry.',
+        'الخطة النشطة: ${active.name(true)}. صالحة حتى $expiry.',
+      );
+    } else {
+      status = _text(
+        'Free offline use. No current online activation.',
+        'استخدام مجاني دون اتصال. لا يوجد تفعيل حالي عبر الإنترنت.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _section(
+          context,
+          Icons.workspace_premium_outlined,
+          t.tr('posPlansTitle'),
+          status,
+        ),
+        if (widget.source != null) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh),
+              label: Text(_text('Check activation', 'التحقق من التفعيل')),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _text(
+              'Status check only. This does not buy, activate or renew a plan.',
+              'للتحقق من الحالة فقط. لا يشتري هذا الإجراء أي خطة أو يفعّلها أو يجددها.',
+            ),
+          ),
+        ],
+        if (overview != null && overview.catalog.isEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            _text(
+              'No online plans are available from this service.',
+              'لا توجد خطط عبر الإنترنت متاحة من هذه الخدمة.',
+            ),
+          ),
+        ],
+        for (final plan in overview?.catalog ?? <PosPlanDisplay>[]) ...[
+          const SizedBox(height: 16),
+          _section(
+            context,
+            Icons.list_alt_outlined,
+            plan.name(t.isRtl),
+            plan.description(t.isRtl),
+          ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,15 +184,15 @@ class PosServicesPage extends StatelessWidget {
             context,
             Icons.account_circle_outlined,
             t.tr('caveAccount'),
-            t.tr('posAccountsPending'),
+            widget.source == null
+                ? t.tr('posAccountsPending')
+                : _text(
+                  'Your identity and profile are managed by Cave Accounts. This page only checks plan status.',
+                  'تُدار هويتك وملفك الشخصي في حسابات كهف. تتحقق هذه الصفحة من حالة الخطة فقط.',
+                ),
           ),
           const SizedBox(height: 16),
-          _section(
-            context,
-            Icons.workspace_premium_outlined,
-            t.tr('posPlansTitle'),
-            t.tr('posPlansPending'),
-          ),
+          _plans(context),
         ],
       ),
     );
