@@ -226,3 +226,31 @@ production private key, issuance endpoint, billing, catalog pricing, scheduled
 renewal or provisioning was introduced. One additional entitlement document read
 is required per online grant check; no polling is enabled. The free offline core
 is never suspended by plan expiration or cloud failure.
+
+## Trusted issuance/renewal service (synthetic source qualification only)
+
+`pos-entitlement-issuer.cjs` is disabled by default and has no HTTP entrypoint.
+A required trusted `approveCommand` must freshly authorize the operator/service
+and derive the exact membership scope, plan and explicit validity window from
+server-owned approval. Caller-selected roles or payment success claims are not
+an implementation of that dependency. There is no such production approver yet.
+
+The stable entitlement ID hashes the exact project/org/branch/register tuple.
+An atomic injected store persists the current revision and signed result plus
+an operation-ID receipt; duplicate exact requests return that result, mismatched
+reuse denies, and later revision/revocation prevents old-operation resurrection.
+Renewal is an explicitly approved replacement window, not automatic billing or
+an extension inferred from a price. Revoked grants require a new authorized
+operation before reissue. Signing failure rolls back both records.
+
+The injected signer must be side-effect-free and local because a real transaction
+may retry. Tests use ephemeral RSA keys only. No production key, signing service,
+issuance store adapter, endpoint, authorization policy or provider was configured.
+The remaining live composition needs authenticated operator approval, exact
+membership qualification, restricted writes/rules, signing custody and rotation,
+retention for operation receipts, rate limits and approved service costs.
+
+Issuer checkpoint: 59 total Node tests pass, including same-operation dedupe,
+concurrent distinct operations, expired/corrupted receipt replay denial and
+rollback after a simulated second-write failure. Issuance tests use a serialized
+in-memory store; they are not real Firestore issuance transaction qualification.
