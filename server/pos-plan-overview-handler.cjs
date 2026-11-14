@@ -12,7 +12,7 @@ function createPosPlanOverviewHandler({enabled=false,productOrigin,sessionLease,
  !u.hostname.endsWith('.')&&!u.username&&!u.password&&
  !/(^|\.)shops\.cave\.technology$/.test(u.hostname)&&
  !['cave-shops.web.app','cave-shops.firebaseapp.com'].includes(u.hostname);}catch(_){}
- const response=(status,body)=>({status,headers:{'Cache-Control':'no-store',
+ const response=(status,body)=>({status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'},body});
  return async request=>{
   const fail=(status,code)=>response(status,{error:{code}});

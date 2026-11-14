@@ -225,4 +225,43 @@ void main() {
     expect(c.request.headers.values, isEmpty);
     expect(c.request.written, isNull);
   });
+  for (final mode in ['active', 'free', 'revoked']) {
+    test(
+      'actual Node handler $mode envelope matches desktop contract without network',
+      () async {
+        final output = await Process.run('node', [
+          'server/test/fixtures/overview-response.cjs',
+          mode,
+        ]).timeout(const Duration(seconds: 10));
+        expect(output.exitCode, 0);
+        expect(output.stderr, isEmpty);
+        final envelope =
+            jsonDecode(output.stdout as String) as Map<String, dynamic>;
+        expect(
+          envelope['headers']['Content-Type'],
+          'application/json; charset=utf-8',
+        );
+        expect(envelope['headers']['Cache-Control'], 'no-store');
+        final c = Client();
+        c.request.reply =
+            () async => Response(
+              envelope['body'] as Map<String, dynamic>,
+              envelope['status'] as int,
+            );
+        if (mode == 'revoked') {
+          await expectLater(source(c).loadOverview(), throwsStateError);
+        } else {
+          final overview = await source(c).loadOverview();
+          expect(overview.activePlanId, mode == 'active' ? 'synthetic' : null);
+          expect(overview.validUntil!.millisecondsSinceEpoch, 160000);
+          expect(overview.catalog.single.nameAr, 'اختبار فقط');
+          expect(
+            overview.activeAt(time)?.id,
+            mode == 'active' ? 'synthetic' : null,
+          );
+        }
+        expect(c.closed, true);
+      },
+    );
+  }
 }
