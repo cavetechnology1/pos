@@ -13,6 +13,8 @@ const {createPosRetirementHandler}=require('../server/pos-access-retirement.cjs'
 const {createPosAccountsBridge}=require('../server/pos-accounts-bridge.cjs');
 const {createPosOnlinePlanGate}=require('../server/pos-online-plan-gate.cjs');
 const {CLIENT_ID}=require('../server/pos-native-handler.cjs');
+const {createPosFirestoreMembershipStore}=require('../server/pos-firestore-membership-store.cjs');
+const {createPosInstallationAuthorizer}=require('../server/pos-installation-authorizer.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -43,13 +45,29 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.nativeExchange(exchange));assert.equal(minted,1);
  assert.equal((await bridge.sessionLease('fake')).productUid,uid);
  const scope={organizationId:'fixture-org',branchId:'fixture-branch',registerId:'fixture-register'};
- const gate=createPosOnlinePlanGate({enabled:true,bridge,
-  authorizeInstallation:async input=>input.productUid===uid&&input.installationId==='fixture-device'?scope:null,
+ const active={projectId:'cave-pos',state:'active',revokedAt:null};
+ const membershipPath=`posMemberships/${scope.organizationId}/users/${uid}`;
+ const membership={...active,productUid:uid,organizationId:scope.organizationId,allowedRegisterIds:[scope.registerId]};
+ await db.doc('posInstallations/fixture-device').set({...active,...scope,installationId:'fixture-device'});
+ await db.doc(`posOrganizations/${scope.organizationId}`).set({...active,organizationId:scope.organizationId});
+ await db.doc(`posBranches/${scope.branchId}`).set({...active,branchId:scope.branchId,organizationId:scope.organizationId});
+ await db.doc(`posRegisters/${scope.registerId}`).set({...active,...scope,installationId:'fixture-device'});
+ await db.doc(membershipPath).set(membership);
+ const membershipStore=createPosFirestoreMembershipStore({enabled:true,firestore:db});
+ const authorizeInstallation=createPosInstallationAuthorizer({enabled:true,projectId:'cave-pos',store:membershipStore});
+ const gate=createPosOnlinePlanGate({enabled:true,bridge,authorizeInstallation,
   catalog:new Map([['fixture-plan',{enabled:true,features:['FIXTURE_ONLY']}]]),
   verifySignedEntitlement:async()=>({...scope,projectId:'cave-pos',kind:'pos-plan',planId:'fixture-plan',validFrom:time-1,expiresAt:time+60000})});
  const planRequest={bearer:'fake',installationId:'fixture-device',signedEntitlement:'fake'};
  assert.equal((await gate(planRequest)).onlinePlan,true);
  assert.equal((await gate({...planRequest,installationId:'foreign-device'})).planId,'free_offline');
+ await db.doc(membershipPath).set({...membership,state:'revoked',revokedAt:time});
+ assert.equal((await gate(planRequest)).planId,'free_offline');
+ await db.doc(membershipPath).set({...membership,allowedRegisterIds:[]});
+ assert.equal((await gate(planRequest)).planId,'free_offline');
+ await db.doc(membershipPath).set(membership);
+ assert.equal((await gate(planRequest)).onlinePlan,true);
+ await assert.rejects(membershipStore.readSnapshot(tx=>tx.get(business)));
  // Persisted logout is idempotent and cannot be reopened by replay.
  await bridge.logout('fake');
  const logoutRow=(await db.doc(`caveSessions/${sid}`).get()).data();
@@ -83,5 +101,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});

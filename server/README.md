@@ -43,8 +43,9 @@ Reviewed source references (read-only, not changed by this increment):
    POS local employees must remain local; Cave Accounts is canonical identity
    and profile. Closing Accounts must retire access without deleting POS sales,
    inventory, financial history or backups.
-5. POS-owned organization/branch/register authorization and plans-only catalog /
-   signed entitlements still need implementation; this transport grants no paid
+5. POS-owned organization/branch/register membership provisioning, management and
+   plans-only catalog / entitlement issuance still need implementation. A read-only
+   scope authorizer is now qualified below; this transport itself grants no paid
    feature, role or membership. No pricing is assumed.
 6. Qualify emulators, wrong-project/role/isolation/revocation/retired-user tests,
    service configuration and cost approvals before enabling or deployment.
@@ -168,3 +169,35 @@ fake Accounts/Auth and plan dependencies: native session persistence, duplicate
 exchange denial before a second mint, valid versus foreign installation, then
 retirement denial and free-plan fallback. This passes with real emulator
 transactions; central identity and cryptographic plan issuance remain fake.
+
+## Server-owned installation scope (source + local emulator)
+
+`pos-installation-authorizer.cjs` supplies the online gate's default-off
+installation authorizer. It reads one coherent server-side snapshot of active,
+non-revoked POS installation, organization, branch, register and user membership
+records. Every project/id/cross-link must match; membership must explicitly list
+the register. Caller roles, local employees, profile records and wildcard grants
+are never consulted. Only the admitted bridge product UID is a valid caller.
+Installation ID is an untrusted selector, not proof of device possession.
+
+`pos-firestore-membership-store.cjs` is a separate read-only adapter for an
+injected `cave-pos` Firestore instance. It exposes no mutation method and rejects
+all identity/business paths. Membership is stored under
+`posMemberships/{organizationId}/users/{productUid}`; other scope records are
+`posInstallations`, `posOrganizations`, `posBranches` and `posRegisters`.
+All records need `projectId`, exact ID bindings, `state: active`, `revokedAt: null`;
+membership additionally needs `allowedRegisterIds`. These records must be backend-owned and client writes must be denied before
+deployment. No deployed rules were verified; no service rules or IAM were changed.
+
+41 Node tests pass. The real disposable local emulator also passes persisted
+membership removal/revocation, restoration, wrong-installation denial and free
+fallback, alongside exchange/logout/retirement and business preservation.
+Accounts/Auth and plan issuer remain synthetic; this is not deployed SaaS.
+
+This authorizes online plan resolution only, not business mutations or device
+attestation. Provisioning, membership-management APIs, device binding, issuer,
+production catalog, Accounts registration and actual runtime remain unfinished.
+The extra snapshot is up to five document reads per plan check; no polling is
+wired. Do not infer zero operational cost or a project-wide $5 hard stop.
+Free local sales remain independent of all online failures. Restaurants must
+use its own product/project/kind and records, not POS membership or plan grants.
