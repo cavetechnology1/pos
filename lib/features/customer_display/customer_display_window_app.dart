@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:cave_pos/features/customer_display/display_models.dart';
+import 'customer_display_window_close.dart';
 import 'package:cave_pos/features/customer_display/ui/customer_display_host.dart';
 
 /// The channel the till uses to talk to the customer window.
@@ -74,6 +75,10 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
 
+  final closer = CustomerDisplayWindowCloser(
+    setPreventClose: windowManager.setPreventClose,
+    closeChild: windowManager.close,
+  );
   final config = ValueNotifier<DisplayConfig>(args.config);
   final snapshot = ValueNotifier<DisplaySnapshot>(DisplaySnapshot.idle);
 
@@ -88,19 +93,22 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
       case 'snapshot':
         debugPrint('[CustomerDisplayWindow] snapshot');
         snapshot.value = DisplaySnapshot.fromJson(
-          Map<String, dynamic>.from(jsonDecode(call.arguments as String) as Map),
+          Map<String, dynamic>.from(
+            jsonDecode(call.arguments as String) as Map,
+          ),
         );
         _debugShot(snapshot.value.stage.name);
         return null;
       case 'config':
         config.value = DisplayConfig.fromJson(
-          Map<String, dynamic>.from(jsonDecode(call.arguments as String) as Map),
+          Map<String, dynamic>.from(
+            jsonDecode(call.arguments as String) as Map,
+          ),
         );
         return null;
       case 'close':
-        // Closing from the till: let go of the guard, then destroy.
-        await windowManager.setPreventClose(false);
-        await windowManager.destroy();
+        // Only close this child engine window, never the whole cashier app.
+        await closer.request(fromTill: true);
         return null;
       default:
         throw MissingPluginException('Not implemented: ${call.method}');
@@ -108,7 +116,13 @@ Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {
   });
 
   debugPrint('[CustomerDisplayWindow] started (preview: ${args.preview})');
-  runApp(_CustomerDisplayApp(config: config, snapshot: snapshot, preview: args.preview));
+  runApp(
+    _CustomerDisplayApp(
+      config: config,
+      snapshot: snapshot,
+      preview: args.preview,
+    ),
+  );
 
   // The window is created hidden; place it, then show it WITHOUT taking the
   // keyboard focus from the cashier.
@@ -182,29 +196,9 @@ class _CustomerDisplayApp extends StatefulWidget {
   State<_CustomerDisplayApp> createState() => _CustomerDisplayAppState();
 }
 
-class _CustomerDisplayAppState extends State<_CustomerDisplayApp>
-    with WindowListener {
-  @override
-  void initState() {
-    super.initState();
-    windowManager.addListener(this);
-  }
-
-  @override
-  void dispose() {
-    windowManager.removeListener(this);
-    super.dispose();
-  }
-
-  /// A customer (or a stray key) can't close the kiosk window; only the till can.
-  @override
-  void onWindowClose() async {
-    if (widget.preview) {
-      await windowManager.setPreventClose(false);
-      await windowManager.destroy();
-    }
-  }
-
+class _CustomerDisplayAppState extends State<_CustomerDisplayApp> {
+  // Preview native close is already permitted; don't recursively call close
+  // from its notification. Kiosk native close stays blocked by preventClose.
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<DisplayConfig>(
@@ -215,7 +209,8 @@ class _CustomerDisplayAppState extends State<_CustomerDisplayApp>
             theme: customerDisplayTheme(config),
             home: MouseRegion(
               // No cursor over a customer's screen.
-              cursor: widget.preview ? MouseCursor.defer : SystemMouseCursors.none,
+              cursor:
+                  widget.preview ? MouseCursor.defer : SystemMouseCursors.none,
               child: RepaintBoundary(
                 key: _shotKey,
                 child: CustomerDisplayHost(

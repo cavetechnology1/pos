@@ -15,7 +15,8 @@ flutter_bin="${FLUTTER_BIN:-flutter}"
   test/accounting_test.dart test/db_durability_test.dart test/receipt_bidi_test.dart \
   test/local_capacity_limits_test.dart test/standalone_boundary_test.dart \
   test/retail_restaurant_boundary_test.dart test/table_tabs_test.dart \
-  test/pos_online_service_test.dart test/pos_plan_overview_test.dart test/premium_capabilities_test.dart
+  test/pos_online_service_test.dart test/pos_plan_overview_test.dart test/premium_capabilities_test.dart \
+  test/customer_display_window_close_test.dart
 "$flutter_bin" test --no-pub --dart-define=CAVE_POS_QA=true test/sale_recovery_ui_test.dart
 # Abrupt process tests are an explicit separate command:
 # python3 scripts/check_sale_recovery_powercut.py
