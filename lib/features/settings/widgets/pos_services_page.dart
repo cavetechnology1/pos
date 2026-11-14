@@ -64,15 +64,31 @@ class _PosServicesPageState extends State<PosServicesPage> {
         const Duration(seconds: 15),
       );
       overview.validate();
+      if (overview.validUntil != null &&
+          !overview.validUntil!.isAfter(_now())) {
+        throw StateError('pos_online_not_available');
+      }
       if (!mounted || generation != _generation) return;
       setState(() {
         _overview = overview;
         _loading = false;
       });
-      final expiry = overview.expiresAt;
+      var expiry = overview.validUntil ?? overview.expiresAt;
+      if (overview.expiresAt != null &&
+          (expiry == null || overview.expiresAt!.isBefore(expiry))) {
+        expiry = overview.expiresAt;
+      }
       if (expiry != null && expiry.isAfter(_now())) {
         _expiry = Timer(expiry.difference(_now()), () {
-          if (mounted && generation == _generation) setState(() {});
+          if (mounted && generation == _generation) {
+            setState(() {
+              if (overview.validUntil != null &&
+                  !overview.validUntil!.isAfter(_now())) {
+                _overview = null;
+                _failed = true;
+              }
+            });
+          }
         });
       }
     } catch (_) {

@@ -23,12 +23,16 @@ class PosPlanOverview {
     required List<PosPlanDisplay> catalog,
     this.activePlanId,
     this.expiresAt,
+    this.validUntil,
   }) : catalog = List.unmodifiable(catalog);
   final List<PosPlanDisplay> catalog;
 
   /// Optional server-verified status, not a client-selected plan.
   final String? activePlanId;
   final DateTime? expiresAt;
+
+  /// Observation freshness, separate from subscription expiry.
+  final DateTime? validUntil;
 
   void validate() {
     if (catalog.length > 100) throw StateError('POS catalog too large');
@@ -50,6 +54,11 @@ class PosPlanOverview {
         throw StateError('Invalid POS plan overview');
       }
     }
+    if (validUntil != null &&
+        expiresAt != null &&
+        validUntil!.isAfter(expiresAt!)) {
+      throw StateError('Observation exceeds plan expiry');
+    }
     if ((activePlanId == null) != (expiresAt == null) ||
         (activePlanId != null && !ids.contains(activePlanId))) {
       throw StateError('Unknown or incomplete POS activation');
@@ -57,6 +66,7 @@ class PosPlanOverview {
   }
 
   PosPlanDisplay? activeAt(DateTime now) {
+    if (validUntil != null && !validUntil!.isAfter(now)) return null;
     if (activePlanId == null || expiresAt == null || !expiresAt!.isAfter(now)) {
       return null;
     }

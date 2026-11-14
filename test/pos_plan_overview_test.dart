@@ -185,4 +185,60 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'stale observation and observation beyond plan expiry are unavailable',
+    (tester) async {
+      final now = DateTime(2026, 1, 1);
+      for (final valid in [now, now.add(const Duration(seconds: 30))]) {
+        await tester.pumpWidget(
+          app(
+            now: () => now,
+            source: _Source(
+              () async => PosPlanOverview(
+                catalog: [plan],
+                activePlanId: plan.id,
+                expiresAt: now.add(const Duration(seconds: 10)),
+                validUntil: valid,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Activation could not be checked'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Active plan:'), findsNothing);
+      }
+    },
+  );
+  testWidgets(
+    'observation expires earlier than subscription and becomes unavailable',
+    (tester) async {
+      var now = DateTime(2026, 1, 1);
+      final start = now;
+      await tester.pumpWidget(
+        app(
+          now: () => now,
+          source: _Source(
+            () async => PosPlanOverview(
+              catalog: [plan],
+              activePlanId: plan.id,
+              expiresAt: start.add(const Duration(hours: 1)),
+              validUntil: start.add(const Duration(seconds: 5)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Active plan:'), findsOneWidget);
+      now = start.add(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 6));
+      expect(
+        find.textContaining('Activation could not be checked'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Active plan:'), findsNothing);
+    },
+  );
 }
