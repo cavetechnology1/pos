@@ -301,3 +301,25 @@ revocation after a completed commit does not retroactively cancel that issuance.
 Identity-verifier revocation outside Firestore remains the trusted provider's
 responsibility. Production identity verification, approval creation, restricted
 client writes/IAM, key custody, registration and runtime remain unconfigured.
+
+## POS approval creation and audit (source-only)
+
+`pos-approval-creator.cjs` requires a fresh verified creator and an explicit
+backend-owned `create-approval` capability, separate from issuance operators
+and local staff. Within the creation transaction it checks creator organization
+permission, target operator action/scope and exact active org/branch/register/
+installation links. A required trusted bounded validity-policy callback supplies
+limits; no commercial duration, price or creator role is invented or enrolled.
+
+`pos-firestore-approval-store.cjs` exposes only create operations for approvals
+and audit records; authority/scope documents are read-only. Approval plus audit
+is atomic, operation IDs immutable, mismatched/corrupted replay denied. Audit
+records contain actor, action, scope, windows and timestamp, never assertions.
+No update/delete API or production logging/retention policy is introduced.
+
+78 Node tests pass. Local emulator qualification covers concurrent approval
+creation dedupe and audit persistence, followed by issue/sign/scoped resolution;
+fake creator/operator identities and ephemeral keys remain explicit. Audit
+write-failure rollback is synthetic-tested. Production enrollment/identity,
+validity policy, client-write restrictions, key custody and runtime remain
+unconfigured; no shared admin panel or shared SaaS was added.

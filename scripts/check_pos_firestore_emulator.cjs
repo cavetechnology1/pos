@@ -23,6 +23,8 @@ const {createPosEntitlementIssuer}=require('../server/pos-entitlement-issuer.cjs
 const {createPosFirestoreIssuanceStore}=require('../server/pos-firestore-issuance-store.cjs');
 const {createPosFirestoreOperatorStore}=require('../server/pos-firestore-operator-store.cjs');
 const {createPosSaasService}=require('../server/pos-saas-service.cjs');
+const {createPosApprovalCreator}=require('../server/pos-approval-creator.cjs');
+const {createPosFirestoreApprovalStore}=require('../server/pos-firestore-approval-store.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -117,7 +119,19 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  const operatorRow={...active,uid:operatorUid,actions:['issue','renew'],organizationIds:[scope.organizationId]};
  const approvedRow={...approval,operationId:approvedOp,operatorUid,action:'issue',approvalExpiresAt:time+60000,state:'active',revokedAt:null};
  await db.doc(`posSaasOperators/${operatorUid}`).set(operatorRow);
- await db.doc(`posSaasApprovals/${approvedOp}`).set(approvedRow);
+ const creatorUid='creator_'+uid;
+ await db.doc(`posSaasApprovers/${creatorUid}`).set({...active,uid:creatorUid,actions:['create-approval'],organizationIds:[scope.organizationId]});
+ const approvalCreator=createPosApprovalCreator({enabled:true,projectId:'cave-pos',
+  store:createPosFirestoreApprovalStore({enabled:true,firestore:db}),
+  catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture-plan',enabled:true,features:[]}]}),
+  verifyApprover:async()=>({projectId:'cave-pos',uid:creatorUid,expiresAt:time+60000}),
+  validateWindow:(c,current)=>c.expiresAt-current<=90000&&c.approvalExpiresAt-current<=90000});
+ const creationRequest={...approvedRow,installationId:'fixture-device',assertion:'fake-creator'};
+ const creationResults=await Promise.all([approvalCreator(creationRequest),approvalCreator(creationRequest)]);
+ assert.equal(creationResults.filter(x=>!x.replayed).length,1);
+ const auditRow=(await db.doc(`posSaasApprovalAudit/${approvedOp}`).get()).data();
+ assert.equal(auditRow.actorUid,creatorUid);assert.equal(JSON.stringify(auditRow).includes('fake-creator'),false);
+ await assert.rejects(approvalCreator({...creationRequest,expiresAt:time+70000}));
  const service=createPosSaasService({enabled:true,projectId:'cave-pos',
   plans:[{planId:'fixture-plan',enabled:true,features:['FIXTURE_ONLY']}],bridge,
   operatorStore:createPosFirestoreOperatorStore({enabled:true,firestore:db}),issuanceStore,
@@ -189,5 +203,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, transactional operator revoke race/composition/denial and atomic issuance dedupe/renewal/rollback, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, approval creation/audit and transactional operator revoke race/composition/denial and atomic issuance dedupe/renewal/rollback, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});
