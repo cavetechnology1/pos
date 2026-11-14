@@ -19,6 +19,8 @@ const {createPosCurrentEntitlementPredicate}=require('../server/pos-current-enti
 const {createPosFirestoreEntitlementStore}=require('../server/pos-firestore-entitlement-store.cjs');
 const {createPosEntitlementVerifier}=require('../server/pos-entitlement-signature.cjs');
 const {createPosPlanCatalog}=require('../server/pos-plan-catalog.cjs');
+const {createPosEntitlementIssuer}=require('../server/pos-entitlement-issuer.cjs');
+const {createPosFirestoreIssuanceStore}=require('../server/pos-firestore-issuance-store.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -86,6 +88,28 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  assert.equal((await gate(planRequest)).planId,'free_offline');
  await db.doc(entitlementPath).set({...claim,state:'active',revokedAt:null});
  assert.equal((await gate(planRequest)).onlinePlan,true);
+ // Real issuance adapter: retry-safe signing, concurrent dedupe and rollback.
+ const issuanceStore=createPosFirestoreIssuanceStore({enabled:true,firestore:db});
+ const approval={projectId:'cave-pos',...scope,planId:'fixture-plan',operationId:'issue_'+uid,validFrom:time-1,expiresAt:time+60000};
+ const issueOptions={enabled:true,projectId:'cave-pos',store:issuanceStore,
+  catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture-plan',enabled:true,features:['FIXTURE_ONLY']}]}),
+  approveCommand:async()=>approval,signClaim:async claim=>{const body=Buffer.from(JSON.stringify(claim)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),keys.privateKey).toString('base64url');}};
+ const issue=createPosEntitlementIssuer(issueOptions);
+ const [issuedA,issuedB]=await Promise.all([issue({}),issue({})]);
+ assert.equal(issuedA.token,issuedB.token);assert.equal(issuedA.revision,1);
+ assert.equal((await gate({...planRequest,signedEntitlement:issuedA.token})).onlinePlan,true);
+ const renewed=await createPosEntitlementIssuer({...issueOptions,approveCommand:async()=>({...approval,operationId:'renew_'+uid,expiresAt:time+90000})})({});
+ assert.equal(renewed.entitlementId,issuedA.entitlementId);assert.equal(renewed.revision,2);
+ assert.equal((await gate({...planRequest,signedEntitlement:issuedA.token})).planId,'free_offline');
+ assert.equal((await gate({...planRequest,signedEntitlement:renewed.token})).onlinePlan,true);
+ await assert.rejects(issue({}));
+ const before=(await db.doc(`posEntitlements/${renewed.entitlementId}`).get()).data();
+ const failedOp='rollback_'+uid;
+ const failingStore={projectId:'cave-pos',atomic:fn=>issuanceStore.atomic(tx=>fn({...tx,set:(path,value)=>{if(path.startsWith('posEntitlementOperations/'))throw Error('synthetic second write failure');tx.set(path,value);}}))};
+ await assert.rejects(createPosEntitlementIssuer({...issueOptions,store:failingStore,approveCommand:async()=>({...approval,operationId:failedOp})})({}));
+ assert.deepEqual((await db.doc(`posEntitlements/${renewed.entitlementId}`).get()).data(),before);
+ assert.equal((await db.doc(`posEntitlementOperations/${failedOp}`).get()).exists,false);
+ await assert.rejects(issuanceStore.atomic(tx=>tx.set(business,{bad:true})));
  // Persisted logout is idempotent and cannot be reopened by replay.
  await bridge.logout('fake');
  const logoutRow=(await db.doc(`caveSessions/${sid}`).get()).data();
@@ -119,5 +143,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, atomic issuance dedupe/renewal/rollback, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});

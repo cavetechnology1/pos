@@ -254,3 +254,18 @@ Issuer checkpoint: 59 total Node tests pass, including same-operation dedupe,
 concurrent distinct operations, expired/corrupted receipt replay denial and
 rollback after a simulated second-write failure. Issuance tests use a serialized
 in-memory store; they are not real Firestore issuance transaction qualification.
+
+## POS-only issuance persistence qualification
+
+`pos-firestore-issuance-store.cjs` now supplies the separately injected atomic
+issuance store. Default off, pinned to `cave-pos`, it permits only fixed-hash
+`posEntitlements/{id}` and safe-ID `posEntitlementOperations/{operationId}` paths.
+It exposes no delete and rejects identity/business paths, escaped transaction
+handles and reads after writes. No SDK initialization, rules or live services.
+
+62 Node tests pass. Real local-emulator transactions additionally qualify
+concurrent same-operation dedupe, exact signed-result retry, renewal supersession,
+stale-operation denial and rollback on injected failure after the entitlement
+write. Fake business documents stay unchanged. Operator approval and Accounts/Auth
+remain fake, keys ephemeral, and no production backend is enabled. This is a
+POS-specific adapter behind portable service ports, not a shared SaaS foundation.
