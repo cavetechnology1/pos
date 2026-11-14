@@ -129,3 +129,11 @@ and returned an empty list. No database was created. See
 `../docs/independent-pos-plan.md` for the current immutable-location, first-eligible
 free-quota and alerts-only versus service-specific spend-cap checklist. These
 findings do not remove any backend composition, registration or cost gates.
+
+## Failure and membership regression checkpoint
+
+29 Node synthetic tests pass after adding repeated-request checks for removed
+installation membership, a disabled catalog plan, membership/verifier exceptions
+and an unavailable lease provider. Each failure returns the free baseline and
+preserves fake business records; restored valid dependencies allow online plan
+resolution again. These are injected failures, not live provider qualification.

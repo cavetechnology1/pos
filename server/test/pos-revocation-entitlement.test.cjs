@@ -80,3 +80,32 @@ test('offline/default plan gate does not contact online dependencies',async()=>{
  assert.equal((await gate({bearer:'fake',installationId:'device',signedEntitlement:'fake'})).planId,'free_offline');
  assert.equal(called,false);
 });
+test('online plan rechecks membership and catalog on every request, failures stay free',async()=>{
+ const f=retirementFixture(),before=structuredClone([...f.rows]);
+ let member=true,failMembership=false,failVerifier=false;
+ const catalog=new Map([['fixture',{enabled:true,features:['FIXTURE']}]]);
+ const gate=createPosOnlinePlanGate({enabled:true,bridge:f.bridge,now:()=>100,catalog,
+   authorizeInstallation:async()=>{if(failMembership)throw Error('synthetic unavailable');return member?claim:null;},
+   verifySignedEntitlement:async()=>{if(failVerifier)throw Error('synthetic unavailable');return claim;}});
+ const request={bearer:'synthetic',installationId:'registered-device',signedEntitlement:'synthetic'};
+ assert.equal((await gate(request)).onlinePlan,true);
+ member=false;assert.equal((await gate(request)).planId,'free_offline');
+ member=true;catalog.set('fixture',{enabled:false,features:['FIXTURE']});
+ assert.equal((await gate(request)).planId,'free_offline');
+ catalog.set('fixture',{enabled:true,features:['FIXTURE']});failMembership=true;
+ assert.equal((await gate(request)).planId,'free_offline');
+ failMembership=false;failVerifier=true;
+ assert.equal((await gate(request)).planId,'free_offline');
+ failVerifier=false;assert.equal((await gate(request)).onlinePlan,true);
+ assert.deepEqual([...f.rows],before);
+});
+test('lease provider failure and malformed installation do not reach membership or grants',async()=>{
+ let downstream=0;
+ const gate=createPosOnlinePlanGate({enabled:true,
+   bridge:{projectId:'cave-pos',sessionLease:async()=>{throw Error('synthetic offline');}},
+   authorizeInstallation:async()=>{downstream++;return claim;},
+   verifySignedEntitlement:async()=>{downstream++;return claim;}});
+ for(const installationId of ['device','../foreign','', 'x'.repeat(129)])
+   assert.equal((await gate({bearer:'synthetic',installationId,signedEntitlement:'synthetic'})).planId,'free_offline');
+ assert.equal(downstream,0);
+});
