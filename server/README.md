@@ -269,3 +269,35 @@ stale-operation denial and rollback on injected failure after the entitlement
 write. Fake business documents stay unchanged. Operator approval and Accounts/Auth
 remain fake, keys ephemeral, and no production backend is enabled. This is a
 POS-specific adapter behind portable service ports, not a shared SaaS foundation.
+
+## Operator approval and POS service composition
+
+`pos-issuance-approver.cjs` derives issuance parameters only from a backend-owned
+approval record, after a required fresh operator verifier and explicit active
+operator action/organization checks. Request roles, scope, plan and windows cannot
+override that record. `pos-firestore-operator-store.cjs` exposes read-only coherent
+snapshots of `posSaasOperators`/`posSaasApprovals`; it neither creates approvals nor
+grants permissions. Production identity verification and approval creation remain
+missing. Local shop staff are not SaaS operators.
+
+`pos-saas-service.cjs` composes these portable ports with the catalog, issuer,
+membership and current-entitlement resolver for POS only. No Firebase SDK or
+HTTP listener exists in the composition; no shared admin or shared SaaS package.
+72 Node tests pass. Actual local emulator tests exercise server-owned approval →
+issue/sign → membership-bound resolve and denial for bad operator assertion,
+revoked operator and foreign organization approval. Principals are fake and
+signing keys ephemeral, not production identity qualification.
+
+The initial authorization snapshot is now revalidated inside the same issuance
+transaction before any writes. A mandatory callback re-verifies the operator
+identity and reads current operator/approval records via that transaction;
+parameters must still exactly match the initial approval. The issuance adapter
+permits these two authorization collections for reads only, never writes.
+
+Local emulator concurrency checks pause after initial approval, revoke the operator
+or approval in another operation, then resume issuance: both deny and preserve
+the existing entitlement. Authorization is serialized at the transaction commit;
+revocation after a completed commit does not retroactively cancel that issuance.
+Identity-verifier revocation outside Firestore remains the trusted provider's
+responsibility. Production identity verification, approval creation, restricted
+client writes/IAM, key custody, registration and runtime remain unconfigured.

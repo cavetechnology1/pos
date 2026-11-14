@@ -1,7 +1,7 @@
 'use strict';
 const { PROJECT_ID } = require('./pos-native-handler.cjs');
-const READ = new Set(['posEntitlements','posEntitlementOperations']);
-const WRITE = READ;
+const WRITE = new Set(['posEntitlements','posEntitlementOperations']);
+const READ = new Set([...WRITE,'posSaasOperators','posSaasApprovals']);
 const deny = () => { throw Error('pos_issuance_store_unavailable'); };
 /** Inject a trusted Admin Firestore instance. No SDK initialization, credentials,
  * provisioning, listener or environment auto-enable. Only issuance records; no identity/business paths.

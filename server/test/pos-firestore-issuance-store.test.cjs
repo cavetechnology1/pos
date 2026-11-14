@@ -15,3 +15,8 @@ test('read-after-write and escaped handles deny',async()=>{
  await store.atomic(tx=>{escaped=tx;});await assert.rejects(escaped.get('posEntitlementOperations/op'));assert.throws(()=>escaped.set('posEntitlementOperations/op',{}));
  await assert.rejects(store.atomic(async tx=>{tx.set('posEntitlementOperations/op',{});await tx.get('posEntitlementOperations/op');}));assert.equal(f.rows.size,0);
 });
+test('transaction permits approval reads but cannot mutate operator authority',async()=>{
+ const f=fixture(),store=createPosFirestoreIssuanceStore({enabled:true,firestore:f.firestore});
+ await store.atomic(async tx=>{await tx.get('posSaasOperators/u');await tx.get('posSaasApprovals/op');});
+ for(const path of ['posSaasOperators/u','posSaasApprovals/op'])await assert.rejects(store.atomic(tx=>tx.set(path,{state:'active'})));assert.equal(f.rows.size,0);
+});

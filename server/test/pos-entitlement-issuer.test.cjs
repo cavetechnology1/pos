@@ -13,7 +13,7 @@ function fixture(){
  const keys=generateKeyPairSync('rsa',{modulusLength:2048});
  const signClaim=async claim=>{signs++;const body=Buffer.from(JSON.stringify(claim)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),keys.privateKey).toString('base64url');};
  const approval={projectId:'cave-pos',operationId:'op1',organizationId:'org',branchId:'branch',registerId:'reg',planId:'fixture',validFrom:1,expiresAt:5000};
- const options={enabled:true,projectId:'cave-pos',store,catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture',enabled:true,features:['FIXTURE_ONLY']}]}),approveCommand:async()=>approval,signClaim,now:()=>100};
+ const options={enabled:true,projectId:'cave-pos',store,catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture',enabled:true,features:['FIXTURE_ONLY']}]}),approveCommand:async()=>approval,revalidateApproval:async()=>approval,signClaim,now:()=>100};
  return {rows,store,approval,options,signs:()=>signs,verify:createPosEntitlementVerifier({publicKey:keys.publicKey.export({type:'spki',format:'pem'}),verifyCurrentEntitlement:createPosCurrentEntitlementPredicate({enabled:true,projectId:'cave-pos',store,now:()=>100})})};
 }
 test('issuer disabled/unapproved/foreign commands cannot write or sign',async()=>{
@@ -29,7 +29,7 @@ test('renewal explicitly supersedes same stable scope and old retries cannot res
  const f=fixture(),issue=createPosEntitlementIssuer(f.options),first=await issue({});
  f.approval={...f.approval}; // original approval is still held by callback
  const renewed={...f.approval,operationId:'op2',expiresAt:8000};
- const second=await createPosEntitlementIssuer({...f.options,approveCommand:async()=>renewed})({});
+ const second=await createPosEntitlementIssuer({...f.options,approveCommand:async()=>renewed,revalidateApproval:async()=>renewed})({});
  assert.equal(second.entitlementId,first.entitlementId);assert.equal(second.revision,2);await assert.rejects(f.verify(first.token));assert.equal((await f.verify(second.token)).expiresAt,8000);await assert.rejects(issue({}));
 });
 test('operation reuse with changed approved window is denied',async()=>{
@@ -56,7 +56,7 @@ test('expired replay and corrupted current/operation records deny',async()=>{
  }
 });
 test('two distinct concurrent operations serialize into unique revisions',async()=>{
- const f=fixture();const issue=createPosEntitlementIssuer({...f.options,approveCommand:async command=>({...f.approval,operationId:command.operationId})});
+ const f=fixture();const issue=createPosEntitlementIssuer({...f.options,approveCommand:async command=>({...f.approval,operationId:command.operationId}),revalidateApproval:async command=>({...f.approval,operationId:command.operationId})});
  const [a,b]=await Promise.all([issue({operationId:'a'}),issue({operationId:'b'})]);
  assert.equal(a.entitlementId,b.entitlementId);assert.deepEqual([a.revision,b.revision],[1,2]);await assert.rejects(f.verify(a.token));assert.equal((await f.verify(b.token)).revision,2);
 });
@@ -64,4 +64,9 @@ test('transaction failure after entitlement write rolls back operation and entit
  const f=fixture();const base=f.store.atomic;
  const store={...f.store,atomic:fn=>base(tx=>fn({...tx,set:(path,value)=>{if(path.startsWith('posEntitlementOperations/'))throw Error('fixture commit failure');tx.set(path,value);}}))};
  await assert.rejects(createPosEntitlementIssuer({...f.options,store})({}));assert.equal(f.rows.size,1);
+});
+test('mandatory transactional revalidation denies revoked or changed approval before writes',async()=>{
+ for(const revalidateApproval of [undefined,async()=>null,async()=>({projectId:'cave-pos',operationId:'changed'})]){
+ const f=fixture();await assert.rejects(createPosEntitlementIssuer({...f.options,revalidateApproval})({}));assert.equal(f.rows.size,1);assert.equal(f.signs(),0);
+ }
 });

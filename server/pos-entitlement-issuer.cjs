@@ -8,14 +8,16 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 /** Source-only trusted operator service, not an HTTP/payment endpoint.
  * approveCommand MUST perform fresh service/operator authorization and derive
  * exact scope/plan/window/operationId from server-owned approval, not client roles.
+ * revalidateApproval MUST read current approval/authority using the supplied
+ * transaction before writes; repeat parameters must exactly match initial approval.
  * signClaim MUST be a side-effect-free local signer: transactions may retry.
  * No keys/SDK/listener/provisioning/automatic extension. Windows are explicit.
  * Store is injected, POS-only and must guarantee serializable atomic rollback.
  */
-function createPosEntitlementIssuer({enabled=false,projectId,store,catalog,approveCommand,signClaim,now=()=>Date.now()}={}){
+function createPosEntitlementIssuer({enabled=false,projectId,store,catalog,approveCommand,revalidateApproval,signClaim,now=()=>Date.now()}={}){
  return async command=>{
   if(!enabled||projectId!==PROJECT_ID||store?.projectId!==PROJECT_ID||typeof store.atomic!=='function'||
-   !(catalog instanceof Map)||typeof approveCommand!=='function'||typeof signClaim!=='function'||typeof now!=='function')deny();
+   !(catalog instanceof Map)||typeof approveCommand!=='function'||typeof revalidateApproval!=='function'||typeof signClaim!=='function'||typeof now!=='function')deny();
   const approval=await approveCommand(command);
   if(!approval||approval.projectId!==PROJECT_ID||
    !['operationId','organizationId','branchId','registerId','planId'].every(k=>validId(approval[k]))||
@@ -28,6 +30,8 @@ function createPosEntitlementIssuer({enabled=false,projectId,store,catalog,appro
   const entitlementId=hash([PROJECT_ID,a.organizationId,a.branchId,a.registerId]);
   const fingerprint=hash(a),recordPath=`posEntitlements/${entitlementId}`,operationPath=`posEntitlementOperations/${a.operationId}`;
   return store.atomic(async tx=>{
+   const currentApproval=await revalidateApproval(command,tx);
+   if(!currentApproval||currentApproval.projectId!==PROJECT_ID||!Object.keys(a).every(k=>currentApproval[k]===a[k]))deny();
    const operation=await tx.get(operationPath);
    const previous=await tx.get(recordPath);
    const time=now();if(!Number.isSafeInteger(time)||time<0||a.expiresAt<=time)deny();

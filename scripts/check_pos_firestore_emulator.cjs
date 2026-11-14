@@ -21,6 +21,8 @@ const {createPosEntitlementVerifier}=require('../server/pos-entitlement-signatur
 const {createPosPlanCatalog}=require('../server/pos-plan-catalog.cjs');
 const {createPosEntitlementIssuer}=require('../server/pos-entitlement-issuer.cjs');
 const {createPosFirestoreIssuanceStore}=require('../server/pos-firestore-issuance-store.cjs');
+const {createPosFirestoreOperatorStore}=require('../server/pos-firestore-operator-store.cjs');
+const {createPosSaasService}=require('../server/pos-saas-service.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -93,12 +95,12 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  const approval={projectId:'cave-pos',...scope,planId:'fixture-plan',operationId:'issue_'+uid,validFrom:time-1,expiresAt:time+60000};
  const issueOptions={enabled:true,projectId:'cave-pos',store:issuanceStore,
   catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture-plan',enabled:true,features:['FIXTURE_ONLY']}]}),
-  approveCommand:async()=>approval,signClaim:async claim=>{const body=Buffer.from(JSON.stringify(claim)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),keys.privateKey).toString('base64url');}};
+  approveCommand:async()=>approval,revalidateApproval:async()=>approval,signClaim:async claim=>{const body=Buffer.from(JSON.stringify(claim)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),keys.privateKey).toString('base64url');}};
  const issue=createPosEntitlementIssuer(issueOptions);
  const [issuedA,issuedB]=await Promise.all([issue({}),issue({})]);
  assert.equal(issuedA.token,issuedB.token);assert.equal(issuedA.revision,1);
  assert.equal((await gate({...planRequest,signedEntitlement:issuedA.token})).onlinePlan,true);
- const renewed=await createPosEntitlementIssuer({...issueOptions,approveCommand:async()=>({...approval,operationId:'renew_'+uid,expiresAt:time+90000})})({});
+ const renewed=await createPosEntitlementIssuer({...issueOptions,approveCommand:async()=>({...approval,operationId:'renew_'+uid,expiresAt:time+90000}),revalidateApproval:async()=>({...approval,operationId:'renew_'+uid,expiresAt:time+90000})})({});
  assert.equal(renewed.entitlementId,issuedA.entitlementId);assert.equal(renewed.revision,2);
  assert.equal((await gate({...planRequest,signedEntitlement:issuedA.token})).planId,'free_offline');
  assert.equal((await gate({...planRequest,signedEntitlement:renewed.token})).onlinePlan,true);
@@ -106,10 +108,54 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  const before=(await db.doc(`posEntitlements/${renewed.entitlementId}`).get()).data();
  const failedOp='rollback_'+uid;
  const failingStore={projectId:'cave-pos',atomic:fn=>issuanceStore.atomic(tx=>fn({...tx,set:(path,value)=>{if(path.startsWith('posEntitlementOperations/'))throw Error('synthetic second write failure');tx.set(path,value);}}))};
- await assert.rejects(createPosEntitlementIssuer({...issueOptions,store:failingStore,approveCommand:async()=>({...approval,operationId:failedOp})})({}));
+ await assert.rejects(createPosEntitlementIssuer({...issueOptions,store:failingStore,approveCommand:async()=>({...approval,operationId:failedOp}),revalidateApproval:async()=>({...approval,operationId:failedOp})})({}));
  assert.deepEqual((await db.doc(`posEntitlements/${renewed.entitlementId}`).get()).data(),before);
  assert.equal((await db.doc(`posEntitlementOperations/${failedOp}`).get()).exists,false);
  await assert.rejects(issuanceStore.atomic(tx=>tx.set(business,{bad:true})));
+ // Full portable service composition, with fake fresh operator principal.
+ const operatorUid='operator_'+uid,approvedOp='approved_'+uid;
+ const operatorRow={...active,uid:operatorUid,actions:['issue','renew'],organizationIds:[scope.organizationId]};
+ const approvedRow={...approval,operationId:approvedOp,operatorUid,action:'issue',approvalExpiresAt:time+60000,state:'active',revokedAt:null};
+ await db.doc(`posSaasOperators/${operatorUid}`).set(operatorRow);
+ await db.doc(`posSaasApprovals/${approvedOp}`).set(approvedRow);
+ const service=createPosSaasService({enabled:true,projectId:'cave-pos',
+  plans:[{planId:'fixture-plan',enabled:true,features:['FIXTURE_ONLY']}],bridge,
+  operatorStore:createPosFirestoreOperatorStore({enabled:true,firestore:db}),issuanceStore,
+  entitlementStore:createPosFirestoreEntitlementStore({enabled:true,firestore:db}),membershipStore,
+  verifyOperator:async assertion=>assertion==='fake-operator'?{projectId:'cave-pos',uid:operatorUid,expiresAt:time+60000}:null,
+  signClaim:issueOptions.signClaim,publicKey:keys.publicKey.export({type:'spki',format:'pem'})});
+ const serviceGrant=await service.issue({operationId:approvedOp,assertion:'fake-operator'});
+ assert.equal((await service.resolve({...planRequest,signedEntitlement:serviceGrant.token})).onlinePlan,true);
+ await assert.rejects(service.issue({operationId:approvedOp,assertion:'wrong'}));
+ await db.doc(`posSaasOperators/${operatorUid}`).set({...operatorRow,state:'revoked',revokedAt:time});
+ await assert.rejects(service.issue({operationId:approvedOp,assertion:'fake-operator'}));
+ await db.doc(`posSaasOperators/${operatorUid}`).set(operatorRow);
+ await db.doc(`posSaasApprovals/${approvedOp}`).set({...approvedRow,organizationId:'foreign'});
+ await assert.rejects(service.issue({operationId:approvedOp,assertion:'fake-operator'}));
+ // Deterministic concurrent revoke between initial approval and issuance txn.
+ await db.doc(`posSaasApprovals/${approvedOp}`).set(approvedRow);
+ for(const revokeTarget of ['operator','approval']) {
+ const raceOp='race_'+revokeTarget+'_'+uid;
+ const raceApproval={...approvedRow,operationId:raceOp};
+ await db.doc(`posSaasOperators/${operatorUid}`).set(operatorRow);
+ await db.doc(`posSaasApprovals/${raceOp}`).set(raceApproval);
+ let enter,release;const entered=new Promise(r=>enter=r),released=new Promise(r=>release=r);
+ const gatedStore={projectId:'cave-pos',atomic:async fn=>{enter();await released;return issuanceStore.atomic(fn);}};
+ const raceService=createPosSaasService({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture-plan',enabled:true,features:[]}],bridge,
+  operatorStore:createPosFirestoreOperatorStore({enabled:true,firestore:db}),issuanceStore:gatedStore,
+  entitlementStore:createPosFirestoreEntitlementStore({enabled:true,firestore:db}),membershipStore,
+  verifyOperator:async()=>({projectId:'cave-pos',uid:operatorUid,expiresAt:time+60000}),signClaim:issueOptions.signClaim,
+  publicKey:keys.publicKey.export({type:'spki',format:'pem'})});
+ const raceBefore=(await db.doc(`posEntitlements/${serviceGrant.entitlementId}`).get()).data();
+ const pendingRace=raceService.issue({operationId:raceOp,assertion:'fake-operator'});
+ const rejectedRace=assert.rejects(pendingRace);
+ await entered;
+ if(revokeTarget==='operator')await db.doc(`posSaasOperators/${operatorUid}`).set({...operatorRow,state:'revoked',revokedAt:time});
+ else await db.doc(`posSaasApprovals/${raceOp}`).set({...raceApproval,state:'revoked',revokedAt:time});
+ release();await rejectedRace;
+ assert.equal((await db.doc(`posEntitlementOperations/${raceOp}`).get()).exists,false);
+ assert.deepEqual((await db.doc(`posEntitlements/${serviceGrant.entitlementId}`).get()).data(),raceBefore);
+ }
  // Persisted logout is idempotent and cannot be reopened by replay.
  await bridge.logout('fake');
  const logoutRow=(await db.doc(`caveSessions/${sid}`).get()).data();
@@ -143,5 +189,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, atomic issuance dedupe/renewal/rollback, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, transactional operator revoke race/composition/denial and atomic issuance dedupe/renewal/rollback, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});
