@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cave_pos/app/router.dart';
+import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
@@ -65,8 +66,20 @@ class RegistrationCard extends ConsumerWidget {
                   children: [
                     FilledButton.icon(
                       icon: const Icon(Icons.person_add_alt),
-                      label: Text(t.tr('registerWithCave')),
+                      label: Text(
+                        t.tr(
+                          CloudSyncService.useCentralAccounts
+                              ? 'accountContinueWithCave'
+                              : 'registerWithCave',
+                        ),
+                      ),
                       onPressed: () async {
+                        if (CloudSyncService.useCentralAccounts) {
+                          await Navigator.of(
+                            context,
+                          ).pushNamed(Routes.settings, arguments: 'account');
+                          return;
+                        }
                         var opened = false;
                         try {
                           opened = await launchUrl(
@@ -75,7 +88,10 @@ class RegistrationCard extends ConsumerWidget {
                           );
                         } catch (_) {}
                         if (!opened && context.mounted) {
-                          CaveToast.show(context, t.tr('registerBrowserFailed'));
+                          CaveToast.show(
+                            context,
+                            t.tr('registerBrowserFailed'),
+                          );
                         }
                       },
                     ),

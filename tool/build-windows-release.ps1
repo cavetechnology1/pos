@@ -4,7 +4,7 @@
 
   Usage (from the repository root):
     powershell -File tool\build-windows-release.ps1
-    powershell -File tool\build-windows-release.ps1 -SkipBuild   # reuse build\windows
+    Reusing old build output with -SkipBuild is intentionally unsupported.
 
   Needs: Flutter, and Inno Setup 6 (winget install -e --id JRSoftware.InnoSetup --source winget).
   The version comes from pubspec.yaml. Publishing is a separate step:
@@ -14,14 +14,28 @@ param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
+# Fail before Flutter, signing/installer tools, website edits or downloads.
+if ($SkipBuild -or $args.Count -ne 0) {
+  throw 'Release reuse/extra arguments are unsupported; a reviewed fresh build is required.'
+}
+$accountsEnabled = if ($env:CAVE_ACCOUNTS_ENABLED) { $env:CAVE_ACCOUNTS_ENABLED } else { 'false' }
+$profileEnabled = if ($env:CAVE_POS_CANONICAL_PROFILE_ENABLED) { $env:CAVE_POS_CANONICAL_PROFILE_ENABLED } else { 'false' }
+function Test-ReleaseIdentity {
+  $digest = dart tool/check_release_identity.dart "--accounts-enabled=$accountsEnabled" "--canonical-profile-enabled=$profileEnabled" "--platform=windows" "--acceptance-file=$env:CAVE_POS_RELEASE_ACCEPTANCE_FILE"
+  if ($LASTEXITCODE -ne 0 -or $digest -cnotmatch '^[0-9a-f]{64}$') { throw 'POS customer identity release preflight failed.' }
+  return $digest
+}
+$acceptanceSha = Test-ReleaseIdentity
+
 $version = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*([\d.]+)').Matches[0].Groups[1].Value)
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install -e --id JRSoftware.InnoSetup --source winget' }
 
 if (-not $SkipBuild) {
-  flutter build windows --release
+  flutter build windows --release "--dart-define=CAVE_ACCOUNTS_ENABLED=$accountsEnabled" "--dart-define=CAVE_POS_CANONICAL_PROFILE_ENABLED=$profileEnabled" "--dart-define=CAVE_POS_BUILD_PURPOSE=customer" "--dart-define=CAVE_POS_RELEASE_ACCEPTANCE_SHA256=$acceptanceSha"
   if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed' }
+  if ((Test-ReleaseIdentity) -cne $acceptanceSha) { throw 'Release evidence/source changed during build.' }
 }
 
 & $iscc /Qp "/DAppVersion=$version" windows\installer\cave_pos.iss

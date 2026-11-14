@@ -6,7 +6,7 @@
 #   tool/build-macos-release.sh                      # unsigned beta DMG
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
 #   NOTARY_PROFILE=cave-notary tool/build-macos-release.sh   # signed + notarized
-#   tool/build-macos-release.sh --website-only       # reuse build/CavePOS-<v>-beta-macos.dmg
+#   Reusing an old DMG with --website-only is intentionally unsupported.
 #
 # One-time notarization setup:
 #   xcrun notarytool store-credentials cave-notary --apple-id <id> --team-id <TEAMID> --password <app-specific-password>
@@ -16,16 +16,36 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# No legacy binary can be staged as a canonical customer release. Run before
+# reading build outputs, Flutter, signing, packaging, website edits or downloads.
+if [[ $# -ne 0 ]]; then
+  echo "Release reuse/extra arguments are unsupported; a reviewed fresh build is required." >&2
+  exit 1
+fi
+check_identity() {
+  dart tool/check_release_identity.dart \
+  --accounts-enabled="${CAVE_ACCOUNTS_ENABLED:-false}" \
+  --canonical-profile-enabled="${CAVE_POS_CANONICAL_PROFILE_ENABLED:-false}" \
+  --platform=macos --acceptance-file="${CAVE_POS_RELEASE_ACCEPTANCE_FILE:-}"
+}
+ACCEPTANCE_SHA=$(check_identity)
+[[ "$ACCEPTANCE_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid preflight digest." >&2; exit 1; }
+
 VERSION=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -1)
 APP="build/macos/Build/Products/Release/Cave POS.app"
 NAME="CavePOS-${VERSION}-beta-macos.dmg"
 DMG="build/${NAME}"
 URL="https://pos.cave.technology/files/${NAME}"
 
-if [[ "${1:-}" != "--website-only" ]]; then
+if [[ $# -eq 0 ]]; then
   [[ "$(uname)" == "Darwin" ]] || { echo "This script must run on macOS." >&2; exit 1; }
 
-  flutter build macos --release
+  flutter build macos --release \
+    --dart-define=CAVE_ACCOUNTS_ENABLED="${CAVE_ACCOUNTS_ENABLED:-false}" \
+    --dart-define=CAVE_POS_CANONICAL_PROFILE_ENABLED="${CAVE_POS_CANONICAL_PROFILE_ENABLED:-false}" \
+    --dart-define=CAVE_POS_BUILD_PURPOSE=customer \
+    --dart-define=CAVE_POS_RELEASE_ACCEPTANCE_SHA256="$ACCEPTANCE_SHA"
+  [[ "$(check_identity)" == "$ACCEPTANCE_SHA" ]] || { echo "Release evidence/source changed during build." >&2; exit 1; }
   [[ -d "$APP" ]] || { echo "Build output not found: $APP" >&2; exit 1; }
 
   if [[ -n "${SIGN_IDENTITY:-}" ]]; then

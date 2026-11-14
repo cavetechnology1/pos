@@ -50,3 +50,6 @@ website/files/*.zip
 .wrangler/
 tool/tutorial_video/out/
 tool/tutorial_video/**/__pycache__/
+
+# Private, separately reviewed local release evidence is never source.
+.release-acceptance/

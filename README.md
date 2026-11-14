@@ -122,23 +122,32 @@ Example:
 
 These commands are documented for development; they were not run during this review. Ordinary Flutter tests do not establish real cloud behavior. `test_live/cloud_e2e_test.dart` uses the real Shops backend and creates/cleans up accounts and data; it requires separate authorization and is not a harmless documentation check.
 
+### Native validation and customer release
+
+Unqualified release builds are blocked. Isolated release-mode QA requires
+`--dart-define=CAVE_POS_BUILD_PURPOSE=validation`; this is not a runtime sandbox
+or distributable customer artifact. Customer packaging requires the separately
+reviewed canonical Accounts/profile evidence and both enabled defines described
+in [the identity release gate](docs/pos-release-identity.md). Source publication
+and local tests do not establish live acceptance.
+
 ### macOS
 
-- Build: `flutter build macos --release`
+- Isolated validation only: `flutter build macos --release --dart-define=CAVE_POS_BUILD_PURPOSE=validation`
 - Output app bundle under `build/macos/Build/Products/Release/`
-- For customer distribution, sign and notarize the app or package in a DMG/PKG.
+- For customer distribution, use the guarded release script and complete final artifact acceptance; never distribute the validation output.
 
 ### Windows
 
-- Build: `flutter build windows --release`
+- Isolated validation only: `flutter build windows --release --dart-define=CAVE_POS_BUILD_PURPOSE=validation`
 - Output under `build/windows/x64/runner/Release/`
-- Distribute via signed installer (MSIX/EXE preferred).
+- Customer installers require the guarded release script and final artifact acceptance; validation output is not distributable.
 
 ### Linux
 
-- Build: `flutter build linux --release`
+- Isolated validation only: `flutter build linux --release --dart-define=CAVE_POS_BUILD_PURPOSE=validation`
 - Output under `build/linux/x64/release/bundle/`
-- Package as AppImage/DEB/RPM according to your target distro.
+- Customer packaging has no script here yet; implement the same preflight and final artifact checks before creating AppImage/DEB/RPM distribution.
 
 ## Install and First Run
 
