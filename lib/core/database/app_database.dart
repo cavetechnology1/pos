@@ -10,7 +10,19 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 31;
+  static const schemaVersion = 32;
+  static const saleRecoverySchema = """
+    CREATE TABLE IF NOT EXISTS sale_recovery (
+      id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, revision INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('draft','payment_review','completed','acknowledged','discarded')),
+      payload_json TEXT NOT NULL, checkout_fingerprint TEXT, order_id INTEGER,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )
+  """;
+  static const saleRecoveryActiveIndex = """
+    CREATE UNIQUE INDEX IF NOT EXISTS sale_recovery_active_user ON sale_recovery(user_id)
+    WHERE status IN ('draft','payment_review','completed')
+  """;
 
   static const cloudOrderRefreshVersionSql = '''
     CREATE TABLE IF NOT EXISTS cloud_order_refresh_versions (
@@ -495,6 +507,8 @@ class AppDatabase {
 
     batch.execute(ExactWireIntentStore.schema);
     batch.execute(cloudOrderRefreshVersionSql);
+    batch.execute(saleRecoverySchema);
+    batch.execute(saleRecoveryActiveIndex);
     await batch.commit(noResult: true);
     await installInventorySchema(db, baseline: false);
   }
@@ -1101,6 +1115,10 @@ class AppDatabase {
           "INSERT OR IGNORE INTO cloud_order_refresh_versions (cloud_id,seconds,nanos,must_refresh) SELECT cloud_id,NULL,NULL,1 FROM cloud_order_state WHERE conflict='ORDER_RECONCILIATION_REQUIRED'",
         );
       }
+    }
+    if (oldVersion < 32) {
+      await db.execute(saleRecoverySchema);
+      await db.execute(saleRecoveryActiveIndex);
     }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
     final archiveColumns =

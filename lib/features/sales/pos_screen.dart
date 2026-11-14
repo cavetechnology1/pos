@@ -1,3 +1,6 @@
+import 'package:uuid/uuid.dart';
+import 'package:cave_pos/core/database/app_database.dart';
+import 'package:cave_pos/core/services/sale_recovery_service.dart';
 import 'package:cave_pos/core/services/retail_table_session.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
@@ -56,6 +59,268 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   final _focusNode = FocusNode();
   late BarcodeService _barcodeService;
 
+  final _saleRecovery = SaleRecoveryService();
+  String? _recoveryId;
+  int _recoveryRevision = 0;
+  bool _recoveryReady = false;
+  bool _recoveryPaused = false;
+  bool _recoveryFailed = false;
+  bool _recoverySaving = false;
+  bool _restoringRecovery = false;
+  String _recoveryText = '';
+  String _recoveryCurrency = '';
+  Future<void> _recoveryTail = Future.value();
+  bool get _recoverRetail =>
+      !PosProductBoundary.restaurantEnabled && _table == null;
+  String _recoveryLabel(String en, String ar) =>
+      Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    if (_recoveryReady &&
+        !_recoveryPaused &&
+        !_recoveryFailed &&
+        _recoverRetail) {
+      _saveRetailDraft();
+    }
+  }
+
+  Map<String, dynamic> _draftPayload() => {
+    'items':
+        ref
+            .read(cartProvider)
+            .map(
+              (i) => {
+                'product': i.product.toMap(),
+                'qty': i.qty,
+                'unitPrice': i.unitPrice,
+                'discount': i.discount,
+                'note': i.note,
+              },
+            )
+            .toList(),
+    'customerId': _selectedCustomerId,
+    'discount': _discountAmount,
+    'tax': _taxAmount,
+    'method': _paymentMethod,
+    'currency': _recoveryCurrency,
+  };
+
+  void _saveRetailDraft() {
+    if (!_recoverRetail ||
+        !_recoveryReady ||
+        _recoveryPaused ||
+        _recoveryFailed) {
+      return;
+    }
+    final user = ref.read(currentUserProvider);
+    if (user == null ||
+        (_recoveryId == null && ref.read(cartProvider).isEmpty)) {
+      return;
+    }
+    final id = _recoveryId ??= const Uuid().v4();
+    final revision = ++_recoveryRevision;
+    final payload = _draftPayload();
+    final failureText = _recoveryLabel(
+      'Draft could not be saved. Stop and retry recovery before taking payment.',
+      'تعذر حفظ البيع. توقف وأعد محاولة الاستعادة قبل استلام الدفع.',
+    );
+    _recoverySaving = true;
+    _recoveryTail = _recoveryTail
+        .then((_) async {
+          final saved = await _saleRecovery.saveDraft(
+            id: id,
+            userId: user.id,
+            revision: revision,
+            payload: payload,
+          );
+          if (saved.status != 'draft') {
+            throw StateError('SALE_RECOVERY_REVIEW_REQUIRED');
+          }
+        })
+        .catchError((Object error) {
+          _recoveryFailed = true;
+          _recoveryText = failureText;
+        })
+        .whenComplete(() {
+          if (revision == _recoveryRevision) _recoverySaving = false;
+          if (mounted) super.setState(() {});
+        });
+  }
+
+  Future<void> _initializeRecovery() async {
+    if (_restoringRecovery) return;
+    if (!_recoverRetail) {
+      if (mounted) super.setState(() => _recoveryReady = true);
+      return;
+    }
+    _restoringRecovery = true;
+    try {
+      final user = ref.read(currentUserProvider);
+      if (user == null) return;
+      _recoveryCurrency =
+          (await ref.read(shopServiceProvider).getProfile()).baseCurrency;
+      final record = await _saleRecovery.loadActive(user.id);
+      if (!mounted) return;
+      if (record != null) {
+        _recoveryId = record.id;
+        _recoveryRevision = record.revision;
+        if (record.status == 'completed') {
+          final sale =
+              record.orderId == null
+                  ? null
+                  : await ref
+                      .read(orderServiceProvider)
+                      .getById(record.orderId!);
+          if (sale == null) throw StateError('Missing completed sale');
+          if (!mounted) return;
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder:
+                (ctx) => AlertDialog(
+                  title: Text(
+                    _recoveryLabel(
+                      'Sale already completed',
+                      'البيع مكتمل بالفعل',
+                    ),
+                  ),
+                  content: Text(
+                    _recoveryLabel(
+                      'Receipt ${sale.receiptNumber} is saved. Do not take payment again. Use order history to review or reprint.',
+                      'الإيصال ${sale.receiptNumber} محفوظ. لا تستلم الدفع مرة أخرى. راجع سجل الطلبات لإعادة الطباعة.',
+                    ),
+                  ),
+                  actions: [
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(_recoveryLabel('Understood', 'فهمت')),
+                    ),
+                  ],
+                ),
+          );
+          await _saleRecovery.acknowledgeCompleted(
+            id: record.id,
+            userId: user.id,
+          );
+          _recoveryId = null;
+          _recoveryRevision = 0;
+          ref.read(cartProvider.notifier).clear();
+        } else {
+          final payload = record.payload;
+          if (payload['currency'] != _recoveryCurrency) {
+            throw StateError('Currency changed; review required');
+          }
+          final items = <CartItem>[];
+          for (final raw in payload['items'] as List) {
+            final row = Map<String, dynamic>.from(raw as Map);
+            final productId = (row['product'] as Map)['id'];
+            final current = await AppDatabase.instance.db.query(
+              'products',
+              where: 'id = ? AND is_active = 1',
+              whereArgs: [productId],
+            );
+            if (current.isEmpty) {
+              throw StateError('Product missing or inactive; review required');
+            }
+            items.add(
+              CartItem(
+                product: ProductEntity.fromMap(current.single),
+                qty: (row['qty'] as num).toDouble(),
+                unitPrice: (row['unitPrice'] as num).toDouble(),
+                discount: (row['discount'] as num).toDouble(),
+                note: row['note'] as String?,
+              ),
+            );
+          }
+          final customerId = payload['customerId'] as int?;
+          if (customerId != null &&
+              (await AppDatabase.instance.db.query(
+                'customers',
+                where: 'id = ?',
+                whereArgs: [customerId],
+              )).isEmpty) {
+            throw StateError('Customer missing; review required');
+          }
+          if (!mounted) return;
+          if (record.status == 'payment_review') {
+            final notPaid = await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder:
+                  (ctx) => AlertDialog(
+                    title: Text(
+                      _recoveryLabel(
+                        'Check the payment first',
+                        'تحقق من الدفع أولاً',
+                      ),
+                    ),
+                    content: Text(
+                      _recoveryLabel(
+                        'Payment may have been received before the interruption. Check cash and the terminal/Whish history. Do not charge again. Resume only if you confirm no payment was received; otherwise keep this sale blocked for reconciliation.',
+                        'قد يكون الدفع قد استُلم قبل الانقطاع. تحقق من النقد وسجل جهاز الدفع أو ويش. لا تخصم المبلغ مرة أخرى. تابع فقط بعد التأكد من عدم استلام الدفع، وإلا اترك البيع معلّقاً للمراجعة.',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(
+                          _recoveryLabel('Keep blocked', 'إبقاء معلّقاً'),
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(
+                          _recoveryLabel(
+                            'Checked: no payment received',
+                            'تحققت: لم أستلم الدفع',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+            );
+            if (notPaid != true) {
+              throw StateError('Payment reconciliation required');
+            }
+            await _saleRecovery.resumeAfterReview(
+              id: record.id,
+              userId: user.id,
+              confirmedNotPaid: true,
+            );
+            final resumed = await _saleRecovery.loadActive(user.id);
+            _recoveryRevision = resumed!.revision;
+          }
+          _selectedCustomerId = customerId;
+          _discountAmount = (payload['discount'] as num).toDouble();
+          _taxAmount = (payload['tax'] as num).toDouble();
+          _paymentMethod = payload['method'] as String;
+          ref.read(cartProvider.notifier).replaceAll(items);
+        }
+      }
+      if (mounted) {
+        super.setState(() {
+          _recoveryReady = true;
+          _recoveryPaused = false;
+          _recoveryFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        super.setState(() {
+          _recoveryFailed = true;
+          _recoveryText = _recoveryLabel(
+            'Saved sale needs review. No automatic payment or deletion was attempted. Check payment, products, customer and currency before resuming.',
+            'البيع المحفوظ يحتاج إلى مراجعة. لم يتم تنفيذ دفع أو حذف تلقائي. راجع الدفع والمنتجات والعميل والعملة قبل المتابعة.',
+          );
+        });
+      }
+    } finally {
+      _restoringRecovery = false;
+    }
+  }
+
   // Checkout fields
   int? _selectedCustomerId;
   double _discountAmount = 0;
@@ -112,6 +377,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFieldFocus.requestFocus();
       _enterTable();
+      _initializeRecovery();
     });
   }
 
@@ -1263,13 +1529,27 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     _ => DisplayPayment.cash,
   };
 
-  Future<void> _checkout() => _checkoutFlight.run(_completeCheckout);
+  Future<void> _checkout() => _checkoutFlight.run(() async {
+    try {
+      await _completeCheckout();
+    } catch (_) {
+      if (_recoverRetail && mounted) {
+        await _initializeRecovery();
+      } else {
+        rethrow;
+      }
+    }
+  });
 
   Future<void> _completeCheckout() async {
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
 
+    if (_recoverRetail &&
+        (!_recoveryReady || _recoveryFailed || _recoveryPaused)) {
+      return;
+    }
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
 
@@ -1383,6 +1663,19 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       }
     }
 
+    if (_recoverRetail) {
+      _saveRetailDraft();
+      _recoveryPaused = true;
+      await _recoveryTail;
+      if (_recoveryFailed || _recoveryId == null) return;
+      await _saleRecovery.markPaymentUncertain(
+        id: _recoveryId!,
+        userId: user.id,
+        expectedRevision: _recoveryRevision,
+      );
+      _recoveryPaused = true;
+    }
+    if (!mounted) return;
     if (displayFlow != null && _paymentMethod != 'due') {
       displayFlow.paying(paying());
     }
@@ -1412,6 +1705,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       );
       if (tenderResult == null) {
         backToBill();
+        if (_recoverRetail) await _initializeRecovery();
         return;
       }
       if (!mounted) return;
@@ -1438,6 +1732,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       );
       if (!received || !mounted) {
         backToBill();
+        if (_recoverRetail) await _initializeRecovery();
         return;
       }
       paidAmount = total;
@@ -1501,17 +1796,22 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       );
       if (result == null) {
         backToBill();
+        if (_recoverRetail) await _initializeRecovery();
         return;
       }
       paidAmount = result;
     }
 
+    if (!mounted || ref.read(currentUserProvider)?.id != user.id) return;
     late final OrderEntity sale;
     try {
       sale = await ref
           .read(orderServiceProvider)
           .createOrder(
             items: cart,
+            recoveryOperationId: _recoverRetail ? _recoveryId : null,
+            recoveryRevision: _recoverRetail ? _recoveryRevision : null,
+            recoveryReviewed: _recoverRetail,
             userId: user.id,
             customerId: _selectedCustomerId,
             discountAmount: _discountAmount,
@@ -1537,9 +1837,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       if (mounted) {
         CaveToast.showOn(messenger, t.tr('invalidOrderAmounts'));
       }
+      if (_recoverRetail && mounted) await _initializeRecovery();
       return;
     }
 
+    if (_recoverRetail) {
+      // Completion already persisted atomically; acknowledge only after clearing
+      // local cart. A crash first must show the saved receipt, not another sale.
+      final completedId = _recoveryId!;
+      ref.read(cartProvider.notifier).clear();
+      await _saleRecovery.acknowledgeCompleted(
+        id: completedId,
+        userId: user.id,
+      );
+      _recoveryId = null;
+      _recoveryRevision = 0;
+      _recoveryPaused = false;
+    }
     // Best-effort, matching CloudSyncService's own stance elsewhere: never
     // blocks or undoes an already-completed sale if this fails.
     if (_appliedDiscountCode != null) {
@@ -1901,9 +2215,41 @@ class _PosScreenState extends ConsumerState<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_recoverRetail && (!_recoveryReady || _recoveryFailed)) {
+      return AppShell(
+        currentRoute: Routes.pos,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!_recoveryFailed) const CircularProgressIndicator(),
+                Text(
+                  _recoveryFailed
+                      ? _recoveryText
+                      : _recoveryLabel(
+                        'Checking saved sale…',
+                        'جارٍ التحقق من البيع المحفوظ…',
+                      ),
+                ),
+                if (_recoveryFailed)
+                  TextButton(
+                    onPressed: _initializeRecovery,
+                    child: Text(
+                      _recoveryLabel('Review again', 'مراجعة مجدداً'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // A table's bill is saved as it changes (works offline) - not while
     // a split part is being paid.
     ref.listen<List<CartItem>>(cartProvider, (_, next) {
+      _saveRetailDraft();
       final table = _table;
       if (table != null &&
           _splitRest == null &&
@@ -1974,843 +2320,972 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           ),
     );
 
-    return AppShell(
-      currentRoute: Routes.pos,
-      body: Stack(
-        children: [
-          CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.f2): () {
-                _searchFieldFocus.requestFocus();
-              },
-              const SingleActivator(LogicalKeyboardKey.f4): () {
-                _applyDiscountQuick();
-              },
-              const SingleActivator(LogicalKeyboardKey.f8): () {
-                if (ref.read(cartProvider).isNotEmpty) {
-                  _checkout();
-                }
-              },
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                _cancelSaleShortcut();
-              },
-              const SingleActivator(LogicalKeyboardKey.enter): () {
-                if (_searchFieldFocus.hasFocus &&
-                    _searchCtrl.text.trim().isNotEmpty) {
-                  _addFromSearchInput();
-                }
-              },
-              const SingleActivator(LogicalKeyboardKey.numpadEnter): () {
-                if (_searchFieldFocus.hasFocus &&
-                    _searchCtrl.text.trim().isNotEmpty) {
-                  _addFromSearchInput();
-                }
-              },
-            },
-            child: KeyboardListener(
-              focusNode: _focusNode,
-              autofocus: true,
-              onKeyEvent: _barcodeService.handleKeyEvent,
-              child: Row(
-                children: [
-                  // LEFT: product search + quick add
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: TextField(
-                            focusNode: _searchFieldFocus,
-                            controller: _searchCtrl,
-                            decoration: InputDecoration(
-                              hintText: t.tr('scanBarcode'),
-                              prefixIcon: const Icon(Icons.qr_code_scanner),
-                            ),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              t.tr('shortcutHintPos'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ),
-                        // ── Category filter chips ───────────────
-                        categoriesAsync.maybeWhen(
-                          data: (categories) {
-                            if (categories.isEmpty) {
-                              return const SizedBox(height: 6);
-                            }
-                            return SizedBox(
-                              height: 44,
-                              child: ListView(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
+    return PopScope(
+      canPop: !_checkoutFlight.busy,
+      child: ExcludeFocus(
+        excluding: _checkoutFlight.busy,
+        child: AbsorbPointer(
+          absorbing: _checkoutFlight.busy,
+          child: AppShell(
+            currentRoute: Routes.pos,
+            body: Stack(
+              children: [
+                ExcludeFocus(
+                  excluding: _checkoutFlight.busy,
+                  child: AbsorbPointer(
+                    absorbing: _checkoutFlight.busy,
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.f2): () {
+                          _searchFieldFocus.requestFocus();
+                        },
+                        const SingleActivator(LogicalKeyboardKey.f4): () {
+                          _applyDiscountQuick();
+                        },
+                        const SingleActivator(LogicalKeyboardKey.f8): () {
+                          if (ref.read(cartProvider).isNotEmpty) {
+                            _checkout();
+                          }
+                        },
+                        const SingleActivator(LogicalKeyboardKey.escape): () {
+                          _cancelSaleShortcut();
+                        },
+                        const SingleActivator(LogicalKeyboardKey.enter): () {
+                          if (_searchFieldFocus.hasFocus &&
+                              _searchCtrl.text.trim().isNotEmpty) {
+                            _addFromSearchInput();
+                          }
+                        },
+                        const SingleActivator(
+                          LogicalKeyboardKey.numpadEnter,
+                        ): () {
+                          if (_searchFieldFocus.hasFocus &&
+                              _searchCtrl.text.trim().isNotEmpty) {
+                            _addFromSearchInput();
+                          }
+                        },
+                      },
+                      child: KeyboardListener(
+                        focusNode: _focusNode,
+                        autofocus: true,
+                        onKeyEvent: _barcodeService.handleKeyEvent,
+                        child: Row(
+                          children: [
+                            // LEFT: product search + quick add
+                            Expanded(
+                              flex: 3,
+                              child: Column(
                                 children: [
                                   Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: FilterChip(
-                                      label: Text(t.tr('allCategories')),
-                                      selected: _selectedCategoryId == null,
-                                      onSelected:
-                                          (_) => setState(
-                                            () => _selectedCategoryId = null,
-                                          ),
+                                    padding: const EdgeInsets.all(16),
+                                    child: TextField(
+                                      focusNode: _searchFieldFocus,
+                                      controller: _searchCtrl,
+                                      decoration: InputDecoration(
+                                        hintText: t.tr('scanBarcode'),
+                                        prefixIcon: const Icon(
+                                          Icons.qr_code_scanner,
+                                        ),
+                                      ),
+                                      onChanged: (_) => setState(() {}),
                                     ),
                                   ),
-                                  ...categories.map(
-                                    (c) => Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: FilterChip(
-                                        label: Text(c.name),
-                                        selected: _selectedCategoryId == c.id,
-                                        onSelected:
-                                            (_) => setState(
-                                              () =>
-                                                  _selectedCategoryId =
-                                                      _selectedCategoryId ==
-                                                              c.id
-                                                          ? null
-                                                          : c.id,
-                                            ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        t.tr('shortcutHintPos'),
+                                        style:
+                                            Theme.of(
+                                              context,
+                                            ).textTheme.bodySmall,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            );
-                          },
-                          orElse: () => const SizedBox(height: 6),
-                        ),
-                        Expanded(
-                          child: productsAsync.when(
-                            loading:
-                                () => const Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                            error:
-                                (e, _) => CaveEmptyState(
-                                  icon: Icons.error_outline,
-                                  title: '${t.tr('error')}: $e',
-                                ),
-                            data: (products) {
-                              final visibleProducts = _visibleProducts(
-                                products,
-                              );
-                              if (visibleProducts.isEmpty) {
-                                return CaveEmptyState(
-                                  icon: Icons.inbox_outlined,
-                                  title: t.tr('noProducts'),
-                                );
-                              }
-                              return GridView.builder(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                gridDelegate:
-                                    SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 220,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio:
-                                          imageOnly
-                                              ? 1.0
-                                              : showImages
-                                              ? 0.78
-                                              : 1.28,
-                                    ),
-                                itemCount: visibleProducts.length,
-                                itemBuilder: (_, i) {
-                                  final p = visibleProducts[i];
-                                  final priceLabel = productPriceLabel(
-                                    product: p,
-                                    currencies: currencies,
-                                    displayCode: effectiveDisplayCurrency,
-                                  );
-                                  void handleAddItem(
-                                    ProductEntity product,
-                                  ) async {
-                                    final added = await _addCartProduct(
-                                      product,
-                                      validateStock: validateStock,
-                                    );
-                                    if (added == false && context.mounted) {
-                                      CaveToast.show(
-                                        context,
-                                        t.tr('insufficientStock'),
-                                      );
-                                    }
-                                  }
-
-                                  if (imageOnly) {
-                                    return _HoverProductCard(
-                                      product: p,
-                                      priceLabel: priceLabel,
-                                      onTap: () => handleAddItem(p),
-                                    );
-                                  }
-                                  return Card(
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                      onTap: () => handleAddItem(p),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          if (showImages)
-                                            Expanded(
-                                              flex: 3,
-                                              child: _ProductImage(
-                                                path: p.imagePath,
-                                              ),
-                                            ),
-                                          Expanded(
-                                            flex: showImages ? 2 : 3,
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(8),
-                                              child:
-                                                  showImages
-                                                      ? Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            p.name,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style:
-                                                                const TextStyle(
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                ),
-                                                          ),
-                                                          const SizedBox(
-                                                            height: 4,
-                                                          ),
-                                                          Text(
-                                                            priceLabel,
-                                                            style: TextStyle(
-                                                              color:
-                                                                  Theme.of(
-                                                                        context,
-                                                                      )
-                                                                      .colorScheme
-                                                                      .primary,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                            ),
-                                                          ),
-                                                          const Spacer(),
-                                                          Row(
-                                                            children: [
-                                                              const Icon(
-                                                                Icons
-                                                                    .inventory_2,
-                                                                size: 14,
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 4,
-                                                              ),
-                                                              Text(
-                                                                productQtyLabel(
-                                                                  p,
-                                                                ),
-                                                                style: TextStyle(
-                                                                  color:
-                                                                      p.isLowStock
-                                                                          ? Colors
-                                                                              .orange
-                                                                          : null,
-                                                                ),
-                                                              ),
-                                                              const Spacer(),
-                                                              const Icon(
-                                                                Icons
-                                                                    .add_shopping_cart,
-                                                                size: 16,
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ],
-                                                      )
-                                                      : Row(
-                                                        children: [
-                                                          Expanded(
-                                                            child: Column(
-                                                              crossAxisAlignment:
-                                                                  CrossAxisAlignment
-                                                                      .start,
-                                                              mainAxisAlignment:
-                                                                  MainAxisAlignment
-                                                                      .center,
-                                                              children: [
-                                                                Text(
-                                                                  p.name,
-                                                                  maxLines: 1,
-                                                                  overflow:
-                                                                      TextOverflow
-                                                                          .ellipsis,
-                                                                  style: const TextStyle(
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                  ),
-                                                                ),
-                                                                const SizedBox(
-                                                                  height: 4,
-                                                                ),
-                                                                Text(
-                                                                  priceLabel,
-                                                                  style: TextStyle(
-                                                                    color:
-                                                                        Theme.of(
-                                                                          context,
-                                                                        ).colorScheme.primary,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                  ),
-                                                                ),
-                                                                const SizedBox(
-                                                                  height: 4,
-                                                                ),
-                                                                Row(
-                                                                  children: [
-                                                                    Icon(
-                                                                      Icons
-                                                                          .inventory_2,
-                                                                      size: 13,
-                                                                      color:
-                                                                          p.isLowStock
-                                                                              ? CaveStatus.warning
-                                                                              : Theme.of(
-                                                                                context,
-                                                                              ).colorScheme.onSurfaceVariant,
-                                                                    ),
-                                                                    const SizedBox(
-                                                                      width: 4,
-                                                                    ),
-                                                                    Text(
-                                                                      productQtyLabel(
-                                                                        p,
-                                                                      ),
-                                                                      style: TextStyle(
-                                                                        color:
-                                                                            p.isLowStock
-                                                                                ? CaveStatus.warning
-                                                                                : Theme.of(
-                                                                                  context,
-                                                                                ).colorScheme.onSurfaceVariant,
-                                                                      ),
-                                                                    ),
-                                                                  ],
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                          const Icon(
-                                                            Icons
-                                                                .add_shopping_cart,
-                                                            size: 18,
-                                                          ),
-                                                        ],
-                                                      ),
-                                            ),
+                                  // ── Category filter chips ───────────────
+                                  categoriesAsync.maybeWhen(
+                                    data: (categories) {
+                                      if (categories.isEmpty) {
+                                        return const SizedBox(height: 6);
+                                      }
+                                      return SizedBox(
+                                        height: 44,
+                                        child: ListView(
+                                          scrollDirection: Axis.horizontal,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-
-                  // RIGHT: Cart
-                  Expanded(
-                    flex: 2,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.shopping_cart),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${t.tr('cart')} (${cart.length})',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const Spacer(),
-                              TextButton(
-                                onPressed:
-                                    cart.isEmpty
-                                        ? null
-                                        : () => cartNotifier.clear(),
-                                child: Text(t.tr('delete')),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Cart items
-                        Expanded(
-                          child:
-                              cart.isEmpty
-                                  ? CaveEmptyState(
-                                    icon: Icons.inbox_outlined,
-                                    title: t.tr('cartEmpty'),
-                                  )
-                                  : ListView.builder(
-                                    itemCount: cart.length,
-                                    itemBuilder: (_, i) {
-                                      final item = cart[i];
-                                      final isWeight =
-                                          item.product.isWeightBased;
-                                      return ListTile(
-                                        dense: true,
-                                        title: Text(
-                                          item.product.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          [
-                                            '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
-                                            if (item.note != null)
-                                              '✎ ${item.note}',
-                                          ].join('\n'),
-                                        ),
-                                        // Tap a line to add a note for
-                                        // the kitchen ("no onions").
-                                        onTap: () => _editNote(item),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Text(
-                                              displayMoney(
-                                                amount: item.lineTotal,
-                                                baseCode: baseCurrency,
-                                                displayCode:
-                                                    effectiveDisplayCurrency,
-                                                currencies: currencies,
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 6,
                                               ),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
+                                              child: FilterChip(
+                                                label: Text(
+                                                  t.tr('allCategories'),
+                                                ),
+                                                selected:
+                                                    _selectedCategoryId == null,
+                                                onSelected:
+                                                    (_) => setState(
+                                                      () =>
+                                                          _selectedCategoryId =
+                                                              null,
+                                                    ),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
-                                            if (isWeight)
-                                              InkWell(
-                                                onTap:
-                                                    () => _editWeightQty(item),
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 4,
-                                                      ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Text(
-                                                        _formatCartQty(item),
-                                                        style: const TextStyle(
-                                                          decoration:
-                                                              TextDecoration
-                                                                  .underline,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 2),
-                                                      const Icon(
-                                                        Icons.edit,
-                                                        size: 14,
-                                                      ),
-                                                    ],
-                                                  ),
+                                            ...categories.map(
+                                              (c) => Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 6,
                                                 ),
-                                              )
-                                            else ...[
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.remove_circle,
-                                                  size: 18,
+                                                child: FilterChip(
+                                                  label: Text(c.name),
+                                                  selected:
+                                                      _selectedCategoryId ==
+                                                      c.id,
+                                                  onSelected:
+                                                      (_) => setState(
+                                                        () =>
+                                                            _selectedCategoryId =
+                                                                _selectedCategoryId ==
+                                                                        c.id
+                                                                    ? null
+                                                                    : c.id,
+                                                      ),
                                                 ),
-                                                onPressed:
-                                                    () =>
-                                                        cartNotifier.updateQty(
-                                                          item.product.id,
-                                                          item.qty - 1,
-                                                        ),
                                               ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.add_circle,
-                                                  size: 18,
-                                                ),
-                                                onPressed:
-                                                    () =>
-                                                        cartNotifier.updateQty(
-                                                          item.product.id,
-                                                          item.qty + 1,
-                                                          maxQty:
-                                                              validateStock
-                                                                  ? item
-                                                                      .product
-                                                                      .stockQty
-                                                                  : null,
-                                                        ),
-                                              ),
-                                            ],
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.delete,
-                                                size: 18,
-                                              ),
-                                              onPressed:
-                                                  () => cartNotifier.removeItem(
-                                                    item.product.id,
-                                                  ),
                                             ),
                                           ],
                                         ),
                                       );
                                     },
+                                    orElse: () => const SizedBox(height: 6),
                                   ),
-                        ),
-                        const Divider(height: 1),
-
-                        // Totals + checkout
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              // Customer selector
-                              if (shiftEnabled) ...[
-                                Card(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(10),
-                                    child: shiftAsync.when(
+                                  Expanded(
+                                    child: productsAsync.when(
                                       loading:
-                                          () => const SizedBox(
-                                            height: 24,
-                                            child: Center(
-                                              child: SizedBox(
-                                                width: 18,
-                                                height: 18,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                              ),
-                                            ),
+                                          () => const Center(
+                                            child: CircularProgressIndicator(),
                                           ),
-                                      error: (_, __) => Text(t.tr('error')),
-                                      data: (shift) {
-                                        if (shift == null) {
-                                          return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                t.tr('shiftOpenRequired'),
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: FilledButton.icon(
-                                                  onPressed:
-                                                      (_isShiftWorking ||
-                                                              currentUser ==
-                                                                  null)
-                                                          ? null
-                                                          : _openShift,
-                                                  icon: const Icon(
-                                                    Icons.play_circle_outline,
-                                                  ),
-                                                  label: Text(
-                                                    t.tr('openShift'),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                      error:
+                                          (e, _) => CaveEmptyState(
+                                            icon: Icons.error_outline,
+                                            title: '${t.tr('error')}: $e',
+                                          ),
+                                      data: (products) {
+                                        final visibleProducts =
+                                            _visibleProducts(products);
+                                        if (visibleProducts.isEmpty) {
+                                          return CaveEmptyState(
+                                            icon: Icons.inbox_outlined,
+                                            title: t.tr('noProducts'),
                                           );
                                         }
-
-                                        return Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.badge,
-                                                  size: 18,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    '${t.tr('shift')}: #${shift.id}',
-                                                    style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Chip(
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                  label: Text(
-                                                    t.tr('shiftStatusOpen'),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              '${t.tr('openingCash')}: ${ref.watch(moneyFormatterProvider)(shift.openingCash)}',
-                                            ),
-                                            Text(
-                                              '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
-                                            ),
-                                            const SizedBox(height: 8),
-                                            SizedBox(
-                                              width: double.infinity,
-                                              child: OutlinedButton.icon(
-                                                onPressed:
-                                                    (_isShiftWorking ||
-                                                            currentUser == null)
-                                                        ? null
-                                                        : () =>
-                                                            _closeShift(shift),
-                                                icon: const Icon(
-                                                  Icons.stop_circle_outlined,
-                                                ),
-                                                label: Text(t.tr('closeShift')),
+                                        return GridView.builder(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 8,
+                                          ),
+                                          gridDelegate:
+                                              SliverGridDelegateWithMaxCrossAxisExtent(
+                                                maxCrossAxisExtent: 220,
+                                                mainAxisSpacing: 12,
+                                                crossAxisSpacing: 12,
+                                                childAspectRatio:
+                                                    imageOnly
+                                                        ? 1.0
+                                                        : showImages
+                                                        ? 0.78
+                                                        : 1.28,
                                               ),
-                                            ),
-                                          ],
+                                          itemCount: visibleProducts.length,
+                                          itemBuilder: (_, i) {
+                                            final p = visibleProducts[i];
+                                            final priceLabel =
+                                                productPriceLabel(
+                                                  product: p,
+                                                  currencies: currencies,
+                                                  displayCode:
+                                                      effectiveDisplayCurrency,
+                                                );
+                                            void handleAddItem(
+                                              ProductEntity product,
+                                            ) async {
+                                              final added =
+                                                  await _addCartProduct(
+                                                    product,
+                                                    validateStock:
+                                                        validateStock,
+                                                  );
+                                              if (added == false &&
+                                                  context.mounted) {
+                                                CaveToast.show(
+                                                  context,
+                                                  t.tr('insufficientStock'),
+                                                );
+                                              }
+                                            }
+
+                                            if (imageOnly) {
+                                              return _HoverProductCard(
+                                                product: p,
+                                                priceLabel: priceLabel,
+                                                onTap: () => handleAddItem(p),
+                                              );
+                                            }
+                                            return Card(
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                onTap: () => handleAddItem(p),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: [
+                                                    if (showImages)
+                                                      Expanded(
+                                                        flex: 3,
+                                                        child: _ProductImage(
+                                                          path: p.imagePath,
+                                                        ),
+                                                      ),
+                                                    Expanded(
+                                                      flex: showImages ? 2 : 3,
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets.all(
+                                                              8,
+                                                            ),
+                                                        child:
+                                                            showImages
+                                                                ? Column(
+                                                                  crossAxisAlignment:
+                                                                      CrossAxisAlignment
+                                                                          .start,
+                                                                  children: [
+                                                                    Text(
+                                                                      p.name,
+                                                                      maxLines:
+                                                                          1,
+                                                                      overflow:
+                                                                          TextOverflow
+                                                                              .ellipsis,
+                                                                      style: const TextStyle(
+                                                                        fontWeight:
+                                                                            FontWeight.bold,
+                                                                      ),
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      height: 4,
+                                                                    ),
+                                                                    Text(
+                                                                      priceLabel,
+                                                                      style: TextStyle(
+                                                                        color:
+                                                                            Theme.of(
+                                                                              context,
+                                                                            ).colorScheme.primary,
+                                                                        fontWeight:
+                                                                            FontWeight.bold,
+                                                                      ),
+                                                                    ),
+                                                                    const Spacer(),
+                                                                    Row(
+                                                                      children: [
+                                                                        const Icon(
+                                                                          Icons
+                                                                              .inventory_2,
+                                                                          size:
+                                                                              14,
+                                                                        ),
+                                                                        const SizedBox(
+                                                                          width:
+                                                                              4,
+                                                                        ),
+                                                                        Text(
+                                                                          productQtyLabel(
+                                                                            p,
+                                                                          ),
+                                                                          style: TextStyle(
+                                                                            color:
+                                                                                p.isLowStock
+                                                                                    ? Colors.orange
+                                                                                    : null,
+                                                                          ),
+                                                                        ),
+                                                                        const Spacer(),
+                                                                        const Icon(
+                                                                          Icons
+                                                                              .add_shopping_cart,
+                                                                          size:
+                                                                              16,
+                                                                        ),
+                                                                      ],
+                                                                    ),
+                                                                  ],
+                                                                )
+                                                                : Row(
+                                                                  children: [
+                                                                    Expanded(
+                                                                      child: Column(
+                                                                        crossAxisAlignment:
+                                                                            CrossAxisAlignment.start,
+                                                                        mainAxisAlignment:
+                                                                            MainAxisAlignment.center,
+                                                                        children: [
+                                                                          Text(
+                                                                            p.name,
+                                                                            maxLines:
+                                                                                1,
+                                                                            overflow:
+                                                                                TextOverflow.ellipsis,
+                                                                            style: const TextStyle(
+                                                                              fontWeight:
+                                                                                  FontWeight.bold,
+                                                                            ),
+                                                                          ),
+                                                                          const SizedBox(
+                                                                            height:
+                                                                                4,
+                                                                          ),
+                                                                          Text(
+                                                                            priceLabel,
+                                                                            style: TextStyle(
+                                                                              color:
+                                                                                  Theme.of(
+                                                                                    context,
+                                                                                  ).colorScheme.primary,
+                                                                              fontWeight:
+                                                                                  FontWeight.bold,
+                                                                            ),
+                                                                          ),
+                                                                          const SizedBox(
+                                                                            height:
+                                                                                4,
+                                                                          ),
+                                                                          Row(
+                                                                            children: [
+                                                                              Icon(
+                                                                                Icons.inventory_2,
+                                                                                size:
+                                                                                    13,
+                                                                                color:
+                                                                                    p.isLowStock
+                                                                                        ? CaveStatus.warning
+                                                                                        : Theme.of(
+                                                                                          context,
+                                                                                        ).colorScheme.onSurfaceVariant,
+                                                                              ),
+                                                                              const SizedBox(
+                                                                                width:
+                                                                                    4,
+                                                                              ),
+                                                                              Text(
+                                                                                productQtyLabel(
+                                                                                  p,
+                                                                                ),
+                                                                                style: TextStyle(
+                                                                                  color:
+                                                                                      p.isLowStock
+                                                                                          ? CaveStatus.warning
+                                                                                          : Theme.of(
+                                                                                            context,
+                                                                                          ).colorScheme.onSurfaceVariant,
+                                                                                ),
+                                                                              ),
+                                                                            ],
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    ),
+                                                                    const Icon(
+                                                                      Icons
+                                                                          .add_shopping_cart,
+                                                                      size: 18,
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          },
                                         );
                                       },
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
+                                ],
+                              ),
+                            ),
+                            const VerticalDivider(width: 1),
 
-                              if (_table != null) _tableBar(t),
-                              customersAsync.when(
-                                data:
-                                    (customers) => Row(
+                            // RIGHT: Cart
+                            Expanded(
+                              flex: 2,
+                              child: Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Row(
                                       children: [
-                                        Expanded(
-                                          child: _customerPicker(customers, t),
+                                        const Icon(Icons.shopping_cart),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '${t.tr('cart')} (${cart.length})',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleMedium?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        IconButton.filledTonal(
-                                          tooltip: t.tr('addCustomer'),
-                                          icon: const Icon(Icons.person_add),
-                                          onPressed: _addCustomerFromPos,
+                                        const Spacer(),
+                                        TextButton(
+                                          onPressed:
+                                              cart.isEmpty
+                                                  ? null
+                                                  : () => cartNotifier.clear(),
+                                          child: Text(t.tr('delete')),
                                         ),
                                       ],
                                     ),
-                                loading: () => const SizedBox.shrink(),
-                                error: (_, __) => const SizedBox.shrink(),
-                              ),
-                              _loyaltyTile(t),
-                              const SizedBox(height: 8),
-                              // Payment method
-                              if (activeCurrencies.length > 1) ...[
-                                Text(
-                                  t.tr('displayCurrency'),
-                                  style:
-                                      Theme.of(context).textTheme.labelMedium,
-                                ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: [
-                                    for (final c in activeCurrencies)
-                                      ChoiceChip(
-                                        label: Text(c.code),
-                                        visualDensity: VisualDensity.compact,
-                                        selected:
-                                            c.code == effectiveDisplayCurrency,
-                                        onSelected:
-                                            (_) => _setDisplayCurrency(
-                                              c.code,
-                                              baseCurrency,
+                                  ),
+                                  // Cart items
+                                  Expanded(
+                                    child:
+                                        cart.isEmpty
+                                            ? CaveEmptyState(
+                                              icon: Icons.inbox_outlined,
+                                              title: t.tr('cartEmpty'),
+                                            )
+                                            : ListView.builder(
+                                              itemCount: cart.length,
+                                              itemBuilder: (_, i) {
+                                                final item = cart[i];
+                                                final isWeight =
+                                                    item.product.isWeightBased;
+                                                return ListTile(
+                                                  dense: true,
+                                                  title: Text(
+                                                    item.product.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                  subtitle: Text(
+                                                    [
+                                                      '${displayMoney(amount: item.unitPrice, baseCode: baseCurrency, displayCode: effectiveDisplayCurrency, currencies: currencies)} × ${_formatCartQty(item)}',
+                                                      if (item.note != null)
+                                                        '✎ ${item.note}',
+                                                    ].join('\n'),
+                                                  ),
+                                                  // Tap a line to add a note for
+                                                  // the kitchen ("no onions").
+                                                  onTap: () => _editNote(item),
+                                                  trailing: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Text(
+                                                        displayMoney(
+                                                          amount:
+                                                              item.lineTotal,
+                                                          baseCode:
+                                                              baseCurrency,
+                                                          displayCode:
+                                                              effectiveDisplayCurrency,
+                                                          currencies:
+                                                              currencies,
+                                                        ),
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      if (isWeight)
+                                                        InkWell(
+                                                          onTap:
+                                                              () =>
+                                                                  _editWeightQty(
+                                                                    item,
+                                                                  ),
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal: 4,
+                                                                ),
+                                                            child: Row(
+                                                              mainAxisSize:
+                                                                  MainAxisSize
+                                                                      .min,
+                                                              children: [
+                                                                Text(
+                                                                  _formatCartQty(
+                                                                    item,
+                                                                  ),
+                                                                  style: const TextStyle(
+                                                                    decoration:
+                                                                        TextDecoration
+                                                                            .underline,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                  ),
+                                                                ),
+                                                                const SizedBox(
+                                                                  width: 2,
+                                                                ),
+                                                                const Icon(
+                                                                  Icons.edit,
+                                                                  size: 14,
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        )
+                                                      else ...[
+                                                        IconButton(
+                                                          icon: const Icon(
+                                                            Icons.remove_circle,
+                                                            size: 18,
+                                                          ),
+                                                          onPressed:
+                                                              () => cartNotifier
+                                                                  .updateQty(
+                                                                    item
+                                                                        .product
+                                                                        .id,
+                                                                    item.qty -
+                                                                        1,
+                                                                  ),
+                                                        ),
+                                                        IconButton(
+                                                          icon: const Icon(
+                                                            Icons.add_circle,
+                                                            size: 18,
+                                                          ),
+                                                          onPressed:
+                                                              () => cartNotifier.updateQty(
+                                                                item.product.id,
+                                                                item.qty + 1,
+                                                                maxQty:
+                                                                    validateStock
+                                                                        ? item
+                                                                            .product
+                                                                            .stockQty
+                                                                        : null,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                      IconButton(
+                                                        icon: const Icon(
+                                                          Icons.delete,
+                                                          size: 18,
+                                                        ),
+                                                        onPressed:
+                                                            () => cartNotifier
+                                                                .removeItem(
+                                                                  item
+                                                                      .product
+                                                                      .id,
+                                                                ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                              },
                                             ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              DropdownButtonFormField<String>(
-                                initialValue: _paymentMethod,
-                                decoration: InputDecoration(
-                                  labelText: t.tr('paymentMethod'),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: 'cash',
-                                    child: Text(t.tr('cash')),
                                   ),
-                                  DropdownMenuItem(
-                                    value: 'card',
-                                    child: Text(t.tr('card')),
-                                  ),
-                                  if (whishAtTill)
-                                    DropdownMenuItem(
-                                      value: 'whish',
-                                      child: Text(t.tr('whish')),
+                                  const Divider(height: 1),
+
+                                  // Totals + checkout
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      children: [
+                                        // Customer selector
+                                        if (shiftEnabled) ...[
+                                          Card(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(10),
+                                              child: shiftAsync.when(
+                                                loading:
+                                                    () => const SizedBox(
+                                                      height: 24,
+                                                      child: Center(
+                                                        child: SizedBox(
+                                                          width: 18,
+                                                          height: 18,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                error:
+                                                    (_, __) =>
+                                                        Text(t.tr('error')),
+                                                data: (shift) {
+                                                  if (shift == null) {
+                                                    return Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          t.tr(
+                                                            'shiftOpenRequired',
+                                                          ),
+                                                          style:
+                                                              const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                              ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 8,
+                                                        ),
+                                                        SizedBox(
+                                                          width:
+                                                              double.infinity,
+                                                          child: FilledButton.icon(
+                                                            onPressed:
+                                                                (_isShiftWorking ||
+                                                                        currentUser ==
+                                                                            null)
+                                                                    ? null
+                                                                    : _openShift,
+                                                            icon: const Icon(
+                                                              Icons
+                                                                  .play_circle_outline,
+                                                            ),
+                                                            label: Text(
+                                                              t.tr('openShift'),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    );
+                                                  }
+
+                                                  return Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons.badge,
+                                                            size: 18,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 6,
+                                                          ),
+                                                          Expanded(
+                                                            child: Text(
+                                                              '${t.tr('shift')}: #${shift.id}',
+                                                              style: const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          Chip(
+                                                            visualDensity:
+                                                                VisualDensity
+                                                                    .compact,
+                                                            label: Text(
+                                                              t.tr(
+                                                                'shiftStatusOpen',
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      const SizedBox(height: 6),
+                                                      Text(
+                                                        '${t.tr('openingCash')}: ${ref.watch(moneyFormatterProvider)(shift.openingCash)}',
+                                                      ),
+                                                      Text(
+                                                        '${t.tr('shiftOpenedAt')}: ${shift.openedAt}',
+                                                      ),
+                                                      const SizedBox(height: 8),
+                                                      SizedBox(
+                                                        width: double.infinity,
+                                                        child: OutlinedButton.icon(
+                                                          onPressed:
+                                                              (_isShiftWorking ||
+                                                                      currentUser ==
+                                                                          null)
+                                                                  ? null
+                                                                  : () =>
+                                                                      _closeShift(
+                                                                        shift,
+                                                                      ),
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .stop_circle_outlined,
+                                                          ),
+                                                          label: Text(
+                                                            t.tr('closeShift'),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  );
+                                                },
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+
+                                        if (_table != null) _tableBar(t),
+                                        customersAsync.when(
+                                          data:
+                                              (customers) => Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: _customerPicker(
+                                                      customers,
+                                                      t,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  IconButton.filledTonal(
+                                                    tooltip: t.tr(
+                                                      'addCustomer',
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.person_add,
+                                                    ),
+                                                    onPressed:
+                                                        _addCustomerFromPos,
+                                                  ),
+                                                ],
+                                              ),
+                                          loading:
+                                              () => const SizedBox.shrink(),
+                                          error:
+                                              (_, __) =>
+                                                  const SizedBox.shrink(),
+                                        ),
+                                        _loyaltyTile(t),
+                                        const SizedBox(height: 8),
+                                        // Payment method
+                                        if (activeCurrencies.length > 1) ...[
+                                          Text(
+                                            t.tr('displayCurrency'),
+                                            style:
+                                                Theme.of(
+                                                  context,
+                                                ).textTheme.labelMedium,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 4,
+                                            children: [
+                                              for (final c in activeCurrencies)
+                                                ChoiceChip(
+                                                  label: Text(c.code),
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  selected:
+                                                      c.code ==
+                                                      effectiveDisplayCurrency,
+                                                  onSelected:
+                                                      (_) =>
+                                                          _setDisplayCurrency(
+                                                            c.code,
+                                                            baseCurrency,
+                                                          ),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+                                        DropdownButtonFormField<String>(
+                                          initialValue: _paymentMethod,
+                                          decoration: InputDecoration(
+                                            labelText: t.tr('paymentMethod'),
+                                          ),
+                                          items: [
+                                            DropdownMenuItem(
+                                              value: 'cash',
+                                              child: Text(t.tr('cash')),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: 'card',
+                                              child: Text(t.tr('card')),
+                                            ),
+                                            if (whishAtTill)
+                                              DropdownMenuItem(
+                                                value: 'whish',
+                                                child: Text(t.tr('whish')),
+                                              ),
+                                            DropdownMenuItem(
+                                              value: 'due',
+                                              child: Text(t.tr('due')),
+                                            ),
+                                          ],
+                                          onChanged: (v) {
+                                            final selected = v ?? 'cash';
+                                            if (selected == 'due' &&
+                                                _selectedCustomerId == null) {
+                                              CaveToast.show(
+                                                context,
+                                                t.tr('guestDueNotAllowed'),
+                                              );
+                                              return;
+                                            }
+                                            setState(
+                                              () => _paymentMethod = selected,
+                                            );
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        _totalRow(
+                                          t.tr('subtotal'),
+                                          displayMoney(
+                                            amount: subtotal,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        _totalRow(
+                                          t.tr('discount'),
+                                          displayMoney(
+                                            amount: -_discountAmount,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        _totalRow(
+                                          t.tr('tax'),
+                                          displayMoney(
+                                            amount: _taxAmount,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                        ),
+                                        if (serviceCharge > 0)
+                                          _totalRow(
+                                            '${t.tr('serviceCharge')} (${_serviceChargePercent == _serviceChargePercent.roundToDouble() ? _serviceChargePercent.toInt() : _serviceChargePercent}%)',
+                                            displayMoney(
+                                              amount: serviceCharge,
+                                              baseCode: baseCurrency,
+                                              displayCode:
+                                                  effectiveDisplayCurrency,
+                                              currencies: currencies,
+                                            ),
+                                          ),
+                                        const Divider(),
+                                        _totalRow(
+                                          t.tr('grandTotal'),
+                                          displayMoney(
+                                            amount: total,
+                                            baseCode: baseCurrency,
+                                            displayCode:
+                                                effectiveDisplayCurrency,
+                                            currencies: currencies,
+                                          ),
+                                          bold: true,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 48,
+                                          child: FilledButton.icon(
+                                            onPressed:
+                                                (cart.isEmpty ||
+                                                        _isShiftWorking ||
+                                                        _checkoutFlight.busy)
+                                                    ? null
+                                                    : _checkout,
+                                            icon: const Icon(Icons.payment),
+                                            label: Text(t.tr('checkout')),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  DropdownMenuItem(
-                                    value: 'due',
-                                    child: Text(t.tr('due')),
                                   ),
                                 ],
-                                onChanged: (v) {
-                                  final selected = v ?? 'cash';
-                                  if (selected == 'due' &&
-                                      _selectedCustomerId == null) {
-                                    CaveToast.show(
-                                      context,
-                                      t.tr('guestDueNotAllowed'),
-                                    );
-                                    return;
-                                  }
-                                  setState(() => _paymentMethod = selected);
-                                },
                               ),
-                              const SizedBox(height: 12),
-                              _totalRow(
-                                t.tr('subtotal'),
-                                displayMoney(
-                                  amount: subtotal,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              _totalRow(
-                                t.tr('discount'),
-                                displayMoney(
-                                  amount: -_discountAmount,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              _totalRow(
-                                t.tr('tax'),
-                                displayMoney(
-                                  amount: _taxAmount,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                              ),
-                              if (serviceCharge > 0)
-                                _totalRow(
-                                  '${t.tr('serviceCharge')} (${_serviceChargePercent == _serviceChargePercent.roundToDouble() ? _serviceChargePercent.toInt() : _serviceChargePercent}%)',
-                                  displayMoney(
-                                    amount: serviceCharge,
-                                    baseCode: baseCurrency,
-                                    displayCode: effectiveDisplayCurrency,
-                                    currencies: currencies,
-                                  ),
-                                ),
-                              const Divider(),
-                              _totalRow(
-                                t.tr('grandTotal'),
-                                displayMoney(
-                                  amount: total,
-                                  baseCode: baseCurrency,
-                                  displayCode: effectiveDisplayCurrency,
-                                  currencies: currencies,
-                                ),
-                                bold: true,
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 48,
-                                child: FilledButton.icon(
-                                  onPressed:
-                                      (cart.isEmpty ||
-                                              _isShiftWorking ||
-                                              _checkoutFlight.busy)
-                                          ? null
-                                          : _checkout,
-                                  icon: const Icon(Icons.payment),
-                                  label: Text(t.tr('checkout')),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_isCheckoutPrinting)
-            Positioned.fill(
-              child: ColoredBox(
-                color: Colors.black26,
-                child: Center(
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(t.tr('printingReceipt')),
-                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
+                if (_recoverRetail && _recoverySaving)
+                  Positioned(
+                    top: 4,
+                    right: 8,
+                    child: IgnorePointer(
+                      child: Material(
+                        color: Theme.of(context).colorScheme.surface,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Text(
+                            _recoveryLabel('Saving sale…', 'جارٍ حفظ البيع…'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_isCheckoutPrinting)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.black26,
+                      child: Center(
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(t.tr('printingReceipt')),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
