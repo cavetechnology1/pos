@@ -201,3 +201,28 @@ The extra snapshot is up to five document reads per plan check; no polling is
 wired. Do not infer zero operational cost or a project-wide $5 hard stop.
 Free local sales remain independent of all online failures. Restaurants must
 use its own product/project/kind and records, not POS membership or plan grants.
+
+## Current entitlement lifecycle and trusted catalog
+
+`pos-plan-catalog.cjs` validates trusted operator-supplied plans-only configuration
+and copies feature arrays. It defines no paid features or prices, rejects add-ons,
+duplicate/malformed IDs and `free_offline` overrides. Disabled configuration
+produces an empty catalog. The returned Map belongs to trusted backend composition,
+not a request or a public catalog-editing endpoint.
+
+`pos-current-entitlement.cjs` fills the signature verifier's fresh-state predicate.
+It requires an exact server record matching entitlement ID, positive revision,
+project/kind, plan, scope and validity window. Revoked, expired, superseded or
+unavailable records deny optional online grants. The separate restricted
+`pos-firestore-entitlement-store.cjs` only reads `posEntitlements/{id}` snapshots.
+Stable entitlement IDs and increasing revisions must be enforced by a future
+issuer; this reader does not create/renew plans or enforce one ID per register.
+Backend ownership and denied client writes must be verified before deployment.
+
+50 Node tests pass. The local emulator now uses ephemeral real RSA signatures,
+the current-state predicate and persisted entitlement revocation/revision checks,
+not a fake signature predicate. Central Accounts/Auth remains synthetic. No
+production private key, issuance endpoint, billing, catalog pricing, scheduled
+renewal or provisioning was introduced. One additional entitlement document read
+is required per online grant check; no polling is enabled. The free offline core
+is never suspended by plan expiration or cloud failure.

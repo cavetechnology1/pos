@@ -1,7 +1,7 @@
 'use strict';
 // Explicit opt-in local emulator only. Never discovers credentials or live hosts.
 const assert=require('node:assert/strict');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,generateKeyPairSync,sign}=require('node:crypto');
 const host=process.env.FIRESTORE_EMULATOR_HOST;
 if(host!=='127.0.0.1:18089' || !process.env.POS_FIREBASE_ADMIN_PATH)
  throw Error('Set explicit local emulator host and installed Admin SDK path');
@@ -15,6 +15,10 @@ const {createPosOnlinePlanGate}=require('../server/pos-online-plan-gate.cjs');
 const {CLIENT_ID}=require('../server/pos-native-handler.cjs');
 const {createPosFirestoreMembershipStore}=require('../server/pos-firestore-membership-store.cjs');
 const {createPosInstallationAuthorizer}=require('../server/pos-installation-authorizer.cjs');
+const {createPosCurrentEntitlementPredicate}=require('../server/pos-current-entitlement.cjs');
+const {createPosFirestoreEntitlementStore}=require('../server/pos-firestore-entitlement-store.cjs');
+const {createPosEntitlementVerifier}=require('../server/pos-entitlement-signature.cjs');
+const {createPosPlanCatalog}=require('../server/pos-plan-catalog.cjs');
 const db=new Firestore({projectId:'cave-pos',host,ssl:false});
 (async()=>{
  const uid='fixture_'+randomUUID().replaceAll('-',''),store=createPosFirestoreStore({enabled:true,firestore:db});
@@ -55,10 +59,18 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await db.doc(membershipPath).set(membership);
  const membershipStore=createPosFirestoreMembershipStore({enabled:true,firestore:db});
  const authorizeInstallation=createPosInstallationAuthorizer({enabled:true,projectId:'cave-pos',store:membershipStore});
+ const claim={...scope,projectId:'cave-pos',kind:'pos-plan',planId:'fixture-plan',entitlementId:'fixture-entitlement',revision:1,validFrom:time-1,expiresAt:time+60000};
+ const entitlementPath='posEntitlements/fixture-entitlement';
+ await db.doc(entitlementPath).set({...claim,state:'active',revokedAt:null});
+ const keys=generateKeyPairSync('rsa',{modulusLength:2048});
+ const encoded=Buffer.from(JSON.stringify(claim)).toString('base64url');
+ const signed=encoded+'.'+sign('RSA-SHA256',Buffer.from(encoded),keys.privateKey).toString('base64url');
+ const predicate=createPosCurrentEntitlementPredicate({enabled:true,projectId:'cave-pos',
+  store:createPosFirestoreEntitlementStore({enabled:true,firestore:db})});
  const gate=createPosOnlinePlanGate({enabled:true,bridge,authorizeInstallation,
-  catalog:new Map([['fixture-plan',{enabled:true,features:['FIXTURE_ONLY']}]]),
-  verifySignedEntitlement:async()=>({...scope,projectId:'cave-pos',kind:'pos-plan',planId:'fixture-plan',validFrom:time-1,expiresAt:time+60000})});
- const planRequest={bearer:'fake',installationId:'fixture-device',signedEntitlement:'fake'};
+  catalog:createPosPlanCatalog({enabled:true,projectId:'cave-pos',plans:[{planId:'fixture-plan',enabled:true,features:['FIXTURE_ONLY']}]}),
+  verifySignedEntitlement:createPosEntitlementVerifier({publicKey:keys.publicKey.export({type:'spki',format:'pem'}),verifyCurrentEntitlement:predicate})});
+ const planRequest={bearer:'fake',installationId:'fixture-device',signedEntitlement:signed};
  assert.equal((await gate(planRequest)).onlinePlan,true);
  assert.equal((await gate({...planRequest,installationId:'foreign-device'})).planId,'free_offline');
  await db.doc(membershipPath).set({...membership,state:'revoked',revokedAt:time});
@@ -68,6 +80,12 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await db.doc(membershipPath).set(membership);
  assert.equal((await gate(planRequest)).onlinePlan,true);
  await assert.rejects(membershipStore.readSnapshot(tx=>tx.get(business)));
+ await db.doc(entitlementPath).set({...claim,state:'revoked',revokedAt:time});
+ assert.equal((await gate(planRequest)).planId,'free_offline');
+ await db.doc(entitlementPath).set({...claim,revision:2,state:'active',revokedAt:null});
+ assert.equal((await gate(planRequest)).planId,'free_offline');
+ await db.doc(entitlementPath).set({...claim,state:'active',revokedAt:null});
+ assert.equal((await gate(planRequest)).onlinePlan,true);
  // Persisted logout is idempotent and cannot be reopened by replay.
  await bridge.logout('fake');
  const logoutRow=(await db.doc(`caveSessions/${sid}`).get()).data();
@@ -101,5 +119,5 @@ const db=new Firestore({projectId:'cave-pos',host,ssl:false});
  await assert.rejects(bridge.sessionLease('fake'));
  assert.equal((await gate(planRequest)).planId,'free_offline');
  assert.deepEqual((await db.doc(business).get()).data(),{total:5,fixture:true});
- console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
+ console.log('PASS: real emulator concurrent transactions, rollback, exchange replay denial, persisted membership removal, RSA signature, entitlement revision/revocation and scoped plan, logout retry, mint-failure tombstone, retirement retry, free fallback, business preservation');
 })().finally(async()=>{await db.terminate();}).catch(error=>{console.error(error);process.exitCode=1;});
