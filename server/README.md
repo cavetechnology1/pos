@@ -121,3 +121,11 @@ starts with native exchange, checks the signed plan for an authorized device,
 rejects a foreign device, retires Accounts access, then confirms free fallback
 without another installation authorization or business document changes.
 All dependencies are still fake/unconfigured; no real provider was contacted.
+
+## Latest read-only provisioning checkpoint
+
+2026-11-14: authenticated Firestore database listing for `cave-pos` succeeded
+and returned an empty list. No database was created. See
+`../docs/independent-pos-plan.md` for the current immutable-location, first-eligible
+free-quota and alerts-only versus service-specific spend-cap checklist. These
+findings do not remove any backend composition, registration or cost gates.

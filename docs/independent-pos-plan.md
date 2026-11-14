@@ -245,3 +245,35 @@ This is the Dart application payload; the native runner hash above remains
 unchanged. Obsolete Shops subscription banners are hidden after preserving
 local low-disk warnings. Interactive isolated native smoke tests, signing and
 distribution remain unperformed.
+
+## Firestore/budget read-only recheck (2026-11-14 00:49 UTC)
+
+`gcloud firestore databases list --project=cave-pos
+--format='json(name,locationId,type,freeTier,createTime)' --quiet` returned `[]`
+with exit 0. This confirms no currently listed database, not a billing balance,
+existing budget, or configured backend. No records were read or written.
+
+Deployment checklist refinements from current official documentation:
+- Only the first eligible database per project receives free quota, regardless
+  of database ID; do not assume every named database is free. Backups, restore,
+  PITR and TTL have no free usage.
+  https://firebase.google.com/docs/firestore/pricing
+- Database location cannot be changed after provisioning. Check existing default
+  Google Cloud resource-location constraints, runtime proximity and intended
+  users before choosing; an empty database list does not prove location is
+  unconstrained. No region was selected or provisioned.
+  https://firebase.google.com/docs/firestore/locations
+- Alerts-only budgets notify, but do not stop usage or spending.
+  https://docs.cloud.google.com/billing/docs/how-to/budgets
+- Do not generalize this to all budgets: separate spend-cap budgets now support
+  Cloud Run and Cloud Run functions among listed eligible services. Firestore
+  is not listed. Caps scope to one project/service; delayed enforcement can
+  still incur overages, and ongoing fixed resources continue accruing charges.
+  They therefore do not establish guaranteed zero cost for the full POS stack.
+  https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps
+
+Before online enablement, obtain an explicit region and spending policy compatible
+with the user's no-added-cost constraint. Inspect actual service/budget eligibility
+and all charge categories, not just a budget-alert amount. Existing offline
+operation remains available. No database, billing setting, budget, IAM, service
+configuration or production data was changed during this check.
