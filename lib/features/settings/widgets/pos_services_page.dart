@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cave_pos/core/services/pos_plan_overview.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
+import 'cloud_commercial_status_card.dart';
 
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
@@ -209,6 +210,8 @@ class _PosServicesPageState extends State<PosServicesPage> {
           ),
           const SizedBox(height: 16),
           _plans(context),
+          const SizedBox(height: 16),
+          const CloudCommercialStatusCard(),
         ],
       ),
     );

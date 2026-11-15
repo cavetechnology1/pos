@@ -36,6 +36,21 @@ Widget app({
   home: Scaffold(body: PosServicesPage(source: source, now: now)),
 );
 void main() {
+  testWidgets(
+    'standalone services show unconfigured Cloud without enrollment',
+    (tester) async {
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      expect(find.text('Cave Cloud'), findsOneWidget);
+      expect(
+        find.text('Cloud connection is not configured yet.'),
+        findsOneWidget,
+      );
+      expect(find.text('Refresh Cloud status'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('overview validates matching activation and expired means offline', () {
     final now = DateTime.now();
     final expired = PosPlanOverview(
@@ -86,11 +101,11 @@ void main() {
     expect(find.textContaining('could not be checked'), findsOneWidget);
   });
   testWidgets(
-    'default preserves three unavailable cards without activation controls',
+    'default preserves unavailable services plus Cloud card without activation controls',
     (tester) async {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.byType(Card), findsNWidgets(3));
+      expect(find.byType(Card), findsNWidgets(4));
       expect(find.text('Check activation'), findsNothing);
     },
   );
