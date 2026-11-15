@@ -5,10 +5,12 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = Cave POS
+CAVE_POS_PRODUCT_NAME = Cave POS
+PRODUCT_NAME = $(CAVE_POS_PRODUCT_NAME)
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = technology.cave.pos
+CAVE_POS_APP_ID = technology.cave.pos
+PRODUCT_BUNDLE_IDENTIFIER = $(CAVE_POS_APP_ID)
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Cave. All rights reserved.

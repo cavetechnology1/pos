@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -183,6 +184,7 @@ class HelpService {
 
   /// The live articles, saved for offline use. Null when offline.
   Future<List<HelpArticle>?> refresh() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     try {
       final res = await _client
           .post(

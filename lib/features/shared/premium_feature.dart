@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
@@ -41,7 +42,9 @@ class PremiumFeature extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   t.tr(
-                    feature == 'TABLE_ORDERING'
+                    !PosProductBoundary.legacyShopsEnabled
+                        ? 'independentPosFeatureUnavailable'
+                        : feature == 'TABLE_ORDERING'
                         ? 'premiumRestaurantBody'
                         : feature == 'CUSTOMER_DISPLAY'
                         ? 'premiumCustomerDisplayBody'
@@ -52,7 +55,8 @@ class PremiumFeature extends ConsumerWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
-                if (ref.watch(currentUserProvider)?.role == 'owner')
+                if (PosProductBoundary.legacyShopsEnabled &&
+                    ref.watch(currentUserProvider)?.role == 'owner')
                   FilledButton(
                     onPressed:
                         () => Navigator.of(

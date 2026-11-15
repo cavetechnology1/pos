@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -107,7 +108,9 @@ Future<void> sendReceiptOnWhatsApp(
     // An order from the shop page has its own code; this computer's sales
     // get theirs from the sale.
     reviewLink:
-        sale.reviewToken != null
+        !PosProductBoundary.legacyShopsEnabled
+            ? null
+            : sale.reviewToken != null
             ? '$shopsWebUrl/review/${sale.reviewToken}'
             : await ReviewLink.linkForSale(
               sale.id,
@@ -117,7 +120,8 @@ Future<void> sendReceiptOnWhatsApp(
     // An online order still on its way: where to follow it (plans with
     // order tracking).
     trackLink:
-        sale.isOnline &&
+        PosProductBoundary.legacyShopsEnabled &&
+                sale.isOnline &&
                 sale.reviewToken != null &&
                 !const [
                   'delivered',
@@ -132,7 +136,9 @@ Future<void> sendReceiptOnWhatsApp(
             ? '$shopsWebUrl/track/${sale.reviewToken}'
             : null,
     loyalty:
-        settings.enabled && card != null
+        PosProductBoundary.legacyShopsEnabled &&
+                settings.enabled &&
+                card != null
             ? ReceiptLoyalty(
               stamps: card.stamps,
               required: settings.stampsRequired,

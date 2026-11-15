@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ class LicenseMaintenance {
   bool _running = false;
 
   void start() {
+    if (!PosProductBoundary.legacyShopsEnabled) return;
     if (_timer != null) return;
     _initial = Timer(const Duration(seconds: 20), () => unawaited(run()));
     _timer = Timer.periodic(interval, (_) => unawaited(run()));
@@ -53,6 +55,7 @@ class LicenseMaintenance {
 
   /// Returns true if the license was refreshed from the server.
   Future<bool> run() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return false;
     if (_running) return false;
     _running = true;
     try {

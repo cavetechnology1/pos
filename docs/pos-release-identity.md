@@ -68,6 +68,10 @@ Release compilation must now declare `CAVE_POS_BUILD_PURPOSE`:
   readiness and cannot be used by either customer packaging script.
 - `customer`: requires both canonical defines true and a 64-hex
   `CAVE_POS_RELEASE_ACCEPTANCE_SHA256` from the packaging preflight.
+- `offline-customer`: a separate standalone-only lane, with all online, legacy
+  Shops, restaurant and QA capabilities disabled and its own reviewed evidence
+  digest. It never falls back from `customer` and does not accept this document’s
+  canonical acceptance record. See [offline release requirements](pos-offline-release.md).
 - Missing/default `development`, misspelled purpose, or incomplete customer
   settings fail constant evaluation. The entrypoint also checks before Flutter,
   SQLite, vault and background service startup. Runtime AOT assertion stripping

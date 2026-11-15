@@ -173,7 +173,10 @@ class TableTabService {
   }
 
   /// The bill's lines with today's products (missing products are dropped).
-  Future<List<CartItem>> load(String table) async {
+  Future<List<CartItem>> load(
+    String table, {
+    bool requireAllProducts = false,
+  }) async {
     final rows = await _db.db.query(
       'table_tabs',
       where: 'table_name = ?',
@@ -188,7 +191,10 @@ class TableTabService {
         where: 'id = ?',
         whereArgs: [s.productId],
       );
-      if (p.isEmpty) continue;
+      if (p.isEmpty) {
+        if (requireAllProducts) throw StateError('TABLE_BILL_PRODUCT_MISSING');
+        continue;
+      }
       out.add(
         CartItem(
           product: ProductEntity.fromMap(p.first),

@@ -37,6 +37,7 @@ void main() {
     for (final relative in [
       'tool/check_release_identity.dart',
       'lib/core/accounts/identity_build_policy.dart',
+      'lib/core/services/pos_product_boundary.dart',
       '.dart_tool/package_config.json',
     ]) {
       final target = File('${repo.path}/$relative');

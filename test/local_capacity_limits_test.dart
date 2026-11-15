@@ -91,7 +91,7 @@ void main() {
   );
 
   test(
-    'two additions racing for the last Guest product slot create only one',
+    'standalone catalog accepts concurrent additions across the old guest cap',
     () async {
       final db = AppDatabase.instance.db;
       final batch = db.batch();
@@ -105,12 +105,12 @@ void main() {
         service.create(product('a')),
         service.create(product('b')),
       ]);
-      expect(results.where((result) => result.limitReached).length, 1);
+      expect(results.where((result) => result.limitReached).length, 0);
       expect(
         (await db.rawQuery('SELECT COUNT(*) AS c FROM products')).first['c'],
-        100,
+        101,
       );
-      // Existing over-limit records can be edited, and deactivation frees capacity.
+      // Existing records remain editable and deactivation does not gate creation.
       final first = (await service.listProducts()).first;
       await service.update(first.copyWith(name: 'Updated at capacity'));
       await service.update(first.copyWith(isActive: false));
@@ -120,7 +120,7 @@ void main() {
       );
       await expectLater(
         service.update(first.copyWith(isActive: true)),
-        throwsStateError,
+        completes,
       );
     },
   );

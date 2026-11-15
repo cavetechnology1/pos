@@ -1,3 +1,4 @@
+import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -47,10 +48,12 @@ class PoweredByCave extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(6),
             onTap:
-                () => launchUrl(
-                  caveWebsite,
-                  mode: LaunchMode.externalApplication,
-                ),
+                qaBuild
+                    ? null
+                    : () => launchUrl(
+                      caveWebsite,
+                      mode: LaunchMode.externalApplication,
+                    ),
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: startup ? 14 : 6),
               child: Row(

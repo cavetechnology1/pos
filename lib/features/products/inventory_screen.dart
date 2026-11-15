@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/database/app_database.dart';
@@ -273,12 +274,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 subtitle: Text(
                                   t.tr(
                                     _linked
-                                        ? 'invCloudManaged'
+                                        ? (PosProductBoundary.legacyShopsEnabled
+                                            ? 'invCloudManaged'
+                                            : 'invLegacyRetained')
                                         : 'invLocalSetup',
                                   ),
                                 ),
                               ),
-                              if (_linked)
+                              if (_linked &&
+                                  PosProductBoundary.legacyShopsEnabled)
                                 Wrap(
                                   spacing: 8,
                                   children: [
@@ -314,7 +318,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                     ),
                                   ],
                                 )
-                              else ...[
+                              else if (!_linked) ...[
                                 CheckboxListTile(
                                   value: _reviewed,
                                   onChanged:
@@ -399,10 +403,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 runSpacing: 8,
                                 children: [
                                   FilledButton(
-                                    onPressed: _busy ? null : () => _count(),
+                                    onPressed:
+                                        _busy ||
+                                                (_linked &&
+                                                    !PosProductBoundary
+                                                        .legacyShopsEnabled)
+                                            ? null
+                                            : () => _count(),
                                     child: Text(t.tr('invSaveCount')),
                                   ),
-                                  if (_linked)
+                                  if (_linked &&
+                                      PosProductBoundary.legacyShopsEnabled)
                                     OutlinedButton(
                                       onPressed:
                                           _busy
@@ -528,7 +539,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   ),
                                   FilledButton(
                                     onPressed:
-                                        _busy || !_linked
+                                        _busy ||
+                                                !_linked ||
+                                                !PosProductBoundary
+                                                    .legacyShopsEnabled
                                             ? null
                                             : () => _run(() async {
                                               final cloud = ref.read(

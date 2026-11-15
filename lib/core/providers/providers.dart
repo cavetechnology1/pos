@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'package:cave_pos/core/constants/feature_catalog.dart' as catalog;
@@ -119,6 +120,9 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  if (feature == 'TABLE_ORDERING' && !PosProductBoundary.restaurantEnabled) {
+    return false;
+  }
   if (catalog.featureCatalog[feature]?.baselinePlatforms.contains('desktop') ==
       true) {
     return true;
@@ -130,6 +134,9 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
       Platform.environment['CAVE_DISPLAY_UNLOCK'] == '1') {
     return true;
   }
+  // Retain cached Shops tokens for recovery, but never grant independent POS
+  // features from them. The POS entitlement runtime is not yet qualified.
+  if (!PosProductBoundary.legacyShopsEnabled) return false;
   final status = ref.watch(licenseStatusProvider).valueOrNull;
   return status != null &&
       !status.softLocked &&
@@ -448,6 +455,7 @@ final cloudSyncLinkedEmailProvider = FutureProvider<String?>((ref) async {
 });
 
 final cloudSyncLinkedShopIdProvider = FutureProvider<String?>((ref) async {
+  if (!PosProductBoundary.legacyShopsEnabled) return null;
   return ref.read(cloudSyncServiceProvider).getLinkedShopId();
 });
 
@@ -617,6 +625,7 @@ final activeTableProvider = StateProvider<String?>((ref) => null);
 /// The shop's plan includes Restaurant (TABLE_ORDERING): tables, the
 /// kitchen, table QR orders and kitchen printing.
 final restaurantPlanProvider = FutureProvider<bool>((ref) async {
+  if (!PosProductBoundary.restaurantEnabled) return false;
   final status = await LicenseService().status();
   return !status.softLocked &&
       (status.license?.hasFeature('TABLE_ORDERING') ?? false);

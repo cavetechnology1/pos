@@ -3,6 +3,7 @@
 // first page a role can see - genuinely initializes CloudSyncService /
 // PreferencesService, same as the app does).
 import 'dart:io';
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -110,9 +111,13 @@ void main() {
     await tester.pumpWidget(_host('owner'));
     await _settle(tester);
 
-    // Account, Plan & billing and Cloud Sync are three separate pages.
-    expect(find.text('Plan & billing'), findsWidgets);
-    expect(find.text('Cloud Sync'), findsWidgets);
+    final legacy = PosProductBoundary.legacyShopsEnabled;
+    expect(find.text('Plan & billing'), legacy ? findsWidgets : findsNothing);
+    expect(find.text('Cloud Sync'), legacy ? findsWidgets : findsNothing);
+    expect(
+      find.text('POS account and plans'),
+      legacy ? findsNothing : findsOneWidget,
+    );
     for (final label in [
       'Shop',
       'Currencies',
@@ -149,6 +154,7 @@ void main() {
     expect(find.text('Hardware'), findsOneWidget);
     expect(find.text('Plan & billing'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
+    expect(find.text('POS account and plans'), findsNothing);
     expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
     // Lands on the first page it's allowed to see, not a blank screen.
@@ -166,6 +172,7 @@ void main() {
 
     expect(find.text('Plan & billing'), findsNothing);
     expect(find.text('Cloud Sync'), findsNothing);
+    expect(find.text('POS account and plans'), findsNothing);
     expect(find.text('Shop'), findsNothing);
     expect(find.text('Local Employees'), findsNothing);
     expect(find.text('Backup & Restore'), findsNothing);
@@ -210,42 +217,52 @@ void main() {
     ];
     // Each group sits below the one before it.
     for (var i = 1; i < headers.length; i++) {
-      expect(headers[i].$2, greaterThan(headers[i - 1].$2), reason: headers[i].$1);
+      expect(
+        headers[i].$2,
+        greaterThan(headers[i - 1].$2),
+        reason: headers[i].$1,
+      );
     }
     // Pages are where the groups say.
     double y(String label) => tester.getTopLeft(find.text(label)).dy;
-    expect(y('Cave Account'), lessThan(y('Plan & billing')));
-    expect(y('Plan & billing'), lessThan(y('Cloud Sync')));
-    expect(y('Cloud Sync'), lessThan(headers[1].$2));
+    if (PosProductBoundary.legacyShopsEnabled) {
+      expect(y('Cave Account'), lessThan(y('Plan & billing')));
+      expect(y('Plan & billing'), lessThan(y('Cloud Sync')));
+      expect(y('Cloud Sync'), lessThan(headers[1].$2));
+    } else {
+      expect(y('POS account and plans'), greaterThan(headers[0].$2));
+      expect(y('POS account and plans'), lessThan(headers[1].$2));
+    }
     expect(y('Local Employees'), greaterThan(headers[2].$2));
     expect(y('Security & Access'), lessThan(headers[3].$2));
     expect(y('POS & products'), lessThan(headers[2].$2));
   });
 
-  testWidgets('old links to language, appearance and fonts open that tab of the App page', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    for (final (page, tab) in [
-      ('language', 'Language'),
-      ('appearance', 'Appearance'),
-      ('fonts', 'Font Settings'),
-    ]) {
-      await tester.pumpWidget(_host('owner', page: page));
-      await _settle(tester);
-      final selected = tester
-          .widget<TabBar>(find.byType(TabBar))
-          .controller ?? DefaultTabController.of(tester.element(find.byType(TabBar)));
-      final index = [
-        'Language',
-        'Appearance',
-        'Font Settings',
-        'Updates',
-      ].indexOf(tab);
-      expect(selected.index, index, reason: page);
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
+  testWidgets(
+    'old links to language, appearance and fonts open that tab of the App page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      for (final (page, tab) in [
+        ('language', 'Language'),
+        ('appearance', 'Appearance'),
+        ('fonts', 'Font Settings'),
+      ]) {
+        await tester.pumpWidget(_host('owner', page: page));
+        await _settle(tester);
+        final selected =
+            tester.widget<TabBar>(find.byType(TabBar)).controller ??
+            DefaultTabController.of(tester.element(find.byType(TabBar)));
+        final index = [
+          'Language',
+          'Appearance',
+          'Font Settings',
+          'Updates',
+        ].indexOf(tab);
+        expect(selected.index, index, reason: page);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   testWidgets('the drawer groups the shop menu the same way as the web', (
     tester,
@@ -283,22 +300,49 @@ void main() {
       'SHOP',
     ];
     for (var i = 1; i < order.length; i++) {
-      expect(drawerY(order[i]), greaterThan(drawerY(order[i - 1])), reason: order[i]);
+      expect(
+        drawerY(order[i]),
+        greaterThan(drawerY(order[i - 1])),
+        reason: order[i],
+      );
     }
     // Items sit under their group.
-    expect(drawerY('Orders'), inInclusiveRange(drawerY('SALES'), drawerY('CATALOG')));
-    expect(drawerY('Restock'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
-    expect(drawerY('Expiry'), inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')));
-    expect(drawerY('Tax & exports'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
-    expect(drawerY('Expenses'), inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')));
+    expect(
+      drawerY('Orders'),
+      inInclusiveRange(drawerY('SALES'), drawerY('CATALOG')),
+    );
+    expect(
+      drawerY('Restock'),
+      inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')),
+    );
+    expect(
+      drawerY('Expiry'),
+      inInclusiveRange(drawerY('STOCK'), drawerY('MONEY & REPORTS')),
+    );
+    expect(
+      drawerY('Tax & exports'),
+      inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')),
+    );
+    expect(
+      drawerY('Expenses'),
+      inInclusiveRange(drawerY('MONEY & REPORTS'), drawerY('SHOP')),
+    );
     expect(drawerY('Help center'), greaterThan(drawerY('SHOP')));
   });
 
   test('settings ids resolve to the page that holds them', () {
     expect(resolveSettingsPage(null).page, SettingsPages.localOwner);
-    expect(resolveSettingsPage('accountCloud').page, SettingsPages.account);
+    expect(
+      resolveSettingsPage('accountCloud').page,
+      PosProductBoundary.legacyShopsEnabled
+          ? SettingsPages.account
+          : SettingsPages.localOwner,
+    );
     expect(resolveSettingsPage('branding').page, SettingsPages.shop);
-    expect(resolveSettingsPage('fonts'), (page: SettingsPages.app, appTab: 'fonts'));
+    expect(resolveSettingsPage('fonts'), (
+      page: SettingsPages.app,
+      appTab: 'fonts',
+    ));
     expect(resolveSettingsPage('language').page, SettingsPages.app);
     expect(resolveSettingsPage('appearance').appTab, 'appearance');
     expect(resolveSettingsPage('backup'), (page: 'backup', appTab: null));

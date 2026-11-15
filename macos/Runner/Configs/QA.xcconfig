@@ -1,0 +1,4 @@
+// Explicit build-only overrides; unrelated plugin targets are untouched.
+CAVE_POS_PRODUCT_NAME = Cave POS QA
+CAVE_POS_APP_ID = technology.cave.pos.qa
+CAVE_POS_ENTITLEMENTS = Runner/QA.entitlements

@@ -1,8 +1,8 @@
-// Settings > Shop with providers overridden (no database/network): one
-// shop either way. Not connected, it's edited here, offline, and saving
-// keeps what the form doesn't show. Connected but offline, it's shown
-// read-only with a "needs internet" note.
+// Settings > Shop using fake services only. Retail masks persisted legacy
+// links and stays locally editable; the explicit legacy matrix retains chooser
+// and connected/offline coverage. Saving preserves fields absent from the form.
 import 'package:flutter/material.dart';
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,19 +28,40 @@ class _FakeShopService extends ShopService {
 }
 
 class _Cloud extends CloudSyncService {
+  int linkedReads = 0, discoveries = 0, fetches = 0, syncs = 0;
   @override
-  Future<CloudSyncLinkResult> discoverShopsForSignedInAccount() async =>
-      const CloudSyncLinkResult(
-        success: true,
-        shops: [
-          CloudSyncShop(
-            shopId: 'one',
-            name: 'Cedar Pharmacy',
-            logoUrl: 'https://example.test/cedar.png',
-          ),
-          CloudSyncShop(shopId: 'two', name: 'Corner Shop'),
-        ],
-      );
+  Future<String?> getLinkedShopId() async {
+    linkedReads++;
+    return 'persisted-legacy-shop';
+  }
+
+  @override
+  Future<Never> fetchShopDocument() async {
+    fetches++;
+    throw StateError('Unexpected cloud fetch');
+  }
+
+  @override
+  Future<Never> syncShopProfile() async {
+    syncs++;
+    throw StateError('Unexpected cloud sync');
+  }
+
+  @override
+  Future<CloudSyncLinkResult> discoverShopsForSignedInAccount() async {
+    discoveries++;
+    return const CloudSyncLinkResult(
+      success: true,
+      shops: [
+        CloudSyncShop(
+          shopId: 'one',
+          name: 'Cedar Pharmacy',
+          logoUrl: 'https://example.test/cedar.png',
+        ),
+        CloudSyncShop(shopId: 'two', name: 'Corner Shop'),
+      ],
+    );
+  }
 }
 
 const _profile = ShopProfile(
@@ -59,11 +80,12 @@ Widget _host(
   String? shopId,
   bool online = true,
   String locale = 'en',
+  _Cloud? cloud,
 }) {
   return ProviderScope(
     overrides: [
       shopServiceProvider.overrideWithValue(shops),
-      cloudSyncServiceProvider.overrideWithValue(_Cloud()),
+      cloudSyncServiceProvider.overrideWithValue(cloud ?? _Cloud()),
       whishSettingsProvider.overrideWith(
         (ref) async =>
             const WhishSettings(enabled: true, phone: '+961 70 123 456'),
@@ -77,7 +99,8 @@ Widget _host(
         ),
       ),
       cloudSyncLinkedEmailProvider.overrideWith((_) async => email),
-      cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
+      if (PosProductBoundary.legacyShopsEnabled)
+        cloudSyncLinkedShopIdProvider.overrideWith((_) async => shopId),
       cloudSyncLinkedShopNameProvider.overrideWith((_) async => 'Corner Shop'),
       isOnlineProvider.overrideWith((_) => Stream.value(online)),
     ],
@@ -98,7 +121,7 @@ Widget _host(
 void main() {
   for (final locale in ['en', 'ar']) {
     testWidgets(
-      'Cave shops show their logos and local details remain separate ($locale)',
+      'Shop chooser follows product boundary; local details remain separate ($locale)',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1000, 1400));
         await tester.pumpWidget(
@@ -112,7 +135,7 @@ void main() {
         final t = AppLocalizations.of(tester.element(find.byType(ShopPage)));
         expect(
           find.text(locale == 'en' ? 'Cave Shops' : 'متاجر كهف'),
-          findsOneWidget,
+          PosProductBoundary.legacyShopsEnabled ? findsOneWidget : findsNothing,
         );
         expect(
           find.text(
@@ -120,14 +143,20 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.tap(find.text(t.tr('shopChooseOrCreate')));
-        await tester.pumpAndSettle();
-        expect(find.text('Cedar Pharmacy'), findsOneWidget);
-        expect(find.widgetWithText(ListTile, 'Corner Shop'), findsOneWidget);
-        final image = tester.widget<Image>(find.byType(Image).first);
-        expect((image.image as NetworkImage).url, contains('cedar.png'));
-        expect(image.errorBuilder, isNotNull);
-        expect(find.text('CO'), findsOneWidget);
+        if (PosProductBoundary.legacyShopsEnabled) {
+          await tester.tap(find.text(t.tr('shopChooseOrCreate')));
+          await tester.pumpAndSettle();
+          expect(find.text('Cedar Pharmacy'), findsOneWidget);
+          expect(find.widgetWithText(ListTile, 'Corner Shop'), findsOneWidget);
+          final image = tester.widget<Image>(find.byType(Image).first);
+          expect((image.image as NetworkImage).url, contains('cedar.png'));
+          expect(image.errorBuilder, isNotNull);
+          expect(find.text('CO'), findsOneWidget);
+        } else {
+          expect(find.text(t.tr('shopChooseOrCreate')), findsNothing);
+          expect(find.widgetWithText(TextField, 'Corner Shop'), findsOneWidget);
+          expect(find.text('Go to Account'), findsNothing);
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.binding.setSurfaceSize(null);
@@ -139,11 +168,18 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(1000, 1400));
     final shops = _FakeShopService(_profile);
-    await tester.pumpWidget(_host(shops));
+    final cloud = _Cloud();
+    await tester.pumpWidget(_host(shops, cloud: cloud));
     await tester.pumpAndSettle();
 
-    expect(find.text('This computer only'), findsOneWidget);
-    expect(find.text('Go to Account'), findsOneWidget);
+    expect(
+      find.text('This computer only'),
+      PosProductBoundary.legacyShopsEnabled ? findsOneWidget : findsNothing,
+    );
+    expect(
+      find.text('Go to Account'),
+      PosProductBoundary.legacyShopsEnabled ? findsOneWidget : findsNothing,
+    );
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Corner Shop'),
@@ -157,9 +193,18 @@ void main() {
     expect(shops.profile.receiptFooter, 'Thanks!');
     expect(shops.profile.trackStock, isTrue);
     expect(shops.profile.phone, '+961 70 123 456');
+    expect(
+      cloud.linkedReads,
+      0,
+      reason:
+          'Retail provider masks persisted legacy links; legacy fixture is explicitly unlinked',
+    );
+    expect(cloud.discoveries, 0);
+    expect(cloud.fetches, 0);
+    expect(cloud.syncs, 0);
   });
 
-  testWidgets('connected but offline: read-only with a needs-internet note', (
+  testWidgets('offline linked fixture is read-only only in explicit legacy mode', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1000, 1400));
@@ -173,12 +218,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Connected'), findsOneWidget);
-    expect(
-      find.textContaining('Editing your shop needs the internet'),
-      findsOneWidget,
-    );
-    expect(find.text('Corner Shop'), findsWidgets);
-    expect(find.byType(TextField), findsNothing);
+    if (PosProductBoundary.legacyShopsEnabled) {
+      expect(find.text('Connected'), findsOneWidget);
+      expect(
+        find.textContaining('Editing your shop needs the internet'),
+        findsOneWidget,
+      );
+      expect(find.text('Corner Shop'), findsWidgets);
+      expect(find.byType(TextField), findsNothing);
+    } else {
+      expect(find.text('Connected'), findsNothing);
+      expect(
+        find.textContaining('Editing your shop needs the internet'),
+        findsNothing,
+      );
+      expect(find.widgetWithText(TextField, 'Corner Shop'), findsOneWidget);
+      expect(find.text('Save Shop Profile'), findsOneWidget);
+    }
   });
 }

@@ -1,3 +1,4 @@
+import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,6 +6,21 @@ import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show ConflictAlgorithm;
 import 'package:cave_pos/core/database/app_database.dart';
 import 'preferences_service.dart';
+
+class _QaMemorySecrets implements SecretBackend {
+  static final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
 
 abstract class SecretBackend {
   Future<String?> read(String key);
@@ -32,7 +48,8 @@ class SecretStore {
     SecretBackend? backend,
     PreferencesService? prefs,
     this.allowLegacyFallback = false,
-  }) : _backend = backend ?? _PlatformSecretBackend(),
+  }) : _backend =
+           backend ?? (qaBuild ? _QaMemorySecrets() : _PlatformSecretBackend()),
        _prefs = prefs ?? PreferencesService();
   final SecretBackend _backend;
   final PreferencesService _prefs;

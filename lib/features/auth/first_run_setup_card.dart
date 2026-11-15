@@ -1,3 +1,4 @@
+import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,11 +107,12 @@ class _FirstRunSetupCardState extends ConsumerState<FirstRunSetupCard> {
               ],
             ),
             actions: [
-              TextButton.icon(
-                onPressed: () => Clipboard.setData(ClipboardData(text: key)),
-                icon: const Icon(Icons.copy, size: 16),
-                label: Text(t.tr('copy')),
-              ),
+              if (!qaBuild)
+                TextButton.icon(
+                  onPressed: () => Clipboard.setData(ClipboardData(text: key)),
+                  icon: const Icon(Icons.copy, size: 16),
+                  label: Text(t.tr('copy')),
+                ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: Text(t.tr('setupRecoveryKeySaved')),

@@ -137,7 +137,7 @@ void main() {
     await prefs.ensureTable();
     await prefs.setString('pos_installation_id', fixture['installationId']);
     license = LicenseService(verificationKey: fixture['publicKey']);
-    expect((await license.localLimits())['products'], 100);
+    expect((await license.localLimits())['products'], 0);
     cloud = _Cloud(license, fixture['token']);
     connectivity = StreamController<bool>.broadcast();
     container = ProviderContainer(
@@ -162,7 +162,7 @@ void main() {
         ),
         isOnlineProvider.overrideWith((_) => connectivity.stream),
         // Use the fixture's public key, but keep signed verification and real
-        // SQLite storage. Email alone must never unlock these allowances.
+        // SQLite storage. Email alone must not unlock extra employee allowances.
         localCapacityProvider.overrideWith((ref) async {
           ref.watch(posLicenseProvider);
           return license.localLimits();
@@ -201,7 +201,7 @@ void main() {
   }
 
   testWidgets(
-    'loading connectivity does not skip activation; cached limits update',
+    'loading connectivity does not skip optional activation; catalog stays unlimited',
     (tester) async {
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -215,22 +215,14 @@ void main() {
         ),
       );
       await _settleIo(tester);
-      expect(
-        container.read(localCapacityProvider).valueOrNull?['products'],
-        100,
-      );
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
       await mount(tester);
       expect(cloud.activations, greaterThan(0));
       expect(find.text('Cave Account'), findsOneWidget);
       expect(find.text('owner@example.test'), findsNothing);
       expect(cloud.legacyProfileCalls, 0);
       expect(find.text('Unlock unlimited local records'), findsNothing);
-      expect(
-        find.text(
-          'Unlimited local records are activated on this computer and work offline.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Unlimited local records'), findsOneWidget);
       expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
       // Activated: no cap on local products. The limits come from the real
       // license.localLimits() through localCapacityProvider above; calling the
@@ -257,7 +249,7 @@ void main() {
       await tester.pump();
       await mount(tester);
       expect(cloud.activations, 0);
-      expect(find.text('Activate unlimited local records'), findsOneWidget);
+      expect(find.text('Activate unlimited local records'), findsNothing);
       expect(find.text('Sign in with Cave'), findsNothing);
       connectivity.add(true);
       await _settleIo(tester);
@@ -292,12 +284,7 @@ void main() {
     await mount(tester);
     expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
     expect(find.text('Activate unlimited local records'), findsNothing);
-    expect(
-      find.text(
-        'Unlimited local records are activated on this computer and work offline.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Unlimited local records'), findsOneWidget);
     cloud.profileReady!.complete();
     await _settleIo(tester);
     expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -306,17 +293,14 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 45)));
 
   testWidgets(
-    'failed activation stays limited and offers retry without another sign-in',
+    'failed optional activation never limits the local catalog and refresh can retry',
     (tester) async {
       cloud.activate = false;
       await mount(tester);
-      expect(find.text('Activate unlimited local records'), findsOneWidget);
-      expect(find.textContaining('have not been activated'), findsOneWidget);
+      expect(find.text('Activate unlimited local records'), findsNothing);
+      expect(find.textContaining('have not been activated'), findsNothing);
       expect(find.text('Create a free Cave account'), findsNothing);
-      expect(
-        container.read(localCapacityProvider).valueOrNull?['products'],
-        100,
-      );
+      expect(container.read(localCapacityProvider).valueOrNull?['products'], 0);
       cloud.activate = true;
       await tester.tap(find.widgetWithText(OutlinedButton, 'Refresh').first);
       await _settleIo(tester);

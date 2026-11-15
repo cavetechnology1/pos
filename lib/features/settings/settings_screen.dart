@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/features/shared/setting_help.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'widgets/account_tab.dart';
+import 'widgets/pos_services_page.dart';
 import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
@@ -28,6 +30,7 @@ import 'package:cave_pos/features/customer_display/ui/customer_display_settings_
 /// (e.g. the sync status bar opens [SettingsPages.cloudSync]).
 abstract final class SettingsPages {
   static const account = 'account';
+  static const posServices = 'posServices';
   static const localOwner = 'localOwner';
   static const subscription = 'subscription';
   static const cloudSync = 'cloudSync';
@@ -82,30 +85,43 @@ class _GroupDef {
 }
 
 final _groups = <_GroupDef>[
-  _GroupDef('settingsGroupAccount', [
-    _PageDef(
-      SettingsPages.account,
-      'caveAccount',
-      Icons.cloud_outlined,
-      () => const AccountTab(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
-      SettingsPages.subscription,
-      'settingsPagePlanBilling',
-      Icons.workspace_premium_outlined,
-      () => const SubscriptionPage(),
-      Permission.manageAccountAndCloud,
-    ),
-    _PageDef(
-      SettingsPages.cloudSync,
-      'cloudSync',
-      Icons.cloud_sync_outlined,
-      () =>
-          const PremiumFeature(feature: 'DESKTOP_SYNC', child: CloudSyncPage()),
-      Permission.manageAccountAndCloud,
-    ),
-  ]),
+  if (!PosProductBoundary.legacyShopsEnabled)
+    _GroupDef('settingsGroupAccount', [
+      _PageDef(
+        SettingsPages.posServices,
+        'posServicesTitle',
+        Icons.workspace_premium_outlined,
+        () => const PosServicesPage(),
+        Permission.manageAccountAndCloud,
+      ),
+    ]),
+  if (PosProductBoundary.legacyShopsEnabled)
+    _GroupDef('settingsGroupAccount', [
+      _PageDef(
+        SettingsPages.account,
+        'caveAccount',
+        Icons.cloud_outlined,
+        () => const AccountTab(),
+        Permission.manageAccountAndCloud,
+      ),
+      _PageDef(
+        SettingsPages.subscription,
+        'settingsPagePlanBilling',
+        Icons.workspace_premium_outlined,
+        () => const SubscriptionPage(),
+        Permission.manageAccountAndCloud,
+      ),
+      _PageDef(
+        SettingsPages.cloudSync,
+        'cloudSync',
+        Icons.cloud_sync_outlined,
+        () => const PremiumFeature(
+          feature: 'DESKTOP_SYNC',
+          child: CloudSyncPage(),
+        ),
+        Permission.manageAccountAndCloud,
+      ),
+    ]),
   _GroupDef('settingsGroupShop', [
     _PageDef(
       SettingsPages.shop,
@@ -226,6 +242,12 @@ List<_GroupDef> _visibleGroups(String? role, {bool hideCloud = false}) => [
 ({String page, String? appTab}) resolveSettingsPage(String? requested) =>
     switch (requested) {
       null => (page: SettingsPages.localOwner, appTab: null),
+      SettingsPages.account ||
+      SettingsPages.subscription ||
+      SettingsPages.cloudSync ||
+      SettingsPages.legacyAccountCloud
+          when !PosProductBoundary.legacyShopsEnabled =>
+        (page: SettingsPages.localOwner, appTab: null),
       SettingsPages.legacyAccountCloud => (
         page: SettingsPages.account,
         appTab: null,

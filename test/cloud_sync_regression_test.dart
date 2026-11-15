@@ -87,7 +87,9 @@ void main() {
     queries = [];
     failing = null;
     productGate = null;
-    currencyConfig = {};
+    // The current catalog contract requires an explicit shop base currency.
+    // Legacy product amounts remain in their original currency for review.
+    currencyConfig = {'baseCurrency': 'USD'};
     globalCurrencies = [];
     shopSettings = {};
     docs = {

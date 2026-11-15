@@ -1,4 +1,8 @@
 import 'package:cave_pos/core/accounts/identity_build_policy.dart';
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'web_order_projection_client.dart';
+import 'web_order_projection_session.dart';
+import 'web_order_projection_store.dart';
 import 'package:cave_pos/core/utils/catalog_pricing.dart';
 import 'package:cave_pos/core/accounts/cave_accounts_client.dart';
 import 'package:cave_pos/core/accounts/canonical_account_profile.dart';
@@ -53,6 +57,7 @@ part 'cloud_sync_orders_reconciliation.dart';
 part 'cloud_sync_stock_counts.dart';
 part 'cloud_sync_billing_attempts.dart';
 part 'cloud_sync_returns.dart';
+part 'cloud_sync_projection.dart';
 
 // ── Public result / status types ────────────────────────────────────────────
 
@@ -403,7 +408,11 @@ class CloudSyncService {
 
   /// Read-only native projection. Never substitutes legacy Auth/users fields.
   Future<CanonicalAccountProfile?> fetchCanonicalAccountProfile() async {
-    if (!_centralAccountsEnabled || !_canonicalProfilesEnabled) return null;
+    if (!PosProductBoundary.legacyShopsEnabled ||
+        !_centralAccountsEnabled ||
+        !_canonicalProfilesEnabled) {
+      return null;
+    }
     final generation = _accountsGeneration;
     try {
       // Profile reads do not renew tokens or extend a session. The relay and
@@ -463,7 +472,7 @@ class CloudSyncService {
   Future<({bool success, String? error})> signInWithAccounts({
     String language = 'en',
   }) async {
-    if (!_centralAccountsEnabled) {
+    if (!PosProductBoundary.legacyShopsEnabled || !_centralAccountsEnabled) {
       return (success: false, error: 'central_sign_in_unavailable');
     }
     final generation = ++_accountsGeneration;
@@ -674,6 +683,9 @@ class CloudSyncService {
     Future<http.Response> Function() request, {
     Duration timeout = _networkTimeout,
   }) async {
+    if (!PosProductBoundary.legacyShopsEnabled) {
+      throw StateError('LEGACY_SHOPS_INTEGRATION_DISABLED');
+    }
     try {
       return await request().timeout(timeout);
     } on TimeoutException {
@@ -2885,6 +2897,7 @@ class CloudSyncService {
   /// subscription lapses past its grace period, sync stops on its own -
   /// everything keeps working locally.
   Future<bool> isSyncEnabled() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return false;
     if (await SaleReturnService.hasUnconfirmedLocalReturns(_db.db) &&
         !await hasVerifiedReturnProtocol()) {
       return false;
@@ -2894,6 +2907,7 @@ class CloudSyncService {
   }
 
   Future<String?> getLinkedEmail() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     if (_centralAccountsEnabled && await _accounts.restore() == null) {
       return null;
     }
@@ -2901,6 +2915,7 @@ class CloudSyncService {
   }
 
   Future<String?> getLinkedShopId() async {
+    // Preserve provenance: local stock/return guards must still see retained links.
     final v = await _prefs.getString(_kShopId);
     return (v == null || v.isEmpty) ? null : v;
   }
@@ -2915,6 +2930,7 @@ class CloudSyncService {
   }
 
   Future<String?> getLinkedShopName() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     final v = await _prefs.getString(_kShopName);
     return (v == null || v.isEmpty) ? null : v;
   }
@@ -2929,6 +2945,7 @@ class CloudSyncService {
   /// local data. An expired license past its grace period stops sync.
   /// Plans from before DESKTOP_SYNC existed used 'POS' for the same thing.
   Future<bool> isPosSyncEnabled() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return false;
     final status = await LicenseService().status();
     final license = status.license;
     if (license == null || status.softLocked) return false;
@@ -3069,6 +3086,7 @@ class CloudSyncService {
   // ── Token management ───────────────────────────────────────────────────────
 
   Future<String?> _getValidToken() async {
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     if (_centralAccountsEnabled) {
       final generation = _accountsGeneration;
       try {

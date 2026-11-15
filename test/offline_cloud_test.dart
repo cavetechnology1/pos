@@ -15,6 +15,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/order_service.dart';
+import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/core/services/product_service.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
@@ -48,7 +49,10 @@ void main() {
     await AppDatabase.instance.init();
     final prefs = PreferencesService();
     await prefs.ensureTable();
-    FlutterSecureStorage.setMockInitialValues({'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x', 'cloud_sync_refresh_token': 'r'});
+    FlutterSecureStorage.setMockInitialValues({
+      'cloud_sync_id_token': 'x.eyJ1c2VyX2lkIjoidTEifQ.x',
+      'cloud_sync_refresh_token': 'r',
+    });
     // Signed in and linked earlier, while online.
     await prefs.setString('cloud_sync_email', 'rita@example.com');
     await prefs.setString('cloud_sync_id_token', 'x.eyJ1c2VyX2lkIjoidTEifQ.x');
@@ -107,13 +111,22 @@ void main() {
     await ar.load();
     expect(cloudErrorText(en, CloudUnreachable.code), contains('No internet'));
     expect(cloudErrorText(ar, CloudUnreachable.code), contains('الإنترنت'));
-    expect(cloudErrorText(en, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('stay saved'));
-    expect(cloudErrorText(ar, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'), contains('محفوظة'));
+    expect(
+      cloudErrorText(en, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'),
+      contains('stay saved'),
+    );
+    expect(
+      cloudErrorText(ar, 'CURRENCY_PRECISION_RECONCILIATION_REQUIRED'),
+      contains('محفوظة'),
+    );
     expect(
       cloudErrorText(en, 'Incorrect email or password.'),
       'Incorrect email or password.',
     );
-    expect(cloudErrorText(ar, 'Please sign in first.'), contains('سجّل الدخول'));
+    expect(
+      cloudErrorText(ar, 'Please sign in first.'),
+      contains('سجّل الدخول'),
+    );
     // Raw technical text never reaches the owner.
     expect(
       cloudErrorText(en, 'FormatException: Unexpected character {"a":1}'),
@@ -121,51 +134,91 @@ void main() {
     );
   });
 
-  test('selling keeps working offline and journals its pending stock', () async {
-    await AppDatabase.instance.db.update('shop_profile', {'track_stock': 1}, where: 'id = 1');
-    final products = ProductService(cloud);
-    final p = await products.create(
-      const ProductEntity(
-        id: 0,
-        name: 'Water',
-        sku: 'W',
-        barcode: '1',
-        costPrice: 0.2,
-        sellPrice: 0.5,
-        stockQty: 10,
-        lowStockThreshold: 1,
-        currencyCode: 'USD',
-      ),
+  for (final linked in [false, true]) {
+    test(
+      'selling works offline (${linked ? 'linked shop' : 'no account or shop'}) and journals stock',
+      () async {
+        if (!linked) {
+          FlutterSecureStorage.setMockInitialValues({});
+          final prefs = PreferencesService();
+          for (final key in [
+            'cloud_sync_email',
+            'cloud_sync_id_token',
+            'cloud_sync_refresh_token',
+            'cloud_sync_token_expiry',
+            'cloud_sync_shop_id',
+          ]) {
+            await prefs.setString(key, '');
+          }
+          cloud = CloudSyncService();
+          expect(await LicenseService().isRegistered(), isFalse);
+          expect(
+            await LicenseService().canCreateLocally('products', 100),
+            isTrue,
+          );
+          expect(
+            await LicenseService().canCreateLocally('customers', 100),
+            isTrue,
+          );
+        }
+        await AppDatabase.instance.db.update('shop_profile', {
+          'track_stock': 1,
+        }, where: 'id = 1');
+        final products = ProductService(cloud);
+        final p = await products.create(
+          const ProductEntity(
+            id: 0,
+            name: 'Water',
+            sku: 'W',
+            barcode: '1',
+            costPrice: 0.2,
+            sellPrice: 0.5,
+            stockQty: 10,
+            lowStockThreshold: 1,
+            currencyCode: 'USD',
+          ),
+        );
+        final product = (await products.listProducts()).firstWhere(
+          (x) => x.id == p.id,
+        );
+        final userId =
+            (await AppDatabase.instance.db.query('users', limit: 1)).first['id']
+                as int;
+        final sale = await OrderService().createOrder(
+          items: [CartItem(product: product, qty: 2, unitPrice: 0.5)],
+          userId: userId,
+          discountAmount: 0,
+          taxAmount: 0,
+          paidAmount: 1,
+          paymentMethod: 'cash',
+          currencyCode: 'USD',
+          exchangeRate: 1,
+        );
+        expect(sale.id, greaterThan(0));
+        expect(sale.cloudId, startsWith('pos_'));
+        expect(sale.cloudId, isNotNull);
+        final rows = await AppDatabase.instance.db.query(
+          'orders',
+          where: 'id = ?',
+          whereArgs: [sale.id],
+        );
+        expect(rows.single['sync_status'], 'pending');
+        expect(sale.stockApplied, isTrue);
+        expect((await cloud.pendingStockQuantities())[product.id], 2);
+        expect(
+          (await products.listProducts())
+              .firstWhere((p) => p.id == product.id)
+              .stockQty,
+          8,
+        );
+        await AppDatabase.instance.db.update(
+          'orders',
+          {'sync_status': 'synced'},
+          where: 'id = ?',
+          whereArgs: [sale.id],
+        );
+        expect(await cloud.pendingStockQuantities(), isEmpty);
+      },
     );
-    final product = (await products.listProducts()).firstWhere(
-      (x) => x.id == p.id,
-    );
-    final userId =
-        (await AppDatabase.instance.db.query('users', limit: 1)).first['id']
-            as int;
-    final sale = await OrderService().createOrder(
-      items: [CartItem(product: product, qty: 2, unitPrice: 0.5)],
-      userId: userId,
-      discountAmount: 0,
-      taxAmount: 0,
-      paidAmount: 1,
-      paymentMethod: 'cash',
-      currencyCode: 'USD',
-      exchangeRate: 1,
-    );
-    expect(sale.id, greaterThan(0));
-    expect(sale.cloudId, startsWith('pos_'));
-    expect(sale.cloudId, isNotNull);
-    final rows = await AppDatabase.instance.db.query(
-      'orders',
-      where: 'id = ?',
-      whereArgs: [sale.id],
-    );
-    expect(rows.single['sync_status'], 'pending');
-    expect(sale.stockApplied, isTrue);
-    expect((await cloud.pendingStockQuantities())[product.id], 2);
-    expect((await products.listProducts()).firstWhere((p) => p.id == product.id).stockQty, 8);
-    await AppDatabase.instance.db.update('orders', {'sync_status': 'synced'}, where: 'id = ?', whereArgs: [sale.id]);
-    expect(await cloud.pendingStockQuantities(), isEmpty);
-  });
+  }
 }

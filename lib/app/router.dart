@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'package:cave_pos/features/restaurant/retail_restaurant_boundary.dart';
 import 'desktop_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/features/shared/premium_feature.dart';
@@ -92,7 +94,11 @@ Widget buildRoutePage(RouteSettings settings) {
       final customerId = settings.arguments as int?;
       return (CustomerFormScreen(customerId: customerId));
     case Routes.pos:
-      return (PosScreen(table: settings.arguments as String?));
+      final table = settings.arguments as String?;
+      if (!PosProductBoundary.restaurantEnabled && table != null) {
+        return RetailTableRecoveryPage(table: table);
+      }
+      return PosScreen(table: table);
     case Routes.orderHistory:
       return (const OrderHistoryScreen());
     case Routes.dues:
@@ -124,6 +130,9 @@ Widget buildRoutePage(RouteSettings settings) {
     case Routes.tables:
       return (const TablesScreen());
     case Routes.kitchen:
+      if (!PosProductBoundary.restaurantEnabled) {
+        return const RestaurantUnavailablePage();
+      }
       return const PremiumFeature(
         feature: 'TABLE_ORDERING',
         route: Routes.kitchen,

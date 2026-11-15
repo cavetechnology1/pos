@@ -86,6 +86,52 @@ void main() {
       allowed: true,
     ),
     (
+      name: 'synthetic offline customer shape only, not acceptance',
+      defines: [
+        '-Ddart.vm.product=true',
+        '-DCAVE_POS_BUILD_PURPOSE=offline-customer',
+        '-DCAVE_POS_OFFLINE_ACCEPTANCE_SHA256=${'1' * 64}',
+      ],
+      allowed: true,
+    ),
+    for (final forbidden in [
+      'CAVE_ACCOUNTS_ENABLED',
+      'CAVE_POS_CANONICAL_PROFILE_ENABLED',
+      'CAVE_POS_LEGACY_SHOPS_ENABLED',
+      'CAVE_POS_RESTAURANT_ENABLED',
+      'CAVE_POS_QA',
+    ])
+      (
+        name: 'offline customer rejects $forbidden',
+        defines: [
+          '-Ddart.vm.product=true',
+          '-DCAVE_POS_BUILD_PURPOSE=offline-customer',
+          '-DCAVE_POS_OFFLINE_ACCEPTANCE_SHA256=${'1' * 64}',
+          '-D$forbidden=true',
+        ],
+        allowed: false,
+      ),
+    for (final digest in ['', 'short', 'z' * 64])
+      (
+        name: 'offline customer rejects missing/malformed digest $digest',
+        defines: [
+          '-Ddart.vm.product=true',
+          '-DCAVE_POS_BUILD_PURPOSE=offline-customer',
+          '-DCAVE_POS_OFFLINE_ACCEPTANCE_SHA256=$digest',
+        ],
+        allowed: false,
+      ),
+    (
+      name: 'offline customer cannot reuse canonical acceptance',
+      defines: [
+        '-Ddart.vm.product=true',
+        '-DCAVE_POS_BUILD_PURPOSE=offline-customer',
+        '-DCAVE_POS_OFFLINE_ACCEPTANCE_SHA256=${'1' * 64}',
+        '-DCAVE_POS_RELEASE_ACCEPTANCE_SHA256=${'2' * 64}',
+      ],
+      allowed: false,
+    ),
+    (
       name: 'unknown purpose',
       defines: ['-DCAVE_POS_BUILD_PURPOSE=typo'],
       allowed: false,

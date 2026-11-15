@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/features/shared/nav_menu.dart';
 import 'package:cave_pos/features/shared/profile_ui.dart';
 import 'package:cave_pos/features/shared/powered_by_cave.dart';
@@ -280,11 +281,15 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final allNavEntries = [
       for (final g in posNavMenu)
         for (final i in g.items)
-          if (i.route != Routes.tables && i.route != Routes.kitchen ||
-              restaurant ||
-              (showPremium && user?.role == 'owner') ||
-              user?.role == 'waiter' ||
-              user?.role == 'kitchen')
+          if ((!PosProductBoundary.restaurantEnabled
+                  ? (i.route != Routes.kitchen &&
+                      (i.route != Routes.tables || restaurant))
+                  : true) &&
+              (i.route != Routes.tables && i.route != Routes.kitchen ||
+                  restaurant ||
+                  (showPremium && user?.role == 'owner') ||
+                  user?.role == 'waiter' ||
+                  user?.role == 'kitchen'))
             (i.icon, t.tr(i.labelKey), i.route),
     ];
     final navEntries = [
@@ -929,6 +934,8 @@ class AppShell extends ConsumerWidget {
         ],
       );
     }
+    // Local disk warnings still apply; archived Shops subscriptions do not.
+    if (!PosProductBoundary.legacyShopsEnabled) return null;
     final status = ref.watch(licenseStatusProvider).valueOrNull;
     if (status == null || !status.needsAttention) return null;
 

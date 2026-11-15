@@ -1,4 +1,5 @@
 import 'inventory_ledger.dart';
+import 'sale_recovery_service.dart';
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/product_service.dart';
@@ -68,7 +69,69 @@ class OrderService {
     /// Dine-in service charge, added to the total, and its rate.
     double serviceCharge = 0,
     double serviceChargePercent = 0,
+    String? recoveryOperationId,
+    int? recoveryRevision,
+    bool recoveryReviewed = false,
   }) async {
+    // Fingerprint only caller-owned immutable checkout inputs, not current stock
+    // or configuration. Exact retries must still find their already-saved sale.
+    final recoveryFingerprint =
+        recoveryOperationId == null
+            ? null
+            : SaleRecoveryService.fingerprint({
+              'userId': userId,
+              'customerId': customerId,
+              'items': [
+                for (final item in items)
+                  {
+                    'productId': item.product.id,
+                    'productName': item.product.name,
+                    'unitCost': item.product.costPrice,
+                    'qty': item.qty,
+                    'unitPrice': item.unitPrice,
+                    'discount': item.discount,
+                    'note': item.note,
+                  },
+              ],
+              'discountAmount': discountAmount,
+              'taxAmount': taxAmount,
+              'paidAmount': paidAmount,
+              'paymentMethod': paymentMethod,
+              'currencyCode': currencyCode,
+              'exchangeRate': exchangeRate,
+              'tenders': [
+                for (final tender in tenderRows)
+                  {
+                    'kind': tender.kind,
+                    'currencyCode': tender.currencyCode,
+                    'amount': tender.amount,
+                    'amountInBase': tender.amountInBase,
+                  },
+              ],
+              'loyaltyRedeemed': loyaltyRedeemed,
+              'tableNumber': tableNumber,
+              'serviceCharge': serviceCharge,
+              'serviceChargePercent': serviceChargePercent,
+            });
+    if (recoveryOperationId != null) {
+      final existing = await SaleRecoveryService.checkoutOrder(
+        _db.db,
+        id: recoveryOperationId,
+        userId: userId,
+        revision: recoveryRevision,
+        fingerprint: recoveryFingerprint!,
+        reviewed: recoveryReviewed,
+      );
+      if (existing != null) {
+        return OrderEntity.fromMap(
+          (await _db.db.query(
+            'orders',
+            where: 'id=?',
+            whereArgs: [existing],
+          )).single,
+        );
+      }
+    }
     if (paymentMethod == 'due' && customerId == null) {
       throw ArgumentError('Guest customer cannot use due payment.');
     }
@@ -138,6 +201,17 @@ class OrderService {
     final cloudContext = await _captureCloudContext();
 
     final orderId = await _db.db.transaction<int>((txn) async {
+      if (recoveryOperationId != null) {
+        final existing = await SaleRecoveryService.checkoutOrder(
+          txn,
+          id: recoveryOperationId,
+          userId: userId,
+          revision: recoveryRevision,
+          fingerprint: recoveryFingerprint!,
+          reviewed: recoveryReviewed,
+        );
+        if (existing != null) return existing;
+      }
       for (final item in items) {
         final missing = await txn.query(
           'app_settings',
@@ -225,6 +299,15 @@ class OrderService {
       }
 
       await InventoryLedger.end(txn);
+      if (recoveryOperationId != null) {
+        await SaleRecoveryService.completeInTransaction(
+          txn,
+          id: recoveryOperationId,
+          userId: userId,
+          orderId: id,
+          fingerprint: recoveryFingerprint!,
+        );
+      }
       return id;
     });
 

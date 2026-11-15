@@ -80,9 +80,12 @@ void main() {
       expect(plan.toString(), contains('idx_orders_date'));
       final service = ProductService(CloudSyncService());
       final product = (await service.findBySku('sku-0'))!;
+      final created = await service.create(product.copyWith(sku: 'new'));
+      expect(created.limitReached, isFalse);
+      expect(created.id, isNotNull);
       expect(
-        (await service.create(product.copyWith(sku: 'new'))).limitReached,
-        isTrue,
+        (await db.rawQuery('SELECT COUNT(*) AS n FROM products')).single['n'],
+        5001,
       );
       final checkout = Stopwatch()..start();
       final sale = await OrderService().createOrder(

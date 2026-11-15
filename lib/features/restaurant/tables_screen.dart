@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'retail_restaurant_boundary.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,10 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
-import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
+import 'package:cave_pos/core/services/online_order_cart.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/core/services/kitchen_tickets.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
@@ -122,32 +124,26 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
   /// A QR order goes on the table's bill (paid at the till with the rest)
   /// and its kitchen ticket prints; the online order is closed.
   Future<void> _addToBill(TableOrder order) async {
+    // Synchronous guard also covers a second click before Flutter rebuilds.
+    if (_busyOrder != null) return;
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busyOrder = order.id);
     try {
       final cloud = ref.read(cloudSyncServiceProvider);
-      final add = <CartItem>[];
-      final lines = <KitchenLine>[];
-      final missing = <String>[];
-      for (final it in order.items) {
-        final p = await cloud.localProductForCloudId(it.productId);
-        lines.add(
-          KitchenLine(it.qty, it.name, note: it.note, productId: p?.id),
-        );
-        if (p == null) {
-          missing.add(it.name);
-          continue;
-        }
-        add.add(
-          CartItem(
-            product: p,
-            qty: it.qty,
-            unitPrice: it.unitPrice,
-            note: it.note,
+      final add = await resolveOnlineOrderCart(
+        order,
+        cloud.localProductForCloudId,
+      );
+      final lines = [
+        for (var index = 0; index < add.length; index++)
+          KitchenLine(
+            add[index].qty,
+            order.items[index].name,
+            note: add[index].note,
+            productId: add[index].product.id,
           ),
-        );
-      }
+      ];
       await _svc.addSentLines(order.table, add);
       await _printTicket(
         '${t.tr('tableLabel')} ${order.table} · QR',
@@ -159,12 +155,14 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
         'cancelled',
         reason: 'added_to_till_bill',
       );
-      if (missing.isNotEmpty) {
-        CaveToast.showOn(messenger, t
-                  .tr('tablesMissingProducts')
-                  .replaceAll('{names}', missing.join(', ')));
-      }
       await _load();
+    } on MissingOnlineOrderProducts catch (error) {
+      CaveToast.showOn(
+        messenger,
+        t
+            .tr('tablesMissingProducts')
+            .replaceAll('{names}', error.names.join(', ')),
+      );
     } catch (_) {
       CaveToast.showOn(messenger, t.tr('tablesQrFailed'));
     } finally {
@@ -187,6 +185,11 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
     final unlocked = ref.watch(
       premiumFeatureAvailableProvider('TABLE_ORDERING'),
     );
+    if (_tables != null &&
+        !PosProductBoundary.restaurantEnabled &&
+        _open.isEmpty) {
+      return const RestaurantUnavailablePage();
+    }
     if (_tables != null && !unlocked && _open.isEmpty) {
       return const AppShell(
         currentRoute: Routes.tables,
@@ -226,7 +229,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       ),
                     ],
                   ),
-                  Text(t.tr('tablesSubtitle')),
+                  Text(
+                    t.tr(
+                      PosProductBoundary.restaurantEnabled
+                          ? 'tablesSubtitle'
+                          : 'restaurantRecovery',
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   // Off the plan: open bills can still be closed.
                   if (!(ref.watch(restaurantPlanProvider).valueOrNull ?? true))
@@ -234,7 +243,13 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                       color: cs.secondaryContainer,
                       child: ListTile(
                         leading: const Icon(Icons.lock_outline),
-                        title: Text(t.tr('restaurantLocked')),
+                        title: Text(
+                          t.tr(
+                            PosProductBoundary.restaurantEnabled
+                                ? 'restaurantLocked'
+                                : 'restaurantRecovery',
+                          ),
+                        ),
                       ),
                     ),
                   if (_qrOrders.isNotEmpty || _qrLoading) ...[
@@ -269,7 +284,7 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                           ),
                           trailing: FilledButton.icon(
                             onPressed:
-                                _busyOrder == o.id || !unlocked
+                                _busyOrder != null || !unlocked
                                     ? null
                                     : () => _addToBill(o),
                             icon: const Icon(Icons.restaurant, size: 18),

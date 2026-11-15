@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,6 +51,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _onSetupDone(UserSession session) async {
     ref.read(currentUserProvider.notifier).state = session;
+    // Retail has no Shops integration and requires no online registration.
+    // Do not offer an unavailable cloud connection after local owner setup.
+    if (!PosProductBoundary.legacyShopsEnabled) {
+      Navigator.of(context).pushReplacementNamed(Routes.dashboard);
+      return;
+    }
     final t = AppLocalizations.of(context);
 
     // Sync is a decision the owner makes up front, not something to hunt for
@@ -546,7 +553,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 style: caveDisplayStyle(
                                   context,
                                   size: 28,
-                                  color: CaveTokens.title(Theme.of(context).brightness),
+                                  color: CaveTokens.title(
+                                    Theme.of(context).brightness,
+                                  ),
                                 ),
                               ),
                               const PoweredByCave(),

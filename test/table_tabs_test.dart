@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cave_pos/core/providers/providers.dart';
 // Restaurants: a table's bill is kept on this computer, kitchen tickets
 // only carry what's new, QR orders added to a bill count as sent, and
 // paying closes the bill. Real database (same setup as the migration tests).
@@ -55,6 +57,52 @@ void main() {
     await AppDatabase.instance.close();
     await temp.delete(recursive: true);
   });
+
+  test(
+    'retail keeps access to open bills without restaurant entitlement',
+    () async {
+      final svc = TableTabService();
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(await container.read(restaurantPlanProvider.future), isFalse);
+      expect(
+        container.read(premiumFeatureAvailableProvider('TABLE_ORDERING')),
+        isFalse,
+      );
+      expect(await container.read(restaurantModeProvider.future), isFalse);
+      await svc.save('retained', [
+        CartItem(product: tea, qty: 1, unitPrice: 2),
+      ]);
+      container.invalidate(restaurantModeProvider);
+      expect(await container.read(restaurantModeProvider.future), isTrue);
+      expect((await svc.load('retained')).single.qty, 1);
+      await svc.close('retained');
+      container.invalidate(restaurantModeProvider);
+      expect(await container.read(restaurantModeProvider.future), isFalse);
+    },
+  );
+
+  test(
+    'strict recovery refuses missing product without rewriting bill',
+    () async {
+      final svc = TableTabService();
+      await svc.save('restored', [
+        CartItem(product: tea, qty: 2, unitPrice: 2),
+      ]);
+      final before = await AppDatabase.instance.db.query('table_tabs');
+      await AppDatabase.instance.db.delete(
+        'products',
+        where: 'id = ?',
+        whereArgs: [tea.id],
+      );
+      await expectLater(
+        svc.load('restored', requireAllProducts: true),
+        throwsStateError,
+      );
+      expect(await AppDatabase.instance.db.query('table_tabs'), before);
+      expect((await svc.openTabs())['restored']!.items, 2);
+    },
+  );
 
   test('a bill is kept, and kitchen tickets only carry what is new', () async {
     final svc = TableTabService();

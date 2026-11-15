@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -5,6 +6,26 @@ import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
 
 void main() {
+  test('standalone paid gates never read cached legacy license state', () {
+    if (PosProductBoundary.legacyShopsEnabled) return;
+    final container = ProviderContainer(
+      overrides: [
+        licenseStatusProvider.overrideWith(
+          (ref) => throw StateError('Legacy license accessed'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    for (final feature in [
+      'LOYALTY',
+      'DESKTOP_SYNC',
+      'CUSTOMER_DISPLAY',
+      'UNKNOWN',
+    ]) {
+      expect(container.read(premiumFeatureAvailableProvider(feature)), isFalse);
+    }
+    expect(container.read(premiumFeatureAvailableProvider('EXPORT')), isTrue);
+  });
   Future<ProviderContainer> status(
     int version,
     List<String> features, {
@@ -41,7 +62,7 @@ void main() {
       final explicit = await status(2, ['DESKTOP_SYNC']);
       expect(
         legacy.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
-        isTrue,
+        PosProductBoundary.legacyShopsEnabled,
       );
       expect(
         modern.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
@@ -49,7 +70,7 @@ void main() {
       );
       expect(
         explicit.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
-        isTrue,
+        PosProductBoundary.legacyShopsEnabled,
       );
     },
   );
@@ -61,7 +82,10 @@ void main() {
         'LOYALTY',
         'DESKTOP_SYNC',
       ], expired: true);
-      expect(active.read(premiumFeatureAvailableProvider('LOYALTY')), isTrue);
+      expect(
+        active.read(premiumFeatureAvailableProvider('LOYALTY')),
+        PosProductBoundary.legacyShopsEnabled,
+      );
       expect(expired.read(premiumFeatureAvailableProvider('LOYALTY')), isFalse);
       expect(
         expired.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
