@@ -1,0 +1,48 @@
+{
+  "sourceCommit": "7d82bd8e69360ff9725998f7cd82d6b77708d995",
+  "evidence": "Actual Accounts core and HTTP adapter; synthetic in-memory identity only",
+  "product": "pos",
+  "launch": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "launchId": "o6pFmh6SGK9oqwNtpfpq7zwdxhb1FUm7LbVsZdzBo1s",
+      "authorizeUrl": "https://accounts.cave.technology/authorize/native-cloud?launch=o6pFmh6SGK9oqwNtpfpq7zwdxhb1FUm7LbVsZdzBo1s"
+    }
+  },
+  "redeem": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "token": "ndmtPhRT9A1Gdg7liBNsH4iivObWM4WA0GldkA8yy-Y",
+      "issuer": "https://accounts.cave.technology",
+      "audience": "https://cloud.cave.technology",
+      "clientId": "cave-pos-native",
+      "product": "pos",
+      "issuedAt": 1000,
+      "expiresAt": 5000
+    }
+  },
+  "revoke": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    },
+    "body": {
+      "revoked": true
+    }
+  }
+}
