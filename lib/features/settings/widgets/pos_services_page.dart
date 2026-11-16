@@ -6,6 +6,8 @@ import 'settings_shared.dart';
 import 'cloud_commercial_status_card.dart';
 import 'cloud_plan_journey_card.dart';
 import 'cloud_accounts_connection_card.dart';
+import 'cloud_workspace_card.dart';
+import '../../../core/services/cloud_workspace_access.dart';
 import '../../../core/services/cloud_product_access.dart';
 import '../../../core/services/cloud_plan_journey.dart';
 
@@ -17,10 +19,12 @@ class PosServicesPage extends StatefulWidget {
     this.source,
     this.now,
     this.cloudAccess,
+    this.cloudWorkspace,
     this.cloudJourney,
     this.cloudSessionGeneration,
   });
   final CloudProductAccess? cloudAccess;
+  final CloudWorkspaceAccess? cloudWorkspace;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
   final PosPlanOverviewSource? source;
@@ -228,7 +232,9 @@ class _PosServicesPageState extends State<PosServicesPage> {
           const CloudCommercialStatusCard(),
           const SizedBox(height: 16),
           if (widget.cloudJourney == null)
-            CloudAccountsConnectionCard(access: widget.cloudAccess)
+            widget.cloudWorkspace != null
+                ? CloudWorkspaceCard(access: widget.cloudWorkspace!)
+                : CloudAccountsConnectionCard(access: widget.cloudAccess)
           else
             CloudPlanJourneyCard(
               journey: widget.cloudJourney,
