@@ -4,11 +4,21 @@ import 'package:cave_pos/core/services/pos_plan_overview.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'settings_shared.dart';
 import 'cloud_commercial_status_card.dart';
+import 'cloud_plan_journey_card.dart';
+import '../../../core/services/cloud_plan_journey.dart';
 
 /// Honest availability page; no dead login or purchase buttons. The legacy
 /// Shops account/subscription screens must not be used for independent POS.
 class PosServicesPage extends StatefulWidget {
-  const PosServicesPage({super.key, this.source, this.now});
+  const PosServicesPage({
+    super.key,
+    this.source,
+    this.now,
+    this.cloudJourney,
+    this.cloudSessionGeneration,
+  });
+  final CloudPlanJourney? cloudJourney;
+  final Object? cloudSessionGeneration;
   final PosPlanOverviewSource? source;
   final DateTime Function()? now;
 
@@ -212,6 +222,11 @@ class _PosServicesPageState extends State<PosServicesPage> {
           _plans(context),
           const SizedBox(height: 16),
           const CloudCommercialStatusCard(),
+          const SizedBox(height: 16),
+          CloudPlanJourneyCard(
+            journey: widget.cloudJourney,
+            sessionGeneration: widget.cloudSessionGeneration,
+          ),
         ],
       ),
     );
