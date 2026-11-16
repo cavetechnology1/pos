@@ -25,7 +25,7 @@ class CloudNativeCallback {
     this.state,
     this.verifier,
     Duration timeout,
-  ) {
+  ) : _port = _server.port {
     // Mark asynchronous rejection observed even if caller attaches after cancel.
     result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     _timer = Timer(timeout, () {
@@ -43,20 +43,17 @@ class CloudNativeCallback {
       },
     );
   }
-  static const callbackPath = '/oauth/callback';
+  static const callbackPath = '/auth/cave/callback';
   final HttpServer _server;
+  final int _port;
   final String state, verifier;
   final _completion = Completer<CloudNativeCallbackResult>();
   late final Timer _timer;
   bool _finished = false;
   Future<void>? _closing;
   Future<CloudNativeCallbackResult> get result => _completion.future;
-  Uri get redirectUri => Uri(
-    scheme: 'http',
-    host: '127.0.0.1',
-    port: _server.port,
-    path: callbackPath,
-  );
+  Uri get redirectUri =>
+      Uri(scheme: 'http', host: '127.0.0.1', port: _port, path: callbackPath);
   String get challenge => base64Url
       .encode(sha256.convert(ascii.encode(verifier)).bytes)
       .replaceAll('=', '');
@@ -105,7 +102,7 @@ class CloudNativeCallback {
           !uri.hasFragment &&
           uri.path == callbackPath &&
           hosts?.length == 1 &&
-          hosts!.single == '127.0.0.1:${_server.port}' &&
+          hosts!.single == '127.0.0.1:$_port' &&
           request.contentLength <= 0 &&
           request.headers[HttpHeaders.transferEncodingHeader] == null &&
           query.length == 2 &&
