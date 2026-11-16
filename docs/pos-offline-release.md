@@ -91,3 +91,35 @@ QA recovery UI, Cloud snapshot parsing, process-kill SQLite recovery and synthet
 offline-customer paid-access isolation. It does not generate acceptance, build,
 sign or distribute customer artifacts. Existing prerequisite-dependent skips must
 be reported, not interpreted as passes.
+
+## First-use offline acceptance status (2026-11-16)
+
+The retail first-run UI goes directly to the local dashboard without a Cave
+Accounts sign-in or online shop creation. The optional shop name is a local
+SQLite profile. Local owner/PIN/password choices are local device access, not
+online authentication.
+
+The current candidate has no qualified customer installer or real offline
+acceptance record. The existing `scripts/build_qa_macos.sh` builds a different QA
+entrypoint and must not be presented as customer installer acceptance. No Mac
+network settings were changed, and no existing user database was opened.
+
+Automated service/UI evidence is useful but not equivalent to installation:
+- EN/AR first-run widget coverage and local SQLite setup tests: 12 passed.
+- Isolated HTTP-denied local setup/sale/reopen regression: 2 passed (with and
+  without optional shop name). It verifies one persisted owner, no linked online
+  shop/email, a synthetic cash sale of 10, stock 10 to 8, and no duplicate sale
+  or stock ledger changes across repeated database reopen. The HTTP-blocking
+  canary is verified before asserting zero journey HTTP attempts. See
+  `test/offline_first_sale_journey_test.dart` for exact assertions.
+  The test blocks and counts Dart HttpClient creation; it does not disable the
+  Mac network, raw sockets or native-plugin networking. Database close/reopen
+  is not an OS reboot or a separate app process.
+
+Remaining native acceptance requires a supported isolated test machine/profile,
+exact reviewed source and candidate package, networking unavailable for the app,
+and fresh private application storage. Verify launch, local setup (no Cave
+account), first product and cash sale, full app quit/relaunch, persisted receipt
+and stock, then package signing/install behavior. Record actual evidence before
+any release acceptance; never fill in missing evidence with synthetic hashes or
+substitute this service test for the target-platform checks above.
