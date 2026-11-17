@@ -1,3 +1,6 @@
+import 'package:cave_pos/features/settings/widgets/cloud_commercial_status_card.dart';
+import 'package:cave_pos/features/settings/widgets/cloud_accounts_connection_card.dart';
+import 'package:cave_pos/features/settings/widgets/cloud_plan_journey_card.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -105,7 +108,37 @@ void main() {
     (tester) async {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.byType(Card), findsNWidgets(4));
+      expect(find.byType(CloudCommercialStatusCard), findsOneWidget);
+      expect(find.byType(CloudAccountsConnectionCard), findsOneWidget);
+      expect(find.byType(CloudPlanJourneyCard), findsOneWidget);
+      expect(
+        tester
+            .widget<CloudAccountsConnectionCard>(
+              find.byType(CloudAccountsConnectionCard),
+            )
+            .access,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<CloudPlanJourneyCard>(find.byType(CloudPlanJourneyCard))
+            .journey,
+        isNull,
+      );
+      expect(find.byKey(const Key('cloud-account-action')), findsNothing);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(
+        find.text('Free offline • No Cave account required'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Online plans will be available after a secure Cave Accounts connection is configured.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(ElevatedButton), findsNothing);
       expect(find.text('Check activation'), findsNothing);
     },
   );

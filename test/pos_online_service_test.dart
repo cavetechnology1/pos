@@ -1,3 +1,6 @@
+import 'package:cave_pos/features/settings/widgets/cloud_commercial_status_card.dart';
+import 'package:cave_pos/features/settings/widgets/cloud_accounts_connection_card.dart';
+import 'package:cave_pos/features/settings/widgets/cloud_plan_journey_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,7 +62,38 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(Card), findsNWidgets(3));
+        expect(find.byType(CloudCommercialStatusCard), findsOneWidget);
+        expect(find.byType(CloudAccountsConnectionCard), findsOneWidget);
+        expect(find.byType(CloudPlanJourneyCard), findsOneWidget);
+        expect(
+          tester
+              .widget<CloudAccountsConnectionCard>(
+                find.byType(CloudAccountsConnectionCard),
+              )
+              .access,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<CloudPlanJourneyCard>(find.byType(CloudPlanJourneyCard))
+              .journey,
+          isNull,
+        );
+        expect(find.byKey(const Key('cloud-account-action')), findsNothing);
+        expect(find.byType(OutlinedButton), findsNothing);
+        expect(
+          find.text(
+            language == 'ar'
+                ? 'مجاني دون اتصال • لا يتطلب حساب كهف'
+                : 'Free offline • No Cave account required',
+          ),
+          findsOneWidget,
+        );
+        final t = AppLocalizations.of(
+          tester.element(find.byType(PosServicesPage)),
+        );
+        expect(find.text(t.tr('posOfflineTitle')), findsOneWidget);
+        expect(find.text(t.tr('posOfflineBody')), findsOneWidget);
         expect(
           Directionality.of(tester.element(find.byType(PosServicesPage))),
           language == 'ar' ? TextDirection.rtl : TextDirection.ltr,

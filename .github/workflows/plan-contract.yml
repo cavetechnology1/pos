@@ -23,10 +23,12 @@ jobs:
           PYCODE
       - run: flutter pub get
       - run: flutter analyze
-      - run: flutter test
-      - name: Verify canonical identity mode with synthetic fixtures
+      - name: Verify all standalone, archived protocol, and offline build modes
+        run: bash scripts/check_all_modes.sh
+      - name: Verify archived canonical identity protocol with synthetic fixtures
         run: >-
           flutter test --no-pub
+          --dart-define=CAVE_POS_LEGACY_SHOPS_ENABLED=true
           --dart-define=CAVE_ACCOUNTS_ENABLED=true
           --dart-define=CAVE_POS_CANONICAL_PROFILE_ENABLED=true
           test/central_identity_boundary_test.dart
