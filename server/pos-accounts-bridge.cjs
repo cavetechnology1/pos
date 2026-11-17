@@ -1,4 +1,5 @@
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
 const { PROJECT_ID, CLIENT_ID, createPosNativeHandler } = require('./pos-native-handler.cjs');
 const uid = value => typeof value === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(value);
 const sid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -17,42 +18,68 @@ function createPosAccountsBridge({ enabled = false, projectId, auth, store,
   async function nativeExchange(input) {
     ready();
     if (input.clientId !== CLIENT_ID) deny();
-    const grant = await backchannel.post('/broker/redeem', {
+    const grant = structuredClone(await backchannel.post('/broker/redeem', {
       clientId: CLIENT_ID, code: input.code, verifier: input.verifier,
       redirectUri: input.redirectUri,
-    });
-    const time = now();
+    }));
+    let last = -1;
+    const tick = () => { const value=now(); if(!Number.isSafeInteger(value)||value<0||value<last||value>=grant.expiresAt)deny();last=value;return value; };
     if (!grant || grant.projectId !== PROJECT_ID || !uid(grant.productUid) ||
         !uid(grant.centralUid) || !sid(grant.sessionId) || !sid(grant.centralSessionId) ||
         !Number.isSafeInteger(grant.epoch) || grant.epoch < 0 ||
         !Number.isSafeInteger(grant.authTime) || grant.authTime < 0 ||
-        !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= time ||
+        !Number.isSafeInteger(grant.expiresAt) || grant.expiresAt <= 0 ||
         typeof grant.mfa !== 'boolean') deny();
+    const time = tick();
     const user = await auth.getUser(grant.productUid);
+    tick();
     if (!user || user.uid !== grant.productUid || user.disabled) deny();
     const sessionPath = `caveSessions/${grant.sessionId}`;
+    let reserved;
+    try {
     await store.atomic(async tx => {
+      tick();
       const [admission, previous] = await Promise.all([
         tx.get(`accountAdmission/${grant.productUid}`), tx.get(sessionPath),
       ]);
+      tick();
       if (!admission || admission.state !== 'central-managed' ||
           admission.centralUid !== grant.centralUid || admission.epoch !== grant.epoch || previous) deny();
-      tx.set(sessionPath, {
+      reserved = {
         productUid: grant.productUid, centralUid: grant.centralUid,
         centralSessionId: grant.centralSessionId, brokerClientId: CLIENT_ID,
         epoch: grant.epoch, authTime: grant.authTime, mfa: grant.mfa,
-        createdAt: time, expiresAt: time + 3600000, revokedAt: null,
-      });
+        createdAt: tick(), expiresAt: time + 3600000, revokedAt: null,
+      };
+      tx.set(sessionPath, reserved);
     });
-    try {
+    tick();
+    const current = async () => {
+      tick();
+      const u = await auth.getUser(grant.productUid);
+      tick();
+      if (!u || u.uid !== grant.productUid || u.disabled) deny();
+      await store.atomic(async tx => {
+        const [a, r] = await Promise.all([
+          tx.get(`accountAdmission/${grant.productUid}`), tx.get(sessionPath),
+        ]);
+        tick();
+        if (!a || a.state !== 'central-managed' || a.centralUid !== grant.centralUid ||
+            a.epoch !== grant.epoch || !isDeepStrictEqual(r, reserved)) deny();
+      });
+      tick();
+    };
+    await current();
       const customToken = await auth.createCustomToken(grant.productUid,
         { cave_sid: grant.sessionId, cave_epoch: grant.epoch });
+      tick();await current();tick();
       return { customToken, productUid: grant.productUid };
     } catch (_) {
       // Keep the consumed session as a tombstone. Never reopen it for retries.
       await store.atomic(async tx => {
         const session = await tx.get(sessionPath);
-        if (session) tx.set(sessionPath, { ...session, revokedAt: now() });
+        const cleanupTime = now();
+        if (reserved && isDeepStrictEqual(session, reserved)) tx.set(sessionPath, { ...session, revokedAt: Math.max(last, Number.isSafeInteger(cleanupTime) ? cleanupTime : last) });
       });
       deny();
     }
@@ -69,7 +96,7 @@ function createPosAccountsBridge({ enabled = false, projectId, auth, store,
   }
   async function sessionLease(bearer) {
     const token = await admitted(bearer);
-    return store.atomic(async tx => {
+    const lease=await store.atomic(async tx => {
       const [admission, session] = await Promise.all([
         tx.get(`accountAdmission/${token.uid}`), tx.get(`caveSessions/${token.cave_sid}`),
       ]);
@@ -82,6 +109,9 @@ function createPosAccountsBridge({ enabled = false, projectId, auth, store,
       return { projectId: PROJECT_ID, productUid: token.uid,
         expiresAt: Math.min(session.expiresAt, token.exp * 1000) };
     });
+    const returnedAt = now();
+    if(!Number.isSafeInteger(returnedAt)||lease.expiresAt<=returnedAt)deny();
+    return lease;
   }
   async function logout(bearer) {
     const token = await admitted(bearer);

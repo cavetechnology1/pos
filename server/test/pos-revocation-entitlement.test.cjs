@@ -44,7 +44,7 @@ const claim={projectId:'cave-pos',kind:'pos-plan',organizationId:'o',branchId:'b
 function signed(value,key=pair.privateKey){const body=Buffer.from(JSON.stringify(value)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),key).toString('base64url');}
 test('real synthetic signature qualifies only current scoped catalog plan',async()=>{
  const verifier=createPosEntitlementVerifier({publicKey:pem,verifyCurrentEntitlement:async()=>true});
- const options={enabled:true,signedEntitlement:signed(claim),scope:claim,catalog:new Map([['fixture',{enabled:true,features:['FIXTURE']}]]),verifySignedEntitlement:verifier,now:100};
+ const options={enabled:true,signedEntitlement:signed(claim),scope:claim,catalog:new Map([['fixture',{enabled:true,features:['FIXTURE']}]]),verifySignedEntitlement:verifier,now:100,clock:()=>100};
  assert.equal((await resolvePosPlan(options)).onlinePlan,true);
  for(const token of [signed({...claim,registerId:'other'}),signed(claim).replace(/.$/,'!'),signed({...claim,expiresAt:100})])
  assert.equal((await resolvePosPlan({...options,signedEntitlement:token})).planId,'free_offline');

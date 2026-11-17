@@ -39,7 +39,7 @@ test('RSA verified plans become free after revocation supersession expiry or sto
  const f=fixture(),pair=generateKeyPairSync('rsa',{modulusLength:2048});
  const token=value=>{const body=Buffer.from(JSON.stringify(value)).toString('base64url');return body+'.'+sign('RSA-SHA256',Buffer.from(body),pair.privateKey).toString('base64url');};
  const verifier=createPosEntitlementVerifier({publicKey:pair.publicKey.export({type:'spki',format:'pem'}),verifyCurrentEntitlement:f.predicate});
- const resolve=signed=>resolvePosPlan({enabled:true,signedEntitlement:signed,scope:claim,catalog:new Map([['fixture',{enabled:true,features:['FIXTURE']}]]),verifySignedEntitlement:verifier,now:100});
+ const resolve=signed=>resolvePosPlan({enabled:true,signedEntitlement:signed,scope:claim,catalog:new Map([['fixture',{enabled:true,features:['FIXTURE']}]]),verifySignedEntitlement:verifier,now:100,clock:()=>100});
  const first=token(claim);assert.equal((await resolve(first)).onlinePlan,true);
  f.rows.get('posEntitlements/license').revokedAt=100;assert.equal((await resolve(first)).planId,'free_offline');
  f.rows.set('posEntitlements/license',{...claim,revision:2,state:'active',revokedAt:null});assert.equal((await resolve(first)).planId,'free_offline');

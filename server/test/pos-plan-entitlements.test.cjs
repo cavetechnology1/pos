@@ -5,7 +5,7 @@ const {resolvePosPlan}=require('../pos-plan-entitlements.cjs');
 const scope={organizationId:'o',branchId:'b',registerId:'r'};
 const claim=()=>({projectId:'cave-pos',kind:'pos-plan',...scope,planId:'fixture-only',validFrom:10,expiresAt:200});
 const options=(claims=claim())=>({enabled:true,signedEntitlement:'fake-signed',scope,
-  now:100,catalog:new Map([['fixture-only',{enabled:true,features:['FIXTURE_CAPABILITY']}]]),
+  now:100,clock:()=>100,catalog:new Map([['fixture-only',{enabled:true,features:['FIXTURE_CAPABILITY']}]]),
   verifySignedEntitlement:async()=>claims});
 test('default/free baseline requires no account or signature service',async()=>{
   let called=false;const result=await resolvePosPlan({...options(),enabled:false,

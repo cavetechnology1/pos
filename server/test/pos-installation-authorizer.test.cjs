@@ -65,7 +65,7 @@ test('store failures deny and membership removal is rechecked on each plan reque
   const f=fixture();
   assert.equal(await createPosInstallationAuthorizer({enabled:true,projectId:'cave-pos',store:{projectId:'cave-pos',readSnapshot:async()=>{throw Error('unavailable');}}})(input),null);
   const claim={projectId:'cave-pos',kind:'pos-plan',organizationId:'org',branchId:'branch',registerId:'register',planId:'synthetic',validFrom:1,expiresAt:200};
-  const gate=createPosOnlinePlanGate({enabled:true,bridge:{projectId:'cave-pos',sessionLease:async()=>({projectId:'cave-pos',productUid:'user'})},authorizeInstallation:f.authorize,
+  const gate=createPosOnlinePlanGate({enabled:true,bridge:{projectId:'cave-pos',sessionLease:async()=>({projectId:'cave-pos',productUid:'user',expiresAt:1000})},authorizeInstallation:f.authorize,
     catalog:new Map([['synthetic',{enabled:true,features:['SYNTHETIC']}]]),verifySignedEntitlement:async()=>claim,now:()=>100});
   const request={bearer:'fake',installationId:'device',signedEntitlement:'fake'};
   assert.equal((await gate(request)).onlinePlan,true);

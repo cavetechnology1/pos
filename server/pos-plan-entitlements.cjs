@@ -9,19 +9,22 @@ const FREE = Object.freeze({ planId: 'free_offline', onlinePlan: false, features
  * by the local app; these features are optional verified plan capabilities only.
  */
 async function resolvePosPlan({ enabled = false, signedEntitlement, scope,
-  catalog, verifySignedEntitlement, now = Date.now() } = {}) {
+  catalog, verifySignedEntitlement, now = Date.now(), clock = Date.now, assertCurrent = async () => {} } = {}) {
   if (!Number.isSafeInteger(now) || now < 0 || !enabled || typeof signedEntitlement !== 'string' || !signedEntitlement ||
       typeof verifySignedEntitlement !== 'function' || !(catalog instanceof Map) ||
       !scope || !['organizationId','branchId','registerId'].every(k=>
         typeof scope[k] === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(scope[k]))) return FREE;
   try {
     // Signature/key trust and revocation checking belong to this injected verifier.
-    const claim = await verifySignedEntitlement(signedEntitlement);
+    const claim = structuredClone(await verifySignedEntitlement(signedEntitlement));
+    await assertCurrent();
+    const current=clock();
+    if(!Number.isSafeInteger(current)||current<now)return FREE;
     if (!claim || claim.projectId !== PROJECT_ID || claim.kind !== 'pos-plan' ||
         Object.hasOwn(claim, 'addons') || Object.hasOwn(claim, 'addOns') ||
         !['organizationId','branchId','registerId'].every(k=>claim[k]===scope[k]) ||
         !Number.isSafeInteger(claim.validFrom) || !Number.isSafeInteger(claim.expiresAt) ||
-        claim.validFrom > now || claim.expiresAt <= now || claim.expiresAt <= claim.validFrom ||
+        claim.validFrom > current || claim.expiresAt <= current || claim.expiresAt <= claim.validFrom ||
         typeof claim.planId !== 'string' || claim.planId === FREE.planId) return FREE;
     const plan = catalog.get(claim.planId);
     if (!plan || plan.enabled !== true || !Array.isArray(plan.features) ||
