@@ -152,3 +152,43 @@ integrity validation before atomic no-overwrite publication. Failed packaging do
 not leave a partial final ZIP. Existing final paths, including dangling symlinks,
 are preserved and cause failure. The source/evidence preflight is repeated before
 publication; temporary staging files are never acceptance evidence.
+
+## Backup product identity and legacy recovery
+
+Explicitly marked backups from Restaurants or another product are rejected before
+POS verification, preview or replacement of the live database. A conflicting
+outer archive identity also fails; copying a foreign database into a POS-named ZIP
+does not make it compatible. Exporting a snapshot cannot silently overwrite an
+existing foreign identity marker.
+
+Older POS backups with no product metadata remain supported, including the legacy
+`pos_desktop.db` archive name. Historical Android/iOS identifiers and the Windows
+executable identity remain accepted. Product metadata prevents accidental imports;
+it is not signed proof of origin and cannot identify an unmarked database. Only
+restore trusted backups. These source checks do not replace native backup,
+upgrade and crash-recovery acceptance.
+
+### Shared backup destinations
+
+New POS publications use `cave-pos-backups-v1/manual` and `auto` below the selected
+root, with immutable UUID filenames. Older flat ZIPs and `auto` snapshots remain
+listed and restorable where otherwise valid; they are never migrated or pruned.
+A private `pos-backup-publications-v1.sqlite` ledger beside the app database is
+not included in backups or restore transactions. Retention only considers exact
+outputs registered by this local publisher whose path, size and checksum still
+match. Foreign, unregistered, modified, linked and pinned backups are preserved.
+Manual retention keeps ten valid unpinned publications; automatic retention keeps
+configured distinct days and the newest unchanged publication per day/slot.
+Date rollback never removes the just-published backup. A rejected restore does
+not initialize a closed database or grant ownership to imported metadata.
+
+An interrupted publication can leave an unregistered empty reservation. It is
+preserved rather than treated as an owned retention candidate, and is not listed
+as a usable backup. An unavailable managed subfolder does not hide valid legacy
+siblings. Discovery alone never grants deletion rights.
+
+A restore protects its canonical selected source from both undo publishers'
+retention, even if the restore later fails. The active database (including file
+aliases) is not a backup; choose an independent exported copy. Copy any selected
+source outside live folders that the restore itself will replace. Path comparison
+uses canonical paths without changing stored platform asset/report paths.

@@ -228,7 +228,25 @@ void main() {
           );
         });
         await tester.tap(find.text(t.tr('confirm')));
-        await settle();
+        // Real SQLite work is outside the fake widget clock. The receipt can
+        // be committed before createOrder returns to acknowledge it and clear
+        // the cart, especially while the full matrix shares the host. Wait
+        // for those actual outcomes without re-tapping or relaxing assertions.
+        for (var attempt = 0; attempt < 80; attempt++) {
+          final acknowledged = await tester.runAsync(() async {
+            final record = await recovery.load(id: 'test-sale', userId: 1);
+            return record.status == 'acknowledged';
+          });
+          if (acknowledged == true &&
+              container.read(cartProvider).isEmpty &&
+              printer.calls == 1) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         await tester.runAsync(() async {
           expect(
             (await recovery.load(id: 'test-sale', userId: 1)).status,

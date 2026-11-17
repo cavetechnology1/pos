@@ -1,3 +1,4 @@
+import 'backup_product_identity.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -150,6 +151,10 @@ Future<Map<String, dynamic>> _extractVerified(
         !files.containsKey('pos_desktop.db')) {
       throw const FormatException('Missing database');
     }
+    if (files.containsKey('cave_pos.db') &&
+        files.containsKey('pos_desktop.db')) {
+      throw const FormatException('Ambiguous database entries');
+    }
     Map<String, dynamic>? manifest;
     final manifestFile = files.remove('backup-manifest.json');
     if (manifestFile != null) {
@@ -159,6 +164,9 @@ Future<Map<String, dynamic>> _extractVerified(
       if (manifest['format'] != 'cave-pos-backup' ||
           ![2, 3].contains(manifest['version'])) {
         throw const FormatException('Unsupported backup manifest');
+      }
+      if (manifest.containsKey('metadata') || manifest['version'] == 3) {
+        BackupProductIdentity.requireMatching(manifest['metadata']);
       }
       final expected =
           (manifest['files'] as List)
