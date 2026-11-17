@@ -51,13 +51,17 @@ void main() {
     double due = 10,
     Map<String, Object?> extra = const {},
     bool expectedSuccess = true,
+    bool requireRequest = false,
   }) async {
+    var mockedRequests = 0;
     await http.runWithClient(
       () async {
         final r = await cloud.syncOrdersFromCloud();
+        if (requireRequest) expect(mockedRequests, greaterThan(0));
         expect(r.success, expectedSuccess);
       },
       () => MockClient((req) async {
+        mockedRequests++;
         final q = (jsonDecode(req.body) as Map)['structuredQuery'] as Map;
         final collection = (q['from'] as List).first['collectionId'];
         return http.Response(
@@ -97,17 +101,23 @@ void main() {
     'misrouted projection never creates or overwrites economic order',
     () async {
       final db = AppDatabase.instance.db;
-      for (final marker in <Map<String, Object?>>[
-        {'protocol': 'cave-pos-web-order-projection-v1'},
-        {'protocol': 'cave-pos-web-order-projection-v999'},
+      final markers = <Map<String, Object?>>[
+        for (final product in ['pos', 'restaurants'])
+          for (final kind in ['projection', 'release'])
+            for (final version in ['v1', 'v999'])
+              {'protocol': 'cave-$product-web-order-$kind-$version'},
         {'economicOwner': 'shops-original-order'},
         {'bookkeepingAction': 'none'},
-      ]) {
+      ];
+      for (final marker in markers) {
         await pull(
           source: 'web-whatsapp',
           status: 'paid',
+          paid: 10,
+          due: 0,
           extra: marker,
           expectedSuccess: false,
+          requireRequest: true,
         );
         expect(await db.query('orders'), isEmpty);
       }
@@ -126,16 +136,34 @@ void main() {
         'sync_status': 'pending',
       });
       final before = await db.query('orders');
-      await pull(
-        source: 'web-whatsapp',
-        status: 'paid',
-        paid: 10,
-        due: 0,
-        extra: {'protocol': 'cave-pos-web-order-projection-v1'},
-        expectedSuccess: false,
-      );
-      expect(await db.query('orders'), before);
-      expect(await db.query('cloud_order_state'), isEmpty);
+      final protectedTables = [
+        'order_items',
+        'order_tenders',
+        'due_payments',
+        'products',
+        'stock_count_intents',
+        'cloud_order_state',
+        'cloud_order_refresh_versions',
+      ];
+      final protectedBefore = {
+        for (final table in protectedTables) table: await db.query(table),
+      };
+      for (final marker in markers) {
+        await pull(
+          source: 'web-whatsapp',
+          status: 'paid',
+          paid: 10,
+          due: 0,
+          extra: marker,
+          expectedSuccess: false,
+          requireRequest: true,
+        );
+        expect(await db.query('orders'), before);
+        expect(await db.query('cloud_order_state'), isEmpty);
+        expect({
+          for (final table in protectedTables) table: await db.query(table),
+        }, protectedBefore);
+      }
     },
   );
 
