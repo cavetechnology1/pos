@@ -74,8 +74,8 @@ dart run tool/check_offline_release.dart \
 
 Success prints only the acceptance SHA-256; failure does not authorize a build.
 The actual build flags must match the checked flags. This tool does not build,
-sign, stage, upload or deploy anything. Existing packaging scripts remain unchanged
-and do not automatically select this lane. A manually supplied digest is not proof
+sign, stage, upload or deploy anything. The separate `tool/build-macos-offline-beta.sh` packager selects this lane
+explicitly. Existing canonical packaging scripts do not select or fall back to it. A manually supplied digest is not proof
 that preflight ran or that a reviewer approved distribution.
 
 The test fixtures are synthetic and must never be reused as customer acceptance.
@@ -123,3 +123,32 @@ account), first product and cash sale, full app quit/relaunch, persisted receipt
 and stock, then package signing/install behavior. Record actual evidence before
 any release acceptance; never fill in missing evidence with synthetic hashes or
 substitute this service test for the target-platform checks above.
+
+## Dedicated macOS artifact packaging
+
+`tool/build-macos-offline-beta.sh` runs the exact-source offline preflight before
+any build and again afterwards. It rejects external Xcode/Dart overrides, stale
+outputs, unexpected identity/version, invalid signatures and a non-universal
+executable. Its normal main-entrypoint release build sets Accounts, canonical
+profile, legacy Shops, restaurant, native Cloud and QA flags explicitly false.
+It produces a local ZIP only and never touches website files, update feeds,
+installer links, network settings or deployed services.
+
+`python3 -m unittest tool/test_build_macos_offline_beta.py` tests orchestration
+with synthetic commands and artifacts. Those tests do not establish native
+acceptance, create real evidence or grant permission to distribute. The release
+matrix runs them alongside the existing product tests.
+
+The offline-beta packager requires a fresh reviewed worktree with no `build/macos`
+tree and the default Flutter build directory. It refuses existing native outputs
+without removing them, and refuses a no-op build that produces no new app. It does
+not change global Flutter configuration. Preserve old artifacts rather than clearing
+them to satisfy this requirement.
+
+Output filenames include the marketing version and build number. Both are checked
+against the bundle. Output paths cannot be symlinks; a worktree lock prevents
+concurrent packagers. Archive creation uses private same-filesystem staging and ZIP
+integrity validation before atomic no-overwrite publication. Failed packaging does
+not leave a partial final ZIP. Existing final paths, including dangling symlinks,
+are preserved and cause failure. The source/evidence preflight is repeated before
+publication; temporary staging files are never acceptance evidence.

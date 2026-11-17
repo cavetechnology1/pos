@@ -43,3 +43,6 @@ python3 scripts/check_sale_recovery_powercut.py
   --dart-define=CAVE_POS_BUILD_PURPOSE=offline-customer \
   --dart-define=CAVE_POS_OFFLINE_ACCEPTANCE_SHA256=1111111111111111111111111111111111111111111111111111111111111111 \
   test/offline_customer_limits_test.dart test/premium_capabilities_test.dart test/standalone_boundary_test.dart
+
+# Packaging orchestration uses fake commands/artifacts only.
+python3 -m unittest tool/test_build_macos_offline_beta.py

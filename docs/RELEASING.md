@@ -1,5 +1,34 @@
 # Releasing Cave POS
 
+## Current standalone offline beta lane
+
+The free standalone product must not require Cave Accounts or network access.
+Use [offline acceptance](pos-offline-release.md) and
+`tool/build-macos-offline-beta.sh` for that lane. It requires an independently
+reviewed, exact-source native acceptance record. It never creates that record,
+bypasses checks, installs, edits the website/update feed, or deploys.
+
+After native acceptance and source review:
+
+```sh
+CAVE_POS_OFFLINE_ACCEPTANCE_FILE=/path/to/reviewed-record.json \
+  bash tool/build-macos-offline-beta.sh
+```
+
+This creates a separately named local offline-beta ZIP after a fresh normal
+entrypoint build, identity/version checks, signature-integrity verification and
+universal-architecture checks. It does not notarize or distribution-sign the app;
+Gatekeeper may block it. Test the exact packaged artifact before an authorized
+beta upload. Existing artifacts are preserved rather than silently overwritten.
+The optional Cloud service remains off, so this is not a paid-plan or Cloud pilot.
+
+The canonical online lane below is separate historical release tooling. Do not
+use it as a prerequisite for free offline use, or silently substitute either lane
+when the other fails. A beta deployment request is not evidence that native
+acceptance has passed. No accepted customer record is committed in this repo.
+
+## Canonical online packaging lane
+
 Both platforms are released the same way: a script builds the installer, stages
 it in `website/files/`, and updates the download page and the update feed
 (`website/updates/latest.json`). Then you commit and deploy the website.
@@ -23,7 +52,7 @@ Isolated release-mode QA uses `CAVE_POS_BUILD_PURPOSE=validation` and must not b
 distributed, staged or installed against real user state. This path remains
 available before acceptance so release-mode validation is not a circular gate.
 
-Customer packagers require both `CAVE_ACCOUNTS_ENABLED=true` and
+Canonical online packagers require both `CAVE_ACCOUNTS_ENABLED=true` and
 `CAVE_POS_CANONICAL_PROFILE_ENABLED=true`, plus
 `CAVE_POS_RELEASE_ACCEPTANCE_FILE` pointing to a separately reviewed, exact-source,
 target-platform evidence record. They never enable these values themselves.
@@ -32,7 +61,7 @@ No record is supplied here. Old-output reuse (`--website-only` / `-SkipBuild`) i
 unsupported. No signing, packaging, staging or installer downloads begin if the
 preflight fails. Final customer artifact smoke/hash checks remain mandatory.
 
-## Before any release
+## Before a canonical online release
 
 1. Complete the identity gate above, then `git pull`, `flutter pub get` and `flutter analyze`.
 2. `flutter test` (about 5 minutes).
@@ -134,3 +163,17 @@ Verify afterwards:
 - `https://pos.cave.technology/updates/latest.json` shows the new version and
   the platform links.
 - Each installer downloads, and its SHA-256 matches the one on the downloads page.
+
+The offline-beta packager requires a fresh reviewed worktree with no `build/macos`
+tree and the default Flutter build directory. It refuses existing native outputs
+without removing them, and refuses a no-op build that produces no new app. It does
+not change global Flutter configuration. Preserve old artifacts rather than clearing
+them to satisfy this requirement.
+
+Output filenames include the marketing version and build number. Both are checked
+against the bundle. Output paths cannot be symlinks; a worktree lock prevents
+concurrent packagers. Archive creation uses private same-filesystem staging and ZIP
+integrity validation before atomic no-overwrite publication. Failed packaging does
+not leave a partial final ZIP. Existing final paths, including dangling symlinks,
+are preserved and cause failure. The source/evidence preflight is repeated before
+publication; temporary staging files are never acceptance evidence.
