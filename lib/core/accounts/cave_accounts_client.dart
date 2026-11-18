@@ -1,6 +1,8 @@
 // Vendored from Cave Accounts adapters/flutter/lib/src/client.dart (central sign-in review).
 // Keep protocol/security fixes aligned with that source; no new third-party dependency.
 import 'dart:async';
+import '../services/native_secret_namespace.dart';
+import '../services/isolated_beta_runtime.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -31,18 +33,26 @@ abstract interface class CredentialVault {
 
 class OsCredentialVault implements CredentialVault {
   final FlutterSecureStorage storage;
-  const OsCredentialVault([
-    this.storage = const FlutterSecureStorage(
-      mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-    ),
-  ]);
+  const OsCredentialVault([this.storage = NativeSecretNamespace.storage]);
   @override
-  Future<void> write(String key, String value) =>
-      storage.write(key: key, value: value);
+  Future<void> write(String key, String value) => storage.write(
+    key: NativeSecretNamespace.accountsKey(key),
+    value: value,
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
   @override
-  Future<String?> read(String key) => storage.read(key: key);
+  Future<String?> read(String key) => storage.read(
+    key: NativeSecretNamespace.accountsKey(key),
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
   @override
-  Future<void> delete(String key) => storage.delete(key: key);
+  Future<void> delete(String key) => storage.delete(
+    key: NativeSecretNamespace.accountsKey(key),
+    mOptions:
+        IsolatedBetaRuntime.enabled ? NativeSecretNamespace.options : null,
+  );
 }
 
 class CloudSession {

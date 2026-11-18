@@ -1,3 +1,4 @@
+import 'isolated_beta_runtime.dart';
 import 'dart:convert';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -6,6 +7,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Unmarked legacy POS databases remain supported. Explicit identity claims may
 /// not contradict this product, including when a snapshot is being re-stamped.
 abstract final class BackupProductIdentity {
+  static const metadataFormat =
+      IsolatedBetaRuntime.enabled
+          ? 'cave-pos-beta-backup-metadata'
+          : 'cave-pos-backup-metadata';
+  static const archiveFormat =
+      IsolatedBetaRuntime.enabled ? 'cave-pos-beta-backup' : 'cave-pos-backup';
   static const mismatch = 'BACKUP_PRODUCT_MISMATCH';
   static const _appIds = {
     'technology.cave.pos',
@@ -15,6 +22,17 @@ abstract final class BackupProductIdentity {
   };
 
   static void requireMatching(Object? value) {
+    if (IsolatedBetaRuntime.enabled) {
+      if (value is! Map ||
+          value['format'] != metadataFormat ||
+          value['version'] is! int ||
+          value['version'] != 1 ||
+          value['appName'] != 'Cave POS Beta' ||
+          value['appId'] != 'technology.cave.pos.beta') {
+        throw const FormatException(mismatch);
+      }
+      return;
+    }
     if (value is! Map ||
         value['format'] != 'cave-pos-backup-metadata' ||
         value['version'] is! int ||
@@ -25,12 +43,20 @@ abstract final class BackupProductIdentity {
     }
   }
 
-  static Future<Map<String, dynamic>?> readEmbedded(Database db) async {
+  static Future<Map<String, dynamic>?> readEmbedded(
+    Database db, {
+    bool allowMissing = false,
+  }) async {
     final objects = await db.rawQuery(
       "SELECT type FROM sqlite_master WHERE name = 'backup_metadata' COLLATE NOCASE",
     );
     // Old POS backups predate metadata. Do not strand their legitimate recovery.
-    if (objects.isEmpty) return null;
+    if (objects.isEmpty) {
+      if (IsolatedBetaRuntime.enabled && !allowMissing) {
+        throw const FormatException(mismatch);
+      }
+      return null;
+    }
     if (objects.length != 1 || objects.single['type'] != 'table') {
       throw const FormatException(mismatch);
     }

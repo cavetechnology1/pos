@@ -1,5 +1,6 @@
 import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'dart:async';
+import 'core/services/isolated_beta_runtime.dart';
 import 'dart:io';
 
 import 'package:cave_pos/core/accounts/identity_build_policy.dart';
@@ -34,20 +35,36 @@ Future<void> main() async {
   IdentityBuildPolicy.verifyEntrypoint();
   if (qaBuild) throw StateError('QA builds must use qa_main.dart');
   WidgetsFlutterBinding.ensureInitialized();
+  await IsolatedBetaRuntime.prepare();
 
   // The customer display is a second window with its own engine that runs this
   // same main(): it draws what the till sends and nothing else (no database,
   // no cloud, no login), so it is started before any of that.
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    String? windowArguments;
     try {
-      final window = await WindowController.fromCurrentEngine();
-      final display = CustomerDisplayWindowArgs.tryParse(window.arguments);
-      if (display != null) {
-        await runCustomerDisplayWindow(display);
-        return;
-      }
+      windowArguments = (await WindowController.fromCurrentEngine()).arguments;
     } catch (_) {
-      // The main window has no window arguments; carry on as the till.
+      // Only lookup failure identifies the original main engine.
+    }
+    if (windowArguments != null &&
+        await dispatchCustomerDisplayWindowArguments(
+          windowArguments,
+          customer: runCustomerDisplayWindow,
+          rejected:
+              () => runApp(
+                const MaterialApp(
+                  home: Scaffold(
+                    body: Center(
+                      child: Text(
+                        'Secondary window unavailable. Reopen from the main window.',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        )) {
+      return;
     }
   }
 

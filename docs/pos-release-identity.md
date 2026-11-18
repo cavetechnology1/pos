@@ -72,6 +72,10 @@ Release compilation must now declare `CAVE_POS_BUILD_PURPOSE`:
   Shops, restaurant and QA capabilities disabled and its own reviewed evidence
   digest. It never falls back from `customer` and does not accept this document’s
   canonical acceptance record. See [offline release requirements](pos-offline-release.md).
+- `isolated-beta`: an explicit beta candidate intent with its separate private
+  native identity and offline-only constraints. It is not acceptance or a fallback
+  from either customer lane. See [isolated beta intent](isolated-beta-build-intent.md)
+  for the exact-artifact native acceptance and later packaging lifecycle.
 - Missing/default `development`, misspelled purpose, or incomplete customer
   settings fail constant evaluation. The entrypoint also checks before Flutter,
   SQLite, vault and background service startup. Runtime AOT assertion stripping

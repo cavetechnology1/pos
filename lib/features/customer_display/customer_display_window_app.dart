@@ -69,6 +69,27 @@ class CustomerDisplayWindowArgs {
   }
 }
 
+/// Nonempty secondary arguments are consumed even on malformed/startup failure.
+/// Only the original empty/no-definition engine may continue to the till.
+Future<bool> dispatchCustomerDisplayWindowArguments(
+  String raw, {
+  required Future<void> Function(CustomerDisplayWindowArgs) customer,
+  required void Function() rejected,
+}) async {
+  if (raw.isEmpty) return false;
+  try {
+    final args = CustomerDisplayWindowArgs.tryParse(raw);
+    if (args == null) {
+      rejected();
+    } else {
+      await customer(args);
+    }
+  } catch (_) {
+    rejected();
+  }
+  return true;
+}
+
 /// The customer window's `main`: no database, no cloud, no login. It only
 /// draws what the till sends.
 Future<void> runCustomerDisplayWindow(CustomerDisplayWindowArgs args) async {

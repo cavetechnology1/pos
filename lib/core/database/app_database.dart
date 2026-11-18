@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../services/isolated_beta_runtime.dart';
 import 'package:path/path.dart' as p;
 import 'restore_recovery.dart';
 import 'inventory_schema.dart';
@@ -98,12 +99,17 @@ class AppDatabase {
   }
 
   Future<void> init({bool skipRestoreRecovery = false}) async {
+    IsolatedBetaRuntime.requireReady();
+    await IsolatedBetaRuntime.guardDataFiles();
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
-    final dir = await getApplicationSupportDirectory();
+    final dir =
+        IsolatedBetaRuntime.enabled
+            ? Directory(IsolatedBetaRuntime.rootPath)
+            : await getApplicationSupportDirectory();
     if (!skipRestoreRecovery) await RestoreRecovery.recover(dir.path);
-    await _migrateLegacyDatabase(dir.path);
+    if (!IsolatedBetaRuntime.enabled) await _migrateLegacyDatabase(dir.path);
     final dbPath = p.join(dir.path, 'cave_pos.db');
     _databaseFilePath = dbPath;
 

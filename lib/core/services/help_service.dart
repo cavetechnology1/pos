@@ -158,10 +158,11 @@ bool helpArticleMatches(HelpArticle a, String query) {
 class HelpService {
   HelpService({PreferencesService? prefs, http.Client? client})
     : _prefs = prefs ?? PreferencesService(),
-      _client = client ?? http.Client();
+      _injectedClient = client;
 
   final PreferencesService _prefs;
-  final http.Client _client;
+  final http.Client? _injectedClient;
+  late final http.Client _client = _injectedClient ?? http.Client();
 
   static const _cacheKey = 'help_articles_cache';
   static const _asset = 'assets/help/help-articles.json';

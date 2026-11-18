@@ -13,6 +13,11 @@ Shops, restaurant and QA flags must all be false. A valid existing canonical
 acceptance digest is not an offline acceptance. Validation builds are not customer
 builds. Do not weaken an assertion or enable a legacy test flag to package retail.
 
+The separate [isolated-beta candidate intent](isolated-beta-build-intent.md)
+does not use this lane or its acceptance digest. Neither its source checks nor
+its build intent authorize distribution without exact-artifact native acceptance.
+This offline-customer lane and its preflight remain unchanged.
+
 Free local checkout remains available. Cached legacy subscriptions and registration
 must not expand this lane's limits or activate paid features. Preserve cached
 records for recovery rather than deleting them. An unsigned Cloud status card is

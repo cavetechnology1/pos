@@ -1,0 +1,5 @@
+// Explicit normal-app isolated beta identity. No production default or entitlement is changed.
+CAVE_POS_PRODUCT_NAME = Cave POS Beta
+CAVE_POS_APP_ID = technology.cave.pos.beta
+// Beta-only: retain explicit release entitlements without Xcode debugger overlay.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO

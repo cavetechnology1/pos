@@ -32,7 +32,8 @@ abstract final class IdentityBuildPolicy {
   static void verifyEntrypoint() {
     // Const assertions are evaluated by the release compiler, not runtime
     // assertions removed by AOT. This runs before Flutter, vault or SQLite.
-    if (!_compiledRequirements.satisfied ||
+    if (!_isolatedBetaRequirements.satisfied ||
+        !_compiledRequirements.satisfied ||
         !_offlineRequirements.satisfied ||
         (standaloneOfflineCustomer &&
             !RegExp(r'^[0-9a-f]{64}$').hasMatch(offlineAcceptanceDigest)) ||
@@ -64,14 +65,16 @@ class _ReleaseIdentityRequirements {
          purpose == 'development' ||
              purpose == 'validation' ||
              purpose == 'customer' ||
-             purpose == 'offline-customer',
+             purpose == 'offline-customer' ||
+             purpose == 'isolated-beta',
          'Unknown CAVE_POS_BUILD_PURPOSE.',
        ),
        assert(
          !isRelease ||
              purpose == 'validation' ||
              purpose == 'customer' ||
-             purpose == 'offline-customer',
+             purpose == 'offline-customer' ||
+             purpose == 'isolated-beta',
          'Release builds require an explicit validation or customer purpose.',
        ),
        assert(
@@ -86,7 +89,8 @@ class _ReleaseIdentityRequirements {
            (!isRelease ||
                purpose == 'validation' ||
                purpose == 'customer' ||
-               purpose == 'offline-customer') &&
+               purpose == 'offline-customer' ||
+               purpose == 'isolated-beta') &&
            (purpose != 'customer' ||
                (accountsEnabled &&
                    canonicalProfileEnabled &&
@@ -127,5 +131,59 @@ class _OfflineReleaseRequirements {
        satisfied =
            !offline ||
            (isolated && digest.length == 64 && canonicalDigest == '');
+  final bool satisfied;
+}
+
+// Candidate intent only. Actual distribution requires independent acceptance of
+// the exact built bytes; no pre-build native acceptance digest is fabricated.
+const _isolatedBetaRequirements = _IsolatedBetaRequirements(
+  isRelease: bool.fromEnvironment('dart.vm.product'),
+  beta: bool.fromEnvironment('CAVE_ISOLATED_BETA'),
+  purpose: IdentityBuildPolicy.purpose,
+  incompatibleFlags:
+      bool.fromEnvironment('CAVE_ACCOUNTS_ENABLED') ||
+      bool.fromEnvironment('CAVE_POS_CANONICAL_PROFILE_ENABLED') ||
+      bool.fromEnvironment('CAVE_RESTAURANTS_CANONICAL_PROFILE_ENABLED') ||
+      bool.fromEnvironment('CAVE_POS_LEGACY_SHOPS_ENABLED') ||
+      bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED') ||
+      bool.fromEnvironment('CAVE_POS_RESTAURANT_ENABLED') ||
+      bool.fromEnvironment('CAVE_POS_QA') ||
+      bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
+      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION'),
+  canonicalDigest: String.fromEnvironment('CAVE_POS_RELEASE_ACCEPTANCE_SHA256'),
+  offlineDigest: String.fromEnvironment('CAVE_POS_OFFLINE_ACCEPTANCE_SHA256'),
+);
+
+class _IsolatedBetaRequirements {
+  const _IsolatedBetaRequirements({
+    required bool isRelease,
+    required bool beta,
+    required String purpose,
+    required bool incompatibleFlags,
+    required String canonicalDigest,
+    required String offlineDigest,
+  }) : assert(
+         purpose != 'isolated-beta' || beta,
+         'Isolated-beta intent requires the isolated beta channel.',
+       ),
+       assert(
+         !isRelease || !beta || purpose == 'isolated-beta',
+         'Beta release builds require explicit isolated-beta intent.',
+       ),
+       assert(
+         !beta ||
+             (!incompatibleFlags &&
+                 canonicalDigest == '' &&
+                 offlineDigest == ''),
+         'Isolated beta forbids online/QA flags and reused customer acceptance digests.',
+       ),
+       satisfied =
+           (purpose != 'isolated-beta' || beta) &&
+           (!isRelease || !beta || purpose == 'isolated-beta') &&
+           (!beta ||
+               (!incompatibleFlags &&
+                   canonicalDigest == '' &&
+                   offlineDigest == ''));
+
   final bool satisfied;
 }
