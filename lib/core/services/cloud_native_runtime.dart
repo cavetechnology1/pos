@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'cloud_enrollment_attempt_store.dart';
+import 'cloud_commercial_intent_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -49,6 +50,26 @@ class CloudNativeRuntime {
     }
     _client = httpClient ?? http.Client();
     final directory = supportDirectory ?? getApplicationSupportDirectory;
+    final browser =
+        openBrowser ??
+        (Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+    openCheckout = (Uri uri) async {
+      if (_closed ||
+          !access.currentWorkspace ||
+          access.commercial?.connected != true ||
+          uri != access.commercial?.lastCheckout?.checkoutUrl ||
+          uri.scheme != 'https' ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasFragment ||
+          uri.toString().length > 2048 ||
+          !{
+            'https://pay.whish.money',
+            'https://pay.sandbox.whish.money',
+          }.contains(uri.origin)) {
+        return false;
+      }
+      return browser(uri);
+    };
     Future<File> intentFile(String purpose) async => File(
       path.join(
         (await directory()).path,
@@ -63,10 +84,28 @@ class CloudNativeRuntime {
       broker: NativeCloudAccountsBroker(
         product: product,
         httpClient: _client,
-        openSystemBrowser:
-            openBrowser ??
-            (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+        openSystemBrowser: browser,
       ),
+      commercialIntents: (scope) async {
+        // The authenticated actor scopes private recovery. Bearer/session grants
+        // and the mutable UI role never enter a file or filename.
+        final key =
+            sha256
+                .convert(
+                  utf8.encode(
+                    jsonEncode({
+                      'actor': scope.actor,
+                      'organization': scope.organization,
+                      'product': scope.product,
+                      'instance': scope.instance,
+                    }),
+                  ),
+                )
+                .toString();
+        return FileCloudCommercialIntentStore(
+          await intentFile('commercial-$key'),
+        );
+      },
       prepareEnrollmentAttempt: (binding, plan, revision, load) async {
         final id =
             sha256
@@ -95,6 +134,7 @@ class CloudNativeRuntime {
   }
   late final http.Client _client;
   late final CloudWorkspaceAccess access;
+  late final Future<bool> Function(Uri) openCheckout;
   bool _closed = false;
   void dispose() {
     if (_closed) return;

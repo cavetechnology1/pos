@@ -154,11 +154,13 @@ class HttpCloudStatusTransport implements CloudStatusTransport {
       final result = Map<String, Object?>.of(decoded);
       // Validate at transport boundary too; never return unscoped response data.
       CloudCommercialStatus.parse(result, binding, now());
-      // Tenant-native enrollment currently has no qualified paid settlement.
-      // Legacy/fake active snapshots must not look like native paid activation.
-      if (!{'pending', 'canceled'}.contains(result['reason']) ||
-          (result['features'] as List).isNotEmpty ||
-          result['paidUntil'] != null) {
+      // Legacy schema 1 remains pending/canceled only on the native route.
+      // Explicit commercial schema 2 is a fresh online display projection,
+      // never an offline license or a local feature-unlock authority.
+      if (result['schemaVersion'] == 1 &&
+          (!{'pending', 'canceled'}.contains(result['reason']) ||
+              (result['features'] as List).isNotEmpty ||
+              result['paidUntil'] != null)) {
         throw const CloudStatusUnavailable();
       }
       return Map.unmodifiable(result);

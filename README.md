@@ -29,7 +29,7 @@
 | **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
 | **Branded startup** | English/Arabic splash during local startup, with recoverable errors and the existing fullscreen preference. See [startup presentation](docs/startup-splash.md). |
 | **Inventory controls** | Guided counts, local movement history, sync review and owner-recorded local returns. See [scope and backend limits](docs/inventory-management.md). |
-| **Connected when useful** | Optional shop linking and cloud sync with the shared Shops backend. |
+| **Optional online services** | Cave Accounts and Cave Cloud commercial source integration; standalone checkout never requires them. Legacy Shops integration is disabled by default. |
 | **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
 
 ## Get started
@@ -52,6 +52,8 @@ Local owner/staff access is separate from cloud sign-in. Platform toolchains are
 
 [Release guide](docs/RELEASING.md) · [Website](website/README.md) · [Customer display](docs/customer-display.md)
 
+[Cloud commercial source qualification](docs/commercial-integration-qualification.md) · [Current native acceptance](docs/native-acceptance-2026-11-18.md)
+
 ## Engineering reference
 
 <details>
@@ -65,11 +67,30 @@ This review inspected committed source only. No application tests/builds, cloud 
 
 ## Authentication and offline operation
 
-**Current source:** local staff access uses password, PIN or the configured open mode. Passwords/PINs are hashed locally. Cloud email/password login and browser device pairing are separate from the local session. Pairing opens the Shops device-link page and receives a custom token for the existing Shops UID; it can use Cave Accounts when the web flow offers it. This does not make POS Accounts-only today.
+**Current standalone direction — 2026-11-18:** essential retail operation is free
+and fully offline without an account, Cloud or a subscription. Local products,
+customers, categories and brands are unlimited; the existing local staff policy
+includes an owner and one cashier. Sales, stock, returns, receipts, local reports,
+export and backup/restore retain their local authorization and data.
+
+Cave Accounts is the sole identity provider for the optional new Cloud workflow.
+Cloud owns commercial plans/subscriptions/payments; retail data remains in this
+product. The native Cloud composition is default-off and development-only until
+its separate registration, service and installer acceptance gates are reviewed.
+An unsigned online status never becomes an offline paid license. Whish credentials
+stay on the Cloud server. No live payment or Cloud deployment is established by
+client source work.
+
+### Historical legacy Shops integration
+
+The following describes the preserved explicit legacy lane, not the default
+standalone application or its current online identity design.
+
+**Historical legacy source:** local staff access uses password, PIN or the configured open mode. Passwords/PINs are hashed locally. Cloud email/password login and browser device pairing are separate from the local session. Pairing opens the Shops device-link page and receives a custom token for the existing Shops UID; it can use Cave Accounts when the web flow offers it. This does not make POS Accounts-only today.
 
 Cloud Auth, Firestore and Storage use **`cave-shops`**. The `.firebaserc` project **`cave-pos`** is for the POS website; it is not a separate cloud user/data store for the till. Shops retains ownership, staff-role and plan authorization. Local SQLite IDs, pending sync records and signed licenses must remain valid through future sign-in changes.
 
-**Target:** Cave Accounts owns cloud sign-in and account security; local staff access and offline checkout continue to work. Preserve existing product UIDs, shop links and pending work. Prove account switching, cancellation, recovery, session refresh/revocation and offline reconnection before removing any cloud login method. Accounts' optional offline-permission adapter is not currently integrated into this app.
+**Historical transition target:** Cave Accounts owns cloud sign-in and account security; local staff access and offline checkout continue to work. Preserve existing product UIDs, shop links and pending work. Prove account switching, cancellation, recovery, session refresh/revocation and offline reconnection before removing any cloud login method. Accounts' optional offline-permission adapter is not currently integrated into this app.
 
 `lib/core/services/secret_store.dart` prefers OS secure storage, but falls back to SQLite settings when it is unavailable; backup logic strips the token keys. Verify storage behavior on signed target-platform builds. Do not assume immediate central sign-out enforcement: the shared Shops authorization layer still has an integration gap.
 

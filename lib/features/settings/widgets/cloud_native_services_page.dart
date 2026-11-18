@@ -27,6 +27,8 @@ class _CloudNativeServicesPageState extends State<CloudNativeServicesPage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      PosServicesPage(cloudWorkspace: runtime?.access);
+  Widget build(BuildContext context) => PosServicesPage(
+    cloudWorkspace: runtime?.access,
+    openCloudCheckout: runtime?.openCheckout,
+  );
 }

@@ -20,11 +20,13 @@ class PosServicesPage extends StatefulWidget {
     this.now,
     this.cloudAccess,
     this.cloudWorkspace,
+    this.openCloudCheckout,
     this.cloudJourney,
     this.cloudSessionGeneration,
   });
   final CloudProductAccess? cloudAccess;
   final CloudWorkspaceAccess? cloudWorkspace;
+  final Future<bool> Function(Uri)? openCloudCheckout;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
   final PosPlanOverviewSource? source;
@@ -129,7 +131,13 @@ class _PosServicesPageState extends State<PosServicesPage> {
     final active = overview?.activeAt(_now());
     final String status;
     if (widget.source == null) {
-      status = t.tr('posPlansPending');
+      status =
+          widget.cloudWorkspace != null
+              ? _text(
+                'Free offline essentials are always available. Review optional online plans below.',
+                'الوظائف الأساسية المجانية دون اتصال متاحة دائماً. راجع الخطط الاختيارية عبر الإنترنت أدناه.',
+              )
+              : t.tr('posPlansPending');
     } else if (_loading) {
       status = _text('Checking activation…', 'جارٍ التحقق من التفعيل…');
     } else if (_failed) {
@@ -219,7 +227,12 @@ class _PosServicesPageState extends State<PosServicesPage> {
             context,
             Icons.account_circle_outlined,
             t.tr('caveAccount'),
-            widget.source == null
+            widget.cloudWorkspace != null
+                ? _text(
+                  'Connect Cave Accounts to review your organizations, online subscriptions and payments. Free offline use remains independent.',
+                  'اربط حسابات كهف لمراجعة مؤسساتك واشتراكاتك ومدفوعاتك عبر الإنترنت. يبقى الاستخدام المجاني دون اتصال مستقلاً.',
+                )
+                : widget.source == null
                 ? t.tr('posAccountsPending')
                 : _text(
                   'Your identity and profile are managed by Cave Accounts. This page only checks plan status.',
@@ -229,11 +242,16 @@ class _PosServicesPageState extends State<PosServicesPage> {
           const SizedBox(height: 16),
           _plans(context),
           const SizedBox(height: 16),
-          const CloudCommercialStatusCard(),
-          const SizedBox(height: 16),
+          if (widget.cloudWorkspace == null) ...[
+            const CloudCommercialStatusCard(),
+            const SizedBox(height: 16),
+          ],
           if (widget.cloudJourney == null)
             widget.cloudWorkspace != null
-                ? CloudWorkspaceCard(access: widget.cloudWorkspace!)
+                ? CloudWorkspaceCard(
+                  access: widget.cloudWorkspace!,
+                  openCheckout: widget.openCloudCheckout,
+                )
                 : CloudAccountsConnectionCard(access: widget.cloudAccess)
           else
             CloudPlanJourneyCard(

@@ -162,9 +162,10 @@ class HttpCloudPlanGateway
     ).read(binding);
     if (!operation.current) throw const CloudStatusUnavailable();
     final status = CloudCommercialStatus.parse(result, binding, now());
-    if (!{'pending', 'canceled'}.contains(status.reason) ||
-        status.features.isNotEmpty ||
-        status.paidUntil != null) {
+    if (status.schemaVersion == 1 &&
+        (!{'pending', 'canceled'}.contains(status.reason) ||
+            status.features.isNotEmpty ||
+            status.paidUntil != null)) {
       throw const CloudStatusUnavailable();
     }
     return status;
@@ -326,6 +327,51 @@ class HttpCloudPlanGateway
             (changed ? (expectedRevision ?? 0) + 1 : expectedRevision)) {
       throw const CloudStatusUnavailable();
     }
+  }
+
+  /// Read-only current actor and member role for this exact installation.
+  /// Does not replay its creator's binding or establish device possession.
+  Future<Map<String, Object?>> installationContext({
+    required String product,
+    required String organization,
+    required String instance,
+    required bool Function() isCurrent,
+  }) async {
+    if (![organization, instance].every(_identifier)) {
+      throw const CloudStatusUnavailable();
+    }
+    final r = await _send(product, isCurrent, {
+      'action': 'installation.context',
+      'product': product,
+      'organization': organization,
+      'instance': instance,
+    });
+    final actor = r['actor'], revision = r['revision'];
+    if ((r.keys.toList()..sort()).join(',') !=
+            'actor,instance,organization,product,revision,role,state' ||
+        r['organization'] != organization ||
+        r['product'] != product ||
+        r['instance'] != instance ||
+        actor is! String ||
+        !RegExp(r'^[A-Za-z0-9:_-]{1,128}$').hasMatch(actor) ||
+        {
+          '__proto__',
+          'prototype',
+          'constructor',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+        }.contains(actor) ||
+        !{'owner', 'billing', 'viewer'}.contains(r['role']) ||
+        !{'unbound', 'bound', 'revoked'}.contains(r['state']) ||
+        (r['state'] == 'unbound'
+            ? revision != null
+            : revision is! int ||
+                revision < 1 ||
+                revision > 9007199254740991)) {
+      throw const CloudStatusUnavailable();
+    }
+    return Map.unmodifiable(r);
   }
 
   /// Explicit user-confirmed binding only. The caller retains key across uncertain

@@ -1,0 +1,95 @@
+# Commercial integration qualification
+
+The optional native Cloud workflow uses Cave Accounts leases and exact product,
+organization and installation framing. Its online snapshots are informational;
+they are not signed offline licenses. The existing free till remains independent.
+The native setup flag remains off by default and unavailable in release builds.
+
+## Repeat the source pairing
+
+Use the pinned Flutter/Dart toolchain, locked cached dependencies and a clean
+committed Cloud checkout. The local Firestore emulator must already be running on
+`127.0.0.1:8799`; the installed Firebase Admin SDK must be exactly 13.10.0.
+
+```sh
+flutter pub get --offline
+export CAVE_CLOUD_SOURCE="$(cd ../cave-cloud && pwd)"
+export CLOUD_TEST_FIRESTORE_HOST=127.0.0.1:8799
+export CLOUD_TEST_ADMIN_SDK="$CAVE_CLOUD_SOURCE/runtime/node_modules/firebase-admin"
+flutter test --no-pub test/cloud_commercial_pairing_test.dart
+flutter analyze --no-pub
+bash scripts/check_all_modes.sh
+```
+
+The opt-in pairing test reports a skip when these explicit prerequisites are
+absent. Qualification must run it with them present. The complete mode matrix
+discovers the test automatically and retains the environment above.
+
+`tool/cloud_commercial_pairing_server.mjs` imports the actual Cloud native runtime,
+commercial factory and domain services. It uses a random namespace in a fixed
+demo project through the real SDK/emulator. Accounts admission and merchant
+responses are synthetic; global fetch is denied. The merchant's production
+protocol qualification is a fixture, not a live merchant or provider check.
+
+The Dart gateway retains its HTTPS Cloud origin. An injected test-only client
+forwards the original native path, body and headers to the owned loopback server;
+production URL validation is not weakened. Controls travel over the child
+process's private stdin, with no control HTTP endpoint. The harness rejects a
+dirty Cloud checkout, reports its commit and source digest, and rechecks both
+source and working-tree state before teardown.
+
+Coverage includes current installation context and explicit enrollment; lost
+invoice-preparation reply and reconstruction with the same retained order;
+checkout, verified fixture settlement and schema-2 status; nonoverlapping renewal
+without losing current coverage; period-end cancellation, keep-active and
+immediate cancellation with history; tenant/product/installation isolation;
+current viewer context without payment mutation; unknown checkout recovery
+without a second provider creation; and session revocation.
+
+## Free offline workflow
+
+`test/free_offline_combined_workflow_test.dart` uses actual services and temporary
+SQLite files. Each unavailable, invalid-signature and expired Cloud entitlement
+case performs local owner setup, one cashier, product/customer creation, cashier
+cash sale, English/Arabic PDF receipt generation, owner-only idempotent partial
+return/restocking, database close/reopen, real ZIP backup/restore and another
+reopen. Original sale, tender, return, inventory and staff rows are compared.
+The free owner/cashier/catalog actions require no Cloud evidence; the existing
+owner plus one employee policy is preserved. An effective HTTP-construction
+canary is checked before asserting zero journey HTTP clients.
+
+The existing process-recovery harness separately terminates only its own fixture
+process groups and verifies uncertain/committed SQLite recovery. Neither that
+harness nor database reopen is hardware power-loss, installer or OS-reboot
+acceptance. The HTTP guard does not disable Mac networking, raw sockets or native
+plugin networking. PDF bytes are not physical printer acceptance.
+
+Durable commercial intents contain only exact commands and safe scope identifiers,
+never Accounts grants, provider secrets, checkout URLs or receipt objects.
+File flush/atomic rename and reconstruction tests establish app-private,
+same-isolate recovery evidence; they do not establish directory-fsync, power-cut
+or multi-isolate durability. Ambiguous or corrupt records remain held for review.
+
+These checks establish source/local integration. Actual Accounts registrations,
+live merchant qualification, native browser/platform acceptance, release enablement,
+signed offline delivery and deployment retain their separate approval and
+verification requirements. No real payment or customer data is used here.
+
+## Verified source checkpoint — 2026-11-18
+
+Against clean Cloud `9a53e34ca6a88fb844c800c7345173e65ba15f4d`, the complete
+mode matrix exited zero: 2,152 retail, 237 explicit legacy, five QA, 14 offline
+customer and 98 Node cases passed, plus 30 pure-Dart contract checks, both owned
+SIGKILL recovery phases and 21 fake packaging tests. Analyzer reported no issues.
+The actual new Cloud pairing ran; it was not skipped.
+
+Four conditional skips remain across those batches: default process recovery and
+legacy WhatsApp each run in their dedicated modes; the old Shops real-emulator
+bridge lacks its separately supplied Shops source, and an archived help fixture
+lacks its external sibling dataset. They are not new Cloud payment acceptance.
+
+Twenty-three focused widget cases passed. Eight clearly fixture-marked EN/AR
+1440-pixel desktop/480-pixel narrow renders were inspected with readable money,
+UTC dates, provider/verification separation and no observed overflow. Source
+renders are distinct from [actual native acceptance](native-acceptance-2026-11-18.md),
+which found follow-up UI correctness issues before release.
