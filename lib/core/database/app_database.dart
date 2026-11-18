@@ -10,7 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 32;
+  static const schemaVersion = 33;
   static const saleRecoverySchema = """
     CREATE TABLE IF NOT EXISTS sale_recovery (
       id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, revision INTEGER NOT NULL,
@@ -144,6 +144,8 @@ class AppDatabase {
         date              TEXT    NOT NULL,
         category          TEXT    NOT NULL DEFAULT 'other',
         amount            REAL    NOT NULL,
+        currency_code     TEXT,
+        currency_decimal_places INTEGER,
         note              TEXT    NOT NULL DEFAULT '',
         branch_id         TEXT,
         recurring         INTEGER NOT NULL DEFAULT 0,
@@ -1119,6 +1121,24 @@ class AppDatabase {
     if (oldVersion < 32) {
       await db.execute(saleRecoverySchema);
       await db.execute(saleRecoveryActiveIndex);
+    }
+    if (oldVersion < 33) {
+      final columns =
+          (await db.rawQuery(
+            'PRAGMA table_info(expenses)',
+          )).map((r) => r['name']).toSet();
+      if (columns.isNotEmpty) {
+        if (!columns.contains('currency_code')) {
+          await db.execute(
+            'ALTER TABLE expenses ADD COLUMN currency_code TEXT',
+          );
+        }
+        if (!columns.contains('currency_decimal_places')) {
+          await db.execute(
+            'ALTER TABLE expenses ADD COLUMN currency_decimal_places INTEGER',
+          );
+        }
+      }
     }
     // Minimal migration fixtures may omit money fields; real supported schemas include them.
     final archiveColumns =
