@@ -32,7 +32,8 @@ node --test server/test/*.test.cjs
 "$flutter_bin" test --no-pub "${retail[@]}"
 # These UI suites assert both intended retail hiding and archived integration.
 "$flutter_bin" test --no-pub --dart-define=CAVE_POS_LEGACY_SHOPS_ENABLED=true \
-  "${legacy[@]}" test/settings_permissions_test.dart test/shop_page_test.dart
+  "${legacy[@]}" test/settings_permissions_test.dart test/shop_page_test.dart \
+  test/whatsapp_receipt_lifecycle_test.dart
 "$flutter_bin" test --no-pub --dart-define=CAVE_POS_QA=true test/sale_recovery_ui_test.dart
 dart tool/cloud_commercial_contract_test.dart
 python3 scripts/check_sale_recovery_powercut.py
