@@ -178,6 +178,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       return;
     }
     if (mounted) {
+      // All entry routes share this provider. The dashboard opens this form
+      // directly, so refresh the catalog after the successful local commit
+      // rather than relying on a Products-screen navigation callback.
+      ref.invalidate(productListProvider);
       Navigator.of(context).pop();
     }
   }

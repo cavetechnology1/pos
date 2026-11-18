@@ -21,11 +21,13 @@ actual first-use form was observed. No OS security protection was bypassed.
 - **Release blocker found:** dashboard and checkout retained the previous empty
   product-provider result after that route returned. Direct SKU lookup also read
   the stale cached list. The saved row remained present; no duplicate product was
-  created to work around the problem. A central refresh fix and exact UI-route
-  regression are in progress.
+  created to work around the problem. A central successful-save refresh fix and exact
+  UI-route regression are source-qualified; rebuilt-artifact acceptance remains
+  pending.
 - **Onboarding follow-up:** the standalone dashboard still shows an optional
   legacy online-shop connection step even though that lane is off. Remove the
-  dead action under the standalone policy before acceptance.
+  dead action is now hidden, and its legacy provider is not read under the
+  standalone policy. Rebuilt-artifact acceptance remains pending.
 
 Only the beta-private marker and whitelisted fictional product fields were read
 for diagnosis. No production database, credentials, recovery keys or signing
@@ -37,3 +39,16 @@ unfinished. Source-level combined workflow, process recovery and commercial
 pairing tests are separate evidence; see [source qualification](commercial-integration-qualification.md).
 After the fixes, build a clean candidate and bind acceptance to its exact bytes.
 No archive, prerelease publication, deployment or release approval is established.
+
+## Source correction verified
+
+The unchanged actual Dashboard → form → Save → POS test reproduced the old bug,
+then passed with exactly one saved row and an immediately visible product/count.
+Independent checks passed: 27 product/scanner/catalog cases, five explicit legacy
+mode cases, and 16 EN/AR dashboard/products/product-form/POS screen cases at both
+1000×680 and 1920×1080. Analyzer and diff checks are clean. Optional legacy mode
+retains its enabled setup step; standalone setup has five local steps and zero
+legacy-link reads. No core money, stock or persistence behavior was changed.
+
+These are source checks after the full commercial matrix. They do not mark the
+older already-running beta or a not-yet-built candidate accepted.
