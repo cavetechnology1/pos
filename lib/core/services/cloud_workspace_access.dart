@@ -30,8 +30,7 @@ class CloudWorkspaceAccess {
       throw StateError('Cloud composition is disabled');
     }
     final target = profile.target;
-    final audience =
-        target?.accountsAudience ?? NativeCloudAccountsBroker.audience;
+    final audience = target?.publicOrigin ?? NativeCloudAccountsBroker.audience;
     final origin = Uri.parse(
       target?.publicOrigin ?? NativeCloudAccountsBroker.audience,
     );

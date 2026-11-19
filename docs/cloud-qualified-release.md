@@ -31,7 +31,7 @@ The target has exactly these fields:
 | `namespace` | Full `cloud_tenant_sets/<bounded identifier>` path |
 | `publicOrigin` | Canonical HTTPS Cloud origin, without trailing slash |
 | `accountsOrigin` | Separate canonical HTTPS Accounts issuer origin |
-| `accountsAudience` | Explicit canonical HTTPS audience origin |
+| `accountsAudience` | Cloud-to-Accounts managed receiver HTTPS audience |
 | `protocol` | `cave-cloud-commercial-v1` |
 
 `targetBinding` is SHA256 of UTF-8 compact JSON with lexicographically sorted
@@ -47,8 +47,10 @@ rejects missing/foreign request targets before database/admission/domain work, s
 a same-origin namespace change cannot apply an old target's command. Every response
 must carry exactly `x-cave-cloud-target: <configured digest>` before its body is
 consumed. Missing, folded/foreign or ambiguous headers fail closed. Redirects are
-still forbidden. The Accounts broker uses the separately configured Accounts
-origin/audience and does not expect this Cloud response header.
+still forbidden. The native grant audience is always the target public Cloud origin. The target
+`accountsAudience` binds the server-to-Accounts managed backchannel receiver only;
+it is never a native grant audience. The Accounts broker uses the separate Accounts
+issuer origin and the public Cloud grant audience and does not expect this Cloud response header.
 
 All four private recovery families (installation, organization creation,
 enrollment and commercial commands) live below

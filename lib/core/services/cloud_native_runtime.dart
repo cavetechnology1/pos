@@ -118,7 +118,7 @@ class CloudNativeRuntime {
         product: product,
         trustedAccountsOrigin:
             target == null ? null : Uri.parse(target.accountsOrigin),
-        trustedAudience: target?.accountsAudience,
+        trustedAudience: target?.publicOrigin,
         httpClient: _client,
         openSystemBrowser: browser,
       ),

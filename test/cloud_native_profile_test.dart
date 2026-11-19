@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/cloud_workspace_access.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -68,6 +69,18 @@ class Sessions implements CloudSessionProvider {
     sessionKey: currentSessionKey!,
     expiresAt: DateTime.utc(2030),
   );
+}
+
+class GrantBroker implements CloudAccountsBroker {
+  GrantBroker(this.grant);
+  final CloudAccountsGrant grant;
+  int revoked = 0;
+  @override
+  Future<CloudAccountsGrant> connect() async => grant;
+  @override
+  Future<void> revoke(CloudAccountsGrant grant) async {
+    revoked++;
+  }
 }
 
 class Client extends http.BaseClient {
@@ -193,6 +206,62 @@ void main() {
       );
       expect(client.sends, 0);
       expect(directories, 0);
+    },
+  );
+  test(
+    'qualified composition accepts native public-origin audience and rejects the managed Accounts receiver audience',
+    () async {
+      final value = CloudBackendTarget(
+        project: 'cave-cloud-34d0f',
+        database: '(default)',
+        namespace:
+            'cloud_tenant_sets/commercial_qualification_20261119_0123456789abcdef',
+        publicOrigin: 'https://cloud.cave.technology',
+        accountsOrigin: 'https://accounts.cave.technology',
+        accountsAudience: 'https://api-lxyx45ck5a-uc.a.run.app',
+      );
+      final config = profile(value);
+      for (final audience in [value.publicOrigin, value.accountsAudience]) {
+        final broker = GrantBroker(
+          CloudAccountsGrant(
+            token: 'fixture-grant',
+            issuer: value.accountsOrigin,
+            audience: audience,
+            clientId: 'cave-pos-native',
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          ),
+        );
+        final access = CloudWorkspaceAccess(
+          product: 'pos',
+          profile: config,
+          broker: broker,
+          httpClient: Client({}, null),
+          prepareIntent: (_) async => throw StateError('No installation IO'),
+        );
+        expect(access.sessions.audience, value.publicOrigin);
+        expect(access.gateway.accountsAudience, value.publicOrigin);
+        expect(access.gateway.origin.toString(), value.publicOrigin);
+        expect(await access.connect(), audience == value.publicOrigin);
+        expect(broker.revoked, audience == value.publicOrigin ? 0 : 1);
+        access.dispose();
+      }
+      final runtime = CloudNativeRuntime(
+        product: 'pos',
+        profile: config,
+        httpClient: Client({}, null),
+      );
+      expect(
+        (runtime.access.sessions.broker as NativeCloudAccountsBroker)
+            .cloudAudience,
+        value.publicOrigin,
+      );
+      expect(
+        (runtime.access.sessions.broker as NativeCloudAccountsBroker)
+            .issuerOrigin
+            .toString(),
+        value.accountsOrigin,
+      );
+      runtime.dispose();
     },
   );
   test(
