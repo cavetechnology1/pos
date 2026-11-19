@@ -29,6 +29,9 @@ Future<void> _loadFonts() async {
   await family('MaterialIcons', [
     '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]);
+  for (final name in ['IBMPlexSans', 'IBMPlexSansArabic']) {
+    await family(name, [for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) 'assets/fonts/$name-$weight.ttf']);
+  }
   await family('Poppins', [
     'assets/fonts/Poppins-Light.ttf',
     'assets/fonts/Poppins-Regular.ttf',
@@ -154,11 +157,13 @@ void main() {
             );
             await tester.pump(const Duration(milliseconds: 120));
           }
+          expect(tester.takeException(), isNull);
           final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           await tester.runAsync(() async {
             final image = await boundary.toImage(pixelRatio: 1);
             final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
             File('$out/display-$stage-$lang-$theme.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+            image.dispose();
           });
           await tester.pumpWidget(const SizedBox());
         });

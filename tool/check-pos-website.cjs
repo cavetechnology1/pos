@@ -117,7 +117,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await evaluate(`document.getElementById('screenshots').scrollIntoView();`);
       const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, src: img.src}))))`);
       assert.equal(images.length, 4); // the three gallery screens and the customer display
-      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(image.src.endsWith('-' + language + '-' + theme + '.webp'), image.src); }
+      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(new URL(image.src).pathname.endsWith('-' + language + '-' + theme + '.webp'), image.src); assert.equal(new URL(image.src).searchParams.get('v'), theme === 'dark' ? 'dark-20261119' : null); }
       await evaluate(`document.querySelector('.screenshot-open').click();`);
       assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), true);
       await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});

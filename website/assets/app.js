@@ -144,7 +144,7 @@
       "screens.dashboard": "An overview of your shop",
       "screens.display": "The customer display, facing your customer",
       "screens.lead":
-        "Actual desktop screens from an earlier sample build. Explore the workspace; the current beta interface may differ.",
+        "Dark screenshots show the current development interface with sample data. Light and Black show an earlier build.",
       "screens.open": "Enlarge screenshot",
       "screens.pos": "A clear workspace for checkout",
       "screens.products": "Your products and stock in one place",
@@ -351,7 +351,7 @@
       "screens.dashboard": "نظرة عامة على متجرك",
       "screens.display": "شاشة الزبون أمام زبونك",
       "screens.lead":
-        "صور فعلية من نسخة سابقة ببيانات تجريبية. تعرّف إلى مساحة العمل؛ قد تختلف واجهة النسخة الحالية.",
+        "تعرض صور الوضع الداكن الواجهة الحالية قيد التطوير ببيانات تجريبية. صور الوضعين الفاتح والأسود من نسخة سابقة.",
       "screens.open": "تكبير الصورة",
       "screens.pos": "مساحة واضحة لإتمام البيع",
       "screens.products": "منتجاتك ومخزونك في مكان واحد",
@@ -590,7 +590,8 @@
     const lang = document.documentElement.lang === "ar" ? "ar" : "en";
     const theme = shownTheme();
     document.querySelectorAll("[data-screenshot]").forEach((image) => {
-      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}-${theme}.webp`;
+      const revision = theme === "dark" ? "?v=dark-20261119" : "";
+      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}-${theme}.webp${revision}`;
     });
     if (typeof screenshotDialog !== "undefined" && screenshotDialog?.open)
       updateScreenshot();

@@ -70,13 +70,18 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #182643; --panel: #26334E; --text: #FFFFFF; --heading: #FFFFFF;
-  --muted: rgba(255,255,255,.74); --brand: #3FC7BD; --brand-light: #65D7C9; --brand-strong: #179D9F;
-  --border: rgba(255,255,255,.16); --soft: rgba(63,199,189,.14); --shadow: none;
-  --header: rgba(38,51,78,.94); --warning-bg: rgba(237,137,54,.14); --warning-text: #FBD38D;
+  --bg: #10252D; --panel: #19333C; --text: #E3F4F5; --heading: #E3F4F5;
+  --muted: #B1CBD1; --brand: #51DED4; --brand-light: #74E5DD; --brand-strong: #51DED4;
+  --border: #38545D; --soft: rgba(81,222,212,.14); --shadow: none;
+  --header: rgba(25,51,60,.94); --warning-bg: rgba(237,137,54,.14); --warning-text: #FBD38D;
+  --action-hover: #74E5DD; --on-action: #10252D;
 }
 :root[data-theme='dark'][data-variant='black'] {
   --bg: #1D1D1B; --panel: #2B2B29; --header: rgba(43,43,41,.94);
+  --text: #FFFFFF; --heading: #FFFFFF; --muted: rgba(255,255,255,.74);
+  --brand: #3FC7BD; --brand-light: #65D7C9; --brand-strong: #179D9F;
+  --border: rgba(255,255,255,.16); --soft: rgba(63,199,189,.14);
+  --action-hover: #3FC7BD; --on-action: #1D1D1B;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: 120px; }
@@ -133,8 +138,8 @@ button { font: inherit; cursor: pointer; }
 .btn:hover { background: var(--soft); color: var(--brand); border-color: var(--brand); }
 .btn-primary { background: #047283; border-color: #047283; color: #FFF; }
 .btn-primary:hover { background: #01536B; border-color: #01536B; color: #FFF; }
-[data-theme='dark'] .btn-primary { background: #179D9F; border-color: #179D9F; color: #182643; }
-[data-theme='dark'] .btn-primary:hover { background: #3FC7BD; border-color: #3FC7BD; color: #182643; }
+[data-theme='dark'] .btn-primary { background: var(--brand-strong); border-color: var(--brand-strong); color: var(--on-action); }
+[data-theme='dark'] .btn-primary:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--on-action); }
 [data-variant='black'] .btn-primary, [data-variant='black'] .btn-primary:hover { color: #1D1D1B; }
 .muted { color: var(--muted); font-size: .85rem; }
 .section { padding-block: 3.5rem; }

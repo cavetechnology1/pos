@@ -6,7 +6,8 @@ from Flutter's `web/` application template.
 
 The landing describes the free offline workspace (owner plus one employee) and
 optional Cloud services in preparation. It offers no new public installer or paid
-activation. Existing sample screenshots are identified as an earlier build.
+activation. Dark screenshots are current source renders with fictional demo data. Light and
+Black retain the earlier sample captures; no released native installer is implied.
 Platform and hardware availability require their own checks.
 
 ## Local verification

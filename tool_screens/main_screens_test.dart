@@ -134,6 +134,13 @@ Future<void> _loadFonts() async {
   await family('MaterialIcons', [
     '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]);
+  // Load current default fonts plus the owner's optional legacy choices.
+  for (final name in ['IBMPlexSans', 'IBMPlexSansArabic']) {
+    await family(name, [
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold'])
+        'assets/fonts/$name-$weight.ttf',
+    ]);
+  }
   // The app's own bundled fonts: Poppins for Latin, Almarai for Arabic.
   await family('Poppins', [
     'assets/fonts/Poppins-Light.ttf',
@@ -155,6 +162,7 @@ Future<void> _loadFonts() async {
 
 void main() {
   final out = Platform.environment['SCREENS_OUT'] ?? Directory.systemTemp.path;
+  final version = RegExp(r'^version:\s*(\S+)', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1)!.split('+');
   late Directory temp;
 
   setUp(() async {
@@ -167,8 +175,8 @@ void main() {
                   ? {
                     'appName': 'Cave POS',
                     'packageName': 'x',
-                    'version': '1.0.0',
-                    'buildNumber': '1',
+                    'version': version.first,
+                    'buildNumber': version.length > 1 ? version[1] : '0',
                   }
                   : null,
         );
@@ -199,6 +207,7 @@ void main() {
         await db.insert('orders', {
           'receipt_number': 'DEMO-$day-$sale', 'user_id': owner,
           'subtotal': total, 'total_amount': total, 'paid_amount': total,
+          'currency_code': 'USD', 'currency_decimal_places': 2, 'status': 'completed',
           'sync_status': 'synced',
           'created_at': DateTime.now().subtract(Duration(days: day, hours: sale)).toIso8601String(),
         });
@@ -264,6 +273,7 @@ void main() {
           ProviderScope(
             overrides: [
               localCapacityProvider.overrideWith((_) async => {'products': 0, 'customers': 0, 'cashiers': 3}),
+              localeProvider.overrideWith((_) => Locale(lang.split('-').first)),
               currentUserProvider.overrideWith(
                 (ref) => const UserSession(
                   id: 1,
@@ -395,11 +405,13 @@ void main() {
         }
         if (page == 'pos') {
           final arabicNames = Platform.environment['NAMES'] == 'ar';
-          await tester.tap(find.text(arabicNames ? 'كرواسون بالزبدة' : 'Butter Croissant').first);
+          await tester.runAsync(() async { await tester.tap(find.text(arabicNames ? 'إسبريسو' : 'Butter Croissant').first); await Future<void>.delayed(const Duration(milliseconds: 150)); });
           await tester.pump(const Duration(milliseconds: 100));
-          await tester.tap(find.text(arabicNames ? 'كابتشينو' : 'Cappuccino').first);
+          await tester.runAsync(() async { await tester.tap(find.text(arabicNames ? 'آيس لاتيه بالكراميل' : 'Cappuccino').first); await Future<void>.delayed(const Duration(milliseconds: 150)); });
           await tester.pump(const Duration(seconds: 1));
         }
+        for (var i = 0; i < 20; i++) { await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); await tester.pump(const Duration(milliseconds: 100)); }
+        expect(tester.takeException(), isNull);
         final boundary =
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         await tester.runAsync(() async {
@@ -408,8 +420,10 @@ void main() {
           File(
             '$out/$page-$lang.png',
           ).writeAsBytesSync(bytes!.buffer.asUint8List());
+          image.dispose();
         });
         await tester.pumpWidget(const SizedBox());
+        for (var i = 0; i < 20; i++) { await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); await tester.pump(const Duration(milliseconds: 100)); }
       });
     }
   }

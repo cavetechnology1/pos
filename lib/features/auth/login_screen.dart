@@ -14,7 +14,6 @@ import 'package:cave_pos/core/services/trusted_clock.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
 import 'package:cave_pos/features/auth/pin_switch_dialog.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
-import 'package:cave_pos/app/theme.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -561,9 +560,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 style: caveDisplayStyle(
                                   context,
                                   size: 28,
-                                  color: CaveTokens.title(
-                                    Theme.of(context).brightness,
-                                  ),
+                                  color: Theme.of(context).textTheme.titleLarge?.color,
                                 ),
                               ),
                               const PoweredByCave(),

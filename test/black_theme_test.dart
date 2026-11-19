@@ -52,9 +52,9 @@ void main() {
       expect(cs.onError, CaveTokens.charcoal);
     });
 
-    test('Light and Dark are unchanged', () {
-      expect(PosTheme.dark().scaffoldBackgroundColor, CaveTokens.gray900);
-      expect(PosTheme.dark().colorScheme.onPrimary, CaveTokens.ink);
+    test('Light stays unchanged and standard Dark remains separate', () {
+      expect(PosTheme.dark().scaffoldBackgroundColor, CaveDark.page);
+      expect(PosTheme.dark().colorScheme.onPrimary, CaveDark.page);
       expect(PosTheme.light().scaffoldBackgroundColor, CaveTokens.gray50);
     });
 
