@@ -27,6 +27,8 @@ import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/receipt_print_helpers.dart';
 import 'cash_tender_dialog.dart';
+import 'card_payment_dialog.dart';
+import 'package:cave_pos/core/utils/payment_entry.dart';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:cave_pos/features/sales/whish_till_dialog.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
@@ -1542,6 +1544,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
   });
 
   Future<void> _completeCheckout() async {
+    final checkoutMethod = _paymentMethod;
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final shiftEnabled = ref.read(shiftFeatureEnabledProvider).value ?? false;
@@ -1554,7 +1557,19 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     if (cart.isEmpty) return;
 
     final user = ref.read(currentUserProvider);
-    if (user == null) return;
+    if (user == null || !roleCan(user.role, Permission.sell)) return;
+    final checkoutCustomerId = _selectedCustomerId;
+    final checkoutDiscountAmount = _discountAmount;
+    final checkoutTaxAmount = _taxAmount;
+    bool checkoutContextCurrent() =>
+        mounted &&
+        identical(user, ref.read(currentUserProvider)) &&
+        roleCan(user.role, Permission.sell) &&
+        _paymentMethod == checkoutMethod &&
+        _selectedCustomerId == checkoutCustomerId &&
+        _discountAmount == checkoutDiscountAmount &&
+        _taxAmount == checkoutTaxAmount &&
+        identical(cart, ref.read(cartProvider));
 
     if (shiftEnabled) {
       final activeShift = ref.read(activeShiftProvider).value;
@@ -1564,10 +1579,34 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       }
     }
 
-    if (_paymentMethod == 'due' && _selectedCustomerId == null) {
+    if (checkoutMethod == 'due' && checkoutCustomerId == null) {
       CaveToast.showOn(messenger, t.tr('guestDueNotAllowed'));
       return;
     }
+
+    late final List<CurrencyEntity> currencies;
+    late final ShopProfile shopProfile;
+    String? selectedDisplayCurrency;
+    try {
+      // Pricing and payment share one fully loaded immutable currency context.
+      currencies = List<CurrencyEntity>.unmodifiable(
+        await ref.read(currencyListProvider.future),
+      );
+      if (!checkoutContextCurrent()) return;
+      shopProfile = await ref.read(shopProfileProvider.future);
+      if (!checkoutContextCurrent()) return;
+      if (checkoutMethod != 'due') {
+        selectedDisplayCurrency = await ref.read(
+          posDisplayCurrencyProvider.future,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        CaveToast.showOn(messenger, t.tr('cashTenderCurrencyUnavailable'));
+      }
+      return;
+    }
+    if (!checkoutContextCurrent()) return;
 
     final subtotal = ref.read(cartProvider.notifier).subtotal;
     final serviceCharge = _serviceChargeFor(subtotal);
@@ -1579,32 +1618,76 @@ class _PosScreenState extends ConsumerState<PosScreen> {
           tax: _taxAmount,
           serviceCharge: serviceCharge,
         );
-    final currencies =
-        ref.read(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
-    final selectedDisplayCurrency =
-        ref.read(posDisplayCurrencyProvider).valueOrNull;
-    final activeCurrencies = await ref.read(activeCurrencyListProvider.future);
-    final shopProfile = await ref.read(shopServiceProvider).getProfile();
-    if (!mounted) return;
     final baseCurrency = shopProfile.baseCurrency;
-    final paymentCurrency =
-        (selectedDisplayCurrency == null ||
-                selectedDisplayCurrency == baseCurrency)
-            ? baseCurrency
-            : activeCurrencies.any(
-              (currency) => currency.code == selectedDisplayCurrency,
-            )
-            ? selectedDisplayCurrency
-            : baseCurrency;
-    final totalInPaymentCurrency = convertAmount(
-      amount: total,
-      fromCode: baseCurrency,
-      toCode: paymentCurrency,
-      currencies: currencies,
-    );
+    late final List<CurrencyEntity> activeCurrencies;
+    late final String paymentCurrency;
+    String? whishAmountText;
+    try {
+      if (checkoutMethod == 'due') {
+        // No physical collection or optional display-FX dependency for credit.
+        activeCurrencies = const [];
+        paymentCurrency = baseCurrency;
+        final base =
+            currencies
+                .where((currency) => currency.code == baseCurrency)
+                .toList();
+        if (base.length != 1 ||
+            base.single.decimalPlaces < 0 ||
+            base.single.decimalPlaces > 4) {
+          throw ArgumentError('Credit currency unavailable');
+        }
+      } else {
+        final rawActive = await ref
+            .read(preferencesServiceProvider)
+            .getString('cloud_active_currency_codes');
+        if (!checkoutContextCurrent()) return;
+        activeCurrencies = List<CurrencyEntity>.unmodifiable(
+          activeCurrenciesFromSettings(currencies, rawActive),
+        );
+        if (selectedDisplayCurrency != null) {
+          paymentCurrency = selectedDisplayCurrency;
+          if (!activeCurrencies.any(
+            (currency) => currency.code == paymentCurrency,
+          )) {
+            throw ArgumentError('Selected physical currency is not available');
+          }
+        } else {
+          // Choose an actual offered currency when no effective preference exists.
+          // An inactive base remains accounting metadata, never a picker option.
+          final preferred =
+              activeCurrencies
+                  .where((currency) => currency.code == baseCurrency)
+                  .firstOrNull ??
+              activeCurrencies.firstOrNull;
+          if (preferred == null) {
+            throw ArgumentError('No offered physical currency');
+          }
+          paymentCurrency = preferred.code;
+        }
+
+        final quote = physicalPaymentQuote(
+          totalInBase: total,
+          baseCurrency: baseCurrency,
+          paymentCurrency: paymentCurrency,
+          currencies: currencies,
+        );
+        if (checkoutMethod == 'whish') {
+          whishAmountText = formatMoney(
+            quote,
+            requireCashCurrency(paymentCurrency, currencies),
+          );
+        }
+      }
+    } on ArgumentError {
+      if (mounted) {
+        CaveToast.showOn(messenger, t.tr('cashTenderCurrencyUnavailable'));
+      }
+      return;
+    }
+    if (!checkoutContextCurrent()) return;
 
     double paidAmount = total;
-    if (_paymentMethod == 'due') paidAmount = 0;
+    if (checkoutMethod == 'due') paidAmount = 0;
 
     // The customer screen: what they are paying, until the sale is done or
     // cancelled.
@@ -1636,14 +1719,14 @@ class _PosScreenState extends ConsumerState<PosScreen> {
               customerName: _cdCustomerName(),
             );
     final displayWhish =
-        displayFlow != null && _paymentMethod == 'whish'
+        displayFlow != null && checkoutMethod == 'whish'
             ? await ref.read(whishSettingsProvider.future)
             : null;
-    if (!mounted) return;
+    if (!checkoutContextCurrent()) return;
     DisplaySnapshot paying({String? tendered, String? change}) =>
         displayBuilder!.paying(
           displayBill!,
-          payment: _cdPayment(_paymentMethod),
+          payment: _cdPayment(checkoutMethod),
           totalText: payMoney(total),
           tenderedText: tendered,
           changeText: change,
@@ -1667,6 +1750,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       _saveRetailDraft();
       _recoveryPaused = true;
       await _recoveryTail;
+      if (!checkoutContextCurrent()) return;
       if (_recoveryFailed || _recoveryId == null) return;
       await _saleRecovery.markPaymentUncertain(
         id: _recoveryId!,
@@ -1675,24 +1759,26 @@ class _PosScreenState extends ConsumerState<PosScreen> {
       );
       _recoveryPaused = true;
     }
-    if (!mounted) return;
-    if (displayFlow != null && _paymentMethod != 'due') {
+    if (!checkoutContextCurrent()) return;
+    if (displayFlow != null && checkoutMethod != 'due') {
       displayFlow.paying(paying());
     }
 
     List<MoneyLine> tenderLines = const [];
     List<MoneyLine> changeLines = const [];
-    String effectivePaymentMethod = _paymentMethod;
+    String effectivePaymentMethod = checkoutMethod;
 
-    if (_paymentMethod == 'cash') {
+    if (checkoutMethod == 'cash') {
       // Mixed-currency tender only makes sense for cash - a card charges
       // one currency and there's no "change" to hand back.
+      if (!mounted) return;
       final tenderResult = await showCashTenderDialog(
         context: context,
         totalInBase: total,
         baseCurrency: baseCurrency,
         defaultCurrency: paymentCurrency,
         currencies: activeCurrencies,
+        baseCurrencyDefinition: requireCashCurrency(baseCurrency, currencies),
         onPreview:
             displayFlow == null
                 ? null
@@ -1708,27 +1794,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         if (_recoverRetail) await _initializeRecovery();
         return;
       }
-      if (!mounted) return;
+      if (!checkoutContextCurrent()) return;
       paidAmount = tenderResult.paidAmountInBase;
       tenderLines = tenderResult.tenders;
       changeLines = tenderResult.change;
       if (isMixedCurrencyTender(tenderLines, changeLines)) {
         effectivePaymentMethod = 'mixed';
       }
-    } else if (_paymentMethod == 'whish') {
+    } else if (checkoutMethod == 'whish') {
       // The customer pays the shop's Whish (QR or number); the cashier
       // completes the sale once it shows in the shop's Whish app.
       final whish = await ref.read(whishSettingsProvider.future);
+      if (!checkoutContextCurrent()) return;
       if (!mounted) return;
       final received = await showWhishTillDialog(
         context: context,
         settings: whish,
-        amountText: displayMoney(
-          amount: total,
-          baseCode: baseCurrency,
-          displayCode: paymentCurrency,
-          currencies: currencies,
-        ),
+        amountText: whishAmountText!,
       );
       if (!received || !mounted) {
         backToBill();
@@ -1736,73 +1818,26 @@ class _PosScreenState extends ConsumerState<PosScreen> {
         return;
       }
       paidAmount = total;
+    } else if (checkoutMethod == 'due') {
+      paidAmount = 0;
     } else {
-      // card - the existing single-amount confirmation (no change concept).
-      final result = await showDialog<double?>(
+      if (!mounted) return;
+      final result = await showCardPaymentDialog(
         context: context,
-        builder: (ctx) {
-          final t = AppLocalizations.of(ctx);
-          final paidCtrl = TextEditingController(
-            text: formatAmount(
-              totalInPaymentCurrency,
-              currency: currencyByCode(currencies, paymentCurrency),
-            ),
-          );
-          return AlertDialog(
-            title: Text(t.tr('completeOrder')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${t.tr('total')}: ${displayMoney(amount: total, baseCode: baseCurrency, displayCode: paymentCurrency, currencies: currencies)}',
-                  style: Theme.of(ctx).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${t.tr('displayCurrency')}: $paymentCurrency',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: paidCtrl,
-                  decoration: InputDecoration(
-                    labelText: '${t.tr('amountPaid')} ($paymentCurrency)',
-                  ),
-                  keyboardType: TextInputType.number,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(t.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed:
-                    () => Navigator.pop(
-                      ctx,
-                      convertAmount(
-                        amount: double.tryParse(paidCtrl.text) ?? 0,
-                        fromCode: paymentCurrency,
-                        toCode: baseCurrency,
-                        currencies: currencies,
-                      ),
-                    ),
-                child: Text(t.tr('confirm')),
-              ),
-            ],
-          );
-        },
+        totalInBase: total,
+        baseCurrency: baseCurrency,
+        paymentCurrency: paymentCurrency,
+        currencies: currencies,
       );
       if (result == null) {
         backToBill();
         if (_recoverRetail) await _initializeRecovery();
         return;
       }
-      paidAmount = result;
+      paidAmount = result.paidAmountInBase;
     }
 
-    if (!mounted || ref.read(currentUserProvider)?.id != user.id) return;
+    if (!checkoutContextCurrent()) return;
     late final OrderEntity sale;
     try {
       sale = await ref
@@ -1813,20 +1848,23 @@ class _PosScreenState extends ConsumerState<PosScreen> {
             recoveryRevision: _recoverRetail ? _recoveryRevision : null,
             recoveryReviewed: _recoverRetail,
             userId: user.id,
-            customerId: _selectedCustomerId,
+            customerId: checkoutCustomerId,
             discountAmount: _discountAmount,
             taxAmount: _taxAmount,
             paidAmount: paidAmount,
             paymentMethod: effectivePaymentMethod,
             currencyCode: baseCurrency,
             exchangeRate: 1.0,
-            tenderRows: buildTenderRows(
-              orderId: 0,
-              tenders: tenderLines,
-              change: changeLines,
-              currencies: currencies,
-              baseCurrencyCode: baseCurrency,
-            ),
+            tenderRows:
+                effectivePaymentMethod == 'due'
+                    ? const []
+                    : buildTenderRows(
+                      orderId: 0,
+                      tenders: tenderLines,
+                      change: changeLines,
+                      currencies: currencies,
+                      baseCurrencyCode: baseCurrency,
+                    ),
             loyaltyRedeemed: _useReward && _rewardReady,
             tableNumber: _table,
             serviceCharge: serviceCharge,
