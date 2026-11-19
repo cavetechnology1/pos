@@ -177,3 +177,47 @@ This checkpoint precedes the last employee/feature/Daily Summary/local Help and
 checkout-origin source follow-up. Their final matrix and fresh native artifact
 must be recorded separately. Existing accepted artifacts do not acquire new
 source behavior merely because those tests pass.
+
+## Whole 7b12739 matrix and subsequent native finding
+
+Exact clean 7b127390e9095441f184bee41f5470efdf9a8090 / Cloud
+aef9b04adf6a386eddd38ebd1743baabddfe387e passed: retail2,228 (three scoped
+conditionals), explicit legacy237 (one unchanged external Help fixture skip),
+Node98, QA5, offline-customer14, Dart contracts30, both actual owned-process
+uncertain/committed SIGKILL phases and packaging21. Actual qualified pairing
+executed with expanded Cloud digest
+434fa04a41b46b20d77eed9a95d419569158d401031eba79de76e33f8282bfeb;
+source/tree/clean guards were identical before/after. Log SHA-256:
+01ea46eb5d54ef4f06a2e710fba4dfc3b9962cd4410d0d951fcd3b77384933a2.
+
+The subsequent bffa98c CI-only commit pins two official action revisions; all899
+other tracked files remain byte-identical. Actual 7b native acceptance then found
+a new cash-entry precision defect. That blocker and subsequent correction tests
+are separate from this passing baseline; see the native record. Existing
+historical reads and exact committed replay must survive a new-entry fix.
+
+## Cash precision source correction — 2026-11-19
+
+New physical tender values and paid amounts must fit the declared currency grid
+(0–4 places), allowing only binary representation noise. Invalid/unknown currency,
+negative/nonfinite/malformed values and the observed USD4.505 input are rejected.
+The dialog gives localized EN/AR feedback, safely presents missing/duplicate
+currency definitions, selects prefilled input and rechecks current text on click.
+Change now uses the selected currency precision instead of a fixed0.005 cutoff;
+unrepresentable change holds confirmation. Deliberate partial/due flows remain.
+
+Persistence validates inside the transaction after existing exact replay/fences
+and before financial/stock effects. Current base identity/precision must remain
+coherent; source currency grids and aggregate converted net must agree with paid
+money. Foreign converted fractions retain the existing aggregate rounding policy.
+Historical rows are never repaired and completed exact replay precedes new-entry
+validation. No item-price, weighted-quantity or overpayment policy was changed.
+
+Final combined financial cohort:168 passed; final analyzer has no issues.
+This includes33 new real temporary-SQLite service cases and the44-case UI/helper
+cohort, plus existing cash/foreign/due/saved-money/recovery/free-offline assertions.
+Both independent source reviews are clear. No existing business assertion was
+changed. Failed new-fixture setup attempts remain separate from passing evidence.
+The complete committed matrix, fresh artifact and native invalid-entry/correct
+cash/change/return/restart/restore checks follow this source milestone. The old
+7b12739 artifact remains unchanged and still exhibits the observed defect.

@@ -1,5 +1,48 @@
 # Native acceptance — 2026-11-18
 
+## Native 7b12739 financial follow-up — 2026-11-19
+
+The independently inspected isolated 7b12739 beta has record SHA-256
+`f5a7ea0d403d113496a722f406f2262714d0fac8a40eeac47a03ab1490a51fd7`
+and 268-entry bundle digest
+`795d17c518ed09bdda878e73753611f370ed924e6470546d202b2584c3d135fe`.
+Its fifteen universal components, macOS 12 metadata, strict ad-hoc signature,
+five entitlements, normal beta entrypoint, disabled Cloud and eleven packaged
+bilingual Help guides passed independent inspection. No notarization or other
+platform runtime claim follows.
+
+Actual native upgrade preserved the fictional shop. The corrected employee page
+showed owner plus one free local employee and truthful local roles. A fictional
+cashier was added without a password under existing open mode; a second employee
+was rejected with the correct allowance message. The switcher explicitly says
+open mode records a selected person without verifying identity. Cashier settings
+exposed language/appearance only, history exposed only its own order, and the new
+local Help guides were visible. English-to-Arabic switching worked.
+
+**New release blocker:** the coordinator appended `5` to the prefilled `4.50`
+tender rather than replacing it. New USD input `4.505` was accepted for a `4.50`
+sale. Receipt/history showed paid `4.51`; a read-only check of the exact marked
+beta order confirmed recorded precision2, total4.50, paid4.51 and one raw tender
+4.505/in-base4.505. Coffee stock moved10 to9 exactly once. The display warning
+preserved raw evidence but does not validate such a new payment. The dummy record
+is retained; no financial row was corrected, deleted or rewritten.
+
+The app was gracefully quit with its automatic backup verified; inventory then
+showed no beta running. New-entry precision/net consistency needs correction in
+both products, followed by focused/full qualification and fresh inspected bytes.
+Correct-cash/change, owner return, restart and manual restore acceptance remain
+pending for the eventual corrected artifact. No real money, credential, provider,
+customer record or physical printer was used. Existing checkpoints below remain
+immutable historical evidence.
+
+
+
+Source correction now passed its focused financial cohort and clean analyzer,
+with independent review. This does not change the inspected old app bytes or mark
+the native blocker resolved: the corrected source still needs a fresh inspected
+artifact and actual invalid-entry/correct cash/change/return/restart/restore
+acceptance. See the commercial qualification record for exact source scope.
+
 ## Inspected ed8c93d upgrade and UX follow-up — 2026-11-19
 
 A fresh detached isolated beta was built from exact pushed source

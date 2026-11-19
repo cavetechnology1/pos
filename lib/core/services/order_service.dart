@@ -1,3 +1,4 @@
+import 'order_tender_validation.dart';
 import 'inventory_ledger.dart';
 import 'sale_recovery_service.dart';
 import 'package:cave_pos/core/database/app_database.dart';
@@ -75,6 +76,7 @@ class OrderService {
     int? recoveryRevision,
     bool recoveryReviewed = false,
   }) async {
+    tenderRows = List<OrderTenderEntity>.unmodifiable(tenderRows);
     // Fingerprint only caller-owned immutable checkout inputs, not current stock
     // or configuration. Exact retries must still find their already-saved sale.
     final recoveryFingerprint =
@@ -158,8 +160,9 @@ class OrderService {
       where: 'code = ?',
       whereArgs: [baseCurrency],
     );
+    final rawPlaces = currencies.firstOrNull?['decimal_places'];
     final places =
-        (currencies.firstOrNull?['decimal_places'] as int?) ??
+        (rawPlaces is int ? rawPlaces : null) ??
         currencyPreset(baseCurrency)?.decimalPlaces ??
         2;
     final precision = MoneyPrecision(places);
@@ -214,6 +217,13 @@ class OrderService {
         );
         if (existing != null) return existing;
       }
+      await OrderTenderValidation.validate(
+        txn,
+        baseCurrency: baseCurrency,
+        decimalPlaces: places,
+        paidAmount: paidAmount,
+        rows: tenderRows,
+      );
       for (final item in items) {
         final missing = await txn.query(
           'app_settings',
