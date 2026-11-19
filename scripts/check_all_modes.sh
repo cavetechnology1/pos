@@ -45,5 +45,15 @@ python3 scripts/check_sale_recovery_powercut.py
   --dart-define=CAVE_POS_OFFLINE_ACCEPTANCE_SHA256=1111111111111111111111111111111111111111111111111111111111111111 \
   test/offline_customer_limits_test.dart test/premium_capabilities_test.dart test/standalone_boundary_test.dart
 
+# Selected Cloud editions must not inherit cached Shops authority when paid v3
+# delivery is OFF. These are fictional source-test profiles, never packaging.
+"$flutter_bin" test --no-pub \
+  --dart-define=CAVE_NATIVE_CLOUD_SETUP_ENABLED=true \
+  --dart-define=CAVE_NATIVE_CLOUD_MODE=development \
+  test/cloud_lane_legacy_isolation_test.dart
+"$flutter_bin" test --no-pub \
+  --dart-define-from-file=test/fixtures/cloud-lane-license-isolation-defines.json \
+  test/cloud_lane_legacy_isolation_test.dart
+
 # Packaging orchestration uses fake commands/artifacts only.
 python3 -m unittest tool/test_build_macos_offline_beta.py

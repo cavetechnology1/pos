@@ -1,3 +1,8 @@
+import '../../../core/services/cloud_paid_management.dart';
+import '../../../core/services/cloud_paid_runtime.dart'
+    show CloudPaidCapability;
+import '../../../core/services/cloud_paid_authority.dart';
+import '../../../core/services/cloud_paid_delivery.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/core/services/pos_plan_overview.dart';
@@ -23,12 +28,28 @@ class PosServicesPage extends StatefulWidget {
     this.openCloudCheckout,
     this.cloudJourney,
     this.cloudSessionGeneration,
+    this.preserveCloudSession = false,
+    this.paidAuthority,
+    this.paidDelivery,
+    this.employeeCount,
+    this.paidContextCurrent,
+    this.paidContextKey,
+    this.employeeActivationSupport,
+    this.paidManagement,
   });
   final CloudProductAccess? cloudAccess;
   final CloudWorkspaceAccess? cloudWorkspace;
   final Future<bool> Function(Uri)? openCloudCheckout;
   final CloudPlanJourney? cloudJourney;
   final Object? cloudSessionGeneration;
+  final bool preserveCloudSession;
+  final CloudPaidAuthority? paidAuthority;
+  final CloudPaidDelivery? paidDelivery;
+  final Future<int> Function()? employeeCount;
+  final bool Function()? paidContextCurrent;
+  final Object? paidContextKey;
+  final Future<CloudPaidCapability> Function()? employeeActivationSupport;
+  final CloudPaidManagement? paidManagement;
   final PosPlanOverviewSource? source;
   final DateTime Function()? now;
 
@@ -250,6 +271,14 @@ class _PosServicesPageState extends State<PosServicesPage> {
             widget.cloudWorkspace != null
                 ? CloudWorkspaceCard(
                   access: widget.cloudWorkspace!,
+                  paidAuthority: widget.paidAuthority,
+                  paidDelivery: widget.paidDelivery,
+                  employeeCount: widget.employeeCount,
+                  paidContextCurrent: widget.paidContextCurrent,
+                  paidContextKey: widget.paidContextKey,
+                  employeeActivationSupport: widget.employeeActivationSupport,
+                  paidManagement: widget.paidManagement,
+                  cancelOnDispose: !widget.preserveCloudSession,
                   openCheckout: widget.openCloudCheckout,
                 )
                 : CloudAccountsConnectionCard(access: widget.cloudAccess)

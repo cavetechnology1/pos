@@ -1,3 +1,4 @@
+import '../services/cloud_paid_runtime.dart';
 import '../services/pos_product_boundary.dart';
 import '../services/cloud_native_profile.dart';
 
@@ -36,6 +37,8 @@ abstract final class IdentityBuildPolicy {
   ];
 
   static void verifyEntrypoint() {
+    // Parses only caller-owned public configuration; disabled returns before IO.
+    if (CloudPaidBuildPolicy.requested) CloudPaidBuildPolicy.compiled();
     CloudNativeProfile profile;
     try {
       profile = CloudNativeProfile.compiled;
@@ -135,7 +138,10 @@ const _offlineRequirements = _OfflineReleaseRequirements(
       !bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED') &&
       CloudNativeProfile.compiledMode == 'disabled' &&
       CloudNativeProfile.compiledJson == '' &&
-      IdentityBuildPolicy.cloudAcceptanceDigest == '',
+      IdentityBuildPolicy.cloudAcceptanceDigest == '' &&
+      !CloudPaidBuildPolicy.requested &&
+      CloudPaidBuildPolicy.manifest == '' &&
+      CloudPaidBuildPolicy.acceptanceDigest == '',
   digest: IdentityBuildPolicy.offlineAcceptanceDigest,
   canonicalDigest: IdentityBuildPolicy.acceptanceDigest,
 );
@@ -178,7 +184,10 @@ const _isolatedBetaRequirements = _IsolatedBetaRequirements(
       bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION') ||
       CloudNativeProfile.compiledMode != 'disabled' ||
       CloudNativeProfile.compiledJson != '' ||
-      IdentityBuildPolicy.cloudAcceptanceDigest != '',
+      IdentityBuildPolicy.cloudAcceptanceDigest != '' ||
+      CloudPaidBuildPolicy.requested ||
+      CloudPaidBuildPolicy.manifest != '' ||
+      CloudPaidBuildPolicy.acceptanceDigest != '',
   canonicalDigest: String.fromEnvironment('CAVE_POS_RELEASE_ACCEPTANCE_SHA256'),
   offlineDigest: String.fromEnvironment('CAVE_POS_OFFLINE_ACCEPTANCE_SHA256'),
 );

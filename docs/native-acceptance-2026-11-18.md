@@ -1,5 +1,65 @@
 # Native acceptance — 2026-11-18
 
+## Reviewed signed-management source milestone — 2026-11-19
+
+This source milestone implements target/product/installation-bound signed employee
+allowances, per-paid-period issue/refresh eligibility, exact uncertain-request
+resolution and explicit existing-installation/device replacement. The primary
+owner plus one employee and useful core operations remain permanently free
+without Accounts, Cloud or a subscription. Existing staff and operational records
+are retained when additional employee creation/reactivation is held.
+
+The current qualified checks are separate overlapping cohorts, not an additive
+whole-product total:
+
+- 110 paid core/provider/service/transport cases per product, clean selected
+  analyzers and macOS-12 Swift typechecking. Persistent OS custody is unqualified.
+- Both actual Dart clients paired with clean Cloud
+  `19d73c7efc57b1c4047e8ac90eeb9d56628d630f`, installed Admin 13.10 and explicit
+  loopback Firestore. Canonical closure, lost-response recovery, same-installation
+  fresh-key replacement without another payment, signed denial and a new paid
+  period with a retained old head passed. Keys, Accounts and provider inputs are
+  fictional/ephemeral; this is not a live provider or native Keychain result.
+- 135 final UI/workflow cases per product with zero skips and clean owned
+  analyzers. Separate unselected purchase-availability consent, exact recovery,
+  staff/context replacement, view interruption/reopen, first-use restart and
+  read-only customer-label history behavior are covered. EN/AR source fixtures
+  render at 920px available width with readable references and unchecked action
+  confirmations; Arabic explicitly describes used employees out of the total.
+- Both explicit Cloud-requested and qualified paid-OFF modes passed their three
+  actual provider/SQLite cases per product. The chosen Cloud edition ignores
+  legacy cached allowance authority even while paid delivery is OFF. Existing
+  default/explicit legacy assertions, valid RSA verification and cached bytes are
+  retained. The POS existing-mode cohort passed 23 cases per mode and Restaurants
+  passed 30 per mode; no historical entitlement is globally revoked or rewritten.
+
+Evidence: `/private/tmp/cave-native-paid-owned-final-followup-qualification-20261119.json`
+(SHA-256 `1a567eb5bce3ffe3ccfa6b0b3a1cf2cfc949a1abfa6fc77eb547594bf5057964`)
+and `/private/tmp/cave-paid-management-ui-final-checkpoint-20261119.json`
+(SHA-256 `1a7a4e85ff50b826d33df1ba628b2aed4319b7231c0df9d617bf5e892bdbe570`).
+These reports bind precise source/log/render hashes; private fixture harnesses are
+not product entrypoints. Root independently reviewed representative final EN/AR
+paid, device and terminal-resolution captures.
+
+Whole exact-commit matrices, guarded fresh artifacts and their actual native
+acceptance remain the next required qualification. The exact older native
+artifacts below retain their original accepted workflow scopes and hashes. Actual
+customer signing/access-group custody, owner production policy, Whish merchant
+contract/origins/finality, real Accounts/authority/ingress, hosted CI and explicit
+activation/release review remain separate gates. Default/release/beta paid gates
+stay OFF; no entitlement change, signing identity, live key/provider, public IAM,
+deployment or real customer record was used in this source milestone.
+
+
+## Exact 3809212 corrected workflows and fresh first-use — 2026-11-19
+
+Exact startup beta 3809212 also passed actual fresh first-use setup without an online account: English open-shop setup, a fictional owner and shop name, then an offline dashboard. A cold restart retained the owner and did not repeat setup. The generated recovery key was never output or copied. This used a reversible fresh marked app profile; the complete original fictional profile was restored byte-identically, preserving seven orders, three returns, staff, customer, stock and the older diagnostic order. Report SHA-256 `1b98941cc97040d8fc70f7e92cb919a2822ff8e1616c151159a7f9063dd50675` at `/private/tmp/cave-pos-native-38092123-fresh-first-run-20261119.json`; restoration proof `0f2f6fb6d5c71689be06b33bd70894607f4ab352f814c8a673926efe6b93e6a4`. This supersedes the exact-artifact first-run pending statement below. The original workflow report and artifact hashes remain unchanged.
+
+The same unchanged inspected artifact passed owner-to-cashier held-draft recovery, customer selection and zero-paid debt/collection, partial card/debt collection, invalid USD 9.005 rejection, USD 9.00 cash sale/tender 10/change 1, owner one-unit restocking return, manual ZIP marker restore and Arabic cold restart. Original report SHA-256 `3972cc5a900760549a3d42ba8752879986e8085424e1612107afa7570f7255a2`. Candidate record `600268a0f2babdc24c9f52969ee443003c393e07cc0369fa9a56a4a74aac72d1`; bundle `7dd48632f5726daf2865f533db14fdc5e3dc0a6cda10ac5f038b0242b13ae8ae`. Historical raw-tender anomaly remains unchanged. Only fictional isolated-beta data was used.
+
+This closes the observed duplicate-workspace startup defect and the listed scoped offline workflows for 3809212. It does not qualify newer paid source, OS key custody, Developer ID/notarization, Intel/macOS-12 runtime, real provider/Accounts, hardware or public release. Shop-details onboarding progress without optional phone was inconsistent after restart; source follow-up is assigned. Earlier blocker reports below remain historical rather than current claims for 3809212.
+
+
 ## Exact bb208b74 native check and startup blocker — 2026-11-19
 
 The fresh exact-source isolated beta passed independent physical inspection:
