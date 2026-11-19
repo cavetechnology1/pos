@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/utils/order_date_time.dart';
 import 'dart:async';
 import 'package:cave_pos/features/shared/cloud_error.dart';
 import 'package:uuid/uuid.dart';
@@ -9,7 +10,6 @@ import 'package:cave_pos/features/shared/table_scroll_view.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
-import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/utils/saved_money.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -269,7 +269,9 @@ class _DueListScreenState extends ConsumerState<DueListScreen> {
                                           ),
                                         ),
                                         DataCell(
-                                          Text(formatDateTime(s.createdAt)),
+                                          Text(
+                                            formatOrderDateTime(s.createdAt),
+                                          ),
                                         ),
                                         DataCell(
                                           LtrText(

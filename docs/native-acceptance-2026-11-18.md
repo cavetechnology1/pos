@@ -1,5 +1,59 @@
 # Native acceptance — 2026-11-18
 
+## Local order-time source correction; new acceptance pending — 2026-11-19
+
+This follows source `74c2c12f026365d77f44e7401f1493194f77e6df`. That exact beta's
+V2 eleven-check acceptance and private ZIP remain preserved with their original
+scope; they do not contain this later timestamp correction and are not a corrected
+release artifact. Its original profile restoration is complete; no profile is
+currently staged by this source milestone.
+
+The native sale timestamp is SQLite's full-second, space-separated UTC default.
+The earlier presenters treated it as local time: for example, a recorded UTC
+`16:41` appeared as `16:41` on a UTC+2 device. A new order-specific reader now
+converts that known representation and explicit-zone ISO instants to the device's
+local time for receipts/PDF/preview, dues, WhatsApp receipt text and history's Today
+filter. Historical naive ISO T, minute-only and date-only forms keep their local
+interpretation; invalid formatter values remain raw and invalid WhatsApp dates
+retain their existing omission. Stored timestamps, IDs, amounts and schema do not
+change. The generic formatter and shift/subscription date behavior are unchanged.
+Financial reports using SavedRecordDate retain their separately labeled as-written
+calendar-date contract; those report days may differ from local receipt/history
+days near midnight.
+
+Actual OrderService/temporary SQLite and public presenters reproduced eight wrong-
+date/Today failures plus a correct nonzero-timezone control in each product at both
+UTC+2 and UTC-5 before the correction. The final new cohorts passed **13/13 in each
+of four product/timezone runs**, with zero skips/errors, independent local-date
+oracles, unchanged selected raw/economic rows and no real network/output. Both
+whole-project analyzers report no issues. POS's adjacent cohort passed 255 cases
+with the one unchanged `archived local review await cancels output after host
+disposal` skip; Restaurants passed 258 with zero skips. The adjacent results precede
+only two unused-import removals per product, whose exact reverse-hash proof and
+final focused/analyzer checks are retained. Counts across these cohorts overlap.
+
+Source qualification:
+`/private/tmp/cave-order-time-final-qualification-20261119/final-qualification.json`,
+SHA-256 `828bf66bf031c62263ca83ec917fcbb8aa5a408fe379603198edf907d77fdd0b`.
+Independent actual-source peer review SHA-256
+`10af4c957054de8ee5723e13082c8219e6e621202f52dab48953551d7b301c37`;
+root combined review
+`/private/tmp/cave-native-order-time-layout-root-source-review-20261119.json`,
+SHA-256 `5eec6c202757e68f4718184e21c55f5bacf98f81ebe1b79904fe94ce60c7f6a0`.
+The decisive RED source copies were reconstructed afterward and match their
+contemporaneous hashes exactly; the report discloses that provenance and the four
+brace-only test lint edits. Initial fixture-authoring failures remain separate.
+
+This records a reviewed **source milestone**. A new committed-source whole run,
+new ten-OFF beta, independent physical inspection and actual native acceptance are
+still required. No earlier binary or acceptance inherits this source correction.
+No source/default/beta paid or online activation gate is enabled. Real provider,
+Accounts/project access, hosted CI and actual signed paid OS custody remain
+separate gates. The owner keeps `cave-cloud-34d0f` and explicitly chose continued
+local work with project access resolved later; no new access or deployment is
+inferred. Work continues without Developer ID as previously instructed.
+
+
 ## Captured notification lifetime and receipt-review readiness — 2026-11-19
 
 Restaurants `0b34ed83` completed its whole Flutter phase with 3,202 passes,

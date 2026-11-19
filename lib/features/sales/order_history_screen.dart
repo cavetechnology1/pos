@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/utils/order_date_time.dart';
 import 'sale_return_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +8,6 @@ import 'package:cave_pos/features/shared/table_scroll_view.dart';
 import 'package:cave_pos/features/shared/ltr_text.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
-import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/utils/saved_money.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
@@ -262,7 +262,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                   final filtered =
                       sales.where((s) {
                         if (from != null) {
-                          final d = DateTime.tryParse(s.createdAt)?.toLocal();
+                          final d = parseOrderLocalDateTime(s.createdAt);
                           if (d == null || d.isBefore(from)) return false;
                         }
                         if (_method != 'all' && s.paymentMethod != _method) {
@@ -465,7 +465,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                                         ),
                                       ),
                                       DataCell(
-                                        Text(formatDateTime(s.createdAt)),
+                                        Text(formatOrderDateTime(s.createdAt)),
                                       ),
                                       DataCell(
                                         savedAmount(s.totalAmount, 'total'),

@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/utils/order_date_time.dart';
 import 'isolated_beta_runtime.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
@@ -857,7 +858,7 @@ class PrintService {
                   ),
                   _keyValueLine(
                     label: texts.date,
-                    value: formatDateTime(sale.createdAt),
+                    value: formatOrderDateTime(sale.createdAt),
                     arabicRegular: arabicRegular,
                     arabicBold: arabicBold,
                     latinRegular: latinRegular,
@@ -1134,7 +1135,7 @@ class PrintService {
                     for (final s in dueSales)
                       [
                         s.receiptNumber,
-                        formatDateTime(s.createdAt),
+                        formatOrderDateTime(s.createdAt),
                         money(s.totalAmount, symbol: false),
                         money(s.paidAmount, symbol: false),
                         money(s.dueAmount, symbol: false),
