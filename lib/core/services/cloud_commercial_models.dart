@@ -104,22 +104,30 @@ class CloudCommercialScope {
     required this.organization,
     required this.product,
     required this.instance,
+    this.targetBinding,
   }) {
     commercialId(actor, actor: true);
     commercialId(organization);
     commercialId(instance);
-    if (!{'pos', 'restaurants'}.contains(product) ||
+    if ((targetBinding != null &&
+            !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) ||
+        !{'pos', 'restaurants'}.contains(product) ||
         !{'owner', 'billing', 'viewer'}.contains(role)) {
       commercialBad();
     }
   }
   final String actor, role, organization, product, instance;
+  final String? targetBinding;
   Map<String, String> toQuery() => {
     'organization': organization,
     'product': product,
     'instance': instance,
   };
-  Map<String, String> toStorage() => {...toQuery(), 'actor': actor};
+  Map<String, String> toStorage() => {
+    ...toQuery(),
+    'actor': actor,
+    if (targetBinding != null) 'targetBinding': targetBinding!,
+  };
   bool matches(CloudCommercialScope other) =>
       commercialSame(toStorage(), other.toStorage());
   void check(Map<String, Object?> value) {

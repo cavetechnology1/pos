@@ -1,4 +1,5 @@
 import 'cloud_commercial_status.dart';
+import 'cloud_native_profile.dart';
 import 'cloud_commercial_gateway.dart';
 import 'cloud_commercial_journey.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import 'cloud_installation_intent_store.dart';
 class CloudWorkspaceAccess {
   CloudWorkspaceAccess({
     required this.product,
+    this.profile = const CloudNativeProfile.development(),
     required CloudAccountsBroker broker,
     required http.Client httpClient,
     required this.prepareIntent,
@@ -24,17 +26,31 @@ class CloudWorkspaceAccess {
     if (!{'pos', 'restaurants'}.contains(product)) {
       throw ArgumentError('Unsupported product');
     }
+    if (profile.mode == CloudNativeMode.disabled) {
+      throw StateError('Cloud composition is disabled');
+    }
+    final target = profile.target;
+    final audience =
+        target?.accountsAudience ?? NativeCloudAccountsBroker.audience;
+    final origin = Uri.parse(
+      target?.publicOrigin ?? NativeCloudAccountsBroker.audience,
+    );
+    final issuer =
+        target?.accountsOrigin ?? HttpCloudPlanGateway.accountsIssuer;
     sessions = AccountsCloudSessionProvider(
       broker: broker,
-      audience: NativeCloudAccountsBroker.audience,
+      audience: audience,
+      trustedIssuer: issuer,
       clientId: 'cave-$product-native',
       now: now,
       timeout: const Duration(minutes: 2),
     );
     _now = now ?? DateTime.now;
     gateway = HttpCloudPlanGateway(
-      origin: Uri.parse(NativeCloudAccountsBroker.audience),
-      accountsAudience: NativeCloudAccountsBroker.audience,
+      origin: origin,
+      expectedTargetBinding: profile.targetBinding,
+      trustedAccountsIssuer: issuer,
+      accountsAudience: audience,
       accountsClientId: 'cave-$product-native',
       sessions: sessions,
       httpClient: httpClient,
@@ -43,8 +59,10 @@ class CloudWorkspaceAccess {
     );
     if (commercialIntents != null) {
       _commercialGateway = HttpCloudCommercialGateway(
-        origin: Uri.parse(NativeCloudAccountsBroker.audience),
-        accountsAudience: NativeCloudAccountsBroker.audience,
+        origin: origin,
+        expectedTargetBinding: profile.targetBinding,
+        trustedAccountsIssuer: issuer,
+        accountsAudience: audience,
         accountsClientId: 'cave-$product-native',
         sessions: sessions,
         httpClient: httpClient,
@@ -53,6 +71,7 @@ class CloudWorkspaceAccess {
     }
   }
   final String product;
+  final CloudNativeProfile profile;
   final Future<CloudInstallationIntent> Function(String organization)
   prepareIntent;
   final Future<CloudOrganizationIntent> Function(String name)?
@@ -266,6 +285,7 @@ class CloudWorkspaceAccess {
         if (context['state'] != 'bound') return false;
         final scope = CloudCommercialScope(
           actor: context['actor'] as String,
+          targetBinding: profile.targetBinding,
           role: context['role'] as String,
           organization: organization,
           product: product,

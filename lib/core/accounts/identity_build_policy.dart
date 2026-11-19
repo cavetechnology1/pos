@@ -1,4 +1,5 @@
 import '../services/pos_product_boundary.dart';
+import '../services/cloud_native_profile.dart';
 
 /// Build intent guard only. Defines are not deployed authorization or attestation.
 abstract final class IdentityBuildPolicy {
@@ -12,6 +13,11 @@ abstract final class IdentityBuildPolicy {
   );
   static const acceptanceDigest = String.fromEnvironment(
     'CAVE_POS_RELEASE_ACCEPTANCE_SHA256',
+  );
+
+  static const cloudCustomer = purpose == 'cloud-customer';
+  static const cloudAcceptanceDigest = String.fromEnvironment(
+    'CAVE_POS_CLOUD_ACCEPTANCE_SHA256',
   );
 
   static const standaloneOfflineCustomer = purpose == 'offline-customer';
@@ -30,9 +36,22 @@ abstract final class IdentityBuildPolicy {
   ];
 
   static void verifyEntrypoint() {
+    CloudNativeProfile profile;
+    try {
+      profile = CloudNativeProfile.compiled;
+    } catch (_) {
+      throw UnsupportedError(
+        'Invalid POS Cloud profile. See docs/cloud-qualified-release.md.',
+      );
+    }
     // Const assertions are evaluated by the release compiler, not runtime
     // assertions removed by AOT. This runs before Flutter, vault or SQLite.
-    if (!_isolatedBetaRequirements.satisfied ||
+    if (!_cloudRequirements.satisfied ||
+        (cloudCustomer &&
+            (!CloudNativeProfile.validDigest(cloudAcceptanceDigest) ||
+                profile.mode != CloudNativeMode.qualifiedRelease)) ||
+        (!cloudCustomer && profile.mode == CloudNativeMode.qualifiedRelease) ||
+        !_isolatedBetaRequirements.satisfied ||
         !_compiledRequirements.satisfied ||
         !_offlineRequirements.satisfied ||
         (standaloneOfflineCustomer &&
@@ -66,7 +85,8 @@ class _ReleaseIdentityRequirements {
              purpose == 'validation' ||
              purpose == 'customer' ||
              purpose == 'offline-customer' ||
-             purpose == 'isolated-beta',
+             purpose == 'isolated-beta' ||
+             purpose == 'cloud-customer',
          'Unknown CAVE_POS_BUILD_PURPOSE.',
        ),
        assert(
@@ -74,7 +94,8 @@ class _ReleaseIdentityRequirements {
              purpose == 'validation' ||
              purpose == 'customer' ||
              purpose == 'offline-customer' ||
-             purpose == 'isolated-beta',
+             purpose == 'isolated-beta' ||
+             purpose == 'cloud-customer',
          'Release builds require an explicit validation or customer purpose.',
        ),
        assert(
@@ -90,7 +111,8 @@ class _ReleaseIdentityRequirements {
                purpose == 'validation' ||
                purpose == 'customer' ||
                purpose == 'offline-customer' ||
-               purpose == 'isolated-beta') &&
+               purpose == 'isolated-beta' ||
+               purpose == 'cloud-customer') &&
            (purpose != 'customer' ||
                (accountsEnabled &&
                    canonicalProfileEnabled &&
@@ -109,7 +131,11 @@ const _offlineRequirements = _OfflineReleaseRequirements(
       !PosProductBoundary.legacyShopsEnabled &&
       !PosProductBoundary.restaurantEnabled &&
       !PosProductBoundary.independentBackendReady &&
-      !bool.fromEnvironment('CAVE_POS_QA'),
+      !bool.fromEnvironment('CAVE_POS_QA') &&
+      !bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED') &&
+      CloudNativeProfile.compiledMode == 'disabled' &&
+      CloudNativeProfile.compiledJson == '' &&
+      IdentityBuildPolicy.cloudAcceptanceDigest == '',
   digest: IdentityBuildPolicy.offlineAcceptanceDigest,
   canonicalDigest: IdentityBuildPolicy.acceptanceDigest,
 );
@@ -149,7 +175,10 @@ const _isolatedBetaRequirements = _IsolatedBetaRequirements(
       bool.fromEnvironment('CAVE_POS_RESTAURANT_ENABLED') ||
       bool.fromEnvironment('CAVE_POS_QA') ||
       bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
-      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION'),
+      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION') ||
+      CloudNativeProfile.compiledMode != 'disabled' ||
+      CloudNativeProfile.compiledJson != '' ||
+      IdentityBuildPolicy.cloudAcceptanceDigest != '',
   canonicalDigest: String.fromEnvironment('CAVE_POS_RELEASE_ACCEPTANCE_SHA256'),
   offlineDigest: String.fromEnvironment('CAVE_POS_OFFLINE_ACCEPTANCE_SHA256'),
 );
@@ -185,5 +214,64 @@ class _IsolatedBetaRequirements {
                    canonicalDigest == '' &&
                    offlineDigest == ''));
 
+  final bool satisfied;
+}
+
+// Separate optional Cloud release lane. It never enables legacy Firebase/Shops
+// identity, never shares canonical/offline acceptance, and is not a paid license.
+const _cloudRequirements = _CloudReleaseRequirements(
+  cloud: IdentityBuildPolicy.cloudCustomer,
+  requested: bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED'),
+  mode: CloudNativeProfile.compiledMode,
+  profile: CloudNativeProfile.compiledJson,
+  digest: IdentityBuildPolicy.cloudAcceptanceDigest,
+  incompatible:
+      IdentityBuildPolicy.accountsEnabled ||
+      IdentityBuildPolicy.canonicalProfileEnabled ||
+      bool.fromEnvironment('CAVE_RESTAURANTS_CANONICAL_PROFILE_ENABLED') ||
+      PosProductBoundary.legacyShopsEnabled ||
+      PosProductBoundary.restaurantEnabled ||
+      PosProductBoundary.independentBackendReady ||
+      bool.fromEnvironment('CAVE_ISOLATED_BETA') ||
+      bool.fromEnvironment('CAVE_POS_QA') ||
+      bool.fromEnvironment('CAVE_NATIVE_INGREDIENT_RESTART_QA') ||
+      bool.fromEnvironment('CAVE_QA_INGREDIENT_ACTIVATION'),
+  otherDigests:
+      IdentityBuildPolicy.acceptanceDigest != '' ||
+      IdentityBuildPolicy.offlineAcceptanceDigest != '',
+);
+
+class _CloudReleaseRequirements {
+  const _CloudReleaseRequirements({
+    required bool cloud,
+    required bool requested,
+    required String mode,
+    required String profile,
+    required String digest,
+    required bool incompatible,
+    required bool otherDigests,
+  }) : assert(
+         !cloud ||
+             (requested &&
+                 mode == 'qualified-release' &&
+                 profile.length > 0 &&
+                 digest.length == 64 &&
+                 !incompatible &&
+                 !otherDigests),
+         'Cloud customer intent requires a separately qualified profile/evidence and forbids legacy, beta and QA flags.',
+       ),
+       assert(
+         cloud || digest == '',
+         'Cloud acceptance digest belongs only to cloud-customer intent.',
+       ),
+       satisfied =
+           cloud
+               ? requested &&
+                   mode == 'qualified-release' &&
+                   profile.length > 0 &&
+                   digest.length == 64 &&
+                   !incompatible &&
+                   !otherDigests
+               : digest == '';
   final bool satisfied;
 }

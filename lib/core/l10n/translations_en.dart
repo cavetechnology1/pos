@@ -402,6 +402,8 @@ const translationsEn = <String, String>{
   'firstRunOffline': 'Offline only',
   'firstRunOfflineDesc':
       'Everything stays on this device. You only need internet to buy a subscription.',
+  'firstRunServices': 'Optional account and plans',
+  'firstRunServicesDesc': 'Use Cave Accounts to manage your business plans, subscriptions and payments. Local sales work without an account.',
   'firstRunCloud': 'Connect to the cloud',
   'firstRunCloudDesc': 'Sign in to sync with your phone and the web.',
   'licenseBannerEndsSoon': 'Your subscription ends soon. Days left: {days}. Connect to the internet to renew.',

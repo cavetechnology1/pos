@@ -80,7 +80,17 @@ String commercialIntentId(
             scope.product,
             target['subscription'],
           ];
-  return sha256.convert(utf8.encode(jsonEncode(resource))).toString();
+  return sha256
+      .convert(
+        utf8.encode(
+          jsonEncode(
+            scope.targetBinding == null
+                ? resource
+                : [scope.targetBinding, ...resource],
+          ),
+        ),
+      )
+      .toString();
 }
 
 /// App-private, non-secret exact commands only. Atomic rename + flush and a
@@ -88,9 +98,18 @@ String commercialIntentId(
 /// directory-fsync or multi-isolate durability guarantee is asserted. Surviving
 /// temporary/corrupt records fail closed; never clear them to start replacements.
 class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
-  FileCloudCommercialIntentStore(this.file, {DateTime Function()? now})
-    : now = now ?? DateTime.now;
+  FileCloudCommercialIntentStore(
+    this.file, {
+    DateTime Function()? now,
+    this.targetBinding,
+  }) : now = now ?? DateTime.now {
+    if (targetBinding != null &&
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) {
+      throw ArgumentError('Invalid target binding');
+    }
+  }
   final File file;
+  final String? targetBinding;
   final DateTime Function() now;
   static final Map<String, Future<void>> _tails = {};
   static const maxBytes = 262144, maxEntries = 50;
@@ -143,15 +162,23 @@ class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
       throw StateError('Commercial recovery requires review');
     }
     if (kind == FileSystemEntityType.notFound) {
-      return {'schema': 1, 'revision': 0, 'entries': <Object?>[]};
+      return {
+        'schema': targetBinding == null ? 1 : 2,
+        if (targetBinding != null) 'targetBinding': targetBinding!,
+        'revision': 0,
+        'entries': <Object?>[],
+      };
     }
     if (await file.length() > maxBytes) commercialBad();
     final value = commercialMap(
       jsonDecode(await file.readAsString()),
-      'entries,revision,schema',
+      targetBinding == null
+          ? 'entries,revision,schema'
+          : 'entries,revision,schema,targetBinding',
     );
     if (value['schema'] is! int ||
-        value['schema'] != 1 ||
+        value['schema'] != (targetBinding == null ? 1 : 2) ||
+        value['targetBinding'] != targetBinding ||
         value['entries'] is! List ||
         (value['entries'] as List).length > maxEntries) {
       commercialBad();
@@ -167,10 +194,17 @@ class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
 
   CloudCommercialIntent _parse(Object? raw, CloudCommercialScope? current) {
     final e = commercialMap(raw, 'command,createdAt,id,scope,target'),
-        s = commercialMap(e['scope'], 'actor,instance,organization,product');
+        s = commercialMap(
+          e['scope'],
+          targetBinding == null
+              ? 'actor,instance,organization,product'
+              : 'actor,instance,organization,product,targetBinding',
+        );
+    if (s['targetBinding'] != targetBinding) commercialBad();
     final stored = CloudCommercialScope(
       actor: commercialId(s['actor'], actor: true),
       role: current?.role ?? 'owner',
+      targetBinding: targetBinding,
       organization: commercialId(s['organization']),
       product: commercialId(s['product']),
       instance: commercialId(s['instance']),
@@ -205,15 +239,18 @@ class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
   }
 
   @override
-  Future<List<CloudCommercialIntent>> list(CloudCommercialScope scope) =>
-      _locked(() async {
-        final record = await _read();
-        return List.unmodifiable(
-          (record['entries'] as List)
-              .map((e) => _parse(e, scope))
-              .where((e) => e.scope.matches(scope)),
-        );
-      });
+  Future<List<CloudCommercialIntent>> list(CloudCommercialScope scope) {
+    if (scope.targetBinding != targetBinding) commercialBad();
+    return _locked(() async {
+      final record = await _read();
+      return List.unmodifiable(
+        (record['entries'] as List)
+            .map((e) => _parse(e, scope))
+            .where((e) => e.scope.matches(scope)),
+      );
+    });
+  }
+
   @override
   Future<CloudCommercialIntent> prepare(
     CloudCommercialScope scope,
@@ -221,6 +258,7 @@ class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
     Map<String, String> target, {
     bool requireNew = true,
   }) async {
+    if (scope.targetBinding != targetBinding) commercialBad();
     final frozen = commercialCopy(command),
         address = Map<String, String>.unmodifiable(target),
         id = commercialIntentId(scope, frozen, address);
@@ -266,7 +304,9 @@ class FileCloudCommercialIntentStore implements CloudCommercialIntentStore {
     CloudCommercialScope scope,
     CloudCommercialIntent intent,
   ) => _locked(() async {
-    if (!scope.matches(intent.scope)) commercialBad();
+    if (scope.targetBinding != targetBinding || !scope.matches(intent.scope)) {
+      commercialBad();
+    }
     final record = await _read(), entries = record['entries'] as List;
     final found = entries.indexWhere((raw) {
       final e = _parse(raw, scope);

@@ -399,6 +399,8 @@ const translationsAr = <String, String>{
   'firstRunOffline': 'دون اتصال فقط',
   'firstRunOfflineDesc':
       'كل شيء يبقى على هذا الجهاز. تحتاج الإنترنت فقط لشراء اشتراك.',
+  'firstRunServices': 'الحساب والخطط الاختيارية',
+  'firstRunServicesDesc': 'استخدم حساب كهف لإدارة خطط عملك واشتراكاتك ودفعاتك. تعمل المبيعات المحلية دون حساب.',
   'firstRunCloud': 'الاتصال بالسحابة',
   'firstRunCloudDesc': 'سجّل الدخول للمزامنة مع هاتفك والويب.',
   'licenseBannerEndsSoon': 'اشتراكك على وشك الانتهاء. الأيام المتبقية: {days}. اتصل بالإنترنت للتجديد.',

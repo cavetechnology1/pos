@@ -120,6 +120,9 @@ class _BackupTabState extends ConsumerState<BackupTab> {
         destinationPath: settings.backupDestinationPath,
       );
       if (mounted) {
+        // The shared disk monitor can remain mounted on the app shell for ten
+        // minutes. Opening or refreshing backups needs a current record count.
+        ref.invalidate(localStorageHealthProvider);
         setState(() {
           _lastVerified = lastVerified;
           _lastVerifiedPath = lastVerifiedPath;

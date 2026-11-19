@@ -1,5 +1,56 @@
 # Native acceptance — 2026-11-18
 
+## Updated exact-candidate native checkpoint — 2026-11-19
+
+Source `8a285d1010111e3df89879ad4bb3b4203671a5ad` was freshly built in a
+detached checkout and independently inspected. App path:
+`/private/tmp/cave-pos-commercial-beta-8a285d1-20261118/build/macos/Build/Products/Release/Cave POS Beta.app`.
+Candidate record SHA-256:
+`b4a9d3b843597eb250c854f78590f4a9fc166ca2f919bc8c898038836b5d5340`.
+267-entry bundle-manifest SHA-256:
+`6a978a57a9b5d1912064b323505810646ef8ff4fa3be40c0e7c8b3871d822594`.
+Both slices of all 15 binaries, macOS 12 metadata, exact beta identity/flags,
+five entitlements and deep strict ad-hoc signature validation passed. This is
+not Developer ID/notarization or Intel/macOS-12 runtime qualification.
+
+Actual native controls verified on those unchanged bytes, with a disposable
+isolated shop only:
+
+- Upgrade retained the owner and first fictional product. Dashboard add-product
+  immediately refreshed both dashboard count and checkout catalog. Five local
+  setup steps were shown, with no unavailable legacy-online setup step.
+- Coffee quantity 2 × USD 4.50: cash sale USD 9.00, tender USD 10.00, change USD
+  1.00 and readable local PDF receipt. One-unit non-restocking credit USD 4.50
+  survived graceful restart. Return UI showed exactly one remaining unit.
+- After explicit opening-quantity review, local stock tracking was enabled.
+  Tea cash sale reduced stock 5 → 4; checked restocking return restored 4 → 5
+  and recorded one USD 3.00 credit. No provider or physical printer was used.
+- Manual database/images ZIP creation and restore completed through the native
+  UI. Dashboard showed two products, two orders, two return entries and USD 4.50
+  net revenue. A second graceful restart preserved all four financial entries.
+- Native Arabic checkout at 1000×680 displayed shaped RTL strings, readable
+  product cards, prices and stock. Arabic selection persisted across restart.
+
+The initial partial-credit dialog had a stale accessibility tree after a long
+interruption; safe read-only checking found exactly one credit, and a graceful
+restart showed the correct persisted return and remaining quantity. Subsequent
+tracked-return confirmation closed normally. No confirmation was used to
+create a duplicate credit.
+
+Observed source follow-ups: the language-change toast used the previously
+selected language, and the app-shell disk monitor could leave a ten-minute-old
+record count in Backup settings. Source now uses the selected locale for that
+toast and refreshes the health monitor after the asynchronous backup list load.
+These source changes are newer than the accepted 8a285d1 artifact; their own
+verification and any replacement native build are separate evidence.
+
+Still separate: native cashier-role/secondary-window acceptance, physical
+printing, platform coverage, live Cloud/Accounts/Whish, public release and
+deployment. No canonical app data, recovery keys, credentials or real customer
+payments were used or copied into this record. Existing historical evidence
+below is preserved.
+
+
 ## Baseline inspected artifact
 
 Cave POS Beta 1.2.1 (5), source `1977a15b698537e3ec366045218e3759c4af83d0`,

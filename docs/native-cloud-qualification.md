@@ -106,3 +106,15 @@ is rejected server-side; cancellation does not reset it. These files are
 single-isolate storage with no claimed power-cut or multi-isolate guarantee.
 Free offline usage and default-off native setup are unchanged. No payment or
 paid entitlement is initiated. Live desktop/transport qualification is separate.
+
+
+## Closed release profile source — 2026-11-19
+
+The earlier development-only hard release refusal is superseded in source by
+[the closed profile](cloud-qualified-release.md): disabled by default, explicit
+development outside release, or separately evidenced cloud-customer intent.
+Qualified Cloud replies require the exact backend target header before body use;
+all four private intent families are target-bound without changing safe upgrade
+identity. The actual isolated beta stays offline. This is source qualification,
+not Accounts registration, backend activation, a new customer artifact or live
+Whish evidence.

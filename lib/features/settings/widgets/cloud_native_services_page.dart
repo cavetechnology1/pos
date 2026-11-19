@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/cloud_native_runtime.dart';
 import 'pos_services_page.dart';
 
-/// Actual settings route, with a default-off development composition.
+/// Actual settings route, with a default-off explicit Cloud composition.
 class CloudNativeServicesPage extends StatefulWidget {
   const CloudNativeServicesPage({super.key});
   @override
@@ -16,7 +16,10 @@ class _CloudNativeServicesPageState extends State<CloudNativeServicesPage> {
   void initState() {
     super.initState();
     if (CloudNativeSetupPolicy.enabled) {
-      runtime = CloudNativeRuntime(product: 'pos');
+      runtime = CloudNativeRuntime(
+        product: 'pos',
+        profile: CloudNativeSetupPolicy.profile,
+      );
     }
   }
 

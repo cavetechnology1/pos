@@ -265,3 +265,10 @@ responses cannot restore an old workspace. A sent repair can complete server-sid
 after cancellation; that only repairs navigation hints subject to current canonical
 membership checks, not access. Reconnect and explicitly refresh rather than assume
 a failed response proves no change. Free offline use is unchanged.
+
+
+The 2026-11-19 [closed qualified native profile](cloud-qualified-release.md) adds
+a separate source-only cloud-customer lane. Default, beta and offline behavior
+stays disabled; no production registration or runtime setting is enabled by this
+source change. Explicit development also requires its named mode. Qualified
+Cloud routing and all private write intents bind the exact backend digest.

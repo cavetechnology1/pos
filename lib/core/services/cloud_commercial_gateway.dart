@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'cloud_native_profile.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_commercial_models.dart';
 import 'cloud_status_http_transport.dart';
@@ -336,6 +337,8 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
     required this.accountsClientId,
     required this.sessions,
     required this.httpClient,
+    this.expectedTargetBinding,
+    this.trustedAccountsIssuer = 'https://accounts.cave.technology',
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 8),
   }) : now = now ?? DateTime.now {
@@ -352,13 +355,17 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
         audience.userInfo.isNotEmpty ||
         audience.origin != accountsAudience ||
         !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(accountsClientId) ||
+        !CloudBackendTarget.validOrigin(trustedAccountsIssuer) ||
+        (expectedTargetBinding != null &&
+            !CloudNativeProfile.validDigest(expectedTargetBinding!)) ||
         timeout <= Duration.zero ||
         timeout > const Duration(seconds: 10)) {
       throw ArgumentError('Invalid Cloud commercial transport configuration');
     }
   }
   final Uri origin;
-  final String accountsAudience, accountsClientId;
+  final String accountsAudience, accountsClientId, trustedAccountsIssuer;
+  final String? expectedTargetBinding;
   final CloudSessionProvider sessions;
   final http.Client httpClient;
   final DateTime Function() now;
@@ -372,6 +379,9 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
     Map<String, Object?> command, {
     required bool Function() isCurrent,
   }) async {
+    if (scope.targetBinding != expectedTargetBinding) {
+      throw const CloudStatusUnavailable();
+    }
     validateCommercialCommand(scope, command);
     final frozen = commercialCopy(command);
     if (_outstanding >= 4) throw const CloudStatusUnavailable();
@@ -394,7 +404,7 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
         bool authorized() =>
             current() &&
             lease.sessionKey == key &&
-            lease.issuer == HttpCloudStatusTransport.accountsIssuer &&
+            lease.issuer == trustedAccountsIssuer &&
             lease.audience == accountsAudience &&
             lease.clientId == accountsClientId &&
             now().isBefore(lease.expiresAt);
@@ -414,6 +424,8 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
                 'authorization': 'Bearer ${lease.token}',
                 'content-type': 'application/json',
                 'accept': 'application/json',
+                if (expectedTargetBinding != null)
+                  'x-cave-cloud-target': expectedTargetBinding!,
               })
               ..body = jsonEncode({...frozen, ...scope.toQuery()});
         if (utf8.encode(request.body).length > 16384) {
@@ -428,6 +440,8 @@ class HttpCloudCommercialGateway implements CloudCommercialGateway {
         }
         final limit = frozen['action'] == 'subscription.list' ? 200000 : 300000;
         if (!authorized() ||
+            (expectedTargetBinding != null &&
+                headers['x-cave-cloud-target'] != expectedTargetBinding) ||
             response.statusCode != 200 ||
             (headers['content-type'] ?? '')
                     .split(';')

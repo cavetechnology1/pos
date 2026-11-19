@@ -1,4 +1,5 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'package:cave_pos/core/services/cloud_native_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,17 +52,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _onSetupDone(UserSession session) async {
     ref.read(currentUserProvider.notifier).state = session;
-    // Retail has no Shops integration and requires no online registration.
-    // Do not offer an unavailable cloud connection after local owner setup.
-    if (!PosProductBoundary.legacyShopsEnabled) {
+    final t = AppLocalizations.of(context);
+
+    // Local setup is already complete. Offer online setup only when that
+    // product capability is actually composed; free use needs no extra choice.
+    final nativeServices = CloudNativeSetupPolicy.enabled;
+    if (!nativeServices && !PosProductBoundary.legacyShopsEnabled) {
       Navigator.of(context).pushReplacementNamed(Routes.dashboard);
       return;
     }
-    final t = AppLocalizations.of(context);
-
-    // Sync is a decision the owner makes up front, not something to hunt for
-    // in Settings later. Either way nothing is lost: it can be changed from
-    // Settings > Account & Cloud at any time.
     final connectCloud = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -82,8 +81,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onPressed: () => Navigator.pop(ctx, true),
                 child: ListTile(
                   leading: const Icon(Icons.cloud_outlined),
-                  title: Text(t.tr('firstRunCloud')),
-                  subtitle: Text(t.tr('firstRunCloudDesc')),
+                  title: Text(
+                    t.tr(nativeServices ? 'firstRunServices' : 'firstRunCloud'),
+                  ),
+                  subtitle: Text(
+                    t.tr(
+                      nativeServices
+                          ? 'firstRunServicesDesc'
+                          : 'firstRunCloudDesc',
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -92,9 +99,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
 
     if (connectCloud == true) {
-      Navigator.of(
-        context,
-      ).pushReplacementNamed(Routes.settings, arguments: 'account');
+      Navigator.of(context).pushReplacementNamed(
+        Routes.settings,
+        arguments: nativeServices ? 'posServices' : 'account',
+      );
     } else {
       Navigator.of(context).pushReplacementNamed(Routes.dashboard);
     }

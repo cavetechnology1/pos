@@ -6,17 +6,21 @@ class CloudProductBinding {
     required this.organization,
     required this.product,
     required this.instance,
+    this.targetBinding,
   }) {
-    if (![
-      subscription,
-      organization,
-      product,
-      instance,
-    ].every((s) => RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(s))) {
+    if ((targetBinding != null &&
+            !RegExp(r'^[0-9a-f]{64}$').hasMatch(targetBinding!)) ||
+        ![
+          subscription,
+          organization,
+          product,
+          instance,
+        ].every((s) => RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(s))) {
       throw ArgumentError('Invalid Cloud binding');
     }
   }
   final String subscription, organization, product, instance;
+  final String? targetBinding;
   Map<String, String> toQuery() => Map.unmodifiable({
     'subscription': subscription,
     'organization': organization,

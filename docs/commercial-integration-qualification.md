@@ -3,7 +3,9 @@
 The optional native Cloud workflow uses Cave Accounts leases and exact product,
 organization and installation framing. Its online snapshots are informational;
 they are not signed offline licenses. The existing free till remains independent.
-The native setup flag remains off by default and unavailable in release builds.
+The native setup remains off by default. The separately qualified Cloud customer
+source lane described below can admit a future reviewed release; beta and offline
+lanes keep Cloud disabled.
 
 ## Repeat the source pairing
 
@@ -93,3 +95,38 @@ Twenty-three focused widget cases passed. Eight clearly fixture-marked EN/AR
 UTC dates, provider/verification separation and no observed overflow. Source
 renders are distinct from [actual native acceptance](native-acceptance-2026-11-18.md),
 which found follow-up UI correctness issues before release.
+
+
+## Qualified native profile source — 2026-11-19
+
+The optional source composition now has closed disabled/development/qualified
+release modes and a separate Cloud customer build purpose/evidence digest. The
+backend target uses the same canonical JSON and golden digest as Cloud's actual
+helper, with the full cloud_tenant_sets namespace path. Qualified catalog,
+context, commercial and entitlement replies require that exact header before
+body use; requests also send the expected target so the server can refuse
+misrouted writes before domain work. Accounts has a separately configured
+issuer/audience and uses no Cloud target header.
+
+Final focused profile/runtime/gateway/commercial/workspace and native Accounts
+broker/session checks passed 116 cases.
+The new source-only intent probes plus existing identity, settings, screen and
+backup cases passed 197 checks. Exact source/evidence upgrades reopen the same
+installation, organization, enrollment generation and commercial command; another
+target or copied legacy/foreign bytes cannot replay them. No bearer, receipt or
+provider URL is persisted. Existing development constructors remain compatible.
+See [profile contract and limits](cloud-qualified-release.md).
+
+No profile is activated, no new native artifact was built from these edits and
+no live Accounts/provider/deployment assertion follows. The previously inspected
+8a285d1 beta bytes and their separate native acceptance remain unchanged.
+
+First-run routing follow-up (2026-11-19): two EN/AR owner-setup route cases pass
+in default offline mode, and the same two pass under the explicit development
+Cloud profile. The local owner is created in temporary SQLite, unavailable online
+setup is absent, the available optional entry opens the account/plans settings,
+and an HTTP-construction canary remains zero. The chosen-language toast and fresh
+backup summary also passed the existing settings/screens/backup cohort. Final
+root analyzer and whitespace checks passed after these changes. Native evidence
+remains scoped to the unchanged 8a285d1 beta; source-only profile tests do not
+activate a release or establish real provider settlement.
