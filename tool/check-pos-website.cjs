@@ -96,6 +96,87 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         if (guest) assert.equal(guest, 'Guest');
       }
     };
+    // Inspect actual browser transforms, not a raster repaint or generated UI.
+    const checkHeroScene = async (language, theme, width) => {
+      const result = await evaluate(`(async () => {
+        const scene=document.querySelector('.hero-scene');
+        const image=scene.querySelector('.hero-scene__screen');
+        await image.decode();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const config=window.cavePosHeroScene;
+        const viewport=scene.getBoundingClientRect();
+        const canvas=scene.querySelector('.hero-scene__canvas');
+        const mask=scene.querySelector('.hero-scene__screen-mask');
+        const cover=new DOMMatrix(getComputedStyle(canvas).transform);
+        const plane=new DOMMatrix(getComputedStyle(mask).transform);
+        const inline=mask.getAttribute('style');
+        const declared=inline.slice(inline.indexOf('(')+1,inline.lastIndexOf(')')).split(',').map(Number);
+        const projected=[[0,0],[1440,0],[1440,900],[0,900]].map(([x,y])=>{
+          const point=plane.transformPoint(new DOMPoint(x,y));return [point.x/point.w,point.y/point.w];
+        });
+        const declaredProjected=[[0,0],[1440,0],[1440,900],[0,900]].map(([x,y])=>{
+          const w=declared[3]*x+declared[7]*y+declared[15];
+          return [(declared[0]*x+declared[4]*y+declared[12])/w,(declared[1]*x+declared[5]*y+declared[13])/w];
+        });
+        // Zero-size probes observe the browser's real projected corners, without
+        // reparsing the rounded CSS matrix string. Removed before every proof image.
+        const canvasBounds=canvas.getBoundingClientRect();
+        const actualProjected=[[0,0],[1440,0],[1440,900],[0,900]].map(([x,y])=>{
+          const point=document.createElement('span');
+          point.style.cssText='position:absolute;width:0;height:0;left:'+x+'px;top:'+y+'px';
+          mask.appendChild(point);const bounds=point.getBoundingClientRect();point.remove();
+          return [(bounds.left-canvasBounds.left)/cover.a,(bounds.top-canvasBounds.top)/cover.a];
+        });
+        const screenBounds=image.getBoundingClientRect();
+        const style=getComputedStyle(image);
+        return {theme:scene.dataset.sceneTheme,ready:scene.dataset.screenReady,
+          source:image.src,imageWidth:image.naturalWidth,imageHeight:image.naturalHeight,
+          viewport:{width:viewport.width,height:viewport.height},
+          scale:cover.a,left:cover.e,top:cover.f,matrix:getComputedStyle(mask).transform,declared:mask.getAttribute('style'),declaredProjected,actualProjected,projected,expected:config.scenes[scene.dataset.sceneTheme].quad,
+          photo:getComputedStyle(scene.querySelector('.hero-scene__photo')).backgroundImage,
+          photoPath:config.scenes[scene.dataset.sceneTheme].photo,
+          foreground:getComputedStyle(scene.querySelector('.hero-scene__foreground')).clipPath,
+          maskColor:getComputedStyle(mask).backgroundColor,rounding:getComputedStyle(mask).borderRadius,
+          visible:style.visibility,filter:style.filter,opacity:style.opacity,
+          intersects:screenBounds.right>viewport.left && screenBounds.left<viewport.right && screenBounds.bottom>viewport.top && screenBounds.top<viewport.bottom,
+          ariaHidden:scene.getAttribute('aria-hidden'),
+          themeColors:[...document.querySelectorAll('meta[name="theme-color"]')].map(meta=>meta.content),
+        };
+      })()`);
+      assert.equal(result.theme,theme);assert.equal(result.ready,'true');
+      assert.equal(result.imageWidth,1440);assert.equal(result.imageHeight,900);
+      assert.equal(new URL(result.source).pathname,`/assets/screenshots/pos-${language}-${theme}.webp`);
+      assert.equal(new URL(result.source).searchParams.get('v'),'screens-20261119');
+      assert.equal(result.ariaHidden,'true');assert.equal(result.visible,'visible');
+      assert.equal(result.filter,'none');assert.equal(result.opacity,'1');assert.ok(result.intersects);
+      assert.match(result.foreground,/^polygon\(/);assert.equal(result.rounding,'2px');
+      assert.ok(result.photo.includes(result.photoPath));
+      const mobile=width<900;
+      if(mobile)assert.equal(result.viewport.height,290);
+      const scale=Math.max(result.viewport.width/1672,result.viewport.height/941);
+      assert.ok(Math.abs(result.scale-scale)<0.00001);
+      assert.ok(Math.abs(result.left-(result.viewport.width-1672*scale)*(mobile ? .78 : .5))<0.01);
+      assert.ok(Math.abs(result.top-(result.viewport.height-941*scale)*(mobile ? .28 : .48))<0.01);
+      for(let corner=0;corner<4;corner++)for(let axis=0;axis<2;axis++) {
+        assert.ok(Math.abs(result.declaredProjected[corner][axis]-result.expected[corner][axis])<0.000001,JSON.stringify({declared:result.declared,declaredProjected:result.declaredProjected,expected:result.expected}));
+        assert.ok(Math.abs(result.actualProjected[corner][axis]-result.expected[corner][axis])<0.02,JSON.stringify({actual:result.actualProjected,expected:result.expected}));
+        // Chrome serializes the tiny perspective coefficients with limited
+        // precision; the measured worst first-pass delta was 0.23 photo pixels.
+        assert.ok(Math.abs(result.projected[corner][axis]-result.expected[corner][axis])<=0.5,JSON.stringify({corner,axis,projected:result.projected,expected:result.expected,matrix:result.matrix,declared:result.declared}));
+      }
+      const ground={light:'rgb(248, 248, 248)',dark:'rgb(16, 37, 45)',black:'rgb(29, 29, 27)'}[theme];
+      assert.equal(result.maskColor,ground);
+      assert.ok(result.themeColors.every(color=>color.toUpperCase()==={light:'#F8F8F8',dark:'#10252D',black:'#1D1D1B'}[theme]));
+      const fallback=await evaluate(`(() => {
+        const scene=document.querySelector('.hero-scene');
+        const positioned=scene.dataset.positioned;
+        delete scene.dataset.positioned;
+        const hidden=getComputedStyle(scene.querySelector('.hero-scene__screen')).visibility;
+        scene.dataset.positioned=positioned;
+        return hidden;
+      })()`);
+      assert.equal(fallback,'hidden');
+    };
     assert.equal(await evaluate(`document.querySelector('[data-i18n="index.platforms_title"]')`), null);
     // The customer display has its own section, with its screenshot in the gallery's naming.
     assert.equal(await evaluate(`!!document.querySelector('#customer-display [data-screenshot="display"]')`), true);
@@ -110,14 +191,14 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       assert.equal(await evaluate(`document.getElementById('theme-menu').hidden`), true);
     };
     let scenarios = 0;
-    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1280, 900, 768, 375]) {
+    for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1440, 1280, 900, 768, 390, 375]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
       await evaluate(`localStorage.setItem('cave-pos-lang', '${language}'); localStorage.setItem('cave-pos-theme', '${theme}');`);
-      await navigate('/'); await check(language, theme, width);
+      await navigate('/'); await check(language, theme, width); await checkHeroScene(language, theme, width);
       await evaluate(`document.getElementById('screenshots').scrollIntoView();`);
-      const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, src: img.src}))))`);
-      assert.equal(images.length, 4); // the three gallery screens and the customer display
-      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt); assert.ok(new URL(image.src).pathname.endsWith('-' + language + '-' + theme + '.webp'), image.src); assert.equal(new URL(image.src).searchParams.get('v'), theme === 'dark' ? 'dark-20261119' : null); }
+      const images = await evaluate(`Promise.all([...document.querySelectorAll('[data-screenshot]')].map(img => img.decode().then(() => ({width: img.naturalWidth, alt: img.alt, decorative: !!img.closest('[aria-hidden="true"]'), src: img.src}))))`);
+      assert.equal(images.length, 5); // hero POS plane, three gallery screens and customer display
+      for (const image of images) { assert.equal(image.width, 1440); assert.ok(image.alt || image.decorative); assert.ok(new URL(image.src).pathname.endsWith('-' + language + '-' + theme + '.webp'), image.src); assert.equal(new URL(image.src).searchParams.get('v'), 'screens-20261119'); }
       await evaluate(`document.querySelector('.screenshot-open').click();`);
       assert.equal(await evaluate(`document.getElementById('screenshot-dialog').open`), true);
       await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
@@ -132,6 +213,18 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await evaluate(`document.getElementById('editions').scrollIntoView();`);
       const editions = await send('Page.captureScreenshot', { format: 'png' });
       await fs.writeFile(path.join(output, `${name}-editions.png`), Buffer.from(editions.data, 'base64'));
+      scenarios++;
+    }
+    // Full-resolution scene proof exposes the physical display corners and
+    // fingertip without the copy gradient. This style exists only in the test.
+    for (const language of ['en','ar']) for (const theme of ['light','dark','black']) {
+      await send('Emulation.setDeviceMetricsOverride',{width:1672,height:941,deviceScaleFactor:1,mobile:false});
+      await evaluate(`localStorage.setItem('cave-pos-lang','${language}');localStorage.setItem('cave-pos-theme','${theme}');`);
+      await navigate('/');
+      await evaluate(`(() => { const style=document.createElement('style');style.textContent='body > header,.hero-copy,main > :not(.hero),.site-footer {display:none!important}.hero{min-height:941px;height:941px;padding:0}.hero::after{display:none}';document.head.appendChild(style); })()`);
+      await checkHeroScene(language,theme,1672);
+      const shot=await send('Page.captureScreenshot',{format:'png'});
+      await fs.writeFile(path.join(output,`${language}-${theme}-scene-reference.png`),Buffer.from(shot.data,'base64'));
       scenarios++;
     }
     for (const language of ['en', 'ar']) for (const theme of ['light', 'dark', 'black']) for (const width of [1280, 768, 375, 320]) {

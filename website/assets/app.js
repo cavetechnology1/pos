@@ -144,7 +144,7 @@
       "screens.dashboard": "An overview of your shop",
       "screens.display": "The customer display, facing your customer",
       "screens.lead":
-        "Dark screenshots show the current development interface with sample data. Light and Black show an earlier build.",
+        "Explore Cave POS in Light, Dark and Black, with sample data.",
       "screens.open": "Enlarge screenshot",
       "screens.pos": "A clear workspace for checkout",
       "screens.products": "Your products and stock in one place",
@@ -351,7 +351,7 @@
       "screens.dashboard": "نظرة عامة على متجرك",
       "screens.display": "شاشة الزبون أمام زبونك",
       "screens.lead":
-        "تعرض صور الوضع الداكن الواجهة الحالية قيد التطوير ببيانات تجريبية. صور الوضعين الفاتح والأسود من نسخة سابقة.",
+        "شاهد نقطة مبيع كهف بالأوضاع الفاتح والداكن والأسود، ببيانات تجريبية.",
       "screens.open": "تكبير الصورة",
       "screens.pos": "مساحة واضحة لإتمام البيع",
       "screens.products": "منتجاتك ومخزونك في مكان واحد",
@@ -585,14 +585,91 @@
     applyScreenshots();
     renderThemeButton();
   }
-  /* The screenshots follow the language and the theme shown. */
+  /* Reference pixels in the three unchanged 1672 x 941 device photographs.
+     Screen corners are TL, TR, BR, BL; the small overscan remains inside the
+     bezel. Foreground polygons follow only the fingertip over the display. */
+  const HERO_SCENES = {
+    light: {
+      photo: "/assets/images/cave-pos-owner-pov-light-227f57d7fe7b.webp",
+      quad: [[689.8,135.2],[1392,135.2],[1414.5,566.5],[675,563]],
+      foreground: [[1236,550],[1241,550],[1245,552],[1249,554],[1255,556],[1258,558],[1260,560],[1262,562],[1267,564],[1270,566],[1273,568],[1435,810],[1600,941],[1230,941],[1215,650],[1234,575],[1232,568],[1230,566],[1230,564],[1229,562],[1229,560],[1229,558],[1230,556],[1231,554],[1232,552]],
+    },
+    dark: {
+      photo: "/assets/images/cave-pos-owner-pov-dark-ed1759951fe0.webp",
+      quad: [[689.5,134],[1393,134],[1418,569],[675,565]],
+      foreground: [[1235,551],[1242,551],[1248,554],[1256,558],[1261,562],[1270,566],[1273,568],[1435,810],[1600,941],[1230,941],[1215,650],[1234,575],[1232,568],[1231,566],[1230,562],[1230,558],[1232,554]],
+    },
+    black: {
+      photo: "/assets/images/cave-pos-owner-pov-black-2ad689f067d8.webp",
+      quad: [[689.5,134],[1393,134],[1418,570],[675,569]],
+      foreground: [[1237,551],[1240,551],[1246,554],[1255,558],[1259,562],[1269,566],[1271,568],[1435,810],[1600,941],[1230,941],[1215,650],[1234,575],[1231,568],[1230,566],[1230,562],[1230,558],[1232,554]],
+    },
+  };
+  // Solve the eight projective coefficients from the actual capture rectangle.
+  function screenMatrix(quad) {
+    const corners = [[0,0],[1440,0],[1440,900],[0,900]];
+    const rows = [];
+    corners.forEach(([x,y], index) => {
+      const [u,v] = quad[index];
+      rows.push([x,y,1,0,0,0,-u*x,-u*y,u]);
+      rows.push([0,0,0,x,y,1,-v*x,-v*y,v]);
+    });
+    for (let column=0; column<8; column++) {
+      let pivot=column;
+      for (let row=column+1; row<8; row++) if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot=row;
+      [rows[column],rows[pivot]]=[rows[pivot],rows[column]];
+      const divisor=rows[column][column];
+      for (let item=column; item<=8; item++) rows[column][item]/=divisor;
+      for (let row=0; row<8; row++) if (row!==column) {
+        const factor=rows[row][column];
+        for (let item=column; item<=8; item++) rows[row][item]-=factor*rows[column][item];
+      }
+    }
+    const [a,b,c,d,e,f,g,h]=rows.map(row=>row[8]);
+    return `matrix3d(${[a,d,0,g,b,e,0,h,0,0,1,0,c,f,0,1].join(",")})`;
+  }
+  let heroScene;
+  function updateHeroScene() {
+    if (!heroScene) return;
+    const theme=shownTheme();
+    const scene=HERO_SCENES[theme];
+    const bounds=heroScene.getBoundingClientRect();
+    const scale=Math.max(bounds.width/1672,bounds.height/941);
+    const mobile=window.matchMedia("(max-width:899.95px)").matches;
+    const left=(bounds.width-1672*scale)*(mobile ? .78 : .5);
+    const top=(bounds.height-941*scale)*(mobile ? .28 : .48);
+    const canvas=heroScene.querySelector(".hero-scene__canvas");
+    canvas.style.transform=`translate(${left}px,${top}px) scale(${scale})`;
+    heroScene.querySelector(".hero-scene__screen-mask").setAttribute("style",`transform:${screenMatrix(scene.quad)};`);
+    heroScene.querySelector(".hero-scene__foreground").style.clipPath=`polygon(${scene.foreground.map(point=>point.map(value=>value+"px").join(" ")).join(",")})`;
+    heroScene.dataset.sceneTheme=theme;
+    heroScene.dataset.positioned="true";
+  }
+  function initHeroScene() {
+    heroScene=document.querySelector(".hero-scene");
+    if (!heroScene) return;
+    const screen=heroScene.querySelector(".hero-scene__screen");
+    const ready=()=>{heroScene.dataset.screenReady=String(screen.complete && screen.naturalWidth===1440);};
+    screen.addEventListener("load",ready);
+    screen.addEventListener("error",()=>{heroScene.dataset.screenReady="false";});
+    new ResizeObserver(updateHeroScene).observe(heroScene);
+    window.addEventListener("resize",updateHeroScene);
+    window.cavePosHeroScene={width:1672,height:941,screenWidth:1440,screenHeight:900,scenes:HERO_SCENES};
+    updateHeroScene();
+    ready();
+  }
+  /* Every actual screenshot follows the active language and theme. */
   function applyScreenshots() {
     const lang = document.documentElement.lang === "ar" ? "ar" : "en";
     const theme = shownTheme();
     document.querySelectorAll("[data-screenshot]").forEach((image) => {
-      const revision = theme === "dark" ? "?v=dark-20261119" : "";
-      image.src = `/assets/screenshots/${image.dataset.screenshot}-${lang}-${theme}.webp${revision}`;
+      const revision = "?v=screens-20261119";
+      const source = `/assets/screenshots/${image.dataset.screenshot}-${lang}-${theme}.webp${revision}`;
+      if (image.classList.contains("hero-scene__screen") && image.getAttribute("src") !== source)
+        heroScene.dataset.screenReady = "false";
+      image.src = source;
     });
+    updateHeroScene();
     if (typeof screenshotDialog !== "undefined" && screenshotDialog?.open)
       updateScreenshot();
   }
@@ -733,6 +810,7 @@
   screenshotDialog?.addEventListener("click", (event) => {
     if (event.target === screenshotDialog) screenshotDialog.close();
   });
+  initHeroScene();
   applyLang(document.documentElement.lang);
   renderThemeButton();
 

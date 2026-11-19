@@ -225,7 +225,17 @@ main { flex: 1 0 auto; }
 .hero { --hero-photo: url('/assets/images/cave-pos-owner-pov-light-227f57d7fe7b.webp'); }
 :root[data-theme='dark'] .hero { --hero-photo: url('/assets/images/cave-pos-owner-pov-dark-ed1759951fe0.webp'); }
 :root[data-theme='dark'][data-variant='black'] .hero { --hero-photo: url('/assets/images/cave-pos-owner-pov-black-2ad689f067d8.webp'); }
-.hero::before { z-index: -2; background: var(--hero-photo) center 48% / cover; }
+/* The same reference canvas carries the photo, projective screen and hand.
+   Its cover transform matches the original photograph at every breakpoint. */
+.hero::before { z-index: -3; background: var(--hero-photo) center 48% / cover; }
+.hero-scene { visibility: hidden; position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; direction: ltr; }
+.hero-scene[data-positioned='true'] { visibility: visible; }
+.hero-scene__canvas { position: absolute; left: 0; top: 0; width: 1672px; height: 941px; transform-origin: 0 0; }
+.hero-scene__photo,.hero-scene__foreground { position: absolute; inset: 0; background: var(--hero-photo) 0 0 / 1672px 941px; }
+.hero-scene__screen-mask { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; overflow: hidden; border-radius: 2px; background: var(--bg); transform-origin: 0 0; }
+.hero-scene__screen { display: block; width: 1440px; height: 900px; visibility: hidden; }
+.hero-scene[data-positioned='true'][data-screen-ready='true'] .hero-scene__screen { visibility: visible; }
+.hero-scene__foreground { clip-path: polygon(1230px 554px,1238px 550px,1245px 552px,1273px 568px,1435px 810px,1600px 941px,1230px 941px,1215px 650px,1230px 575px,1228px 560px); }
 .hero::after { z-index: -1; background: linear-gradient(90deg, rgb(3 31 31 / .86) 0%, rgb(3 31 31 / .74) 34%, rgb(3 31 31 / .25) 59%, rgb(3 31 31 / .06) 100%); }
 .hero-copy { width: 590px; max-width: 50%; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; text-align: start; }
 .hero-copy > * { margin: 0; }
@@ -246,6 +256,7 @@ main { flex: 1 0 auto; }
 @media(max-width:899.95px) {
   .hero { min-height: 0; padding: 306px 24px 42px; align-items: flex-start; }
   .hero::before { height: 290px; bottom: auto; background-position: 78% 28%; }
+  .hero-scene { height: 290px; bottom: auto; }
   .hero::after { background: linear-gradient(to bottom, rgb(4 42 40 / .03) 0, rgb(4 42 40 / .08) 185px, #073A38 290px, #073A38 100%); }
   .hero-copy { width: 100%; max-width: none; gap: 18px; }
   .hero h1 { font-size: 36px; line-height: 1.17; }

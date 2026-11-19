@@ -16,7 +16,7 @@
     <meta
       name="theme-color"
       media="(prefers-color-scheme: dark)"
-      content="#182643"
+      content="#10252D"
     />
 
     <!-- Primary SEO -->
@@ -113,10 +113,10 @@
       }
     </script>
 
-    <script src="/assets/bootstrap.js"></script>
+    <script src="/assets/bootstrap.js?v=scene-screens-20261119"></script>
     <link
       rel="stylesheet"
-      href="/assets/styles.css?v=independent-offline-20261119"
+      href="/assets/styles.css?v=scene-screens-20261119"
     />
     <link
       rel="preload"
@@ -171,6 +171,19 @@
 
     <main id="main">
       <section class="hero" aria-labelledby="hero-title">
+        <!-- The photo, current native UI and original foreground stay separate. -->
+        <div class="hero-scene" aria-hidden="true">
+          <div class="hero-scene__canvas">
+            <div class="hero-scene__photo"></div>
+            <div class="hero-scene__screen-mask">
+              <img class="hero-scene__screen"
+                src="/assets/screenshots/pos-en-light.webp?v=screens-20261119"
+                data-screenshot="pos" alt="" width="1440" height="900"
+                decoding="async" fetchpriority="high" />
+            </div>
+            <div class="hero-scene__foreground"></div>
+          </div>
+        </div>
         <div class="hero-copy">
           <div class="hero-labels">
             <p data-i18n="index.eyebrow" class="eyebrow">
@@ -281,8 +294,7 @@
             Take a look inside the desktop app.
           </h2>
           <p class="lead" data-i18n="screens.lead">
-            Dark screenshots show the current development interface with sample
-            data. Light and Black show an earlier build.
+            Explore Cave POS in Light, Dark and Black, with sample data.
           </p>
         </div>
         <div class="screenshot-grid">
@@ -602,6 +614,6 @@
       </div>
     </footer>
 
-    <script src="/assets/app.js"></script>
+    <script src="/assets/app.js?v=scene-screens-20261119"></script>
   </body>
 </html>

@@ -22,6 +22,12 @@
     root.dataset.theme = shown === 'light' ? 'light' : 'dark';
     if (shown === 'black') root.dataset.variant = 'black'; else delete root.dataset.variant;
     root.dataset.shown = shown;
+    // Browser chrome follows the resolved page, including an explicit choice
+    // that differs from the device's preferred color scheme.
+    const ground = { light: '#F8F8F8', dark: '#10252D', black: '#1D1D1B' }[shown];
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+      meta.content = ground;
+    });
   };
   window.cavePosTheme = { resolve, apply };
   root.lang = language;
