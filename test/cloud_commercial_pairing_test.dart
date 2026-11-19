@@ -12,6 +12,9 @@ import 'package:cave_pos/core/services/cloud_commercial_status.dart';
 import 'package:cave_pos/core/services/cloud_plan_http_gateway.dart';
 import 'package:cave_pos/core/services/cloud_plan_journey.dart';
 import 'package:cave_pos/core/services/cloud_status_http_transport.dart';
+import 'package:cave_pos/core/services/cloud_native_profile.dart';
+import 'package:cave_pos/core/services/cloud_workspace_access.dart';
+import 'package:cave_pos/core/services/cloud_accounts_session_provider.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,6 +38,21 @@ class _Sessions implements CloudSessionProvider {
     sessionKey: currentSessionKey!,
     expiresAt: DateTime.utc(2027),
   );
+}
+
+class _GrantBroker implements CloudAccountsBroker {
+  _GrantBroker(this.token);
+  final String token;
+  @override
+  Future<CloudAccountsGrant> connect() async => CloudAccountsGrant(
+    token: token,
+    issuer: 'https://accounts.cave.technology',
+    audience: 'https://cloud.cave.technology',
+    clientId: 'cave-pos-native',
+    expiresAt: DateTime.utc(2027),
+  );
+  @override
+  Future<void> revoke(CloudAccountsGrant grant) async {}
 }
 
 class _Server {
@@ -123,6 +141,7 @@ void main() {
         '--experimental-strip-types',
         'tool/cloud_commercial_pairing_server.mjs',
         cloud!,
+        'pos',
       ], workingDirectory: Directory.current.path);
       final server = _Server(process);
       addTearDown(() async {
@@ -134,6 +153,13 @@ void main() {
       expect(ready['sourceWorktreeClean'], true);
       expect(ready['sourceCommit'], matches(RegExp(r'^[a-f0-9]{40}$')));
       expect(ready['sourceDigest'], matches(RegExp(r'^[a-f0-9]{64}$')));
+      expect(ready['qualifiedNativeExport'], true);
+      final target = CloudBackendTarget.parse(ready['target']);
+      final qualified = CloudNativeProfile.qualifiedRelease(
+        target: target,
+        targetBinding: ready['targetBinding'] as String,
+        qualificationSha256: ready['sourceDigest'] as String,
+      );
       final port = ready['port'] as int, tokens = ready['tokens'] as Map;
       var now = DateTime.fromMillisecondsSinceEpoch(
         ready['now'] as int,
@@ -147,7 +173,11 @@ void main() {
       addTearDown(network.close);
       final bridge = MockClient((request) async {
         expect(request.url.origin, 'https://cloud.cave.technology');
-        expect(request.url.path, startsWith('/native/pos/v1/'));
+        expect(
+          RegExp(r'^/native/(pos|restaurants)/v1/').hasMatch(request.url.path),
+          true,
+        );
+        expect(request.headers['x-cave-cloud-target'], qualified.targetBinding);
         expect(request.headers.containsKey('cookie'), false);
         expect(request.headers.containsKey('origin'), false);
         final local =
@@ -162,24 +192,61 @@ void main() {
         return http.Response.fromStream(await network.send(local));
       });
       addTearDown(bridge.close);
-      final sessions = _Sessions(tokens['owner'] as String);
+      // Send valid organization-creation bodies to the actual raw export with
+      // missing/foreign target headers. No SDK load or domain write may follow.
+      for (final header in [null, '0' * 64]) {
+        final denied = await network.post(
+          Uri.http('127.0.0.1:$port', '/native/pos/v1/commands'),
+          headers: {
+            'authorization': 'Bearer ${tokens['owner']}',
+            'content-type': 'application/json',
+            if (header != null) 'x-cave-cloud-target': header,
+          },
+          body: jsonEncode({
+            'action': 'organization.create',
+            'product': 'pos',
+            'organization': 'rejected_target_org',
+            'name': 'Fictional rejected target',
+            'key': 'rejected-target-key',
+            'acknowledged': true,
+          }),
+        );
+        expect(denied.statusCode, 403);
+        expect(denied.headers['x-cave-cloud-target'], qualified.targetBinding);
+        expect(jsonDecode(denied.body)['error'], 'commercial_target_mismatch');
+      }
+      final rejected = await server.control('stats');
+      expect(rejected['sdkLoads'], 0);
+      expect(rejected['rejectedTargetOrganizationExists'], false);
+      expect(rejected['creates'], 0);
+      final access = CloudWorkspaceAccess(
+        product: 'pos',
+        profile: qualified,
+        broker: _GrantBroker(tokens['owner'] as String),
+        httpClient: bridge,
+        prepareIntent:
+            (_) async => throw StateError('Explicit enrollment below'),
+        prepareEnrollmentAttempt: (_, __, ___, load) => load(),
+        now: () => now,
+      );
+      addTearDown(access.dispose);
+      expect(
+        await access.connect(),
+        true,
+        reason:
+            'Qualified composition accepts the native public-origin grant, not the managed receiver audience',
+      );
+      final sessions = access.sessions;
       final gateway = HttpCloudCommercialGateway(
         origin: Uri.parse('https://cloud.cave.technology'),
-        accountsAudience: 'https://cloud.cave.technology',
+        expectedTargetBinding: qualified.targetBinding,
+        accountsAudience: target.publicOrigin,
         accountsClientId: 'cave-pos-native',
         sessions: sessions,
         httpClient: bridge,
         now: () => now,
       );
-      final plans = HttpCloudPlanGateway(
-        origin: Uri.parse('https://cloud.cave.technology'),
-        accountsAudience: 'https://cloud.cave.technology',
-        accountsClientId: 'cave-pos-native',
-        sessions: sessions,
-        httpClient: bridge,
-        now: () => now,
-        prepareEnrollmentAttempt: (_, __, ___, load) => load(),
-      );
+      final plans = access.gateway;
       Future<CloudCommercialScope> enroll(
         String instance,
         String subscription,
@@ -207,6 +274,7 @@ void main() {
         );
         expect(context['state'], 'bound');
         final scope = CloudCommercialScope(
+          targetBinding: qualified.targetBinding,
           actor: context['actor'] as String,
           role: context['role'] as String,
           organization: 'org',
@@ -215,6 +283,7 @@ void main() {
         );
         final journey = CloudPlanJourney(
           binding: CloudProductBinding(
+            targetBinding: qualified.targetBinding,
             organization: 'org',
             product: 'pos',
             instance: instance,
@@ -237,6 +306,7 @@ void main() {
             scope: selected,
             gateway: gateway,
             intents: FileCloudCommercialIntentStore(
+              targetBinding: qualified.targetBinding,
               File('${root.path}/$file.json'),
               now: () => now,
             ),
@@ -300,13 +370,15 @@ void main() {
       expect(journey.selectedSubscription?.state, 'active');
       final statusTransport = HttpCloudStatusTransport(
         origin: Uri.parse('https://cloud.cave.technology'),
-        accountsAudience: 'https://cloud.cave.technology',
+        expectedTargetBinding: qualified.targetBinding,
+        accountsAudience: target.publicOrigin,
         accountsClientId: 'cave-pos-native',
         sessions: sessions,
         httpClient: bridge,
         now: () => now,
       );
       final binding = CloudProductBinding(
+        targetBinding: qualified.targetBinding,
         subscription: 'primary_subscription',
         organization: 'org',
         product: 'pos',
@@ -364,7 +436,7 @@ void main() {
       for (final wrong in [
         'other_order',
         'foreign_order',
-        'restaurant_order',
+        'other_product_order',
       ]) {
         await expectLater(
           gateway.command(scope, {
@@ -381,10 +453,31 @@ void main() {
         }, isCurrent: () => true),
         throwsA(isA<CloudStatusUnavailable>()),
       );
+      // The same principal/token cannot authorize the other product's native route.
+      final beforeProductDenial = await server.control('stats');
+      await expectLater(
+        gateway.command(
+          CloudCommercialScope(
+            actor: scope.actor,
+            role: scope.role,
+            organization: scope.organization,
+            product: 'restaurants',
+            instance: scope.instance,
+            targetBinding: qualified.targetBinding,
+          ),
+          {'action': 'payment.list', 'offset': 0, 'revision': null},
+          isCurrent: () => true,
+        ),
+        throwsA(isA<CloudStatusUnavailable>()),
+      );
+      final afterProductDenial = await server.control('stats');
+      expect(afterProductDenial['orders'], beforeProductDenial['orders']);
+      expect(afterProductDenial['creates'], beforeProductDenial['creates']);
       final viewerSessions = _Sessions(tokens['viewer'] as String);
       final viewerPlans = HttpCloudPlanGateway(
         origin: Uri.parse('https://cloud.cave.technology'),
-        accountsAudience: 'https://cloud.cave.technology',
+        expectedTargetBinding: qualified.targetBinding,
+        accountsAudience: target.publicOrigin,
         accountsClientId: 'cave-pos-native',
         sessions: viewerSessions,
         httpClient: bridge,
@@ -400,6 +493,7 @@ void main() {
       expect(viewerContext['role'], 'viewer');
       expect(viewerContext['state'], 'bound');
       final viewerScope = CloudCommercialScope(
+        targetBinding: qualified.targetBinding,
         actor: 'viewer',
         role: 'viewer',
         organization: 'org',
@@ -408,7 +502,8 @@ void main() {
       );
       final viewerGateway = HttpCloudCommercialGateway(
         origin: Uri.parse('https://cloud.cave.technology'),
-        accountsAudience: 'https://cloud.cave.technology',
+        expectedTargetBinding: qualified.targetBinding,
+        accountsAudience: target.publicOrigin,
         accountsClientId: 'cave-pos-native',
         sessions: viewerSessions,
         httpClient: bridge,
@@ -464,11 +559,12 @@ void main() {
       );
       final stats = await server.control('stats');
       expect(stats['receipts'] as int, greaterThanOrEqualTo(2));
+      expect((stats['actions'] as List).length, greaterThan(31));
       await server.control('revoke');
       await uncertain.refresh();
       expect(uncertain.failed, true);
       expect(uncertain.offlineAvailable, true);
-      sessions.currentSessionKey = null;
+      sessions.invalidate();
       expect(uncertain.connected, false);
       expect(uncertain.payments, isEmpty);
       journey.dispose();
@@ -479,7 +575,7 @@ void main() {
       expect(verified['sourceDigest'], ready['sourceDigest']);
       // Non-secret exact-source evidence for the qualification log.
       debugPrint(
-        'Cloud pairing source ${verified['sourceCommit']} digest ${verified['sourceDigest']}; SDK13.10.0, loopback emulator8799, synthetic Accounts/Whish only.',
+        'Cloud pairing source ${verified['sourceCommit']} digest ${verified['sourceDigest']}; qualified raw native export, target request/response guard, public native grant; SDK13.10.0, loopback emulator8799, synthetic Accounts/Whish only.',
       );
     },
     skip:

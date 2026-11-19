@@ -130,3 +130,30 @@ backup summary also passed the existing settings/screens/backup cohort. Final
 root analyzer and whitespace checks passed after these changes. Native evidence
 remains scoped to the unchanged 8a285d1 beta; source-only profile tests do not
 activate a release or establish real provider settlement.
+
+
+## Actual qualified export pairing — 2026-11-19
+
+The source-only audience correction `908f010` makes native grants target the public
+Cloud origin; target.accountsAudience binds the managed Cloud→Accounts receiver
+only. The 33 focused profile/runtime/workspace checks and analyzer passed after the
+correction. No profile was activated and existing beta bytes remain unchanged.
+
+The upgraded POS and Restaurants Dart pairing cases both passed through actual
+qualified `createNativeExport` raw request checks, native/domain composition and
+installed SDK 13.10.0 on explicit loopback emulator on port 8799. Exact clean Cloud source
+fc9b6abc55d96a2d221af2b9d1d712a67e18d0fd and expanded source digest
+b4fcfdc20a6b99480ee512905501ec069ce9f17eeb9a71dd5837e0ad803a1a25
+were checked before/after each run. Qualified `CloudWorkspaceAccess` accepts the
+public native grant. Missing/foreign target organization-create requests return
+403 before export SDK loading or domain writes; correct target responses are
+validated before use. The managed workload audience is separately asserted.
+
+All retained lost-reply/reconstruction/exact-retry, unknown checkout without
+redispatch, qualified fixture status, renewal/current coverage, cancellation
+history, current viewer/revocation and tenant/product/installation checks passed.
+Product-bound grants cannot authorize the other product's native route. More than
+31 actual commands pass the closed commercial admission instead of the old
+shared pilot fence. Accounts/provider/merchant dependencies remain fictional; no
+live credential, endpoint activation, real payment or paid offline license is
+established. These source tests do not replace exact-artifact native acceptance.

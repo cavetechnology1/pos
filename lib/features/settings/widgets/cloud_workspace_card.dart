@@ -473,6 +473,8 @@ class _CloudWorkspaceCardState extends State<CloudWorkspaceCard> {
           CloudCommercialJourneyCard(
             journey: access.currentWorkspace ? access.commercial : null,
             sessionGeneration: access.sessions.currentSessionKey,
+            organizationName:
+                access.currentWorkspace ? access.boundOrganizationName : null,
             openCheckout: widget.openCheckout,
           ),
       ],
