@@ -1,5 +1,70 @@
 # Native acceptance — 2026-11-18
 
+## Captured notification lifetime and receipt-review readiness — 2026-11-19
+
+Restaurants `0b34ed83` completed its whole Flutter phase with 3,202 passes,
+one unchanged external Shops skip and one failure. The split-checkout test had
+already verified committed sales, tenders, ingredients and table remainder, then
+tapped receipt review before the asynchronous recovery UI became actionable.
+Its fixed short drain did not establish readiness. A separate late callback
+subsequently accessed the captured notification messenger after disposal.
+The failed whole run is preserved, and no downstream phase is claimed as run:
+`/private/tmp/cave-native-final-restaurants-0b34ed83a3bc-20261119/result.json`,
+SHA-256 `a7c127e14733c97b188a2bb5c0ae738c58227c95b393ed47294d945280fa4fd1`.
+An unchanged focused pass did not clear or relabel this failure.
+
+The shared notification helper now returns before its first context access when
+the captured messenger is no longer mounted. Actual widget regressions captured
+a real messenger, disposed its widget tree and completed a held asynchronous
+operation: each product first reproduced the original error while its live
+positive control passed, then both passed after the three-line guard.
+Restaurants now waits for the actual enabled receipt-review button before both
+split receipt taps using the existing bounded 80-by-100ms helper. Every original
+financial and journal assertion and the timeout budget remain intact.
+No service, schema, financial, paid-policy or custody behavior changed.
+
+POS passed both focused lifecycle cases; Restaurants passed all 13 split and
+notification cases, with no skips. Both whole analyzers and the retained legacy
+proof passed (165 methods, 11 parts, 12 families, 705 expectations, 136 retained
+cases, zero differences). Qualification report SHA-256
+`2064c659bf0a454737deeca90d30bbb476b6c6525ba2a23572db2edca7b8b594`;
+independent final peer review
+`eb880f5e9a5bf528d1e8bbc9c374788d6bb22dd07dcf879c914b70964d417842`.
+New exact committed-source whole qualification and artifacts remain required.
+The owner has no Developer ID and requested continuing without it for now;
+private local beta work continues, while signed release and actual paid Keychain
+custody remain unqualified. No bypass or live activation is introduced.
+
+## Exact POS 7704 offline native acceptance passed — 2026-11-19
+
+The independently inspected POS `7704ba886887e2518c3771b07d65bf983117e518`
+passed actual native upgrade and clean first-use, two-product offline import,
+stock counts, owner-plus-one free employee capacity and excess refusal, cashier
+switching and draft preservation, zero-paid credit and collection, partial card
+recording and collection, invalid cash precision rejection, cash/change and
+receipt, owner return/restock, manual ZIP marker restoration and Arabic cold
+restart. Three sales total USD 15, one return USD 4.50, net USD 10.50, no dues,
+Coffee 9 and Tea 8 were observed and independently checked in credential-free
+operational snapshots. Card entries were fictional manual terminal records;
+no provider was contacted. Generated recovery-key content was never output/copied.
+
+Exact acceptance `/private/tmp/cave-native-7704-0b34-acceptance-20261119/pos-7704-native-acceptance.json`
+has SHA-256 `8a4e804669fade7f944e82207c938b65c4512cc9eb2dac9dc5c195605d94e9ba`;
+root observations `a57d2362e8bce1c55dc312de6674e55f19d952d6b82a78a2d61dc7506b7eebe9`.
+This binds candidate record
+`6d1c8394976f1dcc7ad81908c6488f06548fa8c3ad153df732664165cb83305c`
+and 268-entry bundle
+`2e51349cc8c34c10fd887a467d5ed8f497513660d3b46cf46c87263bd5e8482c`.
+Both beta apps were closed; the original complete fictional profile was restored
+byte-identically and the fresh accepted fixture preserved separately. Restoration
+proof `68dd76509d41e392302f050a4f0027b731775cd18321bdea063e6be67f32e478`.
+Before/after upgrade snapshot digest is `7a29c9eda7c2e219f4f906626954d85a7f85e7d621b4c3ac8a32106a78401cac`;
+before/after Arabic restart digest is `a02fc07ca7d47c26783ebe86f86f4953e8356809165469486082afd9abd337fe`.
+This acceptance belongs to the immutable 7704 artifact and does not relabel a
+subsequent notification-guard build as accepted. No package/public release,
+Developer ID/notarization or actual paid device-custody result is claimed.
+
+
 ## Offline product creation and partial-save correction — 2026-11-19
 
 Actual POS `396be83` first-use testing found a blocking Quick Add failure: a
