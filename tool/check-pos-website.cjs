@@ -147,8 +147,8 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         assert.equal(powered.name, language === 'ar' ? 'كهف' : 'Cave');
         assert.equal(powered.href, 'https://www.cave.technology/');
         assert.equal(powered.mark, '/assets/Cave-Logo.png');
-        // The nav tab is singular in English; the footer is pinned to the bottom of a short page.
-        if (language === 'en') assert.equal(await evaluate(`document.querySelector('nav a[data-i18n="nav.downloads"]').textContent`), 'Download');
+        // The downloads route explains beta access; the footer stays at the page end.
+        if (language === 'en') assert.equal(await evaluate(`document.querySelector('nav a[data-i18n="nav.downloads"]').textContent`), 'Beta access');
         assert.ok(await evaluate(`Math.abs(document.querySelector('.site-footer').getBoundingClientRect().bottom + scrollY - document.documentElement.scrollHeight) < 2`), 'Footer is not at the end of the page');
         // The footer links are evenly spaced: the footer's nav is not styled by the header's nav rules.
         const gaps = await evaluate(`(() => { const items = [...document.querySelectorAll('.footer-links a')].map(a => a.getBoundingClientRect()); const rows = items.filter(r => Math.abs(r.top - items[0].top) < 4).sort((a, b) => a.left - b.left); return rows.slice(1).map((r, i) => Math.round(r.left - rows[i].right)); })()`);
@@ -236,7 +236,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
       await evaluate(`document.getElementById('lang-toggle').click();`);
       await check('ar', 'light', 375);
       if (scenario === 'stalled') await evaluate(`new Promise(resolve => setTimeout(resolve, 8200))`);
-      assert.equal(await evaluate(`document.getElementById('latest-version-label').textContent`), 'أحدث إصدار: غير متاح');
+      assert.equal(await evaluate(`document.getElementById('latest-version-label').textContent`), 'سجل الإصدارات: غير متاح');
       await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: mock.identifier });
       await evaluate(`localStorage.setItem('cave-pos-lang', 'en');`);
       scenarios++;
@@ -247,6 +247,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
   } finally {
     if (ws) ws.close();
     chrome.kill('SIGTERM');
+    server.closeAllConnections(); // Release the checker's own HTTP keep-alive sockets.
     await new Promise(resolve => server.close(resolve));
     const resolvedProfile = path.resolve(profile);
     assert.ok(resolvedProfile.startsWith(path.resolve(os.tmpdir()) + path.sep), 'Browser profile must be inside the temporary directory');

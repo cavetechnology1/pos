@@ -291,3 +291,11 @@ h1 { font-weight: 600; }
 [dir='rtl'] h1, [dir='rtl'] h2, [dir='rtl'] h3, [dir='rtl'] h4 { font-weight: 700; }
 [dir='rtl'] .hero h1 { font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', sans-serif; font-size: clamp(42px, 4.2vw, 60px); font-weight: 700; }
 @media(max-width:899.95px) { [dir='rtl'] .hero h1 { font-size: 36px; } }
+
+/* Independent offline edition: useful choices before optional online services. */
+.edition-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.availability-grid { margin-block: 2rem 3rem; }
+.support-answer { padding-block: 1.25rem; border-top: 1px solid var(--border); }
+.support-answer h2 { margin-top: 0; font-size: 1.25rem; }
+.hero .muted[data-i18n="index.release_note"] { color: #e2eeea; font-size: .82rem; line-height: 1.65; }
+@media(max-width:760px) { .edition-grid { grid-template-columns: 1fr; } }
