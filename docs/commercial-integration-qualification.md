@@ -157,3 +157,23 @@ Product-bound grants cannot authorize the other product's native route. More tha
 shared pilot fence. Accounts/provider/merchant dependencies remain fictional; no
 live credential, endpoint activation, real payment or paid offline license is
 established. These source tests do not replace exact-artifact native acceptance.
+
+## Whole ed8c93d source matrix — 2026-11-19
+
+The frozen, pushed ed8c93d source passed the whole mode matrix: 2,206 retail and
+237 explicit-legacy Flutter cases, 98 Node cases, five QA cases, 14 offline
+customer cases, 30 pure Dart contracts, both owned-process recovery phases and
+21 packaging checks. Analyzer was clean. Three retail conditional skips and one
+unchanged external Help fixture skip remain scoped; the actual qualified Cloud
+export pairing executed against clean fc9b6ab with its expanded digest checked
+again at shutdown. No live Accounts/provider dependency was used.
+
+The preceding aggregate run exposed a release CLI fixture that omitted the
+newly imported native profile source. The ed8c93d change adds that fixture input;
+the four unchanged CLI cases and the final full matrix passed. No release guard,
+flag, dependency or application behavior was relaxed.
+
+This checkpoint precedes the last employee/feature/Daily Summary/local Help and
+checkout-origin source follow-up. Their final matrix and fresh native artifact
+must be recorded separately. Existing accepted artifacts do not acquire new
+source behavior merely because those tests pass.

@@ -1,5 +1,33 @@
 # Native acceptance — 2026-11-18
 
+## Inspected ed8c93d upgrade and UX follow-up — 2026-11-19
+
+A fresh detached isolated beta was built from exact pushed source
+`ed8c93d787ce06b7649388ae2b08dc2f0277622d` and independently inspected.
+Candidate-record SHA-256:
+`e24defe51fb61fc5c6486ce1f58d7f41693935c8693a08749b17d4c62da3ba1f`.
+The 267-entry bundle-manifest digest is
+`6029b7701f462e4999ffe2632c6ed3bc754ac89a3456eb441787013015a5b31a`.
+Its normal entrypoint, isolated identity, disabled Cloud flags, five entitlements,
+15 universal binaries/macOS 12 metadata and deep strict ad-hoc signature passed.
+This does not establish notarization or runtime coverage on Intel/macOS 12.
+
+Actual native upgrade preserved the disposable fictional owner, two products,
+two orders, two returns and USD 4.50 net revenue from the accepted 8a285d1
+checkpoint below. Changing Arabic to English produced the corrected English
+language-change toast. No staff or new monetary record was created in this
+limited pass. The exact ed8c93d app remains separate from later source changes.
+
+The Local Employees page still displayed obsolete legacy account/paid-plan
+guidance. The subsequent source batch corrects the actual local allowance and
+roles, gates unavailable online controls, gives honest feature/hardware guidance,
+removes the unavailable shared Daily Summary navigation entry and ships eleven
+bilingual local POS Help guides. Focused source tests and independent review
+cover those changes; fresh whole-source qualification, exact-source artifact and
+native staff/cashier/restart/restore acceptance remain required after freeze.
+No real customer data, payment, provider, printer or deployment was used.
+
+
 ## Updated exact-candidate native checkpoint — 2026-11-19
 
 Source `8a285d1010111e3df89879ad4bb3b4203671a5ad` was freshly built in a

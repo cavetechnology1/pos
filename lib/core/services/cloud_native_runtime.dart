@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'cloud_enrollment_attempt_store.dart';
 import 'cloud_commercial_intent_store.dart';
+import 'cloud_commercial_models.dart' show commercialCheckoutUrl;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -88,18 +89,18 @@ class CloudNativeRuntime {
       if (_closed ||
           !access.currentWorkspace ||
           access.commercial?.connected != true ||
-          uri != access.commercial?.lastCheckout?.checkoutUrl ||
-          uri.scheme != 'https' ||
-          uri.userInfo.isNotEmpty ||
-          uri.hasFragment ||
-          uri.toString().length > 2048 ||
-          !{
-            'https://pay.whish.money',
-            'https://pay.sandbox.whish.money',
-          }.contains(uri.origin)) {
+          uri != access.commercial?.lastCheckout?.checkoutUrl) {
         return false;
       }
-      return browser(uri);
+      // Cloud already applies its reviewed exact-origin allowlist. Reuse the
+      // canonical consumer validator; do not guess a second provider host list.
+      try {
+        final checked = commercialCheckoutUrl(uri.toString());
+        if (checked == null || checked != uri) return false;
+        return await browser(checked);
+      } on FormatException {
+        return false;
+      }
     };
     Future<File> intentFile(String purpose) async => File(
       path.joinAll([

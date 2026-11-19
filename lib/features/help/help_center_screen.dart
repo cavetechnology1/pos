@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -58,8 +59,10 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     final lang = t.locale.languageCode;
     final theme = Theme.of(context);
     final support =
-        ref.watch(supportContactProvider).valueOrNull ??
-        SupportContact.defaults;
+        PosProductBoundary.legacyShopsEnabled
+            ? ref.watch(supportContactProvider).valueOrNull ??
+                SupportContact.defaults
+            : SupportContact.defaults;
     final articles = _articles;
     final groups =
         articles == null
@@ -75,17 +78,18 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
           ResponsivePageHeader(
             title: t.tr('helpCenterTitle'),
             actions: [
-              OutlinedButton.icon(
-                onPressed:
-                    () => launchUrl(
-                      Uri.https('shops.cave.technology', '/help', {
-                        'lang': lang,
-                      }),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: Text(t.tr('helpCenterOnline')),
-              ),
+              if (PosProductBoundary.legacyShopsEnabled)
+                OutlinedButton.icon(
+                  onPressed:
+                      () => launchUrl(
+                        Uri.https('shops.cave.technology', '/help', {
+                          'lang': lang,
+                        }),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(t.tr('helpCenterOnline')),
+                ),
               // Cave's support (WhatsApp when set, else email).
               FilledButton.icon(
                 onPressed:
@@ -103,7 +107,13 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(t.tr('helpCenterDescription')),
+                Text(
+                  t.tr(
+                    PosProductBoundary.legacyShopsEnabled
+                        ? 'helpCenterDescription'
+                        : 'helpCenterLocalDescription',
+                  ),
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _search,
@@ -131,7 +141,10 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                 groups == null
                     ? const Center(child: CircularProgressIndicator())
                     : groups.isEmpty
-                    ? CaveEmptyState(icon: Icons.inbox_outlined, title: t.tr('helpCenterNothing'))
+                    ? CaveEmptyState(
+                      icon: Icons.inbox_outlined,
+                      title: t.tr('helpCenterNothing'),
+                    )
                     : ListView(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
                       children: [
@@ -222,7 +235,8 @@ class _ArticleDialog extends StatelessWidget {
                               article.steps[i].textIn(lang),
                               style: theme.textTheme.bodyLarge,
                             ),
-                            if (article.steps[i].imageIn(lang) != null)
+                            if (PosProductBoundary.legacyShopsEnabled &&
+                                article.steps[i].imageIn(lang) != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: ClipRRect(
@@ -250,16 +264,17 @@ class _ArticleDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed:
-              () => launchUrl(
-                Uri.https('shops.cave.technology', '/help/${article.slug}', {
-                  'lang': lang,
-                }),
-                mode: LaunchMode.externalApplication,
-              ),
-          child: Text(t.tr('helpCenterOpenOnline')),
-        ),
+        if (PosProductBoundary.legacyShopsEnabled)
+          TextButton(
+            onPressed:
+                () => launchUrl(
+                  Uri.https('shops.cave.technology', '/help/${article.slug}', {
+                    'lang': lang,
+                  }),
+                  mode: LaunchMode.externalApplication,
+                ),
+            child: Text(t.tr('helpCenterOpenOnline')),
+          ),
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: Text(t.tr('close')),

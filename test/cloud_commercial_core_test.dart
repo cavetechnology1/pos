@@ -349,6 +349,20 @@ void main() {
         CloudCommercialCheckout.parse(wire, 'order').checkoutUrl!.host,
         'pay.whish.money',
       );
+      // Fictional origin choices exercise the consumer grammar, not evidence
+      // of an actual Whish checkout endpoint. Cloud still pins the exact list.
+      for (final url in [
+        'https://whish.money/checkout/fictional',
+        'https://fictional-collect.whish.money/checkout/fictional?ref=1',
+      ]) {
+        expect(
+          CloudCommercialCheckout.parse({
+            ...wire,
+            'checkoutUrl': url,
+          }, 'order').checkoutUrl.toString(),
+          url,
+        );
+      }
       for (final url in [
         'http://pay.whish.money/a',
         'https://whish.money.evil.example/a',

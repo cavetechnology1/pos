@@ -1,0 +1,251 @@
+[
+  {
+    "slug": "pos-local-setup",
+    "category": "getting-started",
+    "order": 1,
+    "title": "Start with free offline POS",
+    "titleAr": "البدء بنقطة مبيع كهف المجانية دون اتصال",
+    "summary": "Set up this computer without an online account or subscription.",
+    "summaryAr": "جهّز هذا الكمبيوتر دون حساب عبر الإنترنت أو اشتراك.",
+    "steps": [
+      {
+        "text": "Complete local owner setup and choose the available local sign-in method. A Cave Account, Cloud connection or subscription is not required to sell locally.",
+        "textAr": "أكمل إعداد المالك المحلي واختر طريقة الدخول المحلية المتاحة. لا تحتاج إلى حساب كهف أو اتصال بالسحابة أو اشتراك للبيع محلياً."
+      },
+      {
+        "text": "In Settings, review the shop name, contact details, tax details and receipt preferences. Add your products, prices and currencies before the first sale.",
+        "textAr": "راجع في الإعدادات اسم المتجر وبيانات الاتصال والضرائب وتفضيلات الإيصال. أضف المنتجات والأسعار والعملات قبل عملية البيع الأولى."
+      },
+      {
+        "text": "Keep local staff access separate from Cave Accounts. This computer keeps its own operational data; optional Cloud services manage online organizations and billing.",
+        "textAr": "افصل دخول الموظفين المحلي عن حسابات كهف. يحتفظ هذا الكمبيوتر ببيانات العمل الخاصة به، بينما تدير خدمات السحابة الاختيارية المؤسسات والفوترة عبر الإنترنت."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-sales",
+    "category": "orders-payments",
+    "order": 1,
+    "title": "Record a sale and check the result",
+    "titleAr": "تسجيل عملية بيع والتحقق منها",
+    "summary": "Review the cart and the money actually received before confirming.",
+    "summaryAr": "راجع السلة والمبلغ المستلم فعلياً قبل التأكيد.",
+    "steps": [
+      {
+        "text": "Open POS, add products by selection, SKU or barcode, and review quantities, prices, discounts and the sale currency.",
+        "textAr": "افتح نقطة البيع وأضف المنتجات بالاختيار أو رمز المنتج أو الباركود، ثم راجع الكميات والأسعار والخصومات وعملة البيع."
+      },
+      {
+        "text": "Choose an available payment method. Record only the money actually received, and check the change for cash. An unpaid or partially paid sale must retain the correct customer balance.",
+        "textAr": "اختر طريقة دفع متاحة. سجّل المبلغ المستلم فعلياً فقط، وتحقق من الباقي عند الدفع النقدي. يجب أن يحتفظ البيع غير المدفوع أو المدفوع جزئياً برصيد الزبون الصحيح."
+      },
+      {
+        "text": "Review the saved receipt or find the sale in Orders. If a payment reports an uncertain or recovery state, inspect and resolve that original attempt before collecting again.",
+        "textAr": "راجع الإيصال المحفوظ أو ابحث عن البيع في الطلبات. إذا ظهرت حالة دفع غير مؤكدة أو حالة استرداد، افحص المحاولة الأصلية وعالجها قبل تحصيل المبلغ مرة أخرى."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-stock",
+    "category": "desktop-pos",
+    "order": 1,
+    "title": "Manage products and local stock",
+    "titleAr": "إدارة المنتجات والمخزون المحلي",
+    "summary": "Stock tracking is an explicit local shop setting.",
+    "summaryAr": "تتبع المخزون إعداد محلي يختاره المتجر.",
+    "steps": [
+      {
+        "text": "Add each product with its SKU, selling price, cost and currency where applicable. Saving a product updates the catalog on this computer.",
+        "textAr": "أضف كل منتج مع رمزه وسعر البيع والتكلفة والعملة عند الحاجة. يؤدي حفظ المنتج إلى تحديث قائمة المنتجات على هذا الكمبيوتر."
+      },
+      {
+        "text": "If you need stock deductions, enable local stock tracking in the inventory settings and review the starting quantities. Without tracking, a sale is not evidence of a stock movement.",
+        "textAr": "إذا كنت تحتاج إلى خصم الكميات، فعّل تتبع المخزون المحلي من إعدادات المخزون وراجع الكميات الافتتاحية. عند تعطيل التتبع، لا تُعد عملية البيع دليلاً على حركة مخزون."
+      },
+      {
+        "text": "Use restocking, purchases or stock counts for the corresponding real event, with an explanation when required. Review movement history instead of changing a saved sale to correct stock.",
+        "textAr": "استخدم إعادة التخزين أو المشتريات أو الجرد وفق الحدث الفعلي، مع كتابة التوضيح عند طلبه. راجع سجل الحركات بدلاً من تغيير بيع محفوظ لتصحيح المخزون."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-returns",
+    "category": "orders-payments",
+    "order": 2,
+    "title": "Return items from the original sale",
+    "titleAr": "إرجاع منتجات من البيع الأصلي",
+    "summary": "Keep the original receipt and a separate recorded credit.",
+    "summaryAr": "احتفظ بالإيصال الأصلي وسجل رصيد الإرجاع بصورة منفصلة.",
+    "steps": [
+      {
+        "text": "An authorized owner opens the saved sale in Orders and chooses its return action. Select the original items and eligible remaining quantities.",
+        "textAr": "يفتح المالك المخوّل عملية البيع المحفوظة في الطلبات ويختار إجراء الإرجاع. حدّد المنتجات الأصلية والكميات المتبقية المؤهلة للإرجاع."
+      },
+      {
+        "text": "Review the return amount, reason, method and whether each item is actually going back into stock. Confirm once and review the saved credit if the reply is uncertain.",
+        "textAr": "راجع مبلغ الإرجاع وسببه وطريقته، وحدّد ما إذا كان كل منتج سيعود فعلياً إلى المخزون. أكّد مرة واحدة وراجع سجل الإرجاع المحفوظ إذا كانت النتيجة غير مؤكدة."
+      },
+      {
+        "text": "A local return record does not send a refund through a card terminal or Whish. Verify any external refund separately; never record another sale or payment to hide an unresolved return.",
+        "textAr": "لا يرسل سجل الإرجاع المحلي مبلغاً مسترداً عبر جهاز البطاقة أو Whish. تحقّق من أي ردّ مبلغ خارجي بصورة منفصلة، ولا تسجّل بيعاً أو دفعة أخرى لإخفاء إرجاع غير محسوم."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-dues",
+    "category": "orders-payments",
+    "order": 3,
+    "title": "Review customer dues and payments",
+    "titleAr": "مراجعة مستحقات الزبائن ودفعاتهم",
+    "summary": "Keep unpaid amounts and payment currencies accurate.",
+    "summaryAr": "حافظ على دقة المبالغ المستحقة وعملات الدفع.",
+    "steps": [
+      {
+        "text": "Choose the correct customer when recording an unpaid or partially paid sale. Review that customer in Customers or Dues before receiving another payment.",
+        "textAr": "اختر الزبون الصحيح عند تسجيل بيع غير مدفوع أو مدفوع جزئياً. راجع بياناته في الزبائن أو المستحقات قبل استلام دفعة أخرى."
+      },
+      {
+        "text": "Record the amount actually received using the correct currency and the offered exchange information. Review the saved payment and remaining balance; do not guess a conversion for old records.",
+        "textAr": "سجّل المبلغ المستلم فعلياً بالعملة الصحيحة ومعلومات الصرف المعروضة. راجع الدفعة المحفوظة والرصيد المتبقي، ولا تفترض تحويلاً لسجلات قديمة."
+      },
+      {
+        "text": "Payment history and the original sale remain separate evidence. An uncertain reply requires checking the saved operation before retrying, so the same collection is not recorded twice.",
+        "textAr": "يظل سجل الدفعات وعملية البيع الأصلية دليلين منفصلين. عند ظهور نتيجة غير مؤكدة، تحقّق من العملية المحفوظة قبل إعادة المحاولة حتى لا يُسجّل التحصيل نفسه مرتين."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-receipts",
+    "category": "desktop-pos",
+    "order": 2,
+    "title": "View, save and print receipts",
+    "titleAr": "عرض الإيصالات وحفظها وطباعتها",
+    "summary": "A saved receipt can be reviewed without an online account.",
+    "summaryAr": "يمكن مراجعة الإيصال المحفوظ دون حساب عبر الإنترنت.",
+    "steps": [
+      {
+        "text": "Open the recorded sale to review its items, prices, currency, tenders and change. Use the available PDF or receipt output instead of creating the sale again.",
+        "textAr": "افتح عملية البيع المسجلة لمراجعة المنتجات والأسعار والعملة ووسائل الدفع والباقي. استخدم إخراج الإيصال أو ملف PDF المتاح بدلاً من إنشاء البيع مرة أخرى."
+      },
+      {
+        "text": "Choose English or Arabic receipt settings and check the shop information. Printing needs a correctly configured printer; saving or viewing a receipt does not prove that paper was printed.",
+        "textAr": "اختر إعدادات الإيصال بالإنجليزية أو العربية وتحقق من معلومات المتجر. تحتاج الطباعة إلى طابعة مضبوطة بصورة صحيحة، ولا يعني حفظ الإيصال أو عرضه أنه طُبع على الورق."
+      },
+      {
+        "text": "If printing or sharing is interrupted, reopen the original receipt. Never collect another payment merely to produce another copy.",
+        "textAr": "إذا توقفت الطباعة أو المشاركة، فأعد فتح الإيصال الأصلي. لا تحصّل دفعة أخرى لمجرد إنتاج نسخة إضافية."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-backups",
+    "category": "general",
+    "order": 1,
+    "title": "Back up and restore this POS",
+    "titleAr": "النسخ الاحتياطي واستعادة نقطة البيع",
+    "summary": "Keep a separate backup and check what will be restored.",
+    "summaryAr": "احتفظ بنسخة احتياطية منفصلة وتحقق مما ستستعيده.",
+    "steps": [
+      {
+        "text": "The owner creates and checks backups from Settings. Keep a copy away from this computer and store any recovery information securely and separately.",
+        "textAr": "ينشئ المالك النسخ الاحتياطية ويتحقق منها من الإعدادات. احتفظ بنسخة خارج هذا الكمبيوتر واحفظ معلومات الاسترداد بأمان وبصورة منفصلة."
+      },
+      {
+        "text": "Before restoring, choose the intended POS backup, read the preview and make sure it belongs to this product and business. Restore replaces current local operational data with the selected backup.",
+        "textAr": "قبل الاستعادة، اختر النسخة المقصودة لنقطة البيع واقرأ المعاينة وتأكد من أنها تخص هذا المنتج وهذا النشاط. تستبدل الاستعادة بيانات العمل المحلية الحالية ببيانات النسخة المختارة."
+      },
+      {
+        "text": "After restoring, review staff access, products, stock, orders, payments and returns. An online sign-in or Cloud billing connection is separate from a local data backup.",
+        "textAr": "بعد الاستعادة، راجع دخول الموظفين والمنتجات والمخزون والطلبات والدفعات والإرجاعات. يظل تسجيل الدخول عبر الإنترنت أو ربط فوترة السحابة منفصلاً عن النسخ الاحتياطي للبيانات المحلية."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-employees",
+    "category": "account",
+    "order": 1,
+    "title": "Local owner and one free employee",
+    "titleAr": "المالك المحلي وموظف مجاني واحد",
+    "summary": "Local permissions do not require Cave Accounts.",
+    "summaryAr": "لا تتطلب الصلاحيات المحلية حسابات كهف.",
+    "steps": [
+      {
+        "text": "The free local policy includes the owner plus one active employee. The owner manages local employees and their available roles from Settings.",
+        "textAr": "تشمل السياسة المحلية المجانية المالك وموظفاً نشطاً واحداً. يدير المالك الموظفين المحليين وأدوارهم المتاحة من الإعدادات."
+      },
+      {
+        "text": "Give each employee the access needed for their work. Owner and manager reporting permissions differ from cashier checkout permissions. Keep local passwords and PINs private.",
+        "textAr": "امنح كل موظف الصلاحيات اللازمة لعمله. تختلف صلاحيات التقارير للمالك والمدير عن صلاحيات البيع لأمين الصندوق. حافظ على خصوصية كلمات المرور والرموز المحلية."
+      },
+      {
+        "text": "Local employee roles are separate from online organization membership and billing roles. Connecting Cave Accounts is optional and does not rewrite local staff identities.",
+        "textAr": "تختلف أدوار الموظفين المحليين عن عضوية المؤسسة وأدوار الفوترة عبر الإنترنت. ربط حسابات كهف اختياري ولا يعيد كتابة هويات الموظفين المحليين."
+      }
+    ]
+  },
+  {
+    "slug": "pos-local-reports",
+    "category": "general",
+    "order": 2,
+    "title": "Read reports for this computer",
+    "titleAr": "قراءة تقارير هذا الكمبيوتر",
+    "summary": "Use Dashboard and Analytics for the local saved records.",
+    "summaryAr": "استخدم لوحة التحكم والتحليلات للسجلات المحلية المحفوظة.",
+    "steps": [
+      {
+        "text": "The owner or manager uses Dashboard and Analytics to review the sales recorded on this computer. Filters and currency details matter when comparing totals.",
+        "textAr": "يستخدم المالك أو المدير لوحة التحكم والتحليلات لمراجعة المبيعات المسجلة على هذا الكمبيوتر. انتبه إلى المرشحات وتفاصيل العملات عند مقارنة الإجماليات."
+      },
+      {
+        "text": "These local reports do not combine another register, an online store or a phone app. The old shared online Daily Summary is not available in the standalone product.",
+        "textAr": "لا تجمع هذه التقارير المحلية بيانات جهاز بيع آخر أو متجر عبر الإنترنت أو تطبيق هاتف. لا يتوفر الملخص اليومي المشترك القديم عبر الإنترنت في المنتج المستقل."
+      }
+    ]
+  },
+  {
+    "slug": "pos-manual-whish",
+    "category": "orders-payments",
+    "order": 4,
+    "title": "Manual in-store Whish payment",
+    "titleAr": "دفعة Whish يدوية داخل المتجر",
+    "summary": "A customer transfer for a sale is different from Cloud subscription billing.",
+    "summaryAr": "تحويل الزبون مقابل عملية بيع يختلف عن فوترة اشتراك السحابة.",
+    "steps": [
+      {
+        "text": "Offer manual Whish only after the owner has configured the intended recipient details. Review those details and the amount with the customer.",
+        "textAr": "اعرض الدفع اليدوي عبر Whish بعد أن يضبط المالك بيانات المستلم المقصود. راجع هذه البيانات والمبلغ مع الزبون."
+      },
+      {
+        "text": "Check the original transfer before recording a confirmed payment. If the outcome is unknown, keep that original attempt under review and do not ask the customer to pay again.",
+        "textAr": "تحقّق من التحويل الأصلي قبل تسجيل دفعة مؤكدة. إذا كانت النتيجة مجهولة، فاحتفظ بالمحاولة الأصلية قيد المراجعة ولا تطلب من الزبون الدفع مرة أخرى."
+      },
+      {
+        "text": "Recording a manual sale payment does not buy, renew or verify a Cave Cloud subscription. Cloud billing uses its own reviewed order and verified status.",
+        "textAr": "لا يشتري تسجيل دفعة بيع يدوية اشتراك سحابة كهف ولا يجدده ولا يؤكد حالته. تستخدم فوترة السحابة طلباً مستقلاً تتم مراجعته وحالة يتم التحقق منها."
+      }
+    ]
+  },
+  {
+    "slug": "pos-optional-cloud",
+    "category": "subscription",
+    "order": 1,
+    "title": "Optional Cave Accounts and Cloud billing",
+    "titleAr": "حسابات كهف وفوترة السحابة الاختيارية",
+    "summary": "Free offline sales remain available when online services are unavailable.",
+    "summaryAr": "يبقى البيع المجاني دون اتصال متاحاً عند غياب الخدمات عبر الإنترنت.",
+    "steps": [
+      {
+        "text": "If the Cloud connection is available, open POS services in Settings, connect Cave Accounts and choose your organization and this installation. If it is not configured, continue offline.",
+        "textAr": "إذا كان ربط السحابة متاحاً، فافتح خدمات نقطة البيع من الإعدادات واربط حسابات كهف واختر مؤسستك وهذا التثبيت. إذا لم يكن الربط مهيأً، فتابع دون اتصال."
+      },
+      {
+        "text": "Review the selected plan, price, currency and billing request before explicitly opening Whish checkout. Subscription history, renewal and cancellation are managed in that online workspace.",
+        "textAr": "راجع الخطة والسعر والعملة وطلب الفوترة قبل فتح صفحة دفع Whish بصورة صريحة. تُدار سجلات الاشتراك والتجديد والإلغاء في مساحة العمل عبر الإنترنت."
+      },
+      {
+        "text": "A return page or provider message alone is not verified settlement. Check the order status in the connected Cloud workspace. Neither a Cloud connection nor a paid plan is required for the free local POS core.",
+        "textAr": "لا تُعد صفحة الرجوع أو رسالة المزود وحدها تأكيداً لتسوية الدفعة. تحقّق من حالة الطلب في مساحة عمل السحابة المتصلة. لا تتطلب الوظائف المحلية الأساسية المجانية ربط السحابة أو خطة مدفوعة."
+      }
+    ]
+  }
+]

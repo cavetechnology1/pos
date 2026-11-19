@@ -151,10 +151,8 @@ bool helpArticleMatches(HelpArticle a, String query) {
   return q.split(RegExp(r'\s+')).every(text.contains);
 }
 
-/// The help centre on this computer: the copy that ships with the app
-/// works offline from day one; when online, the live articles (with any
-/// edits made in Admin > Help Articles) replace it and are kept for next
-/// time.
+/// Product-local POS guides are authoritative by default, with no account or
+/// network. Explicit legacy mode retains its original Shops bundle/cache/refresh.
 class HelpService {
   HelpService({PreferencesService? prefs, http.Client? client})
     : _prefs = prefs ?? PreferencesService(),
@@ -166,12 +164,21 @@ class HelpService {
 
   static const _cacheKey = 'help_articles_cache';
   static const _asset = 'assets/help/help-articles.json';
+  static const localAsset = 'assets/help/pos-help-articles.json';
   static const _queryUrl =
       'https://firestore.googleapis.com/v1/projects/cave-shops/databases/(default)/documents:runQuery';
 
   /// The articles kept on this computer (last online copy, else the one
   /// that ships with the app).
   Future<List<HelpArticle>> local() async {
+    if (!PosProductBoundary.legacyShopsEnabled) {
+      // Preserve the retired Shops cache, but never present it as POS guidance.
+      try {
+        return _decode(await rootBundle.loadString(localAsset));
+      } catch (_) {
+        return const [];
+      }
+    }
     try {
       final cached = await _prefs.getString(_cacheKey);
       if (cached != null && cached.isNotEmpty) return _decode(cached);

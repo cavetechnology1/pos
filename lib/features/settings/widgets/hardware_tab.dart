@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -273,33 +274,35 @@ class _HardwareTabState extends ConsumerState<HardwareTab> {
                           ),
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  Consumer(
-                    builder: (context, ref, _) {
-                      // Kitchen printing is part of the Restaurant feature.
-                      final plan =
-                          ref.watch(restaurantPlanProvider).valueOrNull ??
-                          false;
-                      return SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: _printStation && plan,
-                        title: Text(t.tr('printStation')),
-                        subtitle: Text(
-                          t.tr(
-                            !plan
-                                ? 'restaurantLocked'
-                                : _shopAutoPrint
-                                ? 'printStationHint'
-                                : 'printStationShopOff',
+                  if (PosProductBoundary.legacyShopsEnabled) ...[
+                    const SizedBox(height: 8),
+                    Consumer(
+                      builder: (context, ref, _) {
+                        // Kitchen printing is part of the Restaurant feature.
+                        final plan =
+                            ref.watch(restaurantPlanProvider).valueOrNull ??
+                            false;
+                        return SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _printStation && plan,
+                          title: Text(t.tr('printStation')),
+                          subtitle: Text(
+                            t.tr(
+                              !plan
+                                  ? 'restaurantLocked'
+                                  : _shopAutoPrint
+                                  ? 'printStationHint'
+                                  : 'printStationShopOff',
+                            ),
                           ),
-                        ),
-                        onChanged:
-                            plan
-                                ? (v) => setState(() => _printStation = v)
-                                : null,
-                      );
-                    },
-                  ),
+                          onChanged:
+                              plan
+                                  ? (v) => setState(() => _printStation = v)
+                                  : null,
+                        );
+                      },
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 12),
                 Row(
@@ -496,7 +499,11 @@ class _ScaleBarcodeConfigSection extends ConsumerWidget {
 
     return SettingsSectionCard(
       title: t.tr('scaleBarcodeConfigTitle'),
-      subtitle: t.tr('scaleBarcodeConfigDesc'),
+      subtitle: t.tr(
+        PosProductBoundary.legacyShopsEnabled
+            ? 'scaleBarcodeConfigDesc'
+            : 'scaleBarcodeLocalConfigDesc',
+      ),
       child:
           config == null
               ? Text(

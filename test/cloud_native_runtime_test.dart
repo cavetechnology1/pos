@@ -94,6 +94,14 @@ void main() {
           'https://pay.whish.money/checkout/synthetic',
         );
         expect(await runtime.openCheckout(checkout), false);
+        for (final url in [
+          'https://whish.money/checkout/fictional',
+          'https://fictional-collect.whish.money/checkout/fictional',
+          'https://whish.money.evil.invalid/checkout/fictional',
+          'https://whish.money:8443/checkout/fictional',
+        ]) {
+          expect(await runtime.openCheckout(Uri.parse(url)), false);
+        }
         expect(
           browsers,
           0,

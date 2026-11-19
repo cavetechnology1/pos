@@ -36,14 +36,18 @@ class PremiumFeature extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  t.tr('premiumTitle'),
+                  t.tr(
+                    PosProductBoundary.legacyShopsEnabled
+                        ? 'premiumTitle'
+                        : 'independentFeatureUnavailableTitle',
+                  ),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   t.tr(
                     !PosProductBoundary.legacyShopsEnabled
-                        ? 'independentPosFeatureUnavailable'
+                        ? 'independentFeatureUnavailableBody'
                         : feature == 'TABLE_ORDERING'
                         ? 'premiumRestaurantBody'
                         : feature == 'CUSTOMER_DISPLAY'
