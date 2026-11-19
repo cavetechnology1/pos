@@ -387,8 +387,19 @@ void main() {
         await tester.tap(find.text('Fictional Coffee'));
         await settle();
         await tester.ensureVisible(find.text(ar.tr('checkout')));
+        final checkoutButton = find.ancestor(
+          of: find.text(ar.tr('checkout')),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        );
+        expect(
+          tester.widget<FilledButton>(checkoutButton).onPressed,
+          isNotNull,
+        );
         await tester.tap(find.text(ar.tr('checkout')));
-        await settle();
+        await _until(
+          tester,
+          () => find.byType(AlertDialog).evaluate().isNotEmpty,
+        );
         expect(find.byType(AlertDialog), findsOneWidget);
         await tester.enterText(find.byType(TextField).last, '5');
         await tester.pump();
