@@ -1,5 +1,50 @@
 # Native acceptance — 2026-11-18
 
+## Exact bb208b74 native check and startup blocker — 2026-11-19
+
+The fresh exact-source isolated beta passed independent physical inspection:
+candidate-record SHA-256
+`6131cb7c423324b16bd7906092af1aefde0dd5f8ca9316158009b02f3158c760`,
+268-entry bundle SHA-256
+`4b4b80204c7158a1a67a776372427ee09cd506fe6e384824347d1942cd1fba8d`.
+Both remained unchanged after actual native use. The complete source matrix also
+passed on bb208b74; source, artifact and accepted workflows remain distinct.
+
+Actual Arabic upgrade retained the fictional owner/shop, products, staff and
+history. USD 4.505 visibly produced the localized precision error and disabled
+cash confirmation. A valid one-coffee sale at USD 4.50 with tender USD 5.00
+produced paid USD 4.50/change USD 0.50 on receipt
+`R-1795081718105-C9A3`; stock moved 9 to 8 exactly once. The old anomalous raw
+4.505 fictional order was preserved unchanged. Cold launch selected the owner;
+the earlier cashier selection was a pre-exit observation, not cold-launch
+session persistence. Explicit cashier switching, limited language/appearance
+settings and the chosen English toast worked.
+
+**Not accepted:** choosing a fictional customer for the cashier's first tea
+blocked draft saving before checkout. Review Again retained the unpaid tea but
+lost the customer selection; choosing the retained customer reproduced the hold.
+There was no fifth order or extra stock/tender effect. The actual startup/login,
+owner cash sale/receipt preview and switch sequence reproduced this in source:
+default `/login` route generation also mounted a hidden `/` workspace. After
+staff switching it opened a second hidden till, competing for the same cart and
+journal. The narrow single-initial-route correction passes the actual startup regression,
+preserving the journal guards and held draft rather than clearing them. The
+route-only cohort passed 21 cases plus navigation/display/QA checks; analyzer
+reported no issues. Named routing and secondary entrypoints are byte-identical.
+The first new cashier due commit records paid 0/due 3 without a tender and
+acknowledges the same retained draft once. These are source fixture results, not
+a replacement native artifact.
+
+Final native debt/card/return/restart/manual ZIP marker-restore acceptance needs
+corrected exact bytes. Graceful exit reported verified backup (4 of 4), and
+inventory confirmed no beta remained running. Partial observation report:
+`/private/tmp/cave-pos-native-producer-partial-20261119.json`, SHA-256
+`6d3b5c8069388045ed4762c50924c13321a9f1f48d2f75216847520fb10b75ff`.
+No real provider, terminal, printer, customer data or Cloud activation occurred.
+Paid-delivery source is a separate newer phase and cannot inherit this artifact's
+hashes or acceptance. Earlier checkpoints below remain historical evidence.
+
+
 ## Native 7b12739 financial follow-up — 2026-11-19
 
 The independently inspected isolated 7b12739 beta has record SHA-256

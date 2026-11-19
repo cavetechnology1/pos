@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:cave_pos/app/theme.dart';
+import 'package:cave_pos/app/router.dart' show generateInitialRoutes;
 import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
@@ -46,6 +47,7 @@ Future<void> main() async {
           ...GlobalMaterialLocalizations.delegates,
         ],
         initialRoute: '/login',
+        onGenerateInitialRoutes: generateInitialRoutes,
         routes: {
           '/login': (_) => const LoginScreen(),
           '/': (_) => QaTransactions(root: root),
