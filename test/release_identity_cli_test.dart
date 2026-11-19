@@ -39,6 +39,8 @@ void main() {
       'lib/core/accounts/identity_build_policy.dart',
       'lib/core/services/pos_product_boundary.dart',
       'lib/core/services/cloud_native_profile.dart',
+      'lib/core/services/cloud_paid_configuration.dart',
+      'lib/core/services/cloud_paid_lease_v3.dart',
       '.dart_tool/package_config.json',
     ]) {
       final target = File('${repo.path}/$relative');
