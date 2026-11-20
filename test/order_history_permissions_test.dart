@@ -200,4 +200,67 @@ void main() {
       expect(otherCashier.summary, isNot(same(overview.summary)));
     },
   );
+
+  test(
+    'reopening the database invalidates cached history with equal counters',
+    () async {
+      final storage = AppDatabase.instance;
+      await storage.db.update(
+        'orders',
+        {'currency_decimal_places': 2},
+        where: 'user_id = ?',
+        whereArgs: [cashierAId],
+      );
+      await storage.close();
+      await storage.init();
+
+      final service = OrderService();
+      final query = (
+        search: '',
+        from: null as DateTime?,
+        method: 'all',
+        page: 0,
+        size: 25,
+        customerReference: 'Customer {id}',
+      );
+      final overview = await service.loadReceiptHistory(
+        query,
+        includeArchived: false,
+        userId: cashierAId,
+        isCancelled: () => false,
+      );
+      await storage.db.update(
+        'orders',
+        {'due_amount': 3},
+        where: 'id = ?',
+        whereArgs: [overview.orders.first.id],
+      );
+      await storage.close();
+      await storage.init();
+
+      final reopened = await service.loadReceiptHistory(
+        query,
+        includeArchived: false,
+        userId: cashierAId,
+        isCancelled: () => false,
+        overview: overview,
+      );
+      expect(reopened.count, overview.count);
+      expect(
+        reopened.databaseRevision!.local,
+        overview.databaseRevision!.local,
+      );
+      expect(
+        reopened.databaseRevision!.external,
+        overview.databaseRevision!.external,
+      );
+      expect(
+        reopened.databaseRevision!.database,
+        isNot(same(overview.databaseRevision!.database)),
+      );
+      expect(overview.summary.currencies.single.due, '0.00');
+      expect(reopened.summary.currencies.single.due, '3.00');
+      expect(reopened.orders.first.dueAmount, 3);
+    },
+  );
 }

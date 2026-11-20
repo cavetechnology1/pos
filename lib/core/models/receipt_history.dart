@@ -40,7 +40,7 @@ class ReceiptHistoryPage {
   final Map<int, String> currentNames;
   final ReceiptHistorySummary summary;
   final ReceiptHistoryScope? scope;
-  final ({int local, int external})? databaseRevision;
+  final ({Object database, int local, int external})? databaseRevision;
 }
 
 String receiptHistoryCustomerLabel(

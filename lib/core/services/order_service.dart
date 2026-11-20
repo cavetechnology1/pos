@@ -379,17 +379,21 @@ class OrderService {
     required int? userId,
     required bool Function() isCancelled,
     ReceiptHistoryPage? overview,
-  }) => _db.db.transaction(
-    (txn) => queryReceiptHistory(
-      txn,
-      query,
-      includeArchived: includeArchived,
-      userId: userId,
-      isCancelled: isCancelled,
-      overview: overview,
-    ),
-    exclusive: false,
-  );
+  }) {
+    final database = _db.db;
+    return database.transaction(
+      (txn) => queryReceiptHistory(
+        database,
+        txn,
+        query,
+        includeArchived: includeArchived,
+        userId: userId,
+        isCancelled: isCancelled,
+        overview: overview,
+      ),
+      exclusive: false,
+    );
+  }
 
   Future<OrderEntity?> getById(int id) async {
     final rows = await _db.db.query('orders', where: 'id = ?', whereArgs: [id]);

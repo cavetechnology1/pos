@@ -8,7 +8,8 @@ import 'package:cave_pos/core/utils/search_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<ReceiptHistoryPage> queryReceiptHistory(
-  DatabaseExecutor db,
+  Database database,
+  Transaction db,
   ReceiptHistoryQuery query, {
   required bool includeArchived,
   required int? userId,
@@ -28,16 +29,18 @@ Future<ReceiptHistoryPage> queryReceiptHistory(
     userId: userId,
   );
   // Capture both kinds of writes inside the same SQLite transaction as the
-  // orders. An app revision notification can follow the database commit.
+  // orders. Keep the handle because SQLite can reuse counters after reopen.
   final version =
       (await db.rawQuery(
         'SELECT total_changes() AS local_changes, data_version FROM pragma_data_version',
       )).single;
   final databaseRevision = (
+    database: database,
     local: version['local_changes'] as int,
     external: version['data_version'] as int,
   );
   if (overview?.scope != scope ||
+      !identical(overview?.databaseRevision?.database, database) ||
       overview?.databaseRevision != databaseRevision) {
     overview = null;
   }
@@ -197,6 +200,7 @@ Future<ReceiptHistoryPage> queryReceiptHistory(
   if (overview != null &&
       requested.length != (overview.count - offset).clamp(0, query.size)) {
     return queryReceiptHistory(
+      database,
       db,
       query,
       includeArchived: includeArchived,
