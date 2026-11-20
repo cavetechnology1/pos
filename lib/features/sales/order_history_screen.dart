@@ -16,7 +16,7 @@ import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'package:cave_pos/features/shared/whatsapp_receipt.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/services/loyalty_cache.dart';
-import 'package:cave_pos/core/utils/search_text.dart';
+import 'package:cave_pos/core/models/receipt_history.dart';
 import 'package:cave_pos/features/sales/online_orders_panel.dart';
 import 'package:cave_pos/app/theme.dart';
 import 'package:cave_pos/features/shared/cave_ui.dart';
@@ -102,8 +102,20 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final salesAsync = ref.watch(orderListProvider);
     final t = AppLocalizations.of(context);
+    final now = DateTime.now();
+    final query = (
+      search: _searchQuery.trim().toLowerCase(),
+      from:
+          _days == 0
+              ? null
+              : DateTime(now.year, now.month, now.day - (_days - 1)),
+      method: _method,
+      page: _page,
+      size: _size,
+      customerReference: t.tr('historyCustomerReference'),
+    );
+    final salesAsync = ref.watch(receiptHistoryProvider(query));
 
     // Linked to the cloud: online orders and this till's sales in one
     // place - an Online tab to move open orders along, and the history.
@@ -160,7 +172,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   Widget _history(
     BuildContext context,
     AppLocalizations t,
-    AsyncValue<List<OrderEntity>> salesAsync,
+    AsyncValue<ReceiptHistoryPage> salesAsync,
   ) {
     return Column(
       children: [
@@ -188,7 +200,10 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                         icon: const Icon(Icons.clear),
                         onPressed: () {
                           _searchCtrl.clear();
-                          setState(() => _searchQuery = '');
+                          setState(() {
+                            _searchQuery = '';
+                            _page = 0;
+                          });
                         },
                       )
                       : null,
@@ -206,34 +221,6 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
             builder: (context, ref, _) {
               final syncEnabledAsync = ref.watch(cloudSyncEnabledProvider);
               final syncEnabled = syncEnabledAsync.valueOrNull ?? false;
-              final needsCurrentCustomer =
-                  salesAsync.valueOrNull?.any(
-                    (sale) =>
-                        sale.customerId != null &&
-                        (sale.customerName?.trim().isEmpty ?? true),
-                  ) ??
-                  false;
-              final customers =
-                  needsCurrentCustomer
-                      ? ref.watch(customerListProvider).valueOrNull ??
-                          const <CustomerEntity>[]
-                      : const <CustomerEntity>[];
-              final currentNames = {
-                for (final customer in customers)
-                  customer.id: customer.name.trim(),
-              };
-              String customerLabel(OrderEntity sale) {
-                final saved = sale.customerName;
-                if (saved != null && saved.trim().isNotEmpty) return saved;
-                if (sale.customerId == null) return '—';
-                final current = currentNames[sale.customerId];
-                return current?.isNotEmpty == true
-                    ? current!
-                    : t
-                        .tr('historyCustomerReference')
-                        .replaceAll('{id}', '${sale.customerId}');
-              }
-
               return salesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error:
@@ -241,45 +228,16 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                       icon: Icons.error_outline,
                       title: '${t.tr('error')}: $e',
                     ),
-                data: (sales) {
-                  // ── Search, period and payment method ──
-                  final q = _searchQuery.trim().toLowerCase();
-                  final now = DateTime.now();
-                  final from =
-                      _days == 0
-                          ? null
-                          : DateTime(
-                            now.year,
-                            now.month,
-                            now.day - (_days - 1),
-                          );
-                  final methods =
-                      {
-                          for (final s in sales)
-                            if (s.paymentMethod.isNotEmpty) s.paymentMethod,
-                        }.toList()
-                        ..sort();
-                  final filtered =
-                      sales.where((s) {
-                        if (from != null) {
-                          final d = parseOrderLocalDateTime(s.createdAt);
-                          if (d == null || d.isBefore(from)) return false;
-                        }
-                        if (_method != 'all' && s.paymentMethod != _method) {
-                          return false;
-                        }
-                        return q.isEmpty ||
-                            s.receiptNumber.toLowerCase().contains(q) ||
-                            s.paymentMethod.toLowerCase().contains(q) ||
-                            s.status.toLowerCase().contains(q) ||
-                            s.totalAmount.toStringAsFixed(2).contains(q) ||
-                            _historyPrecision(s)
-                                .formatNumber(s.totalAmount)
-                                .toLowerCase()
-                                .contains(q) ||
-                            matchesSearch(q, [customerLabel(s)]);
-                      }).toList();
-                  final page = pageOf(filtered, _page, _size);
+                data: (page) {
+                  final currentNames = page.currentNames;
+                  final methods = page.methods.where((m) => m != 'all');
+                  String customerLabel(OrderEntity sale) =>
+                      receiptHistoryCustomerLabel(
+                        sale.customerName,
+                        sale.customerId,
+                        currentNames[sale.customerId],
+                        t.tr('historyCustomerReference'),
+                      );
 
                   final filters = Padding(
                     padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
@@ -331,9 +289,9 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                       ),
                     ),
                   );
-                  final summary = _SavedHistorySummary(sales: filtered);
+                  final summary = _SavedHistorySummary(page: page);
 
-                  if (filtered.isEmpty) {
+                  if (page.count == 0) {
                     return Column(
                       children: [
                         filters,
@@ -341,7 +299,9 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                         Expanded(
                           child: Center(
                             child: Text(
-                              q.isEmpty && _days == 0 && _method == 'all'
+                              _searchQuery.trim().isEmpty &&
+                                      _days == 0 &&
+                                      _method == 'all'
                                   ? t.tr('noOrders')
                                   : t.tr('noResults'),
                             ),
@@ -380,7 +340,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                               DataColumn(label: Text(t.tr('actions'))),
                             ],
                             rows:
-                                page.rows.map((s) {
+                                page.orders.map((s) {
                                   final precision = _historyPrecision(s);
                                   final moneyLabel = _historyMoneyLabel(s, t);
                                   final moneyNotice = _historyMoneyNotice(
@@ -657,7 +617,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                         ),
                       ),
                       TablePager(
-                        count: filtered.length,
+                        count: page.count,
                         page: page.page,
                         size: _size,
                         onPage: (p) => setState(() => _page = p),
@@ -705,44 +665,19 @@ String _historyMoneyNotice(
 /// The entire filtered set, never just the visible page. These are recorded
 /// units, not today's base currency and not a claim of FX conversion.
 class _SavedHistorySummary extends StatelessWidget {
-  const _SavedHistorySummary({required this.sales});
-  final List<OrderEntity> sales;
+  const _SavedHistorySummary({required this.page});
+  final ReceiptHistoryPage page;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final groups = <String, List<OrderEntity>>{};
-    var missingCurrency = 0;
-    for (final sale in sales) {
-      if (sale.currencyCode.trim().isEmpty) {
-        missingCurrency++;
-      } else {
-        (groups[sale.currencyCode] ??= []).add(sale);
-      }
-    }
+    final missingCurrency = page.summary.missingCurrency;
     final entries = <Widget>[];
     var incomplete = missingCurrency > 0;
-    for (final group in groups.entries) {
-      final code = group.key;
-      final places = group.value.first.currencyDecimalPlaces;
-      final compatible = group.value.every(
-        (sale) =>
-            sale.currencyDecimalPlaces == places &&
-            _historyPrecision(sale).usable,
-      );
-      final total =
-          compatible
-              ? sumSavedMoney(group.value.map((s) => s.totalAmount), places)
-              : null;
-      // Preserve the existing outstanding-debt semantics: negative due does
-      // not cancel another order's debt. Validate every source BEFORE clipping.
-      final due =
-          compatible
-              ? sumSavedMoney(
-                group.value.map((s) => s.dueAmount > 0 ? s.dueAmount : 0.0),
-                places,
-              )
-              : null;
+    for (final group in page.summary.currencies) {
+      final code = group.code;
+      final total = group.total;
+      final due = group.due;
       final available = total != null && due != null;
       incomplete |= !available;
       entries.add(
@@ -755,7 +690,7 @@ class _SavedHistorySummary extends StatelessWidget {
                 t
                     .tr('historyCurrencyOrders')
                     .replaceAll('{code}', code)
-                    .replaceAll('{count}', '${group.value.length}'),
+                    .replaceAll('{count}', '${group.count}'),
                 key: ValueKey('history-group-$code'),
               ),
               if (available)
@@ -815,11 +750,11 @@ class _SavedHistorySummary extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            t.tr('historyOrderCount').replaceAll('{count}', '${sales.length}'),
+            t.tr('historyOrderCount').replaceAll('{count}', '${page.count}'),
             key: const ValueKey('history-saved-count'),
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          if (sales.isNotEmpty)
+          if (page.count > 0)
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * .22,

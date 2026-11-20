@@ -2015,7 +2015,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     }
 
     ref.invalidate(productListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
     ref.invalidate(dueOrdersProvider);
 
     // Fire-and-forget cloud sync push (no await — never blocks checkout UX)

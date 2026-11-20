@@ -286,7 +286,7 @@ class _BackupTabState extends ConsumerState<BackupTab> {
         container.invalidate(brandListProvider);
         container.invalidate(customerListProvider);
         container.invalidate(currencyListProvider);
-        container.invalidate(orderListProvider);
+        container.invalidate(orderDataRevisionProvider);
         container.invalidate(shopProfileProvider);
         container.invalidate(posLicenseProvider);
         container.invalidate(licenseStatusProvider);

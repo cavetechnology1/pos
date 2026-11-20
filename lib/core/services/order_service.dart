@@ -1,3 +1,5 @@
+import 'package:cave_pos/core/models/receipt_history.dart';
+import 'receipt_history_query.dart';
 import 'order_tender_validation.dart';
 import 'inventory_ledger.dart';
 import 'sale_recovery_service.dart';
@@ -370,6 +372,24 @@ class OrderService {
     );
     return rows.map(OrderEntity.fromMap).toList();
   }
+
+  Future<ReceiptHistoryPage> loadReceiptHistory(
+    ReceiptHistoryQuery query, {
+    required bool includeArchived,
+    required int? userId,
+    required bool Function() isCancelled,
+    ReceiptHistoryPage? overview,
+  }) => _db.db.transaction(
+    (txn) => queryReceiptHistory(
+      txn,
+      query,
+      includeArchived: includeArchived,
+      userId: userId,
+      isCancelled: isCancelled,
+      overview: overview,
+    ),
+    exclusive: false,
+  );
 
   Future<OrderEntity?> getById(int id) async {
     final rows = await _db.db.query('orders', where: 'id = ?', whereArgs: [id]);

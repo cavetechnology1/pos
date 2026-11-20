@@ -109,7 +109,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
     ref.invalidate(currencyListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(brandListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
     ref.invalidate(licenseStatusProvider);

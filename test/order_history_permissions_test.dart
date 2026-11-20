@@ -109,4 +109,70 @@ void main() {
     expect(cashierOrders, hasLength(2));
     expect(cashierOrders.every((o) => o.userId == cashierAId), isTrue);
   });
+
+  test(
+    'tied timestamps page stably with full totals and scoped overview reuse',
+    () async {
+      final db = AppDatabase.instance.db;
+      await db.rawInsert(
+        '''
+      WITH RECURSIVE n(i) AS (
+        VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 1040
+      )
+      INSERT INTO orders (
+        receipt_number, user_id, subtotal, total_amount, paid_amount,
+        currency_decimal_places, created_at
+      )
+      SELECT printf('TIE-%04d', i), ?, 10, 10, 10, 2, '9998-01-01' FROM n
+    ''',
+        [cashierAId],
+      );
+
+      final service = OrderService();
+      final query = (
+        search: '',
+        from: null as DateTime?,
+        method: 'all',
+        page: 0,
+        size: 25,
+        customerReference: 'Customer {id}',
+      );
+      final overview = await service.loadReceiptHistory(
+        query,
+        includeArchived: false,
+        userId: cashierAId,
+        isCancelled: () => false,
+      );
+      expect(overview.orders.first.receiptNumber, 'TIE-1040');
+      expect(overview.count, 1042);
+      expect(overview.summary.currencies.single.count, 1042);
+      final deep = await service.loadReceiptHistory(
+        (
+          search: query.search,
+          from: query.from,
+          method: query.method,
+          page: 41,
+          size: query.size,
+          customerReference: query.customerReference,
+        ),
+        includeArchived: false,
+        userId: cashierAId,
+        isCancelled: () => false,
+        overview: overview,
+      );
+      expect(deep.orders.first.receiptNumber, 'TIE-0015');
+      expect(deep.orders, hasLength(17));
+      expect(deep.summary, same(overview.summary));
+      final otherCashier = await service.loadReceiptHistory(
+        query,
+        includeArchived: false,
+        userId: cashierBId,
+        isCancelled: () => false,
+        overview: overview,
+      );
+      expect(otherCashier.count, 1);
+      expect(otherCashier.orders.single.userId, cashierBId);
+      expect(otherCashier.summary, isNot(same(overview.summary)));
+    },
+  );
 }

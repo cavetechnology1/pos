@@ -98,7 +98,7 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
     final cs = Theme.of(context).colorScheme;
     final categories = ref.watch(categoryListProvider).valueOrNull;
     final products = ref.watch(productListProvider).valueOrNull;
-    final sales = ref.watch(orderListProvider).valueOrNull;
+    final sales = ref.watch(visibleOrderCountProvider).valueOrNull;
     final profile = ref.watch(shopProfileProvider).valueOrNull;
     final printer = ref.watch(preferredPrinterNameProvider).valueOrNull;
     final linked =
@@ -116,7 +116,7 @@ class _SetupChecklistState extends ConsumerState<SetupChecklist> {
       hasShopDetails: (profile?.name ?? '').trim().isNotEmpty,
       products: products.length,
       hasPrinter: (printer ?? '').isNotEmpty,
-      sales: sales.length,
+      sales: sales,
       online: (linked ?? '').isNotEmpty,
     );
     final done = steps.where((s) => s.done).length;

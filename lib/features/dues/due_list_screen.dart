@@ -24,7 +24,7 @@ import 'package:cave_pos/features/shared/cave_ui.dart';
 final _duePaymentRefreshProvider = Provider<_DuePaymentRefresh>((ref) {
   final refresh = _DuePaymentRefresh(() {
     ref.invalidate(dueOrdersProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
   });
   ref.onDispose(refresh.dispose);
   return refresh;

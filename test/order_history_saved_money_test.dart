@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/models/receipt_history.dart';
 // Actual History screen + real money/currency/order providers on disposable DB.
 // Only impossible SQLite NaN fixtures override the order list, never money.
 import 'dart:io';
@@ -65,6 +66,17 @@ String _value(WidgetTester tester, String key) =>
     tester.widget<LtrText>(find.byKey(ValueKey(key))).text;
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+Future<void> _awaitCount(WidgetTester tester, int count) async {
+  await tester.pump();
+  final value = find.byKey(const ValueKey('history-saved-count'));
+  await _until(
+    tester,
+    () =>
+        value.evaluate().isNotEmpty &&
+        _text(tester, 'history-saved-count') == 'Orders: $count',
+  );
+}
+
 Future<List<Map<String, Object?>>> _rows() =>
     AppDatabase.instance.db.query('orders', orderBy: 'id');
 
@@ -156,7 +168,6 @@ void main() {
     String locale = 'en',
     Size size = const Size(2400, 1200),
     double scale = 1,
-    bool customerReadFailure = false,
   }) async {
     await tester.runAsync(() async {
       ids = [];
@@ -221,12 +232,27 @@ void main() {
       container = ProviderContainer(
         overrides: [
           currentUserProvider.overrideWith((_) => actor),
-          if (customerReadFailure)
-            customerListProvider.overrideWith(
-              (_) async =>
-                  throw StateError('Synthetic customer read unavailable'),
-            ),
-          if (corrupt) orderListProvider.overrideWith((_) async => injected),
+          if (corrupt)
+            receiptHistoryProvider.overrideWith((_, _) async {
+              final summary = ReceiptHistorySummary();
+              for (final sale in injected) {
+                summary.add(
+                  currency: sale.currencyCode,
+                  places: sale.currencyDecimalPlaces,
+                  total: sale.totalAmount,
+                  paid: sale.paidAmount,
+                  due: sale.dueAmount,
+                );
+              }
+              return ReceiptHistoryPage(
+                orders: injected,
+                page: 0,
+                count: injected.length,
+                methods: const ['cash'],
+                currentNames: const {},
+                summary: summary,
+              );
+            }),
           cloudSyncEnabledProvider.overrideWith((_) async => false),
           restaurantModeProvider.overrideWith((_) async => false),
           showPremiumFeaturesProvider.overrideWith((_) async => false),
@@ -249,7 +275,6 @@ void main() {
       );
       await container.read(currencyListProvider.future);
       await container.read(shopProfileProvider.future);
-      await container.read(orderListProvider.future);
       expect(
         container.read(shopProfileProvider).requireValue.baseCurrency,
         'USD',
@@ -518,12 +543,15 @@ void main() {
       expect(find.text('REVIEW-LAST'), findsNothing);
       final t = AppLocalizations(const Locale('en'));
       await tester.tap(find.byTooltip(t.tr('nextPage')));
-      await tester.pump();
+      await _until(
+        tester,
+        () => find.text('REVIEW-LAST').evaluate().isNotEmpty,
+      );
       expect(find.text('REVIEW-LAST'), findsOneWidget);
       unavailable(tester, 'USD');
       expect(_text(tester, 'history-saved-count'), 'Orders: 26');
       await tester.enterText(find.byType(TextField), 'VALID-');
-      await tester.pump();
+      await _awaitCount(tester, 25);
       expect(_text(tester, 'history-saved-count'), 'Orders: 25');
       expect(_value(tester, 'history-total-USD'), 'USD 25.00');
       expect(
@@ -531,7 +559,7 @@ void main() {
         findsNothing,
       );
       await tester.enterText(find.byType(TextField), '');
-      await tester.pump();
+      await _awaitCount(tester, 26);
       expect(_text(tester, 'history-saved-count'), 'Orders: 26');
       unavailable(tester, 'USD');
     },
@@ -564,7 +592,7 @@ void main() {
       expect(_value(tester, 'history-total-USD'), 'USD 7.00');
       final t = AppLocalizations(const Locale('en'));
       await tester.tap(find.text(t.tr('today')));
-      await tester.pump();
+      await _awaitCount(tester, 2);
       expect(_text(tester, 'history-saved-count'), 'Orders: 2');
       expect(_value(tester, 'history-total-USD'), 'USD 3.00');
       await tester.tap(
@@ -572,11 +600,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text(t.tr('card')).last);
-      await tester.pumpAndSettle();
+      await _awaitCount(tester, 0);
       expect(_text(tester, 'history-saved-count'), 'Orders: 0');
       expect(find.byKey(const ValueKey('history-total-USD')), findsNothing);
       await tester.tap(find.text(t.tr('anyTime')));
-      await tester.pump();
+      await _awaitCount(tester, 1);
       expect(_text(tester, 'history-saved-count'), 'Orders: 1');
       expect(_value(tester, 'history-total-USD'), 'USD 4.00');
       await tester.tap(
@@ -584,7 +612,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text(t.tr('allPaymentMethods')).last);
-      await tester.pumpAndSettle();
+      await _awaitCount(tester, 3);
       await tester.tap(find.byType(CheckboxListTile));
       await _until(
         tester,
@@ -682,22 +710,30 @@ void main() {
         _Sale(code: 'USD', places: 2, total: 9, paid: 9, due: 0),
       ]);
       await tester.enterText(find.byType(TextField), '1.001');
-      await tester.pump();
+      await _awaitCount(tester, 1);
       expect(_text(tester, 'history-saved-count'), 'Orders: 1');
       expect(_value(tester, 'history-row-total-${ids.first}'), 'JOD 1.001');
       await tester.enterText(find.byType(TextField), '1.00001');
-      await tester.pump();
+      await _until(
+        tester,
+        () =>
+            find
+                .byKey(ValueKey('history-row-total-${ids[1]}'))
+                .evaluate()
+                .isNotEmpty,
+      );
+      await _awaitCount(tester, 1);
       expect(_text(tester, 'history-saved-count'), 'Orders: 1');
       expect(_value(tester, 'history-row-total-${ids[1]}'), 'ZZZ 1.00001');
       unavailable(tester, 'ZZZ');
       await tester.enterText(find.byType(TextField), '1.00');
-      await tester.pump();
+      await _awaitCount(tester, 2);
       expect(_text(tester, 'history-saved-count'), 'Orders: 2');
       await tester.enterText(find.byType(TextField), 'cash');
-      await tester.pump();
+      await _awaitCount(tester, 3);
       expect(_text(tester, 'history-saved-count'), 'Orders: 3');
       await tester.enterText(find.byType(TextField), 'Synthetic customer 1');
-      await tester.pump();
+      await _awaitCount(tester, 1);
       expect(_text(tester, 'history-saved-count'), 'Orders: 1');
     },
   );
@@ -761,6 +797,14 @@ void main() {
           'Renamed local customer',
         );
         await tester.pump();
+        await _until(
+          tester,
+          () =>
+              find
+                  .byKey(ValueKey('history-customer-${ids[0]}'))
+                  .evaluate()
+                  .isNotEmpty,
+        );
         expect(
           find.byKey(ValueKey('history-customer-${ids[0]}')),
           findsOneWidget,
@@ -777,7 +821,15 @@ void main() {
             whereArgs: [customer],
           ),
         );
-        container.invalidate(customerListProvider);
+        container.invalidate(orderDataRevisionProvider);
+        await _until(
+          tester,
+          () =>
+              find
+                  .text(AppLocalizations(Locale(locale)).tr('noResults'))
+                  .evaluate()
+                  .isNotEmpty,
+        );
         await tester.enterText(find.byType(TextField), '');
         await _until(
           tester,
@@ -792,19 +844,12 @@ void main() {
       },
     );
     testWidgets(
-      '$locale unavailable current customer lookup shows an honest stable reference and preserves financial history',
+      '$locale blank current customer name shows an honest stable reference and preserves financial history',
       (tester) async {
         final customer = await tester.runAsync(
-          () => AppDatabase.instance.db.insert('customers', {
-            'name': 'Unloaded current customer',
-          }),
+          () => AppDatabase.instance.db.insert('customers', {'name': '  '}),
         );
-        await open(
-          tester,
-          [_Sale(customerId: customer)],
-          locale: locale,
-          customerReadFailure: true,
-        );
+        await open(tester, [_Sale(customerId: customer)], locale: locale);
         final before = await tester.runAsync(_rows);
         expect(
           _text(tester, 'history-customer-${ids.single}'),
@@ -812,7 +857,6 @@ void main() {
             Locale(locale),
           ).tr('historyCustomerReference').replaceAll('{id}', '$customer'),
         );
-        expect(find.text('Unloaded current customer'), findsNothing);
         expect(await tester.runAsync(_rows), before);
         expect(tester.takeException(), isNull);
       },

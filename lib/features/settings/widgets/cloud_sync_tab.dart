@@ -180,7 +180,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       ref.invalidate(currencyListProvider);
       ref.invalidate(categoryListProvider);
       ref.invalidate(brandListProvider);
-      ref.invalidate(orderListProvider);
+      ref.invalidate(orderDataRevisionProvider);
       ref.invalidate(shopProfileProvider);
       ref.invalidate(whishSettingsProvider);
       if (!syncResult.success && mounted) {
@@ -275,7 +275,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(currencyListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(brandListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
     CaveToast.show(context, t.tr('cloudSyncUnlinkedSuccess'));
@@ -366,6 +366,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     });
     ref.invalidate(cloudSyncSyncStatusProvider);
     ref.invalidate(customerListProvider);
+    ref.invalidate(orderDataRevisionProvider);
 
     CaveToast.show(
       context,
@@ -517,7 +518,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
       _ordersTotal = 0;
     });
     ref.invalidate(cloudSyncSyncStatusProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
 
     CaveToast.show(
       context,
@@ -564,7 +565,7 @@ class _CloudSyncTabState extends ConsumerState<CloudSyncTab> {
     ref.invalidate(currencyListProvider);
     ref.invalidate(categoryListProvider);
     ref.invalidate(brandListProvider);
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
     ref.invalidate(shopProfileProvider);
     ref.invalidate(whishSettingsProvider);
 

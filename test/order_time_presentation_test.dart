@@ -441,6 +441,12 @@ void main() {
       final label = AppLocalizations(Locale(language)).tr('today');
       await tester.tap(find.widgetWithText(ChoiceChip, label));
       await tester.pump();
+      await _until(
+        tester,
+        () =>
+            find.text('TIME-TODAY').evaluate().isNotEmpty &&
+            find.text('TIME-YESTERDAY').evaluate().isEmpty,
+      );
       expect(find.text('TIME-TODAY'), findsOneWidget);
       expect(find.text('TIME-YESTERDAY'), findsNothing);
       expect(

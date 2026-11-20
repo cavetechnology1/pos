@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/models/receipt_history.dart';
 // Exercise the real saved-order WhatsApp action and real sidebar logout.
 // The only records are in disposable SQLite; customer/order delays and all
 // outgoing URLs are intercepted. No browser, contacts or live data are used.
@@ -183,7 +184,16 @@ void main() {
     container = ProviderContainer(
       overrides: [
         currentUserProvider.overrideWith((_) => cashier),
-        orderListProvider.overrideWith((_) async => [sale]),
+        receiptHistoryProvider.overrideWith(
+          (_, _) async => ReceiptHistoryPage(
+            orders: [sale],
+            page: 0,
+            count: 1,
+            methods: [sale.paymentMethod],
+            currentNames: const {},
+            summary: ReceiptHistorySummary(),
+          ),
+        ),
         customerServiceProvider.overrideWithValue(customers),
         orderServiceProvider.overrideWith((_) {
           orderServiceReads++;

@@ -12,6 +12,7 @@ import 'package:cave_pos/app/theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/core/services/table_tab_service.dart';
 import 'package:cave_pos/core/models/entities.dart';
+import 'package:cave_pos/core/models/receipt_history.dart';
 import 'package:cave_pos/core/utils/shop_notifications.dart';
 import 'package:cave_pos/core/utils/currency_utils.dart';
 import 'package:cave_pos/core/utils/money.dart';
@@ -335,20 +336,39 @@ final activeCurrencyListProvider = FutureProvider<List<CurrencyEntity>>((
 
 // ── Orders ───────────────────────────────────
 
-final allOrderCountProvider = FutureProvider<int>((ref) async {
-  ref.watch(orderListProvider);
-  final user = ref.watch(currentUserProvider);
-  final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
-  final rows = await AppDatabase.instance.db.rawQuery(
-    'SELECT COUNT(*) AS count FROM orders${ownOnly ? ' WHERE user_id = ?' : ''}',
-    ownOnly ? [user?.id] : null,
-  );
-  return rows.first['count'] as int;
-});
+// Refresh all order read models without making count-only screens load receipts.
+final orderDataRevisionProvider = Provider<Object>((ref) => Object());
 
 final includeArchivedOrdersProvider = StateProvider<bool>((ref) => false);
 
+final allOrderCountProvider = FutureProvider<int>(
+  (ref) => _countOrders(ref, includeArchived: true),
+);
+
+final visibleOrderCountProvider = FutureProvider<int>(
+  (ref) => _countOrders(
+    ref,
+    includeArchived: ref.watch(includeArchivedOrdersProvider),
+  ),
+);
+
+Future<int> _countOrders(Ref ref, {required bool includeArchived}) async {
+  ref.watch(orderDataRevisionProvider);
+  final user = ref.watch(currentUserProvider);
+  final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
+  final where = [
+    if (ownOnly) 'user_id = ?',
+    if (!includeArchived) 'is_archived = 0',
+  ];
+  final rows = await AppDatabase.instance.db.rawQuery(
+    'SELECT COUNT(*) AS count FROM orders${where.isEmpty ? '' : ' WHERE ${where.join(' AND ')}'}',
+    ownOnly ? [user?.id] : null,
+  );
+  return rows.first['count'] as int;
+}
+
 final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
+  ref.watch(orderDataRevisionProvider);
   final user = ref.watch(currentUserProvider);
   final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
   return ref
@@ -358,6 +378,65 @@ final orderListProvider = FutureProvider<List<OrderEntity>>((ref) async {
         userId: ownOnly ? user?.id : null,
       );
 });
+
+const _firstHistoryPageSize = 25;
+
+final _receiptHistoryOverviewProvider = FutureProvider.autoDispose
+    .family<ReceiptHistoryPage, ReceiptHistoryQuery>(
+      (ref, query) => _loadReceiptHistory(ref, query),
+    );
+
+final receiptHistoryProvider = FutureProvider.autoDispose
+    .family<ReceiptHistoryPage, ReceiptHistoryQuery>((ref, query) {
+      final firstPageQuery = (
+        search: query.search,
+        from: query.from,
+        method: query.method,
+        page: 0,
+        size: _firstHistoryPageSize,
+        customerReference: query.customerReference,
+      );
+      final overview = ref.watch(
+        _receiptHistoryOverviewProvider(firstPageQuery).future,
+      );
+      if (query.page == 0 && query.size == _firstHistoryPageSize) {
+        return overview;
+      }
+      return _loadReceiptHistory(ref, query, overview: overview);
+    });
+
+Future<ReceiptHistoryPage> _loadReceiptHistory(
+  Ref ref,
+  ReceiptHistoryQuery query, {
+  Future<ReceiptHistoryPage>? overview,
+}) async {
+  ref.watch(orderDataRevisionProvider);
+  final user = ref.watch(currentUserProvider);
+  final ownOnly = !roleCan(user?.role, Permission.viewAllOrders);
+  final includeArchived = ref.watch(includeArchivedOrdersProvider);
+  if (user == null) {
+    return ReceiptHistoryPage(
+      orders: const [],
+      page: 0,
+      count: 0,
+      methods: const [],
+      currentNames: const {},
+      summary: ReceiptHistorySummary(),
+    );
+  }
+  final orderService = ref.read(orderServiceProvider);
+  var cancelled = false;
+  ref.onDispose(() => cancelled = true);
+  final availableOverview = overview == null ? null : await overview;
+  if (cancelled) throw StateError('Receipt history query cancelled');
+  return orderService.loadReceiptHistory(
+    query,
+    includeArchived: includeArchived,
+    userId: ownOnly ? user.id : null,
+    isCancelled: () => cancelled,
+    overview: availableOverview,
+  );
+}
 
 final dueOrdersProvider = FutureProvider<List<OrderEntity>>((ref) async {
   return ref.read(orderServiceProvider).listDueOrders();
@@ -514,7 +593,7 @@ final cloudSyncActivityProvider = StreamProvider<CloudSyncActivity>((ref) {
       ref.invalidate(posDisplayCurrencyProvider);
       ref.invalidate(categoryListProvider);
       ref.invalidate(brandListProvider);
-      ref.invalidate(orderListProvider);
+      ref.invalidate(orderDataRevisionProvider);
       ref.invalidate(shopProfileProvider);
       ref.invalidate(stockValidationEnabledProvider);
       ref.invalidate(shiftFeatureEnabledProvider);

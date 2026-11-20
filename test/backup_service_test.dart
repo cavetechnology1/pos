@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/services/order_service.dart';
 // Real end-to-end coverage of BackupService against a temp SQLite database
 // (no prior test file covered this at all): does createBackup() actually
 // produce a zip with the real data in it, does the scheduled auto-backup
@@ -93,6 +94,138 @@ void main() {
     }
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
+
+  final capacity = int.tryParse(
+    Platform.environment['CAVE_POS_CAPACITY_RECEIPTS'] ?? '',
+  );
+  test(
+    'large fictional receipt history and backup restore round trip',
+    () async {
+      final sample = capacity!;
+      expect(sample, inInclusiveRange(1000, 500000));
+      final clock = Stopwatch()..start();
+      final db = AppDatabase.instance.db;
+      final product = await db.insert('products', {
+        'name': 'Capacity fixture product',
+        'sku': 'capacity-product',
+        'barcode': 'capacity-barcode',
+        'sell_price': 4,
+      });
+      await db.transaction((txn) async {
+        await txn.rawInsert(
+          '''
+          WITH RECURSIVE n(i) AS (
+            VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < ?
+          )
+          INSERT INTO orders (
+            receipt_number, user_id, subtotal, total_amount, paid_amount,
+            due_amount, payment_method, currency_decimal_places, created_at
+          )
+          SELECT printf('CAPACITY-%06d', i), 1, 20, 20, 12, 8, 'split', 2,
+                 datetime('2025-01-01', printf('+%d seconds', i / 6))
+          FROM n
+        ''',
+          [sample],
+        );
+        await txn.rawInsert(
+          '''
+          WITH lines(value) AS (VALUES(1),(2),(3),(4),(5))
+          INSERT INTO order_items (
+            order_id, product_id, product_name, qty, unit_price, line_total
+          )
+          SELECT o.id, ?, 'Capacity fixture product', 1, 4, 4
+          FROM orders o CROSS JOIN lines
+        ''',
+          [product],
+        );
+        await txn.execute('''
+          WITH tenders(amount) AS (VALUES(5),(7))
+          INSERT INTO order_tenders (
+            order_id, kind, currency_code, amount, amount_in_base
+          )
+          SELECT o.id, 'tender', 'USD', tenders.amount, tenders.amount
+          FROM orders o CROSS JOIN tenders
+        ''');
+      });
+      stdout.writeln(
+        'Seeded $sample fictional orders in ${clock.elapsedMilliseconds} ms',
+      );
+
+      clock.reset();
+      final page = await OrderService().loadReceiptHistory(
+        (
+          search: '',
+          from: null,
+          method: 'all',
+          page: (sample - 1) ~/ 25,
+          size: 25,
+          customerReference: 'Customer {id}',
+        ),
+        includeArchived: false,
+        userId: 1,
+        isCancelled: () => false,
+      );
+      expect(page.count, sample);
+      expect(page.orders.last.receiptNumber, 'CAPACITY-000001');
+      expect(page.summary.currencies.single.total, '${sample * 20}.00');
+      expect(page.summary.currencies.single.due, '${sample * 8}.00');
+      stdout.writeln(
+        'Loaded final history page with full totals in ${clock.elapsedMilliseconds} ms',
+      );
+
+      clock.reset();
+      final backup = await backups.createBackup();
+      final bytes = await File(backup).length();
+      stdout.writeln(
+        'Created and verified a $bytes-byte ZIP in ${clock.elapsedMilliseconds} ms',
+      );
+      expect(bytes, greaterThan(0));
+      final verification = await backups.verifyBackup(backup);
+      expect(verification['sha256'], hasLength(64));
+      final newest =
+          (await db.query('orders', orderBy: 'id DESC', limit: 1)).single;
+      final newestId = newest['id'];
+      await db.update(
+        'orders',
+        {'due_amount': 0},
+        where: 'id = ?',
+        whereArgs: [newestId],
+      );
+
+      clock.reset();
+      await backups.restoreBackup(backup);
+      final restored = AppDatabase.instance.db;
+      for (final (table, expected) in [
+        ('orders', sample),
+        ('order_items', sample * 5),
+        ('order_tenders', sample * 2),
+      ]) {
+        expect(
+          (await restored.rawQuery(
+            'SELECT COUNT(*) FROM $table',
+          )).single.values.single,
+          expected,
+        );
+      }
+      expect(
+        (await restored.query(
+          'orders',
+          where: 'id = ?',
+          whereArgs: [newestId],
+        )).single,
+        newest,
+      );
+      expect(await restored.rawQuery('PRAGMA integrity_check'), [
+        {'integrity_check': 'ok'},
+      ]);
+      expect(await restored.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      stdout.writeln(
+        'Restored and checked all row counts in ${clock.elapsedMilliseconds} ms',
+      );
+    },
+    skip: capacity == null ? 'Set CAVE_POS_CAPACITY_RECEIPTS to run' : false,
+    timeout: const Timeout(Duration(minutes: 15)),
+  );
 
   test(
     'versioned ZIP and automatic backups preserve browsable history and portable exports',

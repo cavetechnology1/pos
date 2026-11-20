@@ -250,6 +250,19 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
         assert.deepEqual(await evaluate(`['meta[property="og:image"]', 'meta[name="twitter:image"]'].map(q => document.querySelector(q).content)`), ['https://pos.cave.technology/assets/og-cave-pos.png', 'https://pos.cave.technology/assets/og-cave-pos.png']);
         assert.equal(await evaluate(`fetch('/assets/og-cave-pos.png').then(r => r.status)`), 200);
         if (page === '/downloads') {
+          const metadata = await evaluate(`({
+            socialTitles: ['meta[property="og:title"]', 'meta[name="twitter:title"]'].map(q => document.querySelector(q).content),
+            socialDescriptions: ['meta[property="og:description"]', 'meta[name="twitter:description"]'].map(q => document.querySelector(q).content),
+            structured: [...document.querySelectorAll('script[type="application/ld+json"]')].map(tag => JSON.parse(tag.textContent))
+          })`);
+          assert.deepEqual(metadata.socialTitles, ['Cave POS beta availability', 'Cave POS beta availability']);
+          assert.ok(metadata.socialDescriptions.every(text => text.includes('private macOS beta') && !text.includes('Download Cave POS')));
+          assert.equal(metadata.structured.find(entry => entry['@type'] === 'WebPage').name, 'Cave POS beta availability');
+          assert.equal(metadata.structured.find(entry => entry['@type'] === 'BreadcrumbList').itemListElement.at(-1).name, 'Beta availability');
+          if (theme === 'dark' && ((language === 'en' && width === 1280) || (language === 'ar' && width === 375))) {
+            const shot = await send('Page.captureScreenshot', {format:'png'});
+            await fs.writeFile(path.join(output, `${language}-dark-${width}-beta.png`), Buffer.from(shot.data, 'base64'));
+          }
           // Each platform carries its own mark.
           const marks = await evaluate(`[...document.querySelectorAll('.os-title use')].map(use => use.getAttribute('href'))`);
           assert.deepEqual(marks, ['/assets/os-icons.svg#apple', '/assets/os-icons.svg#windows', '/assets/os-icons.svg#linux']);

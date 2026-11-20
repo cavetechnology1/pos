@@ -111,7 +111,7 @@ class _MaintenanceTabState extends ConsumerState<MaintenanceTab> {
     );
   });
   void _refreshHistory() {
-    ref.invalidate(orderListProvider);
+    ref.invalidate(orderDataRevisionProvider);
     ref.invalidate(localStorageHealthProvider);
     ref.invalidate(allOrderCountProvider);
   }
