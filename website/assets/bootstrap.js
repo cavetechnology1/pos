@@ -7,10 +7,12 @@
 // so it is data-theme="dark" with data-variant="black".
 (() => {
   const root = document.documentElement;
-  let language = 'en', choice = 'auto', platformDark = 'dark';
+  let language = root.lang === 'ar' ? 'ar' : 'en', choice = 'auto', platformDark = 'dark';
   try {
     const saved = localStorage.getItem('cave-pos-lang');
-    language = saved && /^ar(?:[-_]|$)/i.test(saved) ? 'ar' : 'en';
+    if (location.pathname !== '/ar' && location.pathname !== '/ar.html' && saved) {
+      language = /^ar(?:[-_]|$)/i.test(saved) ? 'ar' : 'en';
+    }
     const theme = localStorage.getItem('cave-pos-theme');
     choice = ['light', 'dark', 'black'].includes(theme) ? theme : 'auto';
     platformDark = localStorage.getItem('cave-pos-default-dark') === 'black' ? 'black' : 'dark';

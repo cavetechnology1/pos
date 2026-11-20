@@ -528,9 +528,20 @@
     });
     if (screenshotDialog?.open) updateScreenshot();
 
+    updateNavigationLanguage(isRTL);
+
     /* lang toggle label: show the OTHER language name */
     const btn = document.getElementById("lang-toggle");
-    if (btn) btn.textContent = isRTL ? "English" : "العربية";
+    if (btn) {
+      btn.textContent = isRTL ? "English" : "العربية";
+      if (btn.classList.contains("landing-language")) {
+        const otherLanguage = isRTL ? "en" : "ar";
+        btn.href = isRTL ? "/" : "/ar";
+        btn.lang = otherLanguage;
+        btn.hreflang = otherLanguage;
+        btn.setAttribute("aria-label", isRTL ? "Switch to English" : "التبديل إلى العربية");
+      }
+    }
 
     try {
       localStorage.setItem("cave-pos-lang", lang);
@@ -810,6 +821,53 @@
   screenshotDialog?.addEventListener("click", (event) => {
     if (event.target === screenshotDialog) screenshotDialog.close();
   });
+  const navigationToggle = document.querySelector(".nav-toggle");
+  const navigation = document.getElementById("site-navigation");
+  const compactNavigation = window.matchMedia("(max-width: 900px)");
+
+  function updateNavigationLanguage(isRTL) {
+    if (!navigationToggle || !navigation) return;
+    const expanded = navigationToggle.getAttribute("aria-expanded") === "true";
+    navigationToggle.setAttribute("aria-label", isRTL
+      ? (expanded ? "إغلاق قائمة التنقل" : "فتح قائمة التنقل")
+      : (expanded ? "Close navigation" : "Open navigation"));
+    navigation.setAttribute("aria-label", isRTL ? "التنقل الرئيسي" : "Main navigation");
+  }
+
+  if (navigationToggle && navigation) {
+    function setNavigationOpen(open) {
+      const expanded = compactNavigation.matches && open;
+      navigationToggle.setAttribute("aria-expanded", String(expanded));
+      navigation.hidden = compactNavigation.matches && !expanded;
+      updateNavigationLanguage(document.documentElement.lang === "ar");
+    }
+    const header = navigationToggle.closest(".site-header");
+    header.dataset.disclosure = "";
+    navigationToggle.hidden = false;
+    setNavigationOpen(false);
+
+    navigationToggle.addEventListener("click", () => setNavigationOpen(navigation.hidden));
+    compactNavigation.addEventListener("change", () => {
+      const returnFocus = compactNavigation.matches && navigation.contains(document.activeElement);
+      setNavigationOpen(false);
+      if (returnFocus) navigationToggle.focus();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || navigationToggle.getAttribute("aria-expanded") !== "true") return;
+      if (!navigation.contains(document.activeElement) && document.activeElement !== navigationToggle) return;
+      event.preventDefault();
+      setNavigationOpen(false);
+      navigationToggle.focus();
+    });
+    document.addEventListener("click", (event) => {
+      if (navigationToggle.contains(event.target)) return;
+      if (!navigation.contains(event.target) || event.target.closest("a")) setNavigationOpen(false);
+    });
+    header.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && !header.contains(event.relatedTarget)) setNavigationOpen(false);
+    });
+  }
+
   initHeroScene();
   applyLang(document.documentElement.lang);
   renderThemeButton();
@@ -819,7 +877,12 @@
   ───────────────────────────────────────────────────── */
   const langBtn = document.getElementById("lang-toggle");
   if (langBtn) {
-    langBtn.addEventListener("click", () => {
+    langBtn.addEventListener("click", (event) => {
+      if (langBtn.classList.contains("landing-language")) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.replaceState(null, "", langBtn.getAttribute("href") + location.hash);
+      }
       const next = document.documentElement.lang === "ar" ? "en" : "ar";
       applyLang(next);
     });
