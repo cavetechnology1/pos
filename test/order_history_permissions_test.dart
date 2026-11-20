@@ -128,6 +128,13 @@ void main() {
         [cashierAId],
       );
 
+      await db.update(
+        'orders',
+        {'currency_decimal_places': 2},
+        where: 'user_id = ?',
+        whereArgs: [cashierAId],
+      );
+
       final service = OrderService();
       final query = (
         search: '',
@@ -163,6 +170,24 @@ void main() {
       expect(deep.orders.first.receiptNumber, 'TIE-0015');
       expect(deep.orders, hasLength(17));
       expect(deep.summary, same(overview.summary));
+      await db.update(
+        'orders',
+        {'due_amount': 1},
+        where: 'id = ?',
+        whereArgs: [overview.orders.first.id],
+      );
+      final afterChange = await service.loadReceiptHistory(
+        query,
+        includeArchived: false,
+        userId: cashierAId,
+        isCancelled: () => false,
+        overview: overview,
+      );
+      expect(afterChange.count, overview.count);
+      expect(overview.summary.currencies.single.due, '0.00');
+      expect(afterChange.summary.currencies.single.due, '1.00');
+      expect(afterChange.orders.first.dueAmount, 1);
+
       final otherCashier = await service.loadReceiptHistory(
         query,
         includeArchived: false,

@@ -27,7 +27,20 @@ Future<ReceiptHistoryPage> queryReceiptHistory(
     includeArchived: includeArchived,
     userId: userId,
   );
-  if (overview?.scope != scope) overview = null;
+  // Capture both kinds of writes inside the same SQLite transaction as the
+  // orders. An app revision notification can follow the database commit.
+  final version =
+      (await db.rawQuery(
+        'SELECT total_changes() AS local_changes, data_version FROM pragma_data_version',
+      )).single;
+  final databaseRevision = (
+    local: version['local_changes'] as int,
+    external: version['data_version'] as int,
+  );
+  if (overview?.scope != scope ||
+      overview?.databaseRevision != databaseRevision) {
+    overview = null;
+  }
 
   final filters = [
     if (!includeArchived) 'o.is_archived = 0',
@@ -80,6 +93,7 @@ Future<ReceiptHistoryPage> queryReceiptHistory(
         },
         summary: overview.summary,
         scope: scope,
+        databaseRevision: databaseRevision,
       );
     }
     // If a write landed before its invalidation, fetch again in this snapshot.
@@ -227,6 +241,7 @@ Future<ReceiptHistoryPage> queryReceiptHistory(
     },
     summary: overview?.summary ?? summary,
     scope: scope,
+    databaseRevision: databaseRevision,
   );
 }
 

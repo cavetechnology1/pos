@@ -30,6 +30,7 @@ class ReceiptHistoryPage {
     required this.currentNames,
     required this.summary,
     this.scope,
+    this.databaseRevision,
   });
 
   final List<OrderEntity> orders;
@@ -39,6 +40,7 @@ class ReceiptHistoryPage {
   final Map<int, String> currentNames;
   final ReceiptHistorySummary summary;
   final ReceiptHistoryScope? scope;
+  final ({int local, int external})? databaseRevision;
 }
 
 String receiptHistoryCustomerLabel(

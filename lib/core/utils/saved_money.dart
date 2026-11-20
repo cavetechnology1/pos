@@ -40,6 +40,7 @@ class SavedMoneyPrecision {
 /// integer directly: conversion back through double can erase a minor unit.
 String? sumSavedMoney(Iterable<double> values, int? places) {
   final sum = SavedMoneySum(places);
+  if (!sum.valid) return null;
   for (final value in values) {
     sum.add(value);
     if (!sum.valid) return null;
