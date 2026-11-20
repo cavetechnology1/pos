@@ -335,7 +335,9 @@ void main() {
       await db.execute(
         'ALTER TABLE expenses DROP COLUMN currency_decimal_places',
       );
-      await db.execute('PRAGMA user_version=${AppDatabase.schemaVersion - 1}');
+      // v32 predates the v33 expense metadata migration. Keep this fixture
+      // tied to that historical schema when later migrations are added.
+      await db.execute('PRAGMA user_version=32');
       await AppDatabase.instance.close();
       await AppDatabase.instance.init();
       expect(await rows(), before);

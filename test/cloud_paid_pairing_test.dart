@@ -357,6 +357,9 @@ void main() {
       );
       expect(await authority.allowsEmployeeAddition(2), true);
       expect(await authority.allowsEmployeeAddition(3), false);
+      final fullOffline =
+          Platform.environment['CAVE_TEST_PAID_FULL_OFFLINE'] == '1';
+      expect(await authority.allowsFullOffline(), fullOffline);
       expect((await authority.inspect()).effectiveTotal, 3);
       // The restaurants product is a real bound installation in the same fixture.
       // Its canonical device/stream lookup cannot borrow this product's key.
@@ -602,6 +605,7 @@ void main() {
       );
       expect(await authority.allowsEmployeeAddition(1), false);
       expect(await authority.allowsEmployeeAddition(0), true);
+      expect(await authority.allowsFullOffline(), false);
       final replacement = CloudPaidDelivery(
         trust: trust,
         store: replacementStore,

@@ -737,7 +737,7 @@ class _CloudPaidBenefitsCardState extends State<CloudPaidBenefitsCard> {
           subscription.coverageStart != payment.coverageStart ||
           subscription.coverageEnd != payment.coverageEnd ||
           subscription.state != 'active' ||
-          subscription.features.isNotEmpty ||
+          !supportsCloudPaidFeatures(subscription.features) ||
           subscription.limits.keys.toSet().difference({
             'cashiers',
           }).isNotEmpty ||
@@ -909,6 +909,16 @@ class _CloudPaidBenefitsCardState extends State<CloudPaidBenefitsCard> {
               used: used,
               stale: stale,
             ),
+            if (!stale &&
+                value.state == CloudPaidAccessState.active &&
+                value.fullOffline)
+              Text(
+                t(
+                  'Offline Pro tools are active on this computer.',
+                  'أدوات الخطة الاحترافية دون إنترنت مفعّلة على هذا الكمبيوتر.',
+                ),
+                key: const Key('paid-full-offline-active'),
+              ),
             const SizedBox(height: 12),
             Text(
               t(

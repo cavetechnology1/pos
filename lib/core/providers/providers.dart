@@ -1,4 +1,6 @@
 import '../services/cloud_paid_runtime.dart';
+import '../services/cloud_paid_authority.dart';
+import '../services/cloud_paid_lease_v3.dart';
 import '../services/cloud_native_runtime.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
@@ -51,6 +53,74 @@ final cloudPaidRuntimeProvider = Provider<CloudPaidRuntime>((ref) {
   ref.onDispose(runtime.dispose);
   return runtime;
 });
+
+/// The standalone and previously installed editions keep their existing rules.
+final cloudCustomerLocalPlansProvider = Provider<bool>(
+  (_) =>
+      const String.fromEnvironment('CAVE_POS_BUILD_PURPOSE') ==
+      'cloud-customer',
+);
+
+/// Display state checked locally against the scoped signed lease. Timers stop
+/// with the last listener, and default or unpaid builds perform no custody IO.
+final cloudOfflineToolsAvailableProvider = StreamProvider.autoDispose<bool>((
+  ref,
+) async* {
+  final authority = ref.watch(cloudPaidRuntimeProvider).authority;
+  if (!authority.enabled) {
+    yield false;
+    return;
+  }
+
+  final checks = StreamController<bool>();
+  Timer? timer;
+  final subscription = authority.accessChanges.listen((_) {
+    timer?.cancel();
+    checks.add(true);
+  });
+  ref.onDispose(() {
+    timer?.cancel();
+    unawaited(subscription.cancel());
+    unawaited(checks.close());
+  });
+  checks.add(false);
+  await for (final scopeChanged in checks.stream) {
+    if (scopeChanged) yield false;
+    final status = await authority.inspect();
+    if (checks.isClosed) return;
+    final active =
+        status.state == CloudPaidAccessState.active && status.fullOffline;
+    final nextCheck = switch (status.state) {
+      CloudPaidAccessState.active when active => (status.validForMs ?? 1).clamp(
+        1,
+        60000,
+      ),
+      CloudPaidAccessState.unavailable => 3000,
+      _ => 60000,
+    };
+    final leaseMayEnd = active && (status.validForMs ?? 0) <= nextCheck;
+    timer?.cancel();
+    timer = Timer(
+      Duration(milliseconds: nextCheck),
+      () => checks.add(leaseMayEnd),
+    );
+    yield active;
+  }
+});
+
+/// At a new premium action, ask native custody for an independent current
+/// decision. Recheck the same local session after the async authority read.
+Future<bool> allowNewOfflineToolAction(WidgetRef ref) async {
+  if (!ref.read(cloudCustomerLocalPlansProvider)) return true;
+  final session = ref.read(currentUserProvider);
+  if (session == null) return false;
+  final context = ref.context;
+  final authority = ref.read(cloudPaidRuntimeProvider).authority;
+  return await authority.allowsFullOffline() &&
+      context.mounted &&
+      identical(session, ref.read(currentUserProvider));
+}
+
 final localLicenseServiceProvider = Provider<LicenseService>((ref) {
   final authority = ref.read(cloudPaidRuntimeProvider).authority;
   return LicenseService(
@@ -149,6 +219,12 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  final cloudLocalPlans = ref.watch(cloudCustomerLocalPlansProvider);
+  if (feature == cloudFullOfflineCapability ||
+      (cloudLocalPlans && feature == 'CUSTOMER_DISPLAY')) {
+    return !cloudLocalPlans ||
+        ref.watch(cloudOfflineToolsAvailableProvider).valueOrNull == true;
+  }
   if (feature == 'TABLE_ORDERING' && !PosProductBoundary.restaurantEnabled) {
     return false;
   }

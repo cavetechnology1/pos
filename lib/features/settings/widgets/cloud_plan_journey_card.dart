@@ -102,6 +102,7 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
     final j = widget.journey;
     if (widget.readOnly ||
         j == null ||
+        plan.syncHeld ||
         !j.connected ||
         j.busy ||
         j.pending ||
@@ -457,12 +458,34 @@ class _CloudPlanJourneyCardState extends State<CloudPlanJourneyCard> {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Text(price(p)),
-                      if (p.features.isNotEmpty) Text(p.features.join(' · ')),
+                      if (p.syncHeld)
+                        Text(
+                          t(
+                            'Online sync is in preparation.',
+                            'المزامنة عبر الإنترنت قيد الإعداد.',
+                          ),
+                        )
+                      else if (p.features.isNotEmpty)
+                        Text(
+                          p.features
+                              .map(
+                                (feature) =>
+                                    feature == 'full_offline'
+                                        ? t(
+                                          'Offline Pro tools',
+                                          'أدوات الخطة الاحترافية دون إنترنت',
+                                        )
+                                        : feature,
+                              )
+                              .join(' · '),
+                        ),
                       for (final limit in p.limits.entries)
                         Text(
                           '${limit.key}: ${limit.value} ${p.limitUnits[limit.key]}',
                         ),
-                      if (!widget.readOnly && !j.commerciallyManaged)
+                      if (!p.syncHeld &&
+                          !widget.readOnly &&
+                          !j.commerciallyManaged)
                         OutlinedButton(
                           key: Key('cloud-request-${p.id}'),
                           onPressed:

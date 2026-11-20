@@ -1,4 +1,6 @@
 const translationsAr = <String, String>{
+  'offlineProRequiredTitle': 'ميزة الخطة الاحترافية دون إنترنت',
+  'offlineProRequiredBody': 'فعّل ترخيص الخطة الاحترافية على هذا الجهاز لاستخدام هذه الميزة. تبقى المنتجات ونقطة البيع وسجلاتك المحلية متاحة.',
   "recordedExpenseDate": "التاريخ المسجل: {value}",
   "recordedUnavailable": "غير متاح",
   "recordedExpenseCurrencyUnknown": "العملة غير مسجلة",

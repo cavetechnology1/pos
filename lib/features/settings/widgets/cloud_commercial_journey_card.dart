@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/services/cloud_commercial_journey.dart';
+import '../../../core/services/cloud_paid_lease_v3.dart';
 import '../../shared/cave_ui.dart';
 
 /// A scoped online commercial workspace. The caller supplies the current
@@ -721,8 +722,28 @@ class _CloudCommercialJourneyCardState
         if (s.cancelAt != null)
           row(t('Scheduled end', 'النهاية المجدولة'), date(s.cancelAt)),
         row(t('Payment verification', 'توثيق الدفع'), status(s.paymentState)),
-        if (s.features.isNotEmpty)
-          row(t('Plan features', 'ميزات الخطة'), s.features.join(' · ')),
+        if (cloudSyncPlanHeld(s.planId, s.features))
+          note(
+            t(
+              'Online sync is in preparation.',
+              'المزامنة عبر الإنترنت قيد الإعداد.',
+            ),
+          )
+        else if (s.features.isNotEmpty)
+          row(
+            t('Plan features', 'ميزات الخطة'),
+            s.features
+                .map(
+                  (feature) =>
+                      feature == cloudFullOfflineCapability
+                          ? t(
+                            'Offline Pro tools',
+                            'أدوات الخطة الاحترافية دون إنترنت',
+                          )
+                          : feature,
+                )
+                .join(' · '),
+          ),
         if (s.limits.isNotEmpty)
           row(
             t('Plan quantities', 'كميات الخطة'),
@@ -742,7 +763,8 @@ class _CloudCommercialJourneyCardState
                 s.controlState == 'open' &&
                 !s.cancellationDue &&
                 s.cancelAt == null &&
-                s.price.amount > 0)
+                s.price.amount > 0 &&
+                !cloudSyncPlanHeld(s.planId, s.features))
               action(
                 'commercial-prepare',
                 t('Prepare payment request', 'إعداد طلب الدفع'),
@@ -877,7 +899,7 @@ class _CloudCommercialJourneyCardState
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (j.canManage && p.canCheckout)
+            if (j.canManage && p.canCheckout && !cloudSyncPlanHeld(p.planId))
               action(
                 'commercial-checkout',
                 t('Get Whish payment link', 'الحصول على رابط دفع ويش'),
@@ -906,7 +928,10 @@ class _CloudCommercialJourneyCardState
                     )
                     : null,
               ),
-            if (j.canManage && p.paymentVerified && p.paymentState == 'settled')
+            if (j.canManage &&
+                p.paymentVerified &&
+                p.paymentState == 'settled' &&
+                !cloudSyncPlanHeld(p.planId))
               action(
                 'commercial-renew',
                 t('Prepare next period', 'إعداد الفترة التالية'),

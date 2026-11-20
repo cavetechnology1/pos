@@ -72,6 +72,8 @@ const translationsEn = <String, String>{
   'restaurantSeparate': 'Restaurant tools are part of Cave Restaurants, not retail POS. Existing records are preserved.',
   'restaurantRecovery': 'Existing table bills are available for recovery and settlement. New restaurant workflows are unavailable in retail POS.',
   'posServicesTitle': 'POS account and plans',
+  'offlineProRequiredTitle': 'Offline Pro feature',
+  'offlineProRequiredBody': 'Activate an Offline Pro license on this device to use this feature. Products, checkout and your local records stay available.',
   'posOfflineTitle': 'Free offline POS',
   'posOfflineBody': 'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',
   'posAccountsPending': 'Optional online sign-in will use Cave Accounts. Independent POS online services are not available yet. No Shops account is linked by this page.',

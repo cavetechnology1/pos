@@ -1,4 +1,5 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
+import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/features/restaurant/retail_restaurant_boundary.dart';
 import 'desktop_workspace.dart';
 import 'package:flutter/material.dart';
@@ -111,7 +112,11 @@ Widget buildRoutePage(RouteSettings settings) {
     case Routes.dues:
       return (const DueListScreen());
     case Routes.analytics:
-      return (const AnalyticsScreen());
+      return const PremiumFeature(
+        feature: cloudFullOfflineCapability,
+        route: Routes.analytics,
+        child: AnalyticsScreen(),
+      );
     case Routes.settings:
       return (SettingsScreen(initialPage: settings.arguments as String?));
     case Routes.categories:
@@ -121,7 +126,11 @@ Widget buildRoutePage(RouteSettings settings) {
     case Routes.featuresGuide:
       return (const HelpCenterScreen());
     case Routes.profit:
-      return (const ProfitScreen());
+      return const PremiumFeature(
+        feature: cloudFullOfflineCapability,
+        route: Routes.profit,
+        child: ProfitScreen(),
+      );
     case Routes.accounting:
       return (const AccountingScreen());
     case Routes.expiry:
@@ -129,11 +138,19 @@ Widget buildRoutePage(RouteSettings settings) {
     case Routes.expenses:
       return (const ExpensesScreen());
     case Routes.dailySummary:
-      return (const DailySummaryScreen());
+      return const PremiumFeature(
+        feature: cloudFullOfflineCapability,
+        route: Routes.dailySummary,
+        child: DailySummaryScreen(),
+      );
     case Routes.purchases:
       return PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?);
     case Routes.restock:
-      return (const RestockScreen());
+      return const PremiumFeature(
+        feature: cloudFullOfflineCapability,
+        route: Routes.restock,
+        child: RestockScreen(),
+      );
     case Routes.tables:
       return (const TablesScreen());
     case Routes.kitchen:

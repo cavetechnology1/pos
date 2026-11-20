@@ -8,6 +8,7 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
@@ -79,6 +80,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
     List<PurchaseItem>? items,
   }) async {
     final t = AppLocalizations.of(context);
+    final session = ref.read(currentUserProvider);
     final profile = await ref.read(shopServiceProvider).getProfile();
     final currencies = await ref.read(currencyListProvider.future);
     final currency = purchase?.currencyCode ?? profile.baseCurrency;
@@ -115,9 +117,19 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
             decimalPlaces: places,
           ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     try {
       final branch = (await ThisBranch.load())?.id;
+      if (!mounted || !identical(session, ref.read(currentUserProvider))) {
+        return;
+      }
+      if (purchase == null && !await allowNewOfflineToolAction(ref)) {
+        if (mounted) CaveToast.show(context, t.tr('offlineProRequiredBody'));
+        return;
+      }
+      if (!mounted || !identical(session, ref.read(currentUserProvider))) {
+        return;
+      }
       String message;
       if (mode == 'receive' || result.receiveNow) {
         final id = await _service.receive(
@@ -204,6 +216,9 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
     final currencies =
         ref.watch(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final theme = Theme.of(context);
+    final canStartPurchase = ref.watch(
+      premiumFeatureAvailableProvider(cloudFullOfflineCapability),
+    );
     final all = _purchases;
     final shown =
         all
@@ -239,18 +254,25 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
                         ),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () => _edit(mode: 'quick'),
+                        onPressed:
+                            canStartPurchase
+                                ? () => _edit(mode: 'quick')
+                                : null,
                         icon: const Icon(Icons.move_to_inbox_outlined),
                         label: Text(t.tr('purchasesReceiveStock')),
                       ),
                       const SizedBox(width: 8),
                       FilledButton.icon(
-                        onPressed: () => _edit(mode: 'order'),
+                        onPressed:
+                            canStartPurchase
+                                ? () => _edit(mode: 'order')
+                                : null,
                         icon: const Icon(Icons.add),
                         label: Text(t.tr('purchasesNewOrder')),
                       ),
                     ],
                   ),
+                  if (!canStartPurchase) Text(t.tr('offlineProRequiredBody')),
                   const SizedBox(height: 16),
                   SegmentedButton<bool>(
                     segments: [

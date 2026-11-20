@@ -2,6 +2,17 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
 
+const cloudFullOfflineCapability = 'full_offline';
+const cloudOnlineSyncCapability = 'online_sync';
+
+bool supportsCloudPaidFeatures(List<Object?> features) =>
+    features.isEmpty ||
+    features.length == 1 && features.single == cloudFullOfflineCapability;
+
+/// Operational sync needs a separate product-owned backend and acceptance.
+bool cloudSyncPlanHeld(String plan, [Iterable<String> features = const []]) =>
+    plan == 'sync' || features.contains(cloudOnlineSyncCapability);
+
 Never paidContractError() =>
     throw const FormatException('Invalid signed Cloud paid delivery');
 Map<String, Object?> paidMap(Object? value, String keys) {
@@ -251,6 +262,7 @@ class CloudPaidTrust {
     String device,
   ) async {
     final p = await verify(envelope, 'CaveCloudOfflineLicense/v3');
+    final features = p['features'];
     paidMap(
       p,
       'device,expiresAt,features,instance,issuedAt,issuer,limits,offlineUntil,organization,policyRevision,product,revision,schema,targetBinding',
@@ -264,8 +276,8 @@ class CloudPaidTrust {
         p['targetBinding'] != targetBinding ||
         !scope.matches(p) ||
         p['device'] != device ||
-        p['features'] is! List ||
-        (p['features'] as List).isNotEmpty) {
+        features is! List ||
+        !supportsCloudPaidFeatures(features)) {
       paidContractError();
     }
     paidDecode(device, maximum: 43, length: 32);
@@ -287,6 +299,7 @@ class CloudPaidTrust {
       expires,
       offline,
       paidInt(cashiers['value']),
+      features.isNotEmpty,
       paidHash((envelope as Map)['payload'] as String),
     );
   }
@@ -333,9 +346,11 @@ class CloudPaidLeaseV3 {
     this.expiresAt,
     this.offlineUntil,
     this.cashiers,
+    this.fullOffline,
     this.payloadDigest,
   );
   final int revision, issuedAt, expiresAt, offlineUntil, cashiers;
+  final bool fullOffline;
   final String payloadDigest;
 }
 

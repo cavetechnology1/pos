@@ -97,6 +97,36 @@ void main() {
     },
   );
 
+  test(
+    'plans with an unqualified sync benefit cannot start enrollment',
+    () async {
+      for (final byId in [true, false]) {
+        final response = catalog();
+        final plan = (response['plans'] as List).single as Map;
+        if (byId) {
+          plan['id'] = 'sync';
+        } else {
+          (response['capabilities'] as List).add({
+            'id': 'online_sync',
+            'kind': 'feature',
+            'unit': null,
+          });
+          plan['features'] = ['online_sync'];
+        }
+        final gateway = Fake()..result = response;
+        final journey = CloudPlanJourney(binding: binding, gateway: gateway);
+        await journey.load();
+        expect(journey.catalog!.plans.single.syncHeld, isTrue);
+        await expectLater(
+          journey.requestPending(plan['id'] as String),
+          throwsStateError,
+        );
+        expect(gateway.requests, 0);
+        expect(journey.offlineAvailable, isTrue);
+      }
+    },
+  );
+
   test('free offline needs no session or gateway', () async {
     final c = CloudPlanJourney(binding: binding);
     await c.load();

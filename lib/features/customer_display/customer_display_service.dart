@@ -106,10 +106,12 @@ class CustomerDisplayService {
         for (final d in all)
           MonitorInfo(
             id: d.id,
-            name: (d.name == null || d.name!.trim().isEmpty) ? 'Display' : d.name!,
+            name:
+                (d.name == null || d.name!.trim().isEmpty)
+                    ? 'Display'
+                    : d.name!,
             bounds:
-                (d.visiblePosition ?? Offset.zero) &
-                (d.visibleSize ?? d.size),
+                (d.visiblePosition ?? Offset.zero) & (d.visibleSize ?? d.size),
             primary: d.id == primary.id,
           ),
       ];
@@ -141,13 +143,17 @@ class CustomerDisplayService {
     required bool active,
     required CustomerDisplaySettings settings,
     required DisplayConfig config,
+    bool closePreviewWhenInactive = false,
   }) {
-    _queue = _queue.then((_) => _apply(active, settings, config)).catchError((
-      Object e,
-    ) {
-      lastError = '$e';
-      status.value = DisplayStatus.error;
-    });
+    _queue = _queue
+        .then((_) async {
+          if (!active && closePreviewWhenInactive) await _closePreview();
+          await _apply(active, settings, config);
+        })
+        .catchError((Object e) {
+          lastError = '$e';
+          status.value = DisplayStatus.error;
+        });
     return _queue;
   }
 
@@ -175,7 +181,8 @@ class CustomerDisplayService {
   }
 
   Future<void> _syncTablet() async {
-    final wanted = _active && _settings.tabletEnabled && _settings.tabletCode.isNotEmpty;
+    final wanted =
+        _active && _settings.tabletEnabled && _settings.tabletCode.isNotEmpty;
     if (!wanted) {
       await _lan?.stop();
       _lan = null;
@@ -300,7 +307,11 @@ class CustomerDisplayService {
     }
   }
 
-  Future<void> _send(String method, String payload, {bool force = false}) async {
+  Future<void> _send(
+    String method,
+    String payload, {
+    bool force = false,
+  }) async {
     final key = '$method:$payload';
     if (!force && method == 'snapshot' && key == _lastSent) return;
     if (method == 'snapshot') _lastSent = key;
@@ -321,7 +332,21 @@ class CustomerDisplayService {
   }
 
   /// A framed window on this monitor, to try the display with one monitor.
-  Future<void> openPreview(DisplayConfig config) async {
+  Future<void> openPreview(
+    DisplayConfig config, {
+    Future<bool> Function()? canOpen,
+  }) {
+    _queue = _queue
+        .then((_) async {
+          if (canOpen == null || await canOpen()) await _openPreview(config);
+        })
+        .catchError((Object error) {
+          lastError = '$error';
+        });
+    return _queue;
+  }
+
+  Future<void> _openPreview(DisplayConfig config) async {
     if (!supported || _previewOpen) return;
     try {
       await WindowController.create(
@@ -338,7 +363,9 @@ class CustomerDisplayService {
       _previewOpen = true;
       for (var i = 0; i < 40; i++) {
         try {
-          if (await _previewChannel.invokeMethod<String>('ping') == 'pong') break;
+          if (await _previewChannel.invokeMethod<String>('ping') == 'pong') {
+            break;
+          }
         } catch (_) {}
         await Future<void>.delayed(const Duration(milliseconds: 150));
       }
@@ -354,6 +381,17 @@ class CustomerDisplayService {
     } catch (e) {
       lastError = '$e';
       _previewOpen = false;
+    }
+  }
+
+  Future<void> _closePreview() async {
+    if (!_previewOpen) return;
+    _previewOpen = false;
+    _previewWatch?.cancel();
+    try {
+      await _previewChannel.invokeMethod('close');
+    } catch (_) {
+      // A closed preview has no receiving window.
     }
   }
 

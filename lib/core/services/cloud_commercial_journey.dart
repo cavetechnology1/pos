@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import 'cloud_commercial_models.dart';
 import 'cloud_commercial_gateway.dart';
 import 'cloud_commercial_intent_store.dart';
+import 'cloud_paid_lease_v3.dart';
 export 'cloud_commercial_models.dart';
 export 'cloud_commercial_gateway.dart' show CloudCommercialGateway;
 export 'cloud_commercial_intent_store.dart'
@@ -447,6 +448,9 @@ class CloudCommercialJourney {
       throw StateError('Confirmation required');
     }
     final reviewed = _selectedSubscription!;
+    if (cloudSyncPlanHeld(reviewed.planId, reviewed.features)) {
+      throw StateError('Operational sync is unavailable for purchase');
+    }
     final sub = reviewed.subscription;
     await _subscription(sub, current, history: false);
     if (!commercialSame(
@@ -485,7 +489,11 @@ class CloudCommercialJourney {
       throw StateError('Payment changed');
     }
     await _subscription(old.subscription, current, history: false);
-    if (old.paymentState != 'settled' ||
+    if (cloudSyncPlanHeld(
+          _selectedSubscription!.planId,
+          _selectedSubscription!.features,
+        ) ||
+        old.paymentState != 'settled' ||
         _selectedSubscription!.controlState != 'open' ||
         _selectedSubscription!.cancelAt != null) {
       throw StateError('Renewal unavailable');
@@ -511,7 +519,9 @@ class CloudCommercialJourney {
       throw StateError('Confirmation required');
     }
     final old = _selectedPayment!, payment = await _payment(old.order, current);
-    if (!payment.sameTerms(old) || !payment.canCheckout) {
+    if (!payment.sameTerms(old) ||
+        !payment.canCheckout ||
+        cloudSyncPlanHeld(payment.planId)) {
       throw StateError('Payment changed');
     }
     await _write(
@@ -650,6 +660,9 @@ class CloudCommercialJourney {
         );
         return;
       }
+      if (cloudSyncPlanHeld(payment.planId)) {
+        throw StateError('Operational sync is unavailable for purchase');
+      }
     } else {
       await _subscription(
         command['subscription'] as String,
@@ -661,6 +674,11 @@ class CloudCommercialJourney {
         Map.fromEntries(entry.target.entries.where((e) => e.key != 'order')),
       )) {
         commercialBad();
+      }
+      final subscription = _selectedSubscription!;
+      if ((action == 'payment.prepare' || action == 'payment.prepareRenewal') &&
+          cloudSyncPlanHeld(subscription.planId, subscription.features)) {
+        throw StateError('Operational sync is unavailable for purchase');
       }
     }
     await _write(command, entry.target, current, retry: entry);

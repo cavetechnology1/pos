@@ -9,6 +9,7 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
+import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/recorded_expenses.dart';
 import 'package:cave_pos/core/utils/saved_money.dart';
@@ -261,6 +262,9 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), list = _expenses;
     final summary = list == null ? null : summarizeRecordedExpenses(list);
+    final canStartExpense = ref.watch(
+      premiumFeatureAvailableProvider(cloudFullOfflineCapability),
+    );
     return AppShell(
       currentRoute: Routes.expenses,
       body: ListView(
@@ -277,7 +281,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
               ),
               FilledButton.icon(
                 key: const ValueKey('expense-add'),
-                onPressed: _editing ? null : () => _edit(),
+                onPressed: _editing || !canStartExpense ? null : () => _edit(),
                 icon: const Icon(Icons.add),
                 label: Text(t.tr('expensesAdd')),
               ),
@@ -289,6 +293,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
               ),
             ],
           ),
+          if (!canStartExpense) Text(t.tr('offlineProRequiredBody')),
           Text(t.tr('recordedAmountsNotice')),
           if ((_dates?.unassignedDateCount ?? 0) > 0)
             Text(
@@ -666,6 +671,13 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
     });
     final captured = intent;
     try {
+      final existing = widget.expense;
+      if ((existing == null || !existing.recurring && captured.recurring) &&
+          !await allowNewOfflineToolAction(ref)) {
+        if (mounted) setState(() => _error = 'offlineProRequiredBody');
+        return;
+      }
+      if (!mounted || _sessionChanged) return;
       await widget.service.save(
         id: widget.expense?.id,
         date: captured.date,

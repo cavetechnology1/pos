@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'cloud_commercial_status.dart';
+import 'cloud_paid_lease_v3.dart';
 
 Never _bad() => throw const FormatException('Invalid Cloud plan contract');
 Map<String, dynamic> _map(Object? v, String keys) {
@@ -50,6 +51,7 @@ class CloudCatalogPlan {
   final List<String> features;
   final Map<String, int> limits;
   final Map<String, String> limitUnits;
+  bool get syncHeld => cloudSyncPlanHeld(id, features);
   // Display only. No feature-unlock or payment API.
 }
 
@@ -414,6 +416,10 @@ class CloudPlanJourney {
             snapshot.revision == null ||
             !snapshot.plans.any((p) => p.id == plan))) {
       throw ArgumentError('Select a loaded plan');
+    }
+    if (plan != null &&
+        snapshot!.plans.firstWhere((p) => p.id == plan).syncHeld) {
+      throw StateError('Operational sync is unavailable for enrollment');
     }
     final generation = ++_generation, session = _session;
     var live = true;

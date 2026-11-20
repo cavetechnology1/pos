@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:cave_pos/core/l10n/app_localizations.dart';
+import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/features/customer_display/customer_display_providers.dart';
 import 'package:cave_pos/features/customer_display/customer_display_service.dart';
 import 'package:cave_pos/features/customer_display/customer_display_settings.dart';
@@ -279,7 +280,15 @@ class _CustomerDisplaySettingsPageState
                   children: [
                     OutlinedButton.icon(
                       onPressed:
-                          supported ? () => _service.openPreview(config) : null,
+                          supported
+                              ? () => _service.openPreview(
+                                config,
+                                canOpen:
+                                    () async =>
+                                        mounted &&
+                                        await allowNewOfflineToolAction(ref),
+                              )
+                              : null,
                       icon: const Icon(Icons.open_in_new, size: 18),
                       label: Text(t.tr('cdPreview')),
                     ),

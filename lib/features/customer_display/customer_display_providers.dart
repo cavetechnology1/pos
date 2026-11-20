@@ -184,6 +184,7 @@ class _CustomerDisplayLifecycleState
           active: ref.read(customerDisplayAvailableProvider),
           settings: ref.read(customerDisplaySettingsProvider),
           config: ref.read(customerDisplayConfigProvider),
+          closePreviewWhenInactive: ref.read(cloudCustomerLocalPlansProvider),
         ),
       );
     });

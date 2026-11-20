@@ -111,6 +111,42 @@ void main() {
     },
   );
   test(
+    'signed Offline Pro changes local tools without changing free capacity',
+    () async {
+      expect(await f.accept(await f.delivery()), isTrue);
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      expect(await f.authority.allowsEmployeeAddition(1), isTrue);
+      final upgraded = f.payload(revision: 2)
+        ..['features'] = [cloudFullOfflineCapability];
+      expect(
+        await f.accept(await f.delivery(revision: 2, leasePayload: upgraded)),
+        isTrue,
+      );
+      expect((await f.authority.inspect()).fullOffline, isTrue);
+      expect(await f.authority.allowsFullOffline(), isTrue);
+      f.store.failCas = true;
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      f.store.failCas = false;
+      await f.authority.pause();
+      expect(await f.authority.allowsFullOffline(), isFalse);
+      expect((await f.authority.inspect()).fullOffline, isFalse);
+      expect(await f.authority.allowsEmployeeAddition(0), isTrue);
+    },
+  );
+
+  test('signed sync and mixed or duplicate features cannot activate', () async {
+    for (final features in [
+      [cloudOnlineSyncCapability],
+      [cloudFullOfflineCapability, cloudOnlineSyncCapability],
+      [cloudFullOfflineCapability, cloudFullOfflineCapability],
+    ]) {
+      final payload = f.payload()..['features'] = features;
+      expect(await f.accept(await f.delivery(leasePayload: payload)), isFalse);
+    }
+    expect(await f.authority.allowsFullOffline(), isFalse);
+  });
+
+  test(
     'finite zero never becomes unlimited or removes permanent free allowance',
     () async {
       expect(await f.accept(await f.delivery(cashiers: 0)), isTrue);
@@ -298,7 +334,10 @@ void main() {
         isTrue,
       );
       expect((await f.authority.inspect()).state, CloudPaidAccessState.revoked);
-      expect((await f.authority.inspect(scope:f.scope)).state, CloudPaidAccessState.revoked);
+      expect(
+        (await f.authority.inspect(scope: f.scope)).state,
+        CloudPaidAccessState.revoked,
+      );
       expect(await f.authority.allowsEmployeeAddition(1), isFalse);
       expect(await f.accept(await f.delivery(revision: 3)), isFalse);
       expect(await f.authority.allowsEmployeeAddition(0), isTrue);

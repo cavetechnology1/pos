@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'cloud_paid_lease_v3.dart';
 import 'cloud_paid_device_store.dart';
 
@@ -23,11 +25,12 @@ class CloudPaidStatus {
     this.expiresAt,
     this.offlineUntil,
     this.refreshDue = false,
+    this.fullOffline = false,
     this.validForMs,
   });
   final CloudPaidAccessState state;
   final int? paidTotal, revision, expiresAt, offlineUntil, validForMs;
-  final bool refreshDue;
+  final bool refreshDue, fullOffline;
   int get freeTotal => 1;
   int get effectiveTotal =>
       state == CloudPaidAccessState.active &&
@@ -63,6 +66,8 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
   bool _pausedLocally = false;
   bool _revokedLocally = false;
   int _epoch = 0;
+  final _accessChanges = StreamController<void>.broadcast();
+  Stream<void> get accessChanges => _accessChanges.stream;
   static const _timeout = Duration(seconds: 3);
   Future<T> _bounded<T>(Future<T> Function() operation) {
     _outstanding++;
@@ -73,7 +78,9 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
 
   bool get enabled => trust != null && !_closed;
   void close() {
+    if (_closed) return;
     _closed = true;
+    unawaited(_accessChanges.close());
   }
 
   @override
@@ -84,6 +91,14 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
     }
     // Permanent free employee allowance: no store, authentication, key or clock IO.
     if (currentActiveEmployees < 1) return true;
+    return _allowsPaid((lease) => currentActiveEmployees < lease.cashiers);
+  }
+
+  Future<bool> allowsFullOffline() => _allowsPaid((lease) => lease.fullOffline);
+
+  Future<bool> _allowsPaid(
+    bool Function(CloudPaidLeaseV3) includesBenefit,
+  ) async {
     if (!enabled || _pausedLocally || _busy || _outstanding != 0) return false;
     _busy = true;
     final epoch = _epoch;
@@ -118,7 +133,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
       if (stamp == null ||
           stamp < lease.issuedAt ||
           stamp >= lease.offlineUntil ||
-          currentActiveEmployees >= lease.cashiers) {
+          !includesBenefit(lease)) {
         return false;
       }
       final next = {
@@ -310,6 +325,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
       }
       _pausedLocally = anchor.revoked;
       _revokedLocally = anchor.revoked;
+      _accessChanges.add(null);
       return true;
     } catch (_) {
       return false;
@@ -390,6 +406,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
       return CloudPaidStatus(
         CloudPaidAccessState.active,
         paidTotal: lease.cashiers,
+        fullOffline: lease.fullOffline,
         revision: lease.revision,
         expiresAt: lease.expiresAt,
         offlineUntil: lease.offlineUntil,
@@ -412,6 +429,7 @@ class CloudPaidAuthority implements CloudEmployeeAllowance {
     if (!enabled) return;
     _pausedLocally = true;
     _epoch++;
+    _accessChanges.add(null);
     await _bounded(() => store!.pause(trust!.targetBinding, product!));
   }
 }
