@@ -251,6 +251,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
                 return Column(
                   children: [
+                    PlanHiddenBanner(products: products),
                     Expanded(
                       child:
                           _gridView
@@ -405,6 +406,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         ),
                       ),
                     Flexible(child: Text(product.name)),
+                    if (product.planHidden) ...[
+                      const SizedBox(width: 8),
+                      CaveBadge(
+                        t.tr('planHiddenBadge'),
+                        kind: CaveToneKind.warning,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -521,6 +529,27 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final card = _card(context);
+    if (!product.planHidden) return card;
+    // Over the plan's product limit: still editable here, badge on top.
+    return Stack(
+      children: [
+        Positioned.fill(child: card),
+        PositionedDirectional(
+          top: 6,
+          start: 6,
+          child: IgnorePointer(
+            child: CaveBadge(
+              AppLocalizations.of(context).tr('planHiddenBadge'),
+              kind: CaveToneKind.warning,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _card(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -682,6 +711,55 @@ class _ProductCard extends StatelessWidget {
   Widget _placeholder(ColorScheme cs) {
     return Center(
       child: Icon(Icons.image_outlined, size: 40, color: cs.outline),
+    );
+  }
+}
+
+/// Over the linked shop's plan product limit: how many products are hidden
+/// from customers and can't be sold here, with the way to the plan page.
+class PlanHiddenBanner extends StatelessWidget {
+  const PlanHiddenBanner({super.key, required this.products});
+
+  final List<ProductEntity> products;
+
+  @override
+  Widget build(BuildContext context) {
+    final hidden = products.where((p) => p.planHidden).length;
+    if (hidden == 0) return const SizedBox.shrink();
+    final t = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: const Key('plan-hidden-banner'),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      child: Card(
+        color: cs.tertiaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(
+            children: [
+              Icon(Icons.visibility_off_outlined, color: cs.onTertiaryContainer),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  t
+                      .tr('planHiddenBanner')
+                      .replaceAll('{hidden}', '$hidden')
+                      .replaceAll('{total}', '${products.length}')
+                      .replaceAll('{limit}', '${products.length - hidden}'),
+                  style: TextStyle(color: cs.onTertiaryContainer),
+                ),
+              ),
+              TextButton(
+                onPressed:
+                    () => Navigator.of(
+                      context,
+                    ).pushNamed(Routes.settings, arguments: 'subscription'),
+                child: Text(t.tr('planHiddenSeePlans')),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

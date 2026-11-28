@@ -3849,6 +3849,8 @@ class CloudSyncService {
           'cloud_id': docId,
           'pricing_method': pricingMethod,
           'unit': unit,
+          // Over the shop's plan product limit (server-written): kept, not sold.
+          'plan_hidden': _getBool(fields['planHidden']) == true ? 1 : 0,
           if (localCategoryId != null) 'category_id': localCategoryId,
           if (localBrandId != null) 'brand_id': localBrandId,
           if (localImagePath != null) 'image_path': localImagePath,
@@ -3876,7 +3878,16 @@ class CloudSyncService {
               }, conflictAlgorithm: ConflictAlgorithm.replace);
             }
           }
-          if (current?['sync_status'] == 'pending') return;
+          if (current?['sync_status'] == 'pending') {
+            // Local edits wait to upload, but plan visibility is the server's.
+            await tx.update(
+              'products',
+              {'plan_hidden': productMap['plan_hidden']},
+              where: 'id=?',
+              whereArgs: [current!['id']],
+            );
+            return;
+          }
           final values = Map<String, Object?>.from(productMap);
           if (observedQuantity == null) values.remove('stock_qty');
           if (current != null) {

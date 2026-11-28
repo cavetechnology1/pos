@@ -12,7 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
-  static const schemaVersion = 34;
+  static const schemaVersion = 35;
   static const _receiptItemsIndex =
       'CREATE INDEX IF NOT EXISTS idx_order_items_receipt ON order_items(order_id, id)';
   static const saleRecoverySchema = """
@@ -319,6 +319,7 @@ class AppDatabase {
         cloud_id            TEXT,
         sync_status         TEXT    NOT NULL DEFAULT 'synced',
         updated_at          TEXT,
+        plan_hidden         INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (currency_code) REFERENCES currencies(code),
         FOREIGN KEY (category_id)   REFERENCES categories(id),
         FOREIGN KEY (brand_id)      REFERENCES brands(id)
@@ -1186,6 +1187,18 @@ class AppDatabase {
     if (oldVersion < 27) await installInventorySchema(db, baseline: true);
     if (oldVersion == 27) await installInventorySchema(db, baseline: false);
     if (oldVersion < 34) await db.execute(_receiptItemsIndex);
+    if (oldVersion < 35) {
+      // Cloud plan visibility (pulled `planHidden`; 0 = sellable).
+      final columns =
+          (await db.rawQuery(
+            'PRAGMA table_info(products)',
+          )).map((row) => row['name']).toSet();
+      if (columns.isNotEmpty && !columns.contains('plan_hidden')) {
+        await db.execute(
+          'ALTER TABLE products ADD COLUMN plan_hidden INTEGER NOT NULL DEFAULT 0',
+        );
+      }
+    }
   }
 
   /// Seeds the database with a default owner and base currency.

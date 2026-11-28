@@ -24,7 +24,8 @@ void main() {
       final root = await Directory.systemTemp.createTemp('schema_snapshot_');
       PathProviderPlatform.instance = _Paths(root.path);
       final database = AppDatabase.instance;
-      final oldVersion = AppDatabase.schemaVersion - 1;
+      // The receipt index arrived in v34; upgrade from just before it.
+      const oldVersion = 33;
       try {
         await database.init();
         final db = database.db;

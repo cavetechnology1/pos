@@ -2295,4 +2295,9 @@ const translationsAr = <String, String>{
   'cardPaymentRecordBody': 'تحقّق من العملية الأصلية على جهاز الدفع قبل تسجيلها. هذا التطبيق لا يخصم من البطاقة.',
   'historyCustomerReference': 'العميل رقم {id}',
   'historyCustomerCurrentName': 'اسم العميل الحالي',
+  // Plan product visibility (products over the shop's plan limit)
+  'planHiddenBadge': 'مخفي: تجاوز حد خطتك',
+  'planHiddenBanner': '{hidden} من أصل {total} من منتجاتك مخفية في خطة متجرك. يرى الزبائن أقدم {limit} من منتجاتك فقط، ولا يُباع غيرها هنا أو على الإنترنت. رقِّ خطتك لإظهارها كلها، أو احذف المنتجات التي لم تعد تبيعها.',
+  'planHiddenSeePlans': 'عرض الخطط',
+  'planHiddenCannotSell': 'هذا المنتج مخفي لأنه يتجاوز حد خطتك. رقِّ خطتك أو احذف منتجات أخرى لتبيعه.',
 };

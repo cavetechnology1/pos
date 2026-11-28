@@ -366,6 +366,7 @@ class ProductEntity {
     this.updatedAt,
     this.pricingMethod = 'fixed',
     this.unit,
+    this.planHidden = false,
   });
 
   final int id;
@@ -397,6 +398,11 @@ class ProductEntity {
   /// 'kg' | 'g' | 'lb' - present only when [pricingMethod] is 'weight'.
   final String? unit;
 
+  /// Over the linked shop's plan product limit (cloud `planHidden`, pulled
+  /// only; local column `plan_hidden`): kept and editable, not sold. Never
+  /// pushed back and not part of [toMap], so local edits cannot change it.
+  final bool planHidden;
+
   bool get isWeightBased => pricingMethod == 'weight';
   bool get isLowStock => stockQty <= lowStockThreshold;
 
@@ -421,6 +427,7 @@ class ProductEntity {
     updatedAt: map['updated_at'] as String?,
     pricingMethod: map['pricing_method'] as String? ?? 'fixed',
     unit: map['unit'] as String?,
+    planHidden: (map['plan_hidden'] as num?)?.toInt() == 1,
   );
 
   Map<String, Object?> toMap() => {
@@ -487,6 +494,7 @@ class ProductEntity {
     updatedAt: updatedAt ?? this.updatedAt,
     pricingMethod: pricingMethod ?? this.pricingMethod,
     unit: unit ?? this.unit,
+    planHidden: planHidden,
   );
 }
 

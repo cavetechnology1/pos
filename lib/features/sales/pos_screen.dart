@@ -885,6 +885,15 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     double qty = 1,
     required bool validateStock,
   }) async {
+    // Over the shop's plan product limit (planHidden, from the cloud): kept,
+    // shown greyed, but not sold.
+    if (product.planHidden) {
+      CaveToast.show(
+        context,
+        AppLocalizations.of(context).tr('planHiddenCannotSell'),
+      );
+      return null;
+    }
     final profile = ref.read(shopProfileProvider).valueOrNull;
     final currencies = ref.read(currencyListProvider).valueOrNull;
     try {
@@ -2570,13 +2579,13 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                             }
 
                                             if (imageOnly) {
-                                              return _HoverProductCard(
+                                              return _planHiddenTile(p, t, _HoverProductCard(
                                                 product: p,
                                                 priceLabel: priceLabel,
                                                 onTap: () => handleAddItem(p),
-                                              );
+                                              ));
                                             }
-                                            return Card(
+                                            return _planHiddenTile(p, t, Card(
                                               clipBehavior: Clip.antiAlias,
                                               child: InkWell(
                                                 onTap: () => handleAddItem(p),
@@ -2753,7 +2762,7 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                                                   ],
                                                 ),
                                               ),
-                                            );
+                                            ));
                                           },
                                         );
                                       },
@@ -3497,3 +3506,30 @@ class _ProductImage extends StatelessWidget {
     );
   }
 }
+
+/// A product over the shop's plan product limit: greyed and labelled in the
+/// till grid. Tapping it explains why it can't be sold (see _addCartProduct).
+Widget _planHiddenTile(ProductEntity p, AppLocalizations t, Widget child) {
+  if (!p.planHidden) return child;
+  return Stack(
+    key: Key('plan-hidden-${p.id}'),
+    children: [
+      Positioned.fill(child: Opacity(opacity: 0.45, child: child)),
+      PositionedDirectional(
+        top: 6,
+        start: 6,
+        end: 6,
+        child: IgnorePointer(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: CaveBadge(
+              t.tr('planHiddenBadge'),
+              kind: CaveToneKind.warning,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+

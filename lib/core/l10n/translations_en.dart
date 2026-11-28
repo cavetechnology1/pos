@@ -2306,4 +2306,9 @@ const translationsEn = <String, String>{
   'cardPaymentRecordBody': 'Check the original terminal transaction before recording it. This app does not charge the card.',
   'historyCustomerReference': 'Customer #{id}',
   'historyCustomerCurrentName': 'Current customer name',
+  // Plan product visibility (products over the shop's plan limit)
+  'planHiddenBadge': "Hidden: over your plan's limit",
+  'planHiddenBanner': "{hidden} of your {total} products are hidden on your shop's plan. Customers see, and you can sell, only your {limit} oldest products. Upgrade to show them all, or delete products you no longer sell.",
+  'planHiddenSeePlans': 'See plans',
+  'planHiddenCannotSell': "This product is hidden because it is over your plan's limit. Upgrade or delete other products to sell it.",
 };
