@@ -538,13 +538,6 @@ final personalOffersProvider = FutureProvider.autoDispose
           ref.read(cloudSyncServiceProvider).fetchPersonalOffers(shopId),
     );
 
-/// The shop's invite link and results. Online only.
-final referralInfoProvider = FutureProvider.autoDispose
-    .family<ReferralInfo, String>(
-      (ref, shopId) =>
-          ref.read(cloudSyncServiceProvider).fetchReferralInfo(shopId),
-    );
-
 /// Cave's support contact for "Need help paying?" - the saved copy
 /// offline.
 final supportContactProvider = FutureProvider<SupportContact>(

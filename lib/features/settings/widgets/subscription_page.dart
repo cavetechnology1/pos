@@ -7,7 +7,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:printing/printing.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -76,8 +75,6 @@ class SubscriptionPage extends ConsumerWidget {
                 _ShopPlanSection(shopId: shopId),
                 const SizedBox(height: 16),
                 _PaymentHistorySection(shopId: shopId),
-                const SizedBox(height: 16),
-                _InviteSection(shopId: shopId),
               ],
             ],
           ),
@@ -1775,78 +1772,6 @@ class _OffersList extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// "Invite a shop, get a free month": the shop's invite link to copy or
-/// share on WhatsApp, and how many shops joined through it.
-class _InviteSection extends ConsumerWidget {
-  const _InviteSection({required this.shopId});
-  final String shopId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = AppLocalizations.of(context);
-    final info = ref.watch(referralInfoProvider(shopId));
-    if (info.hasError) return const SizedBox.shrink();
-    final shopName = ref.watch(shopProfileProvider).valueOrNull?.name ?? '';
-    return SettingsSectionCard(
-      icon: Icons.card_giftcard,
-      title: t.tr('inviteTitle'),
-      subtitle: t.tr('inviteBody'),
-      child: info.when(
-        loading: () => const SkeletonLines(lines: 2),
-        error: (_, __) => const SizedBox.shrink(),
-        data:
-            (r) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t
-                      .tr('inviteStats')
-                      .replaceAll('{invited}', '${r.invited}')
-                      .replaceAll('{rewarded}', '${r.rewarded}'),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                SelectableText(r.link, textDirection: TextDirection.ltr),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: r.link));
-                        if (!context.mounted) return;
-                        CaveToast.show(context, t.tr('inviteCopied'));
-                      },
-                      icon: const Icon(Icons.copy, size: 16),
-                      label: Text(t.tr('inviteCopy')),
-                    ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF25D366),
-                      ),
-                      onPressed:
-                          () => launchUrl(
-                            Uri.https('wa.me', '/', {
-                              'text': t
-                                  .tr('inviteShareMessage')
-                                  .replaceAll('{shop}', shopName)
-                                  .replaceAll('{link}', r.link),
-                            }),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                      icon: const Icon(Icons.chat, size: 16),
-                      label: Text(t.tr('inviteShareWhatsapp')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-      ),
     );
   }
 }

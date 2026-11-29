@@ -1844,12 +1844,6 @@ class CloudSyncService {
     return result['text'] as String? ?? '';
   }
 
-  /// The shop's invite link and how many shops joined through it.
-  Future<ReferralInfo> fetchReferralInfo(String shopId) async =>
-      ReferralInfo.fromMap(
-        await _callFunction('getReferralInfo', {'shopId': shopId}),
-      );
-
   /// Cave's support contact (appConfig/public - public, no sign-in
   /// needed). Saved on this computer; offline, the last one saved is used.
   Future<SupportContact> fetchSupportContact() async {
@@ -6640,9 +6634,9 @@ class CloudSyncService {
   Future<String> _catalogBase(String shopId, String token) async {
     final fields = await _getDoc('shops/$shopId', token);
     if (fields == null) throw StateError('CATALOG_CURRENCY_UNAVAILABLE');
-    return requireCatalogBaseCurrency(_getString(
-      _getMapFields(fields['currencyConfig'])?['baseCurrency'],
-    ));
+    return requireCatalogBaseCurrency(
+      _getString(_getMapFields(fields['currencyConfig'])?['baseCurrency']),
+    );
   }
 
   Future<Map<int, double>> pendingStockQuantities() async {

@@ -1,18 +1,5 @@
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
 
-/// A shop's invite link and results (getReferralInfo function).
-class ReferralInfo {
-  ReferralInfo.fromMap(Map<String, dynamic> m)
-    : code = m['code'] as String? ?? '',
-      link = m['link'] as String? ?? '',
-      invited = (m['invited'] as num?)?.toInt() ?? 0,
-      rewarded = (m['rewarded'] as num?)?.toInt() ?? 0;
-  final String code;
-  final String link;
-  final int invited;
-  final int rewarded;
-}
-
 /// A personal code made for this shop: a win-back offer, or the free
 /// month earned by inviting another shop.
 class PersonalOffer {

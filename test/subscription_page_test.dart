@@ -176,14 +176,6 @@ Widget _host({
           ),
         ],
       ),
-      referralInfoProvider.overrideWith(
-        (ref, shopId) async => ReferralInfo.fromMap({
-          'code': 'NGHKWX',
-          'link': 'https://shops.cave.technology/register?ref=NGHKWX',
-          'invited': 2,
-          'rewarded': 1,
-        }),
-      ),
     ],
     child: const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
@@ -463,26 +455,23 @@ void main() {
     );
   });
 
-  testWidgets('offers and the invite card show when the shop has them', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(900, 2000));
-    await tester.pumpWidget(
-      _host(email: 'rita@example.com', shopId: 'shop1', license: _license),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('An offer for you: 20% off'), findsOneWidget);
-    expect(
-      find.text('Code BACK-7KQ3M, valid until 7/10/2030.'),
-      findsOneWidget,
-    );
-    expect(find.text('Invite a shop, get a free month'), findsOneWidget);
-    expect(find.text('2 joined · 1 free months earned'), findsOneWidget);
-    expect(
-      find.text('https://shops.cave.technology/register?ref=NGHKWX'),
-      findsOneWidget,
-    );
-  });
+  testWidgets(
+    'offers show when the shop has them; no invite card (its free month was never granted)',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 2000));
+      await tester.pumpWidget(
+        _host(email: 'rita@example.com', shopId: 'shop1', license: _license),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('An offer for you: 20% off'), findsOneWidget);
+      expect(
+        find.text('Code BACK-7KQ3M, valid until 7/10/2030.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Invite a shop'), findsNothing);
+      expect(find.textContaining('free month'), findsNothing);
+    },
+  );
   _inApp('an offer for another plan leaves regular-price checkout available', (
     tester,
   ) async {
