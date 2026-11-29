@@ -77,6 +77,5 @@ const shopNotificationTypes = [
   'new_review',
   'daily_summary',
   'subscription_reminder',
-  'referral_reward',
   'winback_offer',
 ];
