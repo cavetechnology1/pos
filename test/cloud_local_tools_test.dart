@@ -16,11 +16,12 @@ void main() {
   test(
     'actual named routes fence advanced tools and preserve operational data',
     () {
-      for (final name in [
-        Routes.analytics,
-        Routes.profit,
-        Routes.dailySummary,
-        Routes.restock,
+      // Each tool is its own Cave Cloud plan feature (registry product `pos`).
+      for (final (name, feature) in [
+        (Routes.analytics, 'ANALYTICS'),
+        (Routes.profit, 'PROFIT_REPORTS'),
+        (Routes.dailySummary, 'DAILY_SUMMARY'),
+        (Routes.restock, 'RESTOCK'),
       ]) {
         final page = buildRoutePage(RouteSettings(name: name));
         expect(
@@ -28,7 +29,7 @@ void main() {
           isA<PremiumFeature>().having(
             (widget) => widget.feature,
             'plan capability',
-            cloudFullOfflineCapability,
+            feature,
           ),
         );
       }

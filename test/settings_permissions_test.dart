@@ -112,12 +112,10 @@ void main() {
     await _settle(tester);
 
     final legacy = PosProductBoundary.legacyShopsEnabled;
-    expect(find.text('Plan & billing'), legacy ? findsWidgets : findsNothing);
+    // Both editions have a Plan & billing page (Shops' or Cave Cloud's).
+    expect(find.text('Plan & billing'), findsWidgets);
     expect(find.text('Cloud Sync'), legacy ? findsWidgets : findsNothing);
-    expect(
-      find.text('POS account and plans'),
-      legacy ? findsNothing : findsOneWidget,
-    );
+    expect(find.text('POS account and plans'), findsNothing);
     for (final label in [
       'Shop',
       'Currencies',
@@ -230,8 +228,9 @@ void main() {
       expect(y('Plan & billing'), lessThan(y('Cloud Sync')));
       expect(y('Cloud Sync'), lessThan(headers[1].$2));
     } else {
-      expect(y('POS account and plans'), greaterThan(headers[0].$2));
-      expect(y('POS account and plans'), lessThan(headers[1].$2));
+      final plan = tester.getTopLeft(find.text('Plan & billing').first).dy;
+      expect(plan, greaterThan(headers[0].$2));
+      expect(plan, lessThan(headers[1].$2));
     }
     expect(y('Local Employees'), greaterThan(headers[2].$2));
     expect(y('Security & Access'), lessThan(headers[3].$2));

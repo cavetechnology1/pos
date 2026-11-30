@@ -35,7 +35,7 @@
 | **Offline checkout** | Local SQLite data, staff access and point-of-sale workflows. |
 | **Branded startup** | English/Arabic splash during local startup, with recoverable errors and the existing fullscreen preference. See [startup presentation](docs/startup-splash.md). |
 | **Inventory controls** | Guided counts, local movement history, sync review and owner-recorded local returns. See [scope and backend limits](docs/inventory-management.md). |
-| **Optional online services** | Cave Accounts and Cave Cloud commercial source integration; standalone checkout never requires them. Legacy Shops integration is disabled by default. |
+| **Optional online plans** | Sign in with Cave Accounts, link the till to a store and pay for a plan from Cave Cloud (Whish or cash). Paid tools work offline for 14 days between check-ins. Checkout never needs them. See [online plans](#online-plans-cave-cloud). |
 | **Desktop workflow** | Receipts, backups and release tooling for macOS, Windows and Linux. |
 
 ## Get started
@@ -54,11 +54,48 @@ Local owner/staff access is separate from cloud sign-in. Platform toolchains are
 | --- | --- |
 | `lib/features/` | Checkout, catalog, reporting and settings |
 | `lib/core/services/` | Local auth, cloud sync, licensing and secret storage |
+| `lib/core/cloud/` | Online plans: signed Cave Cloud plan record, backend client, plan service |
+| `functions/` | POS backend (Firebase project `cave-pos`): Cave Accounts sign-in, stores, plans and billing through Cave Cloud |
 | `website/` · `tool/` | Product website, update feed and installer tooling |
 
 [Release guide](docs/RELEASING.md) · [Website](website/README.md) · [Customer display](docs/customer-display.md)
 
-[Cloud commercial source qualification](docs/commercial-integration-qualification.md) · [Current native acceptance](docs/native-acceptance-2026-11-18.md)
+## Online plans (Cave Cloud)
+
+Cave POS is free and fully offline: selling, stock, receipts, returns, local
+reports and backups need no account. Online plans add paid tools and more staff:
+
+| Plan (draft, edited in Cloud admin) | Price | Staff on the till | Paid tools |
+| --- | --- | --- | --- |
+| Free | $0 | 2 (owner + 1) | none |
+| Pro | $10 / month (launch $5) | 5 | all |
+| Business | $20 / month (launch $10) | 15 | all |
+| Custom | on request | as agreed | all |
+
+Paid tools: analytics, profit, daily summary, restock, purchases, expenses and
+the customer display (`ANALYTICS`, `PROFIT_REPORTS`, `DAILY_SUMMARY`,
+`RESTOCK`, `PURCHASES`, `EXPENSES`, `CUSTOMER_DISPLAY`).
+
+How it fits together:
+
+```text
+Till (Flutter) ──sign in (PKCE)──► Cave Accounts
+     │
+     └─Bearer──► POS backend (functions/, project cave-pos) ──server to server──► Cave Cloud
+                     stores, plan check-in, billing          ◄── plan push ───   plans, Whish, receipts
+```
+
+- The till keeps the store's **signed plan record** (Ed25519, public keys in
+  `assets/cave-registry/entitlement-keys.json`). It unlocks the plan for 14
+  days after the last check-in and never past the paid period. An edited,
+  foreign or unsigned record is the Free plan; setting the clock back does not
+  extend it; no local data is ever removed.
+- Build switch: `--dart-define=CAVE_POS_ONLINE=true` plus
+  `--dart-define=CAVE_POS_FIREBASE_API_KEY=<cave-pos web API key>`
+  (`CAVE_POS_BACKEND` defaults to `https://pos.cave.technology`). Without it the
+  app behaves as before and every tool stays free.
+- Turning it on (backend, Accounts registration, Cloud plans and signing key):
+  [functions/README.md](functions/README.md).
 
 ## Engineering reference
 
