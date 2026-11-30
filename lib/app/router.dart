@@ -1,5 +1,4 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
-import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/features/restaurant/retail_restaurant_boundary.dart';
 import 'desktop_workspace.dart';
 import 'package:flutter/material.dart';
@@ -113,7 +112,7 @@ Widget buildRoutePage(RouteSettings settings) {
       return (const DueListScreen());
     case Routes.analytics:
       return const PremiumFeature(
-        feature: cloudFullOfflineCapability,
+        feature: 'ANALYTICS',
         route: Routes.analytics,
         child: AnalyticsScreen(),
       );
@@ -127,7 +126,7 @@ Widget buildRoutePage(RouteSettings settings) {
       return (const HelpCenterScreen());
     case Routes.profit:
       return const PremiumFeature(
-        feature: cloudFullOfflineCapability,
+        feature: 'PROFIT_REPORTS',
         route: Routes.profit,
         child: ProfitScreen(),
       );
@@ -139,7 +138,7 @@ Widget buildRoutePage(RouteSettings settings) {
       return (const ExpensesScreen());
     case Routes.dailySummary:
       return const PremiumFeature(
-        feature: cloudFullOfflineCapability,
+        feature: 'DAILY_SUMMARY',
         route: Routes.dailySummary,
         child: DailySummaryScreen(),
       );
@@ -147,7 +146,7 @@ Widget buildRoutePage(RouteSettings settings) {
       return PurchasesScreen(draft: settings.arguments as List<PurchaseItem>?);
     case Routes.restock:
       return const PremiumFeature(
-        feature: cloudFullOfflineCapability,
+        feature: 'RESTOCK',
         route: Routes.restock,
         child: RestockScreen(),
       );

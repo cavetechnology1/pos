@@ -9,7 +9,6 @@ import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/expense_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
-import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/core/utils/expenses.dart';
 import 'package:cave_pos/core/utils/recorded_expenses.dart';
 import 'package:cave_pos/core/utils/saved_money.dart';
@@ -263,7 +262,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
     final t = AppLocalizations.of(context), list = _expenses;
     final summary = list == null ? null : summarizeRecordedExpenses(list);
     final canStartExpense = ref.watch(
-      premiumFeatureAvailableProvider(cloudFullOfflineCapability),
+      premiumFeatureAvailableProvider('EXPENSES'),
     );
     return AppShell(
       currentRoute: Routes.expenses,
@@ -673,7 +672,7 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
     try {
       final existing = widget.expense;
       if ((existing == null || !existing.recurring && captured.recurring) &&
-          !await allowNewOfflineToolAction(ref)) {
+          !await allowNewOfflineToolAction(ref, 'EXPENSES')) {
         if (mounted) setState(() => _error = 'offlineProRequiredBody');
         return;
       }

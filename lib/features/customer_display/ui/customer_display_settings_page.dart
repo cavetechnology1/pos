@@ -286,7 +286,7 @@ class _CustomerDisplaySettingsPageState
                                 canOpen:
                                     () async =>
                                         mounted &&
-                                        await allowNewOfflineToolAction(ref),
+                                        await allowNewOfflineToolAction(ref, 'CUSTOMER_DISPLAY'),
                               )
                               : null,
                       icon: const Icon(Icons.open_in_new, size: 18),

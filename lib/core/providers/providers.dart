@@ -38,6 +38,8 @@ import 'package:cave_pos/core/services/connectivity_service.dart';
 import 'package:cave_pos/core/auth/permissions.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/trusted_clock.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
+import 'package:cave_pos/core/cloud/pos_cloud_providers.dart';
 import 'package:cave_pos/core/services/local_storage_health.dart';
 import 'package:cave_pos/core/services/whish_settings.dart';
 import 'package:cave_pos/core/services/support_contact.dart';
@@ -110,7 +112,13 @@ final cloudOfflineToolsAvailableProvider = StreamProvider.autoDispose<bool>((
 
 /// At a new premium action, ask native custody for an independent current
 /// decision. Recheck the same local session after the async authority read.
-Future<bool> allowNewOfflineToolAction(WidgetRef ref) async {
+Future<bool> allowNewOfflineToolAction(
+  WidgetRef ref, [
+  String feature = cloudFullOfflineCapability,
+]) async {
+  if (PosOnline.enabled) {
+    return ref.read(posPlanServiceProvider).hasFeature(feature);
+  }
   if (!ref.read(cloudCustomerLocalPlansProvider)) return true;
   final session = ref.read(currentUserProvider);
   if (session == null) return false;
@@ -122,6 +130,10 @@ Future<bool> allowNewOfflineToolAction(WidgetRef ref) async {
 }
 
 final localLicenseServiceProvider = Provider<LicenseService>((ref) {
+  // Online plans: the staff allowance comes from the store's signed plan.
+  if (PosOnline.enabled) {
+    return LicenseService(paidAllowance: ref.read(posPlanServiceProvider));
+  }
   final authority = ref.read(cloudPaidRuntimeProvider).authority;
   return LicenseService(
     paidAllowance:
@@ -219,6 +231,14 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
   ref,
   feature,
 ) {
+  // Online plans: the store's signed Cave Cloud plan decides the paid tools.
+  if (PosOnline.planFeatures.contains(feature)) {
+    if (PosOnline.enabled) {
+      return ref.watch(posPlanAccessProvider).hasFeature(feature);
+    }
+    // Without online services each tool keeps its earlier rule.
+    if (feature != 'CUSTOMER_DISPLAY') feature = cloudFullOfflineCapability;
+  }
   final cloudLocalPlans = ref.watch(cloudCustomerLocalPlansProvider);
   if (feature == cloudFullOfflineCapability ||
       (cloudLocalPlans && feature == 'CUSTOMER_DISPLAY')) {

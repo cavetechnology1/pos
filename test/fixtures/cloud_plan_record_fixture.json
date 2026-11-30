@@ -1,0 +1,14 @@
+{
+  "note": "Fictional records signed by Cave Cloud's createKeySigner/signEntitlement (cave-cloud src/core). Test-only key.",
+  "keys": {
+    "version": 1,
+    "issuer": "cloud.cave.technology",
+    "keys": {
+      "fixture-1": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAu2v5Ymdca1YZbXJiXgDRD/bqJ/jPjpJImKzRlXKHFps=\n-----END PUBLIC KEY-----\n"
+    }
+  },
+  "storeId": "stFixtureStore0001",
+  "issuedAt": 1796032800000,
+  "pro": "eyJidXNpbmVzcyI6InBvc19zdEZpeHR1cmVTdG9yZTAwMDEiLCJkZXZpY2UiOm51bGwsImZlYXR1cmVzIjpbIkFOQUxZVElDUyIsIkNVU1RPTUVSX0RJU1BMQVkiLCJEQUlMWV9TVU1NQVJZIiwiRVhQRU5TRVMiLCJQUk9GSVRfUkVQT1JUUyIsIlBVUkNIQVNFUyIsIlJFU1RPQ0siXSwiZ2VuZXJhdGlvbiI6MywiaXNzIjoiY2xvdWQuY2F2ZS50ZWNobm9sb2d5IiwiaXNzdWVkQXQiOjE3OTYwMzI4MDAwMDAsImtpZCI6ImZpeHR1cmUtMSIsImxpbWl0cyI6eyJzdGFmZiI6NX0sIm9mZmxpbmVVbnRpbCI6MTc5NzI0MjQwMDAwMCwib3duZXIiOiJjZW50cmFsX2ZpeHR1cmUiLCJwZXJpb2RFbmQiOjE3OTg2MjQ4MDAwMDAsInBsYW4iOiJwb3MtcHJvIiwicGxhbk5hbWUiOnsiYXIiOiLYp9mE2KfYrdiq2LHYp9mB2YoiLCJlbiI6IlBybyJ9LCJwbGFuVmVyc2lvbiI6MSwicHJvZHVjdCI6InBvcyIsInByb2R1Y3RSZWYiOiJzdEZpeHR1cmVTdG9yZTAwMDEiLCJzdGF0dXMiOiJhY3RpdmUiLCJ2IjoxLCJ2YWxpZFVudGlsIjoxNzk5MjI5NjAwMDAwfQ.JWeCA9lFXh-JJbgk0Nb-2Bg7vaGCJwoJRHIE_w8ndIzrmkobnhepCxK57Kk8TEOk2cWYNO3fMRmINDuIDBV0AA",
+  "free": "eyJidXNpbmVzcyI6InBvc19zdEZpeHR1cmVTdG9yZTAwMDEiLCJkZXZpY2UiOm51bGwsImZlYXR1cmVzIjpbXSwiZ2VuZXJhdGlvbiI6MSwiaXNzIjoiY2xvdWQuY2F2ZS50ZWNobm9sb2d5IiwiaXNzdWVkQXQiOjE3OTYwMzI4MDAwMDAsImtpZCI6ImZpeHR1cmUtMSIsImxpbWl0cyI6eyJzdGFmZiI6Mn0sIm9mZmxpbmVVbnRpbCI6bnVsbCwib3duZXIiOiJjZW50cmFsX2ZpeHR1cmUiLCJwZXJpb2RFbmQiOm51bGwsInBsYW4iOiJwb3MtZnJlZSIsInBsYW5OYW1lIjp7ImFyIjoi2YXYrNin2YbZiiIsImVuIjoiRnJlZSJ9LCJwbGFuVmVyc2lvbiI6MSwicHJvZHVjdCI6InBvcyIsInByb2R1Y3RSZWYiOiJzdEZpeHR1cmVTdG9yZTAwMDEiLCJzdGF0dXMiOiJmcmVlIiwidiI6MSwidmFsaWRVbnRpbCI6bnVsbH0.8zf5sPvjuC_Mua4ygOuZFPBrcwa3s43uUc7jlALjXjje0E8PMymKDqE1OL9ejO6Pl9S3bZcloXvWoiKxnK2-Cw"
+}

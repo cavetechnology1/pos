@@ -93,6 +93,10 @@ flutter:
     - assets/images/
     - assets/fonts/
     - assets/help/
+    # Copies of Cave Cloud's registry/products.json and entitlement-keys.json
+    # (public keys of the signed plan record); refresh with Cloud's
+    # scripts/registry-sync.mjs.
+    - assets/cave-registry/
   fonts:
     # Approved Cave R3 fonts, bundled for offline use.
     - family: IBMPlexSans

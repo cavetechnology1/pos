@@ -10,7 +10,6 @@ import 'package:cave_pos/features/auth/user_management_screen.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
 import 'package:cave_pos/features/shared/responsive_page_header.dart';
 import 'widgets/account_tab.dart';
-import 'widgets/cloud_native_services_page.dart';
 import 'widgets/local_owner_tab.dart';
 import 'widgets/cloud_sync_page.dart';
 import 'widgets/subscription_page.dart';
@@ -18,6 +17,7 @@ import 'widgets/app_settings_page.dart';
 import 'widgets/backup_tab.dart';
 import 'widgets/maintenance_tab.dart';
 import 'widgets/currency_tab.dart';
+import 'widgets/plan_billing_page.dart';
 import 'widgets/hardware_tab.dart';
 import 'widgets/others_tab.dart';
 import 'widgets/security_tab.dart';
@@ -89,9 +89,9 @@ final _groups = <_GroupDef>[
     _GroupDef('settingsGroupAccount', [
       _PageDef(
         SettingsPages.posServices,
-        'posServicesTitle',
+        'settingsPagePlanBilling',
         Icons.workspace_premium_outlined,
-        () => const CloudNativeServicesPage(),
+        () => const PlanBillingPage(),
         Permission.manageAccountAndCloud,
       ),
     ]),

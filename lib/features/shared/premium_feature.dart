@@ -1,6 +1,7 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:flutter/material.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/providers/providers.dart';
@@ -21,10 +22,13 @@ class PremiumFeature extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = AppLocalizations.of(context);
     if (ref.watch(premiumFeatureAvailableProvider(feature))) return child;
+    final onlinePlan =
+        PosOnline.enabled && PosOnline.planFeatures.contains(feature);
     final showOfflinePlan =
+        onlinePlan ||
         ref.watch(cloudCustomerLocalPlansProvider) &&
-        (feature == cloudFullOfflineCapability ||
-            feature == 'CUSTOMER_DISPLAY');
+            (feature == cloudFullOfflineCapability ||
+                feature == 'CUSTOMER_DISPLAY');
     final card = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
@@ -42,7 +46,9 @@ class PremiumFeature extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Text(
                   t.tr(
-                    showOfflinePlan
+                    onlinePlan
+                        ? 'ppToolTitle'
+                        : showOfflinePlan
                         ? 'offlineProRequiredTitle'
                         : PosProductBoundary.legacyShopsEnabled
                         ? 'premiumTitle'
@@ -53,7 +59,9 @@ class PremiumFeature extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   t.tr(
-                    showOfflinePlan
+                    onlinePlan
+                        ? 'ppToolBody'
+                        : showOfflinePlan
                         ? 'offlineProRequiredBody'
                         : !PosProductBoundary.legacyShopsEnabled
                         ? 'independentFeatureUnavailableBody'
@@ -78,7 +86,9 @@ class PremiumFeature extends ConsumerWidget {
                           arguments:
                               showOfflinePlan ? 'posServices' : 'subscription',
                         ),
-                    child: Text(t.tr('premiumViewPlans')),
+                    child: Text(
+                      t.tr(onlinePlan ? 'ppSeePlans' : 'premiumViewPlans'),
+                    ),
                   ),
               ],
             ),

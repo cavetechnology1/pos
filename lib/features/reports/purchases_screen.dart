@@ -8,7 +8,6 @@ import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/branch_settings.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
-import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:cave_pos/core/services/purchase_service.dart';
 import 'package:cave_pos/core/utils/purchases.dart';
 import 'package:cave_pos/features/shared/app_shell.dart';
@@ -123,7 +122,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
       if (!mounted || !identical(session, ref.read(currentUserProvider))) {
         return;
       }
-      if (purchase == null && !await allowNewOfflineToolAction(ref)) {
+      if (purchase == null && !await allowNewOfflineToolAction(ref, 'PURCHASES')) {
         if (mounted) CaveToast.show(context, t.tr('offlineProRequiredBody'));
         return;
       }
@@ -217,7 +216,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen> {
         ref.watch(currencyListProvider).valueOrNull ?? const <CurrencyEntity>[];
     final theme = Theme.of(context);
     final canStartPurchase = ref.watch(
-      premiumFeatureAvailableProvider(cloudFullOfflineCapability),
+      premiumFeatureAvailableProvider('PURCHASES'),
     );
     final all = _purchases;
     final shown =
