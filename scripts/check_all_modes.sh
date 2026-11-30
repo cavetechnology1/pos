@@ -28,14 +28,13 @@ done < <(find test -name '*_test.dart' -type f | sort)
 # Fail closed if a named suite was renamed/deleted; none silently disappears.
 for file in "${legacy[@]}"; do test -f "$file"; done
 command -v node >/dev/null
-node --test server/test/*.test.cjs
+node --test functions/test/*.test.js
 "$flutter_bin" test --no-pub "${retail[@]}"
 # These UI suites assert both intended retail hiding and archived integration.
 "$flutter_bin" test --no-pub --dart-define=CAVE_POS_LEGACY_SHOPS_ENABLED=true \
   "${legacy[@]}" test/settings_permissions_test.dart test/shop_page_test.dart \
   test/whatsapp_receipt_lifecycle_test.dart
 "$flutter_bin" test --no-pub --dart-define=CAVE_POS_QA=true test/sale_recovery_ui_test.dart
-dart tool/cloud_commercial_contract_test.dart
 python3 scripts/check_sale_recovery_powercut.py
 
 # Synthetic build-intent fixture only: this is a Flutter test process, never a
@@ -45,15 +44,12 @@ python3 scripts/check_sale_recovery_powercut.py
   --dart-define=CAVE_POS_OFFLINE_ACCEPTANCE_SHA256=1111111111111111111111111111111111111111111111111111111111111111 \
   test/offline_customer_limits_test.dart test/premium_capabilities_test.dart test/standalone_boundary_test.dart
 
-# Selected Cloud editions must not inherit cached Shops authority when paid v3
-# delivery is OFF. These are fictional source-test profiles, never packaging.
-"$flutter_bin" test --no-pub \
-  --dart-define=CAVE_NATIVE_CLOUD_SETUP_ENABLED=true \
-  --dart-define=CAVE_NATIVE_CLOUD_MODE=development \
-  test/cloud_lane_legacy_isolation_test.dart
-"$flutter_bin" test --no-pub \
-  --dart-define-from-file=test/fixtures/cloud-lane-license-isolation-defines.json \
-  test/cloud_lane_legacy_isolation_test.dart
+# Online edition (Cave Cloud plans): paid tools and staff follow the store's
+# signed plan, retained Shops licenses are never inherited. Fictional records only.
+"$flutter_bin" test --no-pub --dart-define=CAVE_POS_ONLINE=true \
+  test/pos_cloud_plan_test.dart test/cloud_local_tools_test.dart \
+  test/local_employees_presentation_test.dart test/settings_permissions_test.dart \
+  test/first_run_route_test.dart test/free_offline_combined_workflow_test.dart
 
 # Packaging orchestration uses fake commands/artifacts only.
 python3 -m unittest tool/test_build_macos_offline_beta.py

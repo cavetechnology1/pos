@@ -1,7 +1,3 @@
-import '../services/cloud_paid_runtime.dart';
-import '../services/cloud_paid_authority.dart';
-import '../services/cloud_paid_lease_v3.dart';
-import '../services/cloud_native_runtime.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
@@ -48,85 +44,12 @@ import 'package:cave_pos/core/services/platform_theme.dart';
 
 // ── Service singletons ──────────────────────
 
-// These providers are app-scoped (not autoDispose). Merely reading an inert
-// authority does not open Settings, Accounts, custody, SQLite or a connection.
-final cloudPaidRuntimeProvider = Provider<CloudPaidRuntime>((ref) {
-  final runtime = CloudPaidBuildPolicy.compiled();
-  ref.onDispose(runtime.dispose);
-  return runtime;
-});
-
-/// The standalone and previously installed editions keep their existing rules.
-final cloudCustomerLocalPlansProvider = Provider<bool>(
-  (_) =>
-      const String.fromEnvironment('CAVE_POS_BUILD_PURPOSE') ==
-      'cloud-customer',
-);
-
-/// Display state checked locally against the scoped signed lease. Timers stop
-/// with the last listener, and default or unpaid builds perform no custody IO.
-final cloudOfflineToolsAvailableProvider = StreamProvider.autoDispose<bool>((
-  ref,
-) async* {
-  final authority = ref.watch(cloudPaidRuntimeProvider).authority;
-  if (!authority.enabled) {
-    yield false;
-    return;
-  }
-
-  final checks = StreamController<bool>();
-  Timer? timer;
-  final subscription = authority.accessChanges.listen((_) {
-    timer?.cancel();
-    checks.add(true);
-  });
-  ref.onDispose(() {
-    timer?.cancel();
-    unawaited(subscription.cancel());
-    unawaited(checks.close());
-  });
-  checks.add(false);
-  await for (final scopeChanged in checks.stream) {
-    if (scopeChanged) yield false;
-    final status = await authority.inspect();
-    if (checks.isClosed) return;
-    final active =
-        status.state == CloudPaidAccessState.active && status.fullOffline;
-    final nextCheck = switch (status.state) {
-      CloudPaidAccessState.active when active => (status.validForMs ?? 1).clamp(
-        1,
-        60000,
-      ),
-      CloudPaidAccessState.unavailable => 3000,
-      _ => 60000,
-    };
-    final leaseMayEnd = active && (status.validForMs ?? 0) <= nextCheck;
-    timer?.cancel();
-    timer = Timer(
-      Duration(milliseconds: nextCheck),
-      () => checks.add(leaseMayEnd),
-    );
-    yield active;
-  }
-});
-
-/// At a new premium action, ask native custody for an independent current
-/// decision. Recheck the same local session after the async authority read.
-Future<bool> allowNewOfflineToolAction(
-  WidgetRef ref, [
-  String feature = cloudFullOfflineCapability,
-]) async {
-  if (PosOnline.enabled) {
-    return ref.read(posPlanServiceProvider).hasFeature(feature);
-  }
-  if (!ref.read(cloudCustomerLocalPlansProvider)) return true;
-  final session = ref.read(currentUserProvider);
-  if (session == null) return false;
-  final context = ref.context;
-  final authority = ref.read(cloudPaidRuntimeProvider).authority;
-  return await authority.allowsFullOffline() &&
-      context.mounted &&
-      identical(session, ref.read(currentUserProvider));
+/// At the moment of a new paid-tool action (a purchase, an expense, the
+/// customer display), check the plan again: an offline window may have ended
+/// while the screen was open. Without online plans every tool is free.
+Future<bool> allowNewOfflineToolAction(WidgetRef ref, String feature) async {
+  if (!PosOnline.enabled) return true;
+  return ref.read(posPlanServiceProvider).hasFeature(feature);
 }
 
 final localLicenseServiceProvider = Provider<LicenseService>((ref) {
@@ -134,21 +57,7 @@ final localLicenseServiceProvider = Provider<LicenseService>((ref) {
   if (PosOnline.enabled) {
     return LicenseService(paidAllowance: ref.read(posPlanServiceProvider));
   }
-  final authority = ref.read(cloudPaidRuntimeProvider).authority;
-  return LicenseService(
-    paidAllowance:
-        authority.enabled || LicenseService.cloudLane ? authority : null,
-  );
-});
-final cloudNativeRuntimeProvider = Provider<CloudNativeRuntime?>((ref) {
-  if (!CloudNativeSetupPolicy.enabled) return null;
-  final runtime = CloudNativeRuntime(
-    product: 'pos',
-    profile: CloudNativeSetupPolicy.profile,
-    paidAuthority: ref.read(cloudPaidRuntimeProvider).authority,
-  );
-  ref.onDispose(runtime.dispose);
-  return runtime;
+  return LicenseService();
 });
 final authServiceProvider = Provider(
   (ref) => AuthService(license: ref.read(localLicenseServiceProvider)),
@@ -236,14 +145,9 @@ final premiumFeatureAvailableProvider = Provider.family<bool, String>((
     if (PosOnline.enabled) {
       return ref.watch(posPlanAccessProvider).hasFeature(feature);
     }
-    // Without online services each tool keeps its earlier rule.
-    if (feature != 'CUSTOMER_DISPLAY') feature = cloudFullOfflineCapability;
-  }
-  final cloudLocalPlans = ref.watch(cloudCustomerLocalPlansProvider);
-  if (feature == cloudFullOfflineCapability ||
-      (cloudLocalPlans && feature == 'CUSTOMER_DISPLAY')) {
-    return !cloudLocalPlans ||
-        ref.watch(cloudOfflineToolsAvailableProvider).valueOrNull == true;
+    // Without online plans the local tools are free; the customer display
+    // keeps its earlier rule below.
+    if (feature != 'CUSTOMER_DISPLAY') return true;
   }
   if (feature == 'TABLE_ORDERING' && !PosProductBoundary.restaurantEnabled) {
     return false;
@@ -967,7 +871,16 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
 
 /// Signed local allowances, including the permanent Free fallback.
 final localCapacityProvider = FutureProvider<Map<String, int?>>((ref) async {
-  if (!LicenseService.cloudLane) ref.watch(posLicenseProvider);
+  if (PosOnline.enabled) {
+    // Employees besides the main owner, from the store's plan (`null` = unlimited).
+    final staff = ref.watch(posPlanAccessProvider).staff;
+    final limits = await ref.read(localLicenseServiceProvider).localLimits();
+    return {
+      ...limits,
+      'cashiers': staff == null ? 0 : (staff - 1).clamp(1, 1 << 30),
+    };
+  }
+  ref.watch(posLicenseProvider);
   return ref.read(localLicenseServiceProvider).localLimits();
 });
 

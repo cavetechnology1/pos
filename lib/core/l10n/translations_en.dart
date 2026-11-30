@@ -40,8 +40,7 @@ const translationsEn = <String, String>{
   "recordedEstimatedNet": "Estimated net after recorded expenses",
   'recordedPartialDateTotals':
       'Partial totals: some saved dates cannot be assigned.',
-  'recordedAllValidSavedDates':
-      'All valid saved dates',
+  'recordedAllValidSavedDates': 'All valid saved dates',
   'recordedDateSubsetNotice':
       'Only entries with valid saved dates are shown. Undated or invalid-date entries remain unassigned; this is not a complete period total.',
   'recordedSavedDatesNotice':
@@ -53,52 +52,83 @@ const translationsEn = <String, String>{
   'recordedRevenueBySavedDate': 'Revenue by saved date',
   'recordedSevenDates': 'Revenue for 7 saved calendar dates through today',
   'recordedDateCount': '{count} saved calendar dates (inclusive)',
-  'recordedProductAggregationIncomplete': 'Partial source identity: these lines are not a complete product total.',
-  'recordedAmountsNotice': 'Recorded currency amounts. No conversion or current currency settings are applied.',
+  'recordedProductAggregationIncomplete':
+      'Partial source identity: these lines are not a complete product total.',
+  'recordedAmountsNotice':
+      'Recorded currency amounts. No conversion or current currency settings are applied.',
   'recordedMissingCurrency': 'Currency not recorded',
   'recordedEntries': '{count} saved entries',
-  'recordedMoneyUnavailable': 'Total unavailable: {count} entries have missing or incompatible recorded money information.',
+  'recordedMoneyUnavailable':
+      'Total unavailable: {count} entries have missing or incompatible recorded money information.',
   'recordedReturns': 'Return entries: {count}',
-  'recordedUndated': 'Date unavailable for {count} saved entries. They are not assigned to this period.',
+  'recordedUndated':
+      'Date unavailable for {count} saved entries. They are not assigned to this period.',
   'recordedAllTime': 'All-time product and customer history',
-  'recordedRankingUnavailable': 'Ranking unavailable: {count} entries have incomplete recorded money information.',
-  'recordedImportedUnavailable': 'Original item history is incomplete for {count} imported receipts.',
-  'recordedProductsUnavailable': 'Product history is incomplete for {count} products.',
-  'recordedQuantityUnavailable': 'Quantity unavailable for {count} source lines.',
-  'recordedSummaryLoadFailed': 'Could not load recorded summaries. Previous amounts are hidden. Try again.',
+  'recordedRankingUnavailable':
+      'Ranking unavailable: {count} entries have incomplete recorded money information.',
+  'recordedImportedUnavailable':
+      'Original item history is incomplete for {count} imported receipts.',
+  'recordedProductsUnavailable':
+      'Product history is incomplete for {count} products.',
+  'recordedQuantityUnavailable':
+      'Quantity unavailable for {count} source lines.',
+  'recordedSummaryLoadFailed':
+      'Could not load recorded summaries. Previous amounts are hidden. Try again.',
   'recordedMethodRevenue': 'Net recorded revenue by payment method',
-  'recordedLineRevenue': 'Recorded line revenue; no allocation of order-level charges.',
-  'restaurantRecoveryReview': 'This saved bill needs review before opening. A product may be missing or the bill could not be read. No bill data was changed.',
-  'restaurantSeparate': 'Restaurant tools are part of Cave Restaurants, not retail POS. Existing records are preserved.',
-  'restaurantRecovery': 'Existing table bills are available for recovery and settlement. New restaurant workflows are unavailable in retail POS.',
+  'recordedLineRevenue':
+      'Recorded line revenue; no allocation of order-level charges.',
+  'restaurantRecoveryReview':
+      'This saved bill needs review before opening. A product may be missing or the bill could not be read. No bill data was changed.',
+  'restaurantSeparate':
+      'Restaurant tools are part of Cave Restaurants, not retail POS. Existing records are preserved.',
+  'restaurantRecovery':
+      'Existing table bills are available for recovery and settlement. New restaurant workflows are unavailable in retail POS.',
   'posServicesTitle': 'POS account and plans',
-  'offlineProRequiredTitle': 'Offline Pro feature',
-  'offlineProRequiredBody': 'Activate an Offline Pro license on this device to use this feature. Products, checkout and your local records stay available.',
+  'offlineProRequiredTitle': 'Part of Cave POS Pro',
+  'offlineProRequiredBody':
+      'This tool comes with the Pro and Business plans (Settings → Plan & billing). Products, checkout and your local records stay available.',
   'posOfflineTitle': 'Free offline POS',
-  'posOfflineBody': 'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',
-  'posAccountsPending': 'Optional online sign-in will use Cave Accounts. Independent POS online services are not available yet. No Shops account is linked by this page.',
+  'posOfflineBody':
+      'Use your local POS without a Cave account or a Cave Shop. Your local owner and employees remain managed on this device.',
+  'posAccountsPending':
+      'Optional online sign-in will use Cave Accounts. Independent POS online services are not available yet. No Shops account is linked by this page.',
   'posPlansTitle': 'POS plans',
-  'posPlansPending': 'The free offline baseline is available. Online plans and renewals are not available yet. No purchase or subscription can be started here.',
-  'invLegacyRetained': 'Retained linked test data is preserved. Shops integration is disabled; cloud stock actions are unavailable.',
+  'posPlansPending':
+      'The free offline baseline is available. Online plans and renewals are not available yet. No purchase or subscription can be started here.',
+  'invLegacyRetained':
+      'Retained linked test data is preserved. Shops integration is disabled; cloud stock actions are unavailable.',
   'pendingOrderReviewOpen': 'Review pending orders and payments',
-  'syncOrderReviewRequired': 'An order or payment needs review. Open Review pending orders and payments before collecting again.',
+  'syncOrderReviewRequired':
+      'An order or payment needs review. Open Review pending orders and payments before collecting again.',
   'pendingOrderReviewTitle': 'Pending local records',
-  'pendingOrderReviewSteps': 'For each record: verify the shop and authorized operator; compare the original receipt, order reference and payment references with the current server history and any payment provider. If evidence is missing or differs, keep the record on hold. This screen cannot resolve, send or change a payment.',
+  'pendingOrderReviewSteps':
+      'For each record: verify the shop and authorized operator; compare the original receipt, order reference and payment references with the current server history and any payment provider. If evidence is missing or differs, keep the record on hold. This screen cannot resolve, send or change a payment.',
   'pendingOrderReviewCloudReference': 'Order reference: {reference}',
-  'pendingOrderReviewRefreshHold': 'A verified server refresh is required before further collection.',
-  'pendingOrderReviewManualHold': 'Manual review is required. Syncing alone cannot clear this hold.',
-  'pendingOrderReviewExplanation': 'Read-only local information; the list can change during sync. Compare the original receipt and cloud payment history before collecting again or retrying. Matching account details do not prove identity or payment.',
-  'pendingOrderReviewEmpty': 'No pending orders, payments or recorded conflicts were found on this device.',
-  'pendingOrderReviewUnavailable': 'Could not load the local review. Only the active owner can open it.',
-  'pendingOrderReviewMissing': 'Original account or shop was not recorded. Review required.',
-  'pendingOrderReviewDifferent': 'Recorded account or shop differs from the current context. Review required.',
-  'pendingOrderReviewUnavailableContext': 'Current account or shop is unavailable for comparison.',
-  'pendingOrderReviewMatching': 'Recorded context matched locally when this page loaded. Server acceptance is not confirmed.',
+  'pendingOrderReviewRefreshHold':
+      'A verified server refresh is required before further collection.',
+  'pendingOrderReviewManualHold':
+      'Manual review is required. Syncing alone cannot clear this hold.',
+  'pendingOrderReviewExplanation':
+      'Read-only local information; the list can change during sync. Compare the original receipt and cloud payment history before collecting again or retrying. Matching account details do not prove identity or payment.',
+  'pendingOrderReviewEmpty':
+      'No pending orders, payments or recorded conflicts were found on this device.',
+  'pendingOrderReviewUnavailable':
+      'Could not load the local review. Only the active owner can open it.',
+  'pendingOrderReviewMissing':
+      'Original account or shop was not recorded. Review required.',
+  'pendingOrderReviewDifferent':
+      'Recorded account or shop differs from the current context. Review required.',
+  'pendingOrderReviewUnavailableContext':
+      'Current account or shop is unavailable for comparison.',
+  'pendingOrderReviewMatching':
+      'Recorded context matched locally when this page loaded. Server acceptance is not confirmed.',
   'pendingOrderReviewConflict': 'A sync conflict is recorded for this order.',
   'pendingOrderReviewDue': 'Local amount due: {amount} {currency}',
-  'pendingOrderReviewPayment': 'Pending: {amount} {currency} · {method} · {time} · Reference: {reference}',
+  'pendingOrderReviewPayment':
+      'Pending: {amount} {currency} · {method} · {time} · Reference: {reference}',
   'pendingOrderReviewNoReference': 'not recorded',
-  'pendingOrderReviewNoPendingIdentity': 'No pending actor context is available to compare.',
+  'pendingOrderReviewNoPendingIdentity':
+      'No pending actor context is available to compare.',
   'pendingOrderReviewPrevious': 'Previous 100',
   'pendingOrderReviewNext': 'Next 100',
   'catalogCsvConfirm': 'Confirm price currency',
@@ -110,18 +140,22 @@ const translationsEn = <String, String>{
       'Sign in and recover your account in Cave Accounts, then return to this till.',
   'centralAccountSessionHint':
       'Your existing Cave session can be reused, with any required security checks.',
-  'centralAccountBrowserWaiting': 'Complete sign-in in your browser, then return to Cave POS.',
+  'centralAccountBrowserWaiting':
+      'Complete sign-in in your browser, then return to Cave POS.',
   'centralAccountFinishing': 'Finishing sign-in…',
   'centralAccountCancelling': 'Cancelling sign-in…',
-  'centralAccountCancelled': 'Sign-in cancelled. You can continue whenever you are ready.',
+  'centralAccountCancelled':
+      'Sign-in cancelled. You can continue whenever you are ready.',
   'centralAccountCancel': 'Cancel sign-in',
   'centralAccountRetry': 'Try again with Cave Accounts',
-  'centralAccountOfflineHint': 'Staff PINs and offline selling stay separate on this computer.',
+  'centralAccountOfflineHint':
+      'Staff PINs and offline selling stay separate on this computer.',
   'centralAccountDetailsFailed':
       'You are signed in, but account details could not be refreshed. Try refreshing again.',
   'centralAccountRefresh': 'Refresh account details',
   'accountContinueWithCave': 'Continue with Cave Accounts',
-  'centralAccountSignInFailed': 'Could not complete sign-in. Try again, or review your account in Cave Accounts.',
+  'centralAccountSignInFailed':
+      'Could not complete sign-in. Try again, or review your account in Cave Accounts.',
   'licenseBannerClockChecking': 'Checking this computer\'s date...',
   'syncIncompleteTitle': 'Sync incomplete',
   'syncIncompleteBody':
@@ -137,7 +171,8 @@ const translationsEn = <String, String>{
   "quantity": "Quantity",
   "stockQty": "Stock Quantity",
   "productNameAr": "Product Name (Arabic)",
-  "settingHelp_stock_body": "This is the remaining quantity at which the product is marked as low stock. Choose a threshold based on how fast it sells and how long the supplier takes to deliver. It is measured in the product’s selling unit.",
+  "settingHelp_stock_body":
+      "This is the remaining quantity at which the product is marked as low stock. Choose a threshold based on how fast it sells and how long the supplier takes to deliver. It is measured in the product’s selling unit.",
   "settingHelp_stock_title": "Low-stock threshold",
   "settingHelp_sku_title": "What is SKU?",
   "settingHelp_barcode_title": "About barcodes",
@@ -150,41 +185,63 @@ const translationsEn = <String, String>{
   "settingHelp_optimize_title": "Optimizing storage",
   "settingHelp_security_title": "Local access and Cave accounts",
   "settingHelp_sync_title": "Cloud sync and local selling",
-  "settingHelp_sku_body": "SKU is your internal product code, for example MED-001. Choose a unique code for each product or variation. It is different from the barcode scanned at checkout. Required, optional or hidden controls whether employees enter it.",
-  "settingHelp_barcode_body": "A barcode is a scannable product identifier. Use the supplier barcode when available. Generated barcodes are for your own shop labels; do not reuse one code for different products.",
-  "settingHelp_cost_body": "Cost is what the shop pays for one unit. Profit is selling price minus cost. Margin is profit divided by selling price; markup is profit divided by cost. Accurate costs make reports useful.",
-  "settingHelp_price_body": "This is the customer price in the chosen currency. For weighed products it is the price per displayed unit, such as kilogram. A low-stock threshold is the quantity at which the shop should reorder.",
-  "settingHelp_shifts_body": "A shift tracks a cashier session, opening cash and closing totals. Stock validation prevents selling beyond the recorded quantity. Keep stock counts accurate before enabling it.",
-  "settingHelp_currency_body": "The base currency is the main currency for prices and reports. An exchange rate converts payments between currencies. Changing the base currency does not automatically convert previously saved amounts.",
-  "settingHelp_backup_body": "Full ZIP backups include data, images, version information and portable CSV/PDF exports. Automatic and close backups contain the database and version information only. Retention controls how many days are kept. Store copies on another drive and verify them periodically.",
-  "settingHelp_archive_body": "Archiving hides eligible completed, fully paid orders from active work. It preserves accounting, customer balances and reports. It does not delete order data. Create a verified full backup before any cleanup.",
-  "settingHelp_optimize_body": "Optimization reclaims unused database space and refreshes query statistics after a verified backup. It needs temporary free space. Archiving alone does not reduce the space used by retained orders.",
-  "settingHelp_security_body": "Open shop requires no credential. PIN and password identify the selected local employee. Local access works offline and is separate from your Cave account. Keep the recovery key somewhere safe outside this computer.",
-  "settingHelp_sync_body": "Sync copies supported data between this computer and its linked online shop when internet and plan access are available. Local selling continues offline; pending changes upload when sync resumes. Local unlimited capacity does not remove cloud plan quotas.",
+  "settingHelp_sku_body":
+      "SKU is your internal product code, for example MED-001. Choose a unique code for each product or variation. It is different from the barcode scanned at checkout. Required, optional or hidden controls whether employees enter it.",
+  "settingHelp_barcode_body":
+      "A barcode is a scannable product identifier. Use the supplier barcode when available. Generated barcodes are for your own shop labels; do not reuse one code for different products.",
+  "settingHelp_cost_body":
+      "Cost is what the shop pays for one unit. Profit is selling price minus cost. Margin is profit divided by selling price; markup is profit divided by cost. Accurate costs make reports useful.",
+  "settingHelp_price_body":
+      "This is the customer price in the chosen currency. For weighed products it is the price per displayed unit, such as kilogram. A low-stock threshold is the quantity at which the shop should reorder.",
+  "settingHelp_shifts_body":
+      "A shift tracks a cashier session, opening cash and closing totals. Stock validation prevents selling beyond the recorded quantity. Keep stock counts accurate before enabling it.",
+  "settingHelp_currency_body":
+      "The base currency is the main currency for prices and reports. An exchange rate converts payments between currencies. Changing the base currency does not automatically convert previously saved amounts.",
+  "settingHelp_backup_body":
+      "Full ZIP backups include data, images, version information and portable CSV/PDF exports. Automatic and close backups contain the database and version information only. Retention controls how many days are kept. Store copies on another drive and verify them periodically.",
+  "settingHelp_archive_body":
+      "Archiving hides eligible completed, fully paid orders from active work. It preserves accounting, customer balances and reports. It does not delete order data. Create a verified full backup before any cleanup.",
+  "settingHelp_optimize_body":
+      "Optimization reclaims unused database space and refreshes query statistics after a verified backup. It needs temporary free space. Archiving alone does not reduce the space used by retained orders.",
+  "settingHelp_security_body":
+      "Open shop requires no credential. PIN and password identify the selected local employee. Local access works offline and is separate from your Cave account. Keep the recovery key somewhere safe outside this computer.",
+  "settingHelp_sync_body":
+      "Sync copies supported data between this computer and its linked online shop when internet and plan access are available. Local selling continues offline; pending changes upload when sync resumes. Local unlimited capacity does not remove cloud plan quotas.",
   "backupHistoryTitle": "Browse backup history",
-  "backupHistoryBody": "Read-only history from a verified copy. Your current shop data stays in place.",
+  "backupHistoryBody":
+      "Read-only history from a verified copy. Your current shop data stays in place.",
   "backupHistoryItems": "Sold items",
   "backupHistorySchema": "Data version",
   "backupLegacyVersion": "Unknown (older backup)",
   "backupHistoryExport": "Export CSV and PDF",
   "backupHistoryPrint": "Print summary",
-  "backupExportFailed": "Could not export the backup history. Check the destination folder.",
+  "backupExportFailed":
+      "Could not export the backup history. Check the destination folder.",
   "localOwner": "Local Owner",
-  "localOwnerBody": "The owner profile and optional password stored on this computer. Manage PIN and sign-in mode in Security & Access.",
+  "localOwnerBody":
+      "The owner profile and optional password stored on this computer. Manage PIN and sign-in mode in Security & Access.",
   "localEmployees": "Local Employees",
   "caveAccount": "Cave Account",
-  "caveAccountBrowserBody": "Sign in, register, recover access and edit your Cave profile securely in your browser. Local access remains separate and works offline.",
-  "accProfileManagedInAccounts": "Your personal profile is managed in Cave Accounts.",
-  "accProfileUnavailable": "Your Cave Accounts profile is unavailable in this app. Open Cave Accounts to view or update it.",
-  "accProfileOffline": "You are offline. Your personal profile is unavailable. Local sales and saved shop information remain available.",
+  "caveAccountBrowserBody":
+      "Sign in, register, recover access and edit your Cave profile securely in your browser. Local access remains separate and works offline.",
+  "accProfileManagedInAccounts":
+      "Your personal profile is managed in Cave Accounts.",
+  "accProfileUnavailable":
+      "Your Cave Accounts profile is unavailable in this app. Open Cave Accounts to view or update it.",
+  "accProfileOffline":
+      "You are offline. Your personal profile is unavailable. Local sales and saved shop information remain available.",
   "manageCaveAccount": "Manage Cave account in browser",
   "signInWithCave": "Sign in with Cave",
   "createCaveAccount": "Create a Cave account",
-  "caveBrowserInstructions": "Continue in your browser, then approve this device. You can use your email or Google account.",
-  "caveSignOutBody": "Sign out of Cave on this computer? Cloud sync will stop. Local selling and employees stay available.",
-  "browserOpenFailed": "Could not open the browser. Use Open browser to try again.",
+  "caveBrowserInstructions":
+      "Continue in your browser, then approve this device. You can use your email or Google account.",
+  "caveSignOutBody":
+      "Sign out of Cave on this computer? Cloud sync will stop. Local selling and employees stay available.",
+  "browserOpenFailed":
+      "Could not open the browser. Use Open browser to try again.",
   "onlineShop": "Online Shop",
-  "onlineShopBrowserBody": "Manage the online shop in your browser. This computer keeps a local copy for offline receipts and selling. Refresh after saving browser changes.",
+  "onlineShopBrowserBody":
+      "Manage the online shop in your browser. This computer keeps a local copy for offline receipts and selling. Refresh after saving browser changes.",
   "manageOnlineShop": "Manage online shop in browser",
   'backupAlreadyRunning':
       'Another backup is still running. Return to POS and wait for it to finish, or explicitly exit without a new backup.',
@@ -195,30 +252,41 @@ const translationsEn = <String, String>{
 
   'maintenanceOwnerOnly': 'This page is available to the local owner.',
   "archiveTitle": "Archive and optimize",
-  "archiveBody": "Choose receipts before a date, review a summary, then create a verified backup, PDF and CSV before confirming. Up to 5,000 receipts per batch.",
-  "archivePreserved": "Only fully paid, completed receipts qualify. Unpaid debt, pending payments, linked orders awaiting sync, active deliveries and open shifts stay active. Stock, customers, loyalty and lifetime reports are preserved. Archiving hides history; it does not delete financial rows or reduce their storage.",
+  "archiveBody":
+      "Choose receipts before a date, review a summary, then create a verified backup, PDF and CSV before confirming. Up to 5,000 receipts per batch.",
+  "archivePreserved":
+      "Only fully paid, completed receipts qualify. Unpaid debt, pending payments, linked orders awaiting sync, active deliveries and open shifts stay active. Stock, customers, loyalty and lifetime reports are preserved. Archiving hides history; it does not delete financial rows or reduce their storage.",
   "archiveBefore": "Receipts before",
   "archivePreview": "Preview receipts",
   "archiveEligible": "{count} eligible receipts",
-  "archiveBatchLimit": "This batch contains the oldest 5,000 eligible receipts. Preview again after archiving for the next batch.",
+  "archiveBatchLimit":
+      "This batch contains the oldest 5,000 eligible receipts. Preview again after archiving for the next batch.",
   "archivePrepare": "Save verified backup and summary",
-  "archiveReady": "Your backup and summary are ready. Review them before confirming.",
+  "archiveReady":
+      "Your backup and summary are ready. Review them before confirming.",
   "archivePrint": "Print PDF summary",
   "archiveOpenCsv": "Open CSV receipts",
-  "archiveConfirm": "Archive {count} receipts out of active history? Their financial records remain available in reports and archived history. New or changed receipts are protected; stock and customer balances stay unchanged.",
+  "archiveConfirm":
+      "Archive {count} receipts out of active history? Their financial records remain available in reports and archived history. New or changed receipts are protected; stock and customer balances stay unchanged.",
   "archiveConfirmAction": "Confirm archive",
   "archiveHistory": "Saved archives",
   "archiveHistoryEmpty": "No archives saved yet.",
   "archiveReturn": "Return receipts to active history",
-  "archivePreviewChanged": "A receipt changed since the preview. Nothing was archived. Preview again to continue.",
-  "maintenanceFailed": "The operation could not finish. Check your backup destination and available disk space, then try again.",
+  "archivePreviewChanged":
+      "A receipt changed since the preview. Nothing was archived. Preview again to continue.",
+  "maintenanceFailed":
+      "The operation could not finish. Check your backup destination and available disk space, then try again.",
   "optimizeDatabase": "Optimize database",
-  "optimizeDatabaseBody": "Creates a verified full backup, then compacts SQLite and refreshes query statistics. It reclaims existing unused pages; it does not delete orders. Temporary disk space is needed.",
-  "optimizeConfirm": "Back up and optimize now? Keep the app open until it finishes. Choose another backup drive if this disk is low on space.",
+  "optimizeDatabaseBody":
+      "Creates a verified full backup, then compacts SQLite and refreshes query statistics. It reclaims existing unused pages; it does not delete orders. Temporary disk space is needed.",
+  "optimizeConfirm":
+      "Back up and optimize now? Keep the app open until it finishes. Choose another backup drive if this disk is low on space.",
   "includeArchivedOrders": "Include archived receipts",
   "maintenanceSuggested": "Check local storage and performance",
-  "maintenanceSuggestedBody": "Storage is large, free space is low, or recent queries have been repeatedly slow. Review backups and maintenance when convenient. Sales remain available.",
-  "backupFailed": "The backup could not be saved or verified. Your previous backup is kept.",
+  "maintenanceSuggestedBody":
+      "Storage is large, free space is low, or recent queries have been repeatedly slow. Review backups and maintenance when convenient. Sales remain available.",
+  "backupFailed":
+      "The backup could not be saved or verified. Your previous backup is kept.",
   "backupTimedOut": "The backup is taking too long. Choose how to continue.",
   "backupLastVerified": "Last verified backup",
   "backupChooseOtherDestination": "Choose another folder",
@@ -231,41 +299,56 @@ const translationsEn = <String, String>{
   "backupStage_restoring": "Restoring verified data…",
   "backupStage_done": "Backup verified.",
   'localSecurityTitle': 'Local account security',
-  'localSecurityBody': 'Choose how people sign in on this computer. Your Cave cloud account is separate.',
+  'localSecurityBody':
+      'Choose how people sign in on this computer. Your Cave cloud account is separate.',
   'localSignInMode': 'Local sign-in',
   'localOpenMode': 'Open shop — no password required',
-  'localOpenModeBody': 'Anyone using this computer can access the local shop. Local logout is hidden; you can enable a PIN or password later in Security.',
+  'localOpenModeBody':
+      'Anyone using this computer can access the local shop. Local logout is hidden; you can enable a PIN or password later in Security.',
   'localPinMode': 'Local PIN',
   'localPasswordMode': 'Local password',
   'localPassword': 'Local password',
   'localPasswordOptional': 'Local password (optional in Open/PIN mode)',
   'localPin': 'Local PIN (4–6 digits)',
   'localPinRequired': 'Enter a local PIN of 4 to 6 digits.',
-  'localKeepCredential': 'Leave blank to keep an existing credential. Set one before enabling protected sign-in.',
+  'localKeepCredential':
+      'Leave blank to keep an existing credential. Set one before enabling protected sign-in.',
   'localSecuritySaved': 'Local security settings saved.',
-  'localSecurityInvalid': 'Set a valid local password or PIN before enabling that sign-in mode.',
-  'localRecoveryRotateBody': 'The old recovery key will stop working. Save the new key afterwards.',
-  'localOpenSelectionBody': 'Open mode records the selected local user; it does not verify their identity.',
+  'localSecurityInvalid':
+      'Set a valid local password or PIN before enabling that sign-in mode.',
+  'localRecoveryRotateBody':
+      'The old recovery key will stop working. Save the new key afterwards.',
+  'localOpenSelectionBody':
+      'Open mode records the selected local user; it does not verify their identity.',
   'localSelectUser': 'Use this local account',
   'registerUnlimitedTitle': 'Unlock unlimited local records',
   'caveActivationPendingTitle': 'Activate unlimited local records',
-  'caveActivationProgress': 'Your Cave account is signed in. Checking activation for this computer…',
-  'caveActivationPendingBody': 'Your Cave account is signed in, but unlimited local records have not been activated on this computer yet. Connect to the internet and select Refresh to retry. Your local data stays available.',
-  'caveLocalRecordsActivated': 'Unlimited local records are activated on this computer and work offline.',
-  'registerUnlimitedBody': 'Create a free Cave account, then sign in here once. Unlock unlimited local products and customers, plus three local employees alongside the owner. More employees require an eligible paid plan. Registration does not upload your shop; local work continues offline.',
+  'caveActivationProgress':
+      'Your Cave account is signed in. Checking activation for this computer…',
+  'caveActivationPendingBody':
+      'Your Cave account is signed in, but unlimited local records have not been activated on this computer yet. Connect to the internet and select Refresh to retry. Your local data stays available.',
+  'caveLocalRecordsActivated':
+      'Unlimited local records are activated on this computer and work offline.',
+  'registerUnlimitedBody':
+      'Create a free Cave account, then sign in here once. Unlock unlimited local products and customers, plus three local employees alongside the owner. More employees require an eligible paid plan. Registration does not upload your shop; local work continues offline.',
   'registerWithCave': 'Create a free Cave account',
   'signInCaveOnce': 'Sign in with Cave to activate',
-  'registerBrowserFailed': 'Open shops.cave.technology/register in your browser, then sign in here.',
+  'registerBrowserFailed':
+      'Open shops.cave.technology/register in your browser, then sign in here.',
   'premiumLabel': 'Premium',
   'premiumTitle': 'Available with a shop plan',
-  'premiumRestaurantBody': 'Table bills, kitchen preparation and restaurant printing work together with your shop’s Restaurant feature. Local checkout and receipts stay available.',
-  'premiumCloudBody': 'Connect your local POS to Cave Shops for synchronized products, orders and remote management. Cloud allowances depend on your shop plan.',
+  'premiumRestaurantBody':
+      'Table bills, kitchen preparation and restaurant printing work together with your shop’s Restaurant feature. Local checkout and receipts stay available.',
+  'premiumCloudBody':
+      'Connect your local POS to Cave Shops for synchronized products, orders and remote management. Cloud allowances depend on your shop plan.',
   'premiumViewPlans': 'View shop plans',
   'showPremiumFeatures': 'Show premium features',
-  'showPremiumFeaturesBody': 'Show locked previews in navigation. Turning this off simplifies your screens without changing your plan or permissions.',
+  'showPremiumFeaturesBody':
+      'Show locked previews in navigation. Turning this off simplifies your screens without changing your plan or permissions.',
   // ── General ────────────────────────────────
   'startupFailed': "Couldn't finish opening Cave POS",
-  'startupRecovery': "The local data file may be locked, the disk may be full, or the file may be damaged. Close any other copy of the app and retry. If this continues, contact support with the details below.",
+  'startupRecovery':
+      "The local data file may be locked, the disk may be full, or the file may be damaged. Close any other copy of the app and retry. If this continues, contact support with the details below.",
   'startupRetry': "Retry",
   'inventory': "Inventory",
   'invSetup': "Setup and counts",
@@ -274,27 +357,37 @@ const translationsEn = <String, String>{
   'invTrackingOn': "Stock tracking is enabled",
   'invTrackingOff': "Stock tracking is disabled",
   'invTrackingSwitch': "Deduct stock when selling",
-  'invLocalSetup': "Review opening quantities before enabling tracking. Nothing is switched on automatically.",
-  'invCloudManaged': "This shop’s tracking setting is managed on the web or mobile. Refresh after changing it there.",
+  'invLocalSetup':
+      "Review opening quantities before enabling tracking. Nothing is switched on automatically.",
+  'invCloudManaged':
+      "This shop’s tracking setting is managed on the web or mobile. Refresh after changing it there.",
   'invOpenShop': "Open shop settings",
   'invReviewCounts': "I have reviewed the opening quantities",
-  'invCountGuide': "Count one product at a time. Enter the total physically on hand, not the quantity to add. Every change records your name and reason.",
+  'invCountGuide':
+      "Count one product at a time. Enter the total physically on hand, not the quantity to add. Every change records your name and reason.",
   'invPhysicalCount': "Physical quantity on hand",
   'invReason': "Reason (required)",
   'invSaveCount': "Save physical count",
   'invRecount': "Refresh and reconcile count",
-  'invCountConfirm': "This replaces the quantity on hand. A linked count may require reconciliation before it is accepted online.",
-  'invInvalidCount': "Choose a product, enter a valid nonnegative quantity and give a reason.",
-  'invHistoryStart': "History starts when this version was installed. Starting balances are not reconstructed historical movements. System reconciliation entries are not additional sales or receipts.",
+  'invCountConfirm':
+      "This replaces the quantity on hand. A linked count may require reconciliation before it is accepted online.",
+  'invInvalidCount':
+      "Choose a product, enter a valid nonnegative quantity and give a reason.",
+  'invHistoryStart':
+      "History starts when this version was installed. Starting balances are not reconstructed historical movements. System reconciliation entries are not additional sales or receipts.",
   'invSystem': "System / actor not recorded",
   'invNoHistory': "No movements yet.",
   'invMore': "Load more",
-  'invSyncGuide': "Retry sends the original saved operations. Conflicting counts are kept for review; use Setup and counts to refresh and explicitly reconcile a physical count after pending sales and receipts finish.",
+  'invSyncGuide':
+      "Retry sends the original saved operations. Conflicting counts are kept for review; use Setup and counts to refresh and explicitly reconcile a physical count after pending sales and receipts finish.",
   'invNoPending': "No pending inventory operations.",
   'invRetrySafe': "Retry saved operations",
-  'invPendingFirst': "Finish pending sales and receipts before reconciling this count.",
-  'invRefreshRequired': "Connect and refresh successfully first. Saved operations remain pending for review.",
-  'invActionFailed': "The operation could not finish. Refresh and review before trying again.",
+  'invPendingFirst':
+      "Finish pending sales and receipts before reconciling this count.",
+  'invRefreshRequired':
+      "Connect and refresh successfully first. Saved operations remain pending for review.",
+  'invActionFailed':
+      "The operation could not finish. Refresh and review before trying again.",
   'inv_sale': "Sale",
   'inv_receipt': "Stock received",
   'inv_adjustment': "Physical count / adjustment",
@@ -309,16 +402,24 @@ const translationsEn = <String, String>{
   'inv_purchase_received': "Supplier receipt",
   'inv_system_reconciliation': "System quantity reconciliation",
   'inv_history_start': "Starting balance at history activation",
-  'invEditViaCount': 'Change existing quantities from Inventory → Setup and counts.',
+  'invEditViaCount':
+      'Change existing quantities from Inventory → Setup and counts.',
   'returnTitle': "Returns and refunds",
-  'returnPaymentReview': 'This sale has return history. Review the return and payment records before collecting or retrying.',
-  'returnScope': "Owner-only credit notes for fully paid sales. No payment provider is contacted. Linked sales require an online server preview; a pending request is not a confirmed refund.",
-  'returnBackendRequired': "The linked shop has not enabled the supported server return workflow. Local return history remains protected.",
-  'returnQuantityExceeded': "The quantity exceeds what remains returnable on the original receipt.",
-  'returnRestockUnavailable': "Restocking requires an existing local product and stock tracking on the original sale.",
+  'returnPaymentReview':
+      'This sale has return history. Review the return and payment records before collecting or retrying.',
+  'returnScope':
+      "Owner-only credit notes for fully paid sales. No payment provider is contacted. Linked sales require an online server preview; a pending request is not a confirmed refund.",
+  'returnBackendRequired':
+      "The linked shop has not enabled the supported server return workflow. Local return history remains protected.",
+  'returnQuantityExceeded':
+      "The quantity exceeds what remains returnable on the original receipt.",
+  'returnRestockUnavailable':
+      "Restocking requires an existing local product and stock tracking on the original sale.",
   'returnOwnerOnly': "Only the active owner can record a refund.",
-  'returnReviewRequired': "This receipt needs review before a return: check payment, currency, fulfillment and historical amounts.",
-  'returnInvalid': "Check quantities and the required reason, then preview again. No return was recorded.",
+  'returnReviewRequired':
+      "This receipt needs review before a return: check payment, currency, fulfillment and historical amounts.",
+  'returnInvalid':
+      "Check quantities and the required reason, then preview again. No return was recorded.",
   'returnOriginallySold': "Originally sold",
   'returnQuantity': "Quantity to return (0 to skip)",
   'returnRestock': "Put these units back into sellable stock",
@@ -329,13 +430,16 @@ const translationsEn = <String, String>{
   'returnPreview': "Preview credit",
   'returnRecord': "Record refund credit",
   'returnConfirmTitle': "Confirm refund record",
-  'returnConfirm': "Record this manual refund using the original receipt’s allocated discounts, tax and service charge. The sale stays unchanged. Only checked items go back into stock.",
+  'returnConfirm':
+      "Record this manual refund using the original receipt’s allocated discounts, tax and service charge. The sale stays unchanged. Only checked items go back into stock.",
   'returnCreditsTotal': "Manual refund credits",
   'returnRemaining': "Remaining returnable",
   'inv_return_no_restock': "Return — kept out of stock",
-  'invConflictHelp': "Review required. Refresh and reconcile; do not repeatedly retry a conflicting count.",
+  'invConflictHelp':
+      "Review required. Refresh and reconcile; do not repeatedly retry a conflicting count.",
   'invPendingHelp': "Saved locally; waiting for successful synchronization.",
-  'invFailedHelp': "The last attempt failed. Retry keeps the same saved operation.",
+  'invFailedHelp':
+      "The last attempt failed. Retry keeps the same saved operation.",
   'invCatalogPending': "Catalog changes are saved locally and waiting to sync.",
   'inv_return': "Return recorded",
   'inv_ordered': "Ordered",
@@ -372,16 +476,19 @@ const translationsEn = <String, String>{
   'syncCardPlanBody':
       'Upgrade at shops.cave.technology to sync this device. Sales keep being saved here in the meantime.',
   'syncCardNoInternetTitle': 'No internet connection',
-  'syncCardNoInternetBody': 'Changes waiting: {n}. They are saved on this device and will upload automatically when you are back online.',
+  'syncCardNoInternetBody':
+      'Changes waiting: {n}. They are saved on this device and will upload automatically when you are back online.',
   'syncCardNoInternetNothing':
       'Nothing is waiting. Syncing resumes automatically when you are back online.',
   'syncCardUploadingTitle': 'Waiting to upload: {n}',
   'syncCardUploadingBody':
       'They upload automatically every few seconds. Press Sync now to do it immediately.',
   'syncCardOffTitle': 'Sync is off',
-  'syncCardOffBody': 'This computer works on its own. Turn sync on below to share products, customers and sales with {shop}.',
+  'syncCardOffBody':
+      'This computer works on its own. Turn sync on below to share products, customers and sales with {shop}.',
   'syncCardNeverTitle': 'Not synced yet',
-  'syncCardNeverBody': 'Sync is on, but nothing has been synced with {shop} yet. Run the first sync now.',
+  'syncCardNeverBody':
+      'Sync is on, but nothing has been synced with {shop} yet. Run the first sync now.',
   'syncCardSyncedTitle': 'Everything is synced',
   'syncCardSyncedBody': 'Connected to {shop}. Last synced: {when}.',
   'syncNow': 'Sync now',
@@ -405,14 +512,20 @@ const translationsEn = <String, String>{
   'firstRunOfflineDesc':
       'Everything stays on this device. You only need internet to buy a subscription.',
   'firstRunServices': 'Optional account and plans',
-  'firstRunServicesDesc': 'Use Cave Accounts to manage your business plans, subscriptions and payments. Local sales work without an account.',
+  'firstRunServicesDesc':
+      'Use Cave Accounts to manage your business plans, subscriptions and payments. Local sales work without an account.',
   'firstRunCloud': 'Connect to the cloud',
   'firstRunCloudDesc': 'Sign in to sync with your phone and the web.',
-  'licenseBannerEndsSoon': 'Your subscription ends soon. Days left: {days}. Connect to the internet to renew.',
-  "licenseBannerGrace": "Your subscription has ended. {days} grace days remain for paid features. Local selling and registered local capacity stay available.",
-  "licenseBannerExpired": "Your subscription has expired. Renew to resume paid features. Local selling and registered local capacity stay available.",
-  'licenseBannerClockWarning': 'This computer\'s date looks wrong. Connect to the internet once to confirm it. Hours of use left before adding new products is blocked: {hours}.',
-  'licenseBannerClockVerify': 'Connect once to verify the date for paid features. Local Free allowances and selling keep working.',
+  'licenseBannerEndsSoon':
+      'Your subscription ends soon. Days left: {days}. Connect to the internet to renew.',
+  "licenseBannerGrace":
+      "Your subscription has ended. {days} grace days remain for paid features. Local selling and registered local capacity stay available.",
+  "licenseBannerExpired":
+      "Your subscription has expired. Renew to resume paid features. Local selling and registered local capacity stay available.",
+  'licenseBannerClockWarning':
+      'This computer\'s date looks wrong. Connect to the internet once to confirm it. Hours of use left before adding new products is blocked: {hours}.',
+  'licenseBannerClockVerify':
+      'Connect once to verify the date for paid features. Local Free allowances and selling keep working.',
   'discountAmountNeedsManager': 'Ask a manager to apply a manual discount.',
   'amountTendered': 'Amount Tendered',
   'addAnotherCurrency': 'Add another currency',
@@ -423,21 +536,27 @@ const translationsEn = <String, String>{
   'receiptChange': 'Change',
   'paymentMethodMixed': 'Mixed',
   'recoveryKeyOrSupportCode': 'Recovery Key or Support Code',
-  'lostRecoveryKeyContactSupport': 'Lost your recovery key too? Contact Cave support',
+  'lostRecoveryKeyContactSupport':
+      'Lost your recovery key too? Contact Cave support',
   'installIdTitle': 'Your Device ID',
-  'installIdBody': 'Read or send this ID to Cave support (phone, email or WhatsApp) so they can issue you an unlock code. It is not a password and is safe to share.',
+  'installIdBody':
+      'Read or send this ID to Cave support (phone, email or WhatsApp) so they can issue you an unlock code. It is not a password and is safe to share.',
   'supportUnlockWrongDevice': 'This code was issued for a different device.',
   'supportUnlockExpired': 'This code has expired. Ask support for a new one.',
   'supportUnlockAlreadyUsed': 'This code was already used.',
   'onlineHelpCenter': 'Online Help Center',
   'changeBaseCurrencyTitle': 'Change Base Currency?',
-  'changeBaseCurrencyWarning': 'Switching from {from} to {to} does NOT convert existing product prices or past sales - they stay the same number, now read as {to}. Only do this on a shop with no products or sales yet, or you will misprice everything from that point on.',
+  'changeBaseCurrencyWarning':
+      'Switching from {from} to {to} does NOT convert existing product prices or past sales - they stay the same number, now read as {to}. Only do this on a shop with no products or sales yet, or you will misprice everything from that point on.',
   'changeBaseCurrencyConfirm': 'I understand, change it',
   'deleteCurrencyTitle': 'Delete Currency?',
   'deleteCurrencyWarning': 'Delete {code}? This cannot be undone.',
-  'deleteCurrencyWarningUsed': 'Delete {code}? Some past sales were recorded in {code}. Their stored total stays correct, but reprinting or viewing them afterward may show the wrong currency label since {code} will no longer exist.',
-  'cannotDeleteBaseCurrency': 'This is the shop\'s base currency and cannot be deleted. Change the base currency first.',
-  'currencyInUseCannotDelete': 'This currency is used by one or more products and cannot be deleted. Change those products\' currency first.',
+  'deleteCurrencyWarningUsed':
+      'Delete {code}? Some past sales were recorded in {code}. Their stored total stays correct, but reprinting or viewing them afterward may show the wrong currency label since {code} will no longer exist.',
+  'cannotDeleteBaseCurrency':
+      'This is the shop\'s base currency and cannot be deleted. Change the base currency first.',
+  'currencyInUseCannotDelete':
+      'This currency is used by one or more products and cannot be deleted. Change those products\' currency first.',
   'currencyQuickFill': 'Quick fill',
   'currencyUseStandardFormat': 'Use standard format',
   'currencyPreview': 'Preview',
@@ -451,13 +570,17 @@ const translationsEn = <String, String>{
   'settingsPagePosProducts': 'POS & products',
   'settingsPageMaintenance': 'Archive & maintenance',
   'settingsTabUpdates': 'Updates',
-  'signInFirstBody': 'Sign in with your Cave account to see this. Selling, products and everything else keep working offline without it.',
+  'signInFirstBody':
+      'Sign in with your Cave account to see this. Selling, products and everything else keep working offline without it.',
   'goToAccount': 'Go to Account',
   'subPosLicenseTitle': 'POS license',
-  'subPosLicenseBody': 'For this app. Tied to your Cave account, so it works on any computer you sign in on.',
+  'subPosLicenseBody':
+      'For this app. Tied to your Cave account, so it works on any computer you sign in on.',
   'subStoreTitle': 'Online store',
-  'subStoreBodyLinked': 'Your shop "{shop}" on shops.cave.technology - the same plan you see on mobile and web.',
-  'subStoreBodyNotLinked': 'Connect your shop in Cloud Sync to see and renew your online store plan here.',
+  'subStoreBodyLinked':
+      'Your shop "{shop}" on shops.cave.technology - the same plan you see on mobile and web.',
+  'subStoreBodyNotLinked':
+      'Connect your shop in Cloud Sync to see and renew your online store plan here.',
   'subConnectShop': 'Connect shop',
   'subNeedsInternet': 'Connect to the internet to see this.',
   'subChoosePlan': 'Choose a plan',
@@ -469,8 +592,10 @@ const translationsEn = <String, String>{
   'subEndedOn': 'Ended on {date}',
   'subPaidActivated': 'Payment received - your online store plan is active.',
   'subPaymentFailed': 'The payment did not go through. Nothing was charged.',
-  'subStillPending': 'Not confirmed yet. If you finished paying, give it a minute and check again.',
-  'subWaitingForPayment': 'Finish paying on the Whish page in your browser. This window updates on its own once the payment is confirmed.',
+  'subStillPending':
+      'Not confirmed yet. If you finished paying, give it a minute and check again.',
+  'subWaitingForPayment':
+      'Finish paying on the Whish page in your browser. This window updates on its own once the payment is confirmed.',
   'subNoPlans': 'No plans are available right now.',
   'subPerYear': 'year',
   'subPerMonth': 'month',
@@ -485,7 +610,8 @@ const translationsEn = <String, String>{
   'paymentStatus_rejected': 'Rejected',
   'paymentStatus_refunded': 'Refunded',
   'paymentStatus_cancelled': 'Cancelled',
-  'cloudSyncOffBody': 'Sync is off. Turn it on to keep this computer\'s products, customers and sales in sync with {shop}. Selling keeps working offline either way.',
+  'cloudSyncOffBody':
+      'Sync is off. Turn it on to keep this computer\'s products, customers and sales in sync with {shop}. Selling keeps working offline either way.',
   'cloudSyncTurnOn': 'Turn on sync',
   'shopChooseOrCreate': 'Choose or create your shop',
   'shopCreateNew': 'Create a new shop',
@@ -495,12 +621,15 @@ const translationsEn = <String, String>{
   'shopLinkedDone': 'This computer now uses your shop.',
   'shopNameAr': 'Shop name (Arabic)',
   'shopNameEn': 'Shop name',
-  'shopNoneBody': 'Your subscription, payments and (if you want it) cloud sync belong to your shop. Choose one of your shops or create one - it stays private unless your plan includes the online store.',
-  'shopOfflineLinked': 'Connect to the internet to edit or switch your shop. The till keeps working offline.',
+  'shopNoneBody':
+      'Your subscription, payments and (if you want it) cloud sync belong to your shop. Choose one of your shops or create one - it stays private unless your plan includes the online store.',
+  'shopOfflineLinked':
+      'Connect to the internet to edit or switch your shop. The till keeps working offline.',
   'shopOfflineNone': 'Connect to the internet to choose or create your shop.',
   'shopSectionTitle': 'Your shop',
   'shopSectionBody': 'The shop this computer belongs to.',
-  'shopSwitchStopsSync': 'Switching shops stops syncing with the current one. You can turn sync on again for the new shop from Cloud Sync.',
+  'shopSwitchStopsSync':
+      'Switching shops stops syncing with the current one. You can turn sync on again for the new shop from Cloud Sync.',
   'shopYourShops': 'Your shops',
   'shopInUse': 'In use',
   'shopUseThis': 'Use this shop',
@@ -509,16 +638,23 @@ const translationsEn = <String, String>{
   'shopConnectionTitle': 'Cave Shops',
   'shopConnected': 'Connected',
   'shopLocalOnly': 'This computer only',
-  'shopLocalOnlyBody': 'This shop lives only on this computer. Sign in to your Cave account to connect it - for a subscription, cloud sync and an online store.',
-  'shopLocalOnlyOwner': 'This shop lives only on this computer. The owner can connect it to a Cave account.',
-  'shopConnectedBody': 'This is your Cave shop - the same one on the web and the mobile app. Changes here are saved online and on this computer.',
+  'shopLocalOnlyBody':
+      'This shop lives only on this computer. Sign in to your Cave account to connect it - for a subscription, cloud sync and an online store.',
+  'shopLocalOnlyOwner':
+      'This shop lives only on this computer. The owner can connect it to a Cave account.',
+  'shopConnectedBody':
+      'This is your Cave shop - the same one on the web and the mobile app. Changes here are saved online and on this computer.',
   'shopUseThisTitle': 'Use "{shop}" on this computer?',
-  'shopUseThisBody': 'This computer\'s shop becomes this Cave shop: its details and plan replace the ones here. Your products, customers and sales on this computer stay as they are.',
-  'shopCreateBody': 'A new Cave shop is created from this computer\'s shop (name, address, phone, tax ID and logo). It stays private unless your plan includes the online store.',
-  'shopEditNeedsInternet': 'Editing your shop needs the internet. The till keeps working offline with the details below.',
+  'shopUseThisBody':
+      'This computer\'s shop becomes this Cave shop: its details and plan replace the ones here. Your products, customers and sales on this computer stay as they are.',
+  'shopCreateBody':
+      'A new Cave shop is created from this computer\'s shop (name, address, phone, tax ID and logo). It stays private unless your plan includes the online store.',
+  'shopEditNeedsInternet':
+      'Editing your shop needs the internet. The till keeps working offline with the details below.',
   'shopDetailsTitle': 'Local Shop Details',
   'shopLocalDetailsBody': 'Shown on receipts and around the app.',
-  'shopCloudDetailsBody': 'Shown on receipts, your online store and the mobile app, in each language.',
+  'shopCloudDetailsBody':
+      'Shown on receipts, your online store and the mobile app, in each language.',
   'shopChangeLogo': 'Change logo',
   'shopLogoCaption': 'Square images look best.',
   'shopNameRequired': 'Enter the shop name.',
@@ -534,7 +670,8 @@ const translationsEn = <String, String>{
   'shopLanguagesBody': 'Languages your online store is shown in.',
   'shopDefaultLanguage': 'Default language',
   'shopOrderingTitle': 'Online ordering',
-  'shopOrderingBody': 'How customers get their orders, and what checkout asks for.',
+  'shopOrderingBody':
+      'How customers get their orders, and what checkout asks for.',
   'shopDelivery': 'Delivery',
   'shopTakeaway': 'Pickup',
   'shopCheckoutAsk': 'At checkout, ask for',
@@ -543,7 +680,8 @@ const translationsEn = <String, String>{
   'shopAskTable': 'Table number',
   'shopRequired': 'Required',
   'shopHoursTitle': 'Opening hours',
-  'shopHoursOff': 'Turn on to show your opening hours and accept orders only while open.',
+  'shopHoursOff':
+      'Turn on to show your opening hours and accept orders only while open.',
   'shopClosed': 'Closed',
   'day_monday': 'Monday',
   'day_tuesday': 'Tuesday',
@@ -563,7 +701,8 @@ const translationsEn = <String, String>{
   'shopTrackStock': 'Track stock',
   'shopTrackStockHint': 'Count stock down with each sale.',
   'shopScaleBarcodes': 'Scale barcodes',
-  'shopScaleBarcodesHint': 'Read weight or price from barcodes printed by a scale.',
+  'shopScaleBarcodesHint':
+      'Read weight or price from barcodes printed by a scale.',
   'shopScalePrefixes': 'Prefixes (comma separated)',
   'shopScaleValueType': 'The barcode holds',
   'shopScaleWeight': 'Weight (grams)',
@@ -574,7 +713,8 @@ const translationsEn = <String, String>{
   'shopScaleDecimals': 'Decimals',
   'shopSaveOnline': 'Save shop',
   'shopSavedEverywhere': 'Shop saved online and on this computer.',
-  'accountProfileBody': 'Your name and photo on Cave - the same on the web and the mobile app.',
+  'accountProfileBody':
+      'Your name and photo on Cave - the same on the web and the mobile app.',
   'accountDisplayNameAr': 'Name (Arabic)',
   'accountPhone': 'Phone',
   'accountChangePhoto': 'Change photo',
@@ -587,16 +727,23 @@ const translationsEn = <String, String>{
   'accountSignedInChip': 'Signed in',
   'accountShopNone': 'Not connected to a shop yet.',
   'accountOpenShop': 'Open shop settings',
-  'subChooseShopFirst': 'Connect your shop to your Cave account first (Settings > Shop) - your subscription and payments belong to it.',
-  'subNoPaymentRequired': 'Your discount covers the full price. No payment is required.',
-  'subActivatedWithoutPayment': 'Subscription activated. No payment was required.',
+  'subChooseShopFirst':
+      'Connect your shop to your Cave account first (Settings > Shop) - your subscription and payments belong to it.',
+  'subNoPaymentRequired':
+      'Your discount covers the full price. No payment is required.',
+  'subActivatedWithoutPayment':
+      'Subscription activated. No payment was required.',
   'subActivate': 'Activate',
-  'subBrowserFailed': 'The payment page could not be opened. Check your default browser and try again.',
+  'subBrowserFailed':
+      'The payment page could not be opened. Check your default browser and try again.',
   'subCancelRequest': 'Cancel request',
-  'subCancelRequestBody': 'Cancel this pending payment? It stays in your history as cancelled, and you can then pay another way.',
-  'subCashDenied': 'The request was refused: the amount does not match the plan price. Refresh and try again.',
+  'subCancelRequestBody':
+      'Cancel this pending payment? It stays in your history as cancelled, and you can then pay another way.',
+  'subCashDenied':
+      'The request was refused: the amount does not match the plan price. Refresh and try again.',
   'subCashHint': 'Pay Cave in cash. Your plan starts once Cave confirms it.',
-  'subCashRequested': 'Request sent. Your plan starts once Cave confirms your cash payment.',
+  'subCashRequested':
+      'Request sent. Your plan starts once Cave confirms your cash payment.',
   'subCurrentPlan': 'Current',
   'subFree': 'Free',
   'subFreeActivated': 'Free plan activated.',
@@ -604,34 +751,44 @@ const translationsEn = <String, String>{
   'subInvoice': 'Invoice',
   'subInvoiceSaved': 'Invoice saved.',
   'subKeepRequest': 'Keep it',
-  'subNetworkError': 'Could not reach Cave. Check the internet connection and try again.',
+  'subNetworkError':
+      'Could not reach Cave. Check the internet connection and try again.',
   'subNotAllowed': 'Your account is not allowed to do this for this shop.',
   'subPayWith': 'Pay with',
   'subPaymentDescription': 'Subscription to {plan}',
-  'subPendingCashBody': 'Your cash payment of {amount} is waiting for Cave to confirm it.',
+  'subPendingCashBody':
+      'Your cash payment of {amount} is waiting for Cave to confirm it.',
   'subPendingWhishBody': 'A Whish payment was started but not finished yet.',
   'subPrintInvoice': 'Print',
   'subRenewNote': 'Renewing adds a new period after your current one ends.',
-  'subSwitchNote': 'You switch to this plan right away, and the days left on your current plan are added to it.',
+  'subSwitchNote':
+      'You switch to this plan right away, and the days left on your current plan are added to it.',
   'subRequestCancelled': 'Payment request cancelled.',
   'subSaveInvoice': 'Save as PDF',
   'subSendCashRequest': 'Send cash request',
   'subTrialActivated': 'Free trial activated.',
   'subTrialUsed': 'This shop has already used its free trial.',
-  'subWhishHint': 'Pay online now. Your plan starts as soon as the payment goes through.',
+  'subWhishHint':
+      'Pay online now. Your plan starts as soon as the payment goes through.',
   'errGeneric': 'Something went wrong. Please try again.',
-  'errNoInternet': 'No internet connection. Check the connection and try again - everything else keeps working offline.',
-  'errSignInAgain': 'Your Cave session ended. Sign in again on the Account page.',
-  'errNoShop': 'This computer is not connected to a Cave shop yet (Settings > Shop).',
+  'errNoInternet':
+      'No internet connection. Check the connection and try again - everything else keeps working offline.',
+  'errSignInAgain':
+      'Your Cave session ended. Sign in again on the Account page.',
+  'errNoShop':
+      'This computer is not connected to a Cave shop yet (Settings > Shop).',
   'errPlanLacksSync': 'Your shop\'s plan does not include desktop sync.',
   'errAuthNoAccount': 'No Cave account uses this email.',
   'errAuthWrong': 'Incorrect email or password.',
   'errAuthEmail': 'That email address is not valid.',
-  'errAuthDisabled': 'This Cave account has been disabled. Contact Cave support.',
+  'errAuthDisabled':
+      'This Cave account has been disabled. Contact Cave support.',
   'errAuthTooMany': 'Too many attempts. Wait a few minutes and try again.',
   'errAuthWeak': 'The password must be at least 6 characters.',
-  'errUpload': 'The image could not be uploaded. Try again or choose a smaller image.',
-  'errSaveShop': 'The shop could not be saved online. Nothing was changed - try again.',
+  'errUpload':
+      'The image could not be uploaded. Try again or choose a smaller image.',
+  'errSaveShop':
+      'The shop could not be saved online. Nothing was changed - try again.',
   'errSaveAccount': 'Your account could not be saved. Try again.',
   'errLoad': 'Could not load this from Cave. Try again.',
   'errCreateShop': 'The shop could not be created. Try again.',
@@ -640,10 +797,13 @@ const translationsEn = <String, String>{
   'subNoDesktop': 'Online store only - this app stays on the free tier',
   'whish': 'Whish',
   'paymentsTitle': 'Payments',
-  'paymentsBody': 'How customers pay you on your online store (Cash is always available). Whish also appears at this till.',
-  'paymentsLocalBody': 'Take Whish payments at this till: customers scan your QR or send to your number.',
+  'paymentsBody':
+      'How customers pay you on your online store (Cash is always available). Whish also appears at this till.',
+  'paymentsLocalBody':
+      'Take Whish payments at this till: customers scan your QR or send to your number.',
   'whishTransferTitle': 'Whish transfer',
-  'whishTransferBody': 'Customers send the amount to your Whish; you confirm it on the order (or at the till).',
+  'whishTransferBody':
+      'Customers send the amount to your Whish; you confirm it on the order (or at the till).',
   'whishNumber': 'Your Whish number',
   'whishLink': 'Whish payment link (optional)',
   'whishLinkInvalid': 'Paste the full link, starting with https://',
@@ -652,7 +812,8 @@ const translationsEn = <String, String>{
   'whishUploadQr': 'Upload QR',
   'remove': 'Remove',
   'whishPayTitle': 'Whish Pay - online payment',
-  'whishPayBody': 'Customers pay online at checkout and the order is marked paid automatically. The money goes straight to your Whish; Whish charges about 1% per payment.',
+  'whishPayBody':
+      'Customers pay online at checkout and the order is marked paid automatically. The money goes straight to your Whish; Whish charges about 1% per payment.',
   'whishPayNotConnected': 'Not connected',
   'whishPayCurrency': 'Whish Pay works with USD or LBP.',
   'whishPayMode': 'Mode',
@@ -661,48 +822,69 @@ const translationsEn = <String, String>{
   'whishPayUpdate': 'Update keys',
   'whishPayDisconnect': 'Disconnect',
   'whishPayDisconnectTitle': 'Disconnect Whish Pay?',
-  'whishPayDisconnectBody': 'Customers will no longer be able to pay online. Your keys are deleted from Cave.',
+  'whishPayDisconnectBody':
+      'Customers will no longer be able to pay online. Your keys are deleted from Cave.',
   'whishPayConnect': 'Connect Whish Pay',
   'whishPayWebsite': 'Website URL (as registered with Whish)',
-  'whishPayPrivacy': 'Your keys are checked with Whish and stored securely on Cave\'s server. They are never shown again, not even to you.',
+  'whishPayPrivacy':
+      'Your keys are checked with Whish and stored securely on Cave\'s server. They are never shown again, not even to you.',
   'whishPayCheckConnect': 'Check and connect',
-  'whishPayInvalid': 'Whish did not accept these keys. Check the Channel, Secret, website and mode, then try again.',
+  'whishPayInvalid':
+      'Whish did not accept these keys. Check the Channel, Secret, website and mode, then try again.',
   'whishGuideTitle': 'How to get your Whish Pay keys',
-  'whishGuide1': 'In the Whish app, open Business and choose Whish Pay (or fill the form at whish.money > Corporate solutions).',
-  'whishGuide2': 'Fill in the form and send the documents Whish asks for (your ID and proof of residence).',
-  'whishGuide3': 'When asked for your website, enter shops.cave.technology (or your own domain if your shop has one).',
-  'whishGuide4': 'Whish reviews your request and emails you your Channel, Secret and website URL. Enter them below.',
+  'whishGuide1':
+      'In the Whish app, open Business and choose Whish Pay (or fill the form at whish.money > Corporate solutions).',
+  'whishGuide2':
+      'Fill in the form and send the documents Whish asks for (your ID and proof of residence).',
+  'whishGuide3':
+      'When asked for your website, enter shops.cave.technology (or your own domain if your shop has one).',
+  'whishGuide4':
+      'Whish reviews your request and emails you your Channel, Secret and website URL. Enter them below.',
   'whishTillTitle': 'Pay with Whish',
   'whishTillAmount': 'Ask the customer to send',
   'whishTillOrSend': 'or send to',
-  'whishTillCheck': 'Complete the sale once the payment shows in your Whish app.',
+  'whishTillCheck':
+      'Complete the sale once the payment shows in your Whish app.',
   'whishTillReceived': 'Received - complete sale',
   'subGuest': 'Guest',
-  'localSavedPendingCloud': 'Saved locally. Cloud synchronization is pending; check your connection or shop allowance.',
+  'localSavedPendingCloud':
+      'Saved locally. Cloud synchronization is pending; check your connection or shop allowance.',
   'subRegisteredFree': 'Registered Free',
-  'subRegisteredFreeBody': 'Unlimited local products and customers, plus three local employees alongside the owner. A paid plan can increase the employee allowance. Permanent offline activation; cloud sync uses your shop plan allowances.',
-  'cashierLimitReached': 'Your local employee allowance is used. Deactivate an unused employee or choose a paid shop plan with a larger employee allowance.',
-  'employeeAllowance': 'Active local employees: {used} / {limit}. The local owner is separate.',
-  'employeeAllowanceUnlimited': 'Active local employees: {used}. Your plan allows unlimited employees. The local owner is separate.',
-  'employeeFreeAllowanceBody': 'Registered Free includes three local employees. Additional employees require a paid shop plan with a larger employee allowance.',
+  'subRegisteredFreeBody':
+      'Unlimited local products and customers, plus three local employees alongside the owner. A paid plan can increase the employee allowance. Permanent offline activation; cloud sync uses your shop plan allowances.',
+  'cashierLimitReached':
+      'Your local employee allowance is used. Deactivate an unused employee or choose a paid shop plan with a larger employee allowance.',
+  'employeeAllowance':
+      'Active local employees: {used} / {limit}. The local owner is separate.',
+  'employeeAllowanceUnlimited':
+      'Active local employees: {used}. Your plan allows unlimited employees. The local owner is separate.',
+  'employeeFreeAllowanceBody':
+      'Registered Free includes three local employees. Additional employees require a paid shop plan with a larger employee allowance.',
   'cloudOrderUsage': 'Cloud orders this month: {used} / {limit}',
-  'cloudOrderLimitWarning': 'Cloud allowance is nearly used or exhausted. New sales stay local when sync is paused. Remote stock, orders and reports may be stale. Upgrade for more capacity.',
-  'cloudOrderReset': 'Allowance resets each UTC calendar month. Existing order payments do not use another slot.',
+  'cloudOrderLimitWarning':
+      'Cloud allowance is nearly used or exhausted. New sales stay local when sync is paused. Remote stock, orders and reports may be stale. Upgrade for more capacity.',
+  'cloudOrderReset':
+      'Allowance resets each UTC calendar month. Existing order payments do not use another slot.',
   'cloudUsageCached': 'Last online check: {date}',
   'localStorageTitle': 'Local storage',
-  'localRecordCounts': '{products} active products · {customers} customers · {orders} orders',
+  'localRecordCounts':
+      '{products} active products · {customers} customers · {orders} orders',
   'localStorageSize': 'Database and images: {size} MiB',
   'localDiskFree': 'Free disk space: {size} GiB',
-  'localDiskLow': 'Disk space is low. Free some space or save your next backup to another drive. Your sales history is preserved.',
+  'localDiskLow':
+      'Disk space is low. Free some space or save your next backup to another drive. Your sales history is preserved.',
   'subFreeTier': 'Free',
   'subLocalCatalog': 'Free local catalog',
-  'subLocalCatalogBody': 'Unlimited local products and customers. Local employee allowance: {employees}, alongside the owner. No account or online shop is required for local selling. Cloud features use your shop plan.',
-  'subFreeTierBody': 'Unlimited local products and customers, with 1 cashier. No Cave account or online shop is required for local selling. Cloud connection is optional.',
+  'subLocalCatalogBody':
+      'Unlimited local products and customers. Local employee allowance: {employees}, alongside the owner. No account or online shop is required for local selling. Cloud features use your shop plan.',
+  'subFreeTierBody':
+      'Unlimited local products and customers, with 1 cashier. No Cave account or online shop is required for local selling. Cloud connection is optional.',
   'subLicenseLine': '{plan} - valid until {date}',
   'subIncluded': 'included',
   'subNotIncluded': 'not included',
   'subNoPlan': 'Your shop has no plan yet.',
-  'subPendingBlocks': 'A payment for your shop is waiting for approval. Cancel it first to pay another way.',
+  'subPendingBlocks':
+      'A payment for your shop is waiting for approval. Cancel it first to pay another way.',
   'subShopPlanTitle': 'Shop plan',
   'subUnlimited': 'Unlimited',
   'feature_DESKTOP_POS': 'Cave POS app',
@@ -724,7 +906,8 @@ const translationsEn = <String, String>{
   'paymentMethod_cash': 'Cash',
   'paymentMethod_free': 'Free',
   'paymentMethod_admin': 'By Cave',
-  'shopSaveOnlineFailed': 'Saved on this computer, but your shop online couldn\'t be updated. Check the internet and save again.',
+  'shopSaveOnlineFailed':
+      'Saved on this computer, but your shop online couldn\'t be updated. Check the internet and save again.',
   'import': 'Import',
   'continueWithGoogle': 'Continue with Google',
   'googleSignInInstructions':
@@ -801,7 +984,8 @@ const translationsEn = <String, String>{
   'accEmailVerified': 'Email verified',
   'accEmailNotVerified': 'Email not verified',
   'accConnectedShop': 'Connected shop',
-  'accNoShopConnected': 'No shop connected yet. Choose or create one in the Shop page.',
+  'accNoShopConnected':
+      'No shop connected yet. Choose or create one in the Shop page.',
   'accOpenShopPage': 'Open the shop',
   'accOpenPlanPage': 'Plan and add-ons',
   'accThisComputer': 'This computer',
@@ -846,19 +1030,23 @@ const translationsEn = <String, String>{
   'planRoomHere': 'Room and limits',
   'planManageWeb': 'Manage plan and add-ons on the web',
   'planAddRenewWeb': 'Add or renew on the web',
-  'planWebOnlyNote': 'Plans and add-ons are chosen, paid and renewed on the web, where your Cave account lives. Come back here and press Refresh to use them.',
+  'planWebOnlyNote':
+      'Plans and add-ons are chosen, paid and renewed on the web, where your Cave account lives. Come back here and press Refresh to use them.',
   'planThisComputer': 'On this computer',
   'planLicenseUntil': 'Licence valid until {date}',
   'customerDisplay': 'Customer display',
-  'cdIntro': 'A second screen that faces your customer at the till: the items as you scan them, the total, the change and a thank-you. It shows only names, quantities and prices, never costs, stock or other customers.',
+  'cdIntro':
+      'A second screen that faces your customer at the till: the items as you scan them, the total, the change and a thank-you. It shows only names, quantities and prices, never costs, stock or other customers.',
   'cdSecondMonitor': 'Second monitor',
-  'cdSecondMonitorHint': 'Show the customer display full screen on another monitor connected to this computer.',
+  'cdSecondMonitorHint':
+      'Show the customer display full screen on another monitor connected to this computer.',
   'cdEnable': 'Show on a second monitor',
   'cdMonitor': 'Monitor',
   'cdMonitorAuto': 'Automatic (the other monitor)',
   'cdRefresh': 'Look for monitors again',
   'cdStatusOff': 'Off',
-  'cdStatusNoSecond': 'No second monitor found. Connect one and it opens by itself.',
+  'cdStatusNoSecond':
+      'No second monitor found. Connect one and it opens by itself.',
   'cdStatusOpening': 'Opening...',
   'cdStatusShowing': 'Showing on {monitor}',
   'cdStatusError': 'It could not open: {error}',
@@ -875,17 +1063,20 @@ const translationsEn = <String, String>{
   'cdShowPictures': 'Show product pictures',
   'cdShowName': 'Greet the customer by name when you pick one',
   'cdShowShopQr': 'Show a QR code of your shop page when idle',
-  'cdShowShopQrHint': 'Needs this till to be connected to your shop in Cave Shops.',
+  'cdShowShopQrHint':
+      'Needs this till to be connected to your shop in Cave Shops.',
   'cdWelcomeEn': 'Welcome message (English)',
   'cdWelcomeAr': 'Welcome message (Arabic)',
   'cdPromo': 'Pictures for when nothing is being sold',
-  'cdPromoHint': 'Up to {max} pictures, shown one after the other behind your logo.',
+  'cdPromoHint':
+      'Up to {max} pictures, shown one after the other behind your logo.',
   'cdAddPicture': 'Add a picture',
   'cdRemovePicture': 'Remove',
   'cdPromoSeconds': 'Seconds per picture',
   'cdThanksSeconds': 'Seconds for the thank-you',
   'cdTablet': 'Tablet or phone',
-  'cdTabletHint': 'Use a tablet or phone on the same Wi-Fi as the customer screen. Open the address in its browser and type the code.',
+  'cdTabletHint':
+      'Use a tablet or phone on the same Wi-Fi as the customer screen. Open the address in its browser and type the code.',
   'cdTabletEnable': 'Show on a tablet or phone',
   'cdTabletAddress': 'Address',
   'cdTabletCode': 'Code',
@@ -893,10 +1084,14 @@ const translationsEn = <String, String>{
   'cdTabletConnected': '{n} connected',
   'cdTabletWaiting': 'Waiting for a tablet',
   'cdTabletStatusError': 'It could not start: {error}',
-  'cdTabletFirewall': 'If Windows asks, allow Cave POS on private networks. The tablet must be on the same Wi-Fi.',
-  'cdTabletPrivacy': 'Anyone on this Wi-Fi with the code can see the customer screen. Change the code to disconnect them.',
-  'independentPosFeatureUnavailable': 'This optional feature is not available in the independent POS yet. Free local sales remain available.',
-  'premiumCustomerDisplayBody': 'The customer display is part of Cave plans with the Customer display add-on. Open your plans to add it.',
+  'cdTabletFirewall':
+      'If Windows asks, allow Cave POS on private networks. The tablet must be on the same Wi-Fi.',
+  'cdTabletPrivacy':
+      'Anyone on this Wi-Fi with the code can see the customer screen. Change the code to disconnect them.',
+  'independentPosFeatureUnavailable':
+      'This optional feature is not available in the independent POS yet. Free local sales remain available.',
+  'premiumCustomerDisplayBody':
+      'The customer display is part of Cave plans with the Customer display add-on. Open your plans to add it.',
   'feature_CUSTOMER_DISPLAY': 'Customer display',
   'brandDisplay': 'Cave | كهف',
   'role': 'Role',
@@ -1048,12 +1243,17 @@ const translationsEn = <String, String>{
   'historyOrderCount': 'Orders: {count}',
   'historyCurrencyOrders': '{code} · Orders: {count}',
   'historyRecordedTotals': 'Saved amounts by recorded currency. No conversion.',
-  'historyCurrencyMissingNotice': 'Currency not recorded. Amounts use the saved precision.',
+  'historyCurrencyMissingNotice':
+      'Currency not recorded. Amounts use the saved precision.',
   'historyCurrencyMissing': 'Currency not recorded',
-  'historyTotalsUnavailable': 'Total and due unavailable. Review saved currency, precision or amounts.',
-  'historyTotalsIncomplete': 'Some totals are unavailable. No combined money total is shown.',
-  'historyRawAmounts': 'Raw recorded amounts shown. Review saved currency or precision.',
-  'historyInvalidAmounts': 'Invalid recorded amounts. Raw values shown; review this sale.',
+  'historyTotalsUnavailable':
+      'Total and due unavailable. Review saved currency, precision or amounts.',
+  'historyTotalsIncomplete':
+      'Some totals are unavailable. No combined money total is shown.',
+  'historyRawAmounts':
+      'Raw recorded amounts shown. Review saved currency or precision.',
+  'historyInvalidAmounts':
+      'Invalid recorded amounts. Raw values shown; review this sale.',
   'orderHistory': 'Order History',
   'receipt': 'Receipt',
   'paid': 'Paid',
@@ -1125,17 +1325,27 @@ const translationsEn = <String, String>{
   'outstanding': 'Outstanding',
   'amountToPay': 'Amount to Pay',
   'pay': 'Pay',
-  'currencyRateUnavailable': 'Currency rates are not ready. Check currency settings and try again.',
-  'invalidOrderAmounts': 'Check the item quantities and payment amounts, then try again.',
-  'syncCurrencyReconciliation': 'Some receipts use different currency settings from the linked shop. They stay saved on this computer. Review the settings and receipts before retrying.',
-  'syncStockReconciliation': 'Some offline receipts use a different stock policy from the linked shop. They remain saved here. Review the receipts and stock settings before retrying.',
-  'paymentCreationUncertain': 'This payment request is still being checked. Its saved request will be reused when you retry. Check payment history before starting a different purchase.',
-  'purchaseReconciliation': 'Review this purchase’s original currency, product costs and branch before receiving or syncing it. Its saved history remains unchanged.',
+  'currencyRateUnavailable':
+      'Currency rates are not ready. Check currency settings and try again.',
+  'invalidOrderAmounts':
+      'Check the item quantities and payment amounts, then try again.',
+  'syncCurrencyReconciliation':
+      'Some receipts use different currency settings from the linked shop. They stay saved on this computer. Review the settings and receipts before retrying.',
+  'syncStockReconciliation':
+      'Some offline receipts use a different stock policy from the linked shop. They remain saved here. Review the receipts and stock settings before retrying.',
+  'paymentCreationUncertain':
+      'This payment request is still being checked. Its saved request will be reused when you retry. Check payment history before starting a different purchase.',
+  'purchaseReconciliation':
+      'Review this purchase’s original currency, product costs and branch before receiving or syncing it. Its saved history remains unchanged.',
   'purchaseCurrencyUnknown': '(currency needs review)',
-  'billingUpgradeRequired': 'Purchases are paused until the server supports this app’s purchase protocol. Check again after the release is activated.',
-  'billingQuoteChanged': 'The price has changed and no request was created. Reload the current price and confirm it before trying again.',
-  'syncOrderReconciliation': 'A cloud order or payment needs review. Local receipts and pending payments remain saved here. Compare payment history before collecting more or retrying.',
-  'paymentBalanceChanged': 'Payment not recorded. Refresh and check the amount and remaining balance.',
+  'billingUpgradeRequired':
+      'Purchases are paused until the server supports this app’s purchase protocol. Check again after the release is activated.',
+  'billingQuoteChanged':
+      'The price has changed and no request was created. Reload the current price and confirm it before trying again.',
+  'syncOrderReconciliation':
+      'A cloud order or payment needs review. Local receipts and pending payments remain saved here. Compare payment history before collecting more or retrying.',
+  'paymentBalanceChanged':
+      'Payment not recorded. Refresh and check the amount and remaining balance.',
   'paymentRecorded': 'Payment recorded',
 
   // ── Analytics ──────────────────────────────
@@ -1208,13 +1418,17 @@ const translationsEn = <String, String>{
   // ── Users ──────────────────────────────────
   'userManagement': 'User Management',
   'passwordMinChars': 'At least {n} characters.',
-  'usersIntro': 'Everyone who can sign in on this computer, and what they can do.',
+  'usersIntro':
+      'Everyone who can sign in on this computer, and what they can do.',
   'rolesTitle': 'What each role can do',
-  'roleHelp_owner': 'Everything, including the Cave account, subscription, cloud sync, backups and users.',
-  'roleHelp_manager': 'Runs the shop: products, customers, reports, shop settings, receipts and devices.',
+  'roleHelp_owner':
+      'Everything, including the Cave account, subscription, cloud sync, backups and users.',
+  'roleHelp_manager':
+      'Runs the shop: products, customers, reports, shop settings, receipts and devices.',
   'roleHelp_cashier': 'Sells, takes payments and manages their own shift.',
   'usersCaveAccountTitle': 'Cave account',
-  'usersCaveAccountBody': 'Sign the main owner in to a Cave account for the subscription, cloud sync and the online store.',
+  'usersCaveAccountBody':
+      'Sign the main owner in to a Cave account for the subscription, cloud sync and the online store.',
   'mainOwner': 'Main owner',
   'you': 'You',
   'mainOwnerNoCloud': 'Not signed in to a Cave account.',
@@ -1224,11 +1438,13 @@ const translationsEn = <String, String>{
   'editInAccount': 'Edit on the Account page',
   'userCreated': 'User added.',
   'userSaved': 'User saved.',
-  'deleteUserConfirmNamed': 'Delete {name}? If they made sales, they are disabled instead so your records stay complete.',
+  'deleteUserConfirmNamed':
+      'Delete {name}? If they made sales, they are disabled instead so your records stay complete.',
   'fieldRequired': 'Required',
   'usernameNoSpaces': 'No spaces in a username.',
   'localSignInTitle': 'Sign-in on this computer',
-  'localSignInBody': 'The username and password the main owner uses to open this app.',
+  'localSignInBody':
+      'The username and password the main owner uses to open this app.',
   'localSignInSaved': 'Sign-in saved.',
   'localNameFromCave': 'Your name comes from your Cave account above.',
   'accountPasswordsMismatch': 'The passwords do not match.',
@@ -1252,7 +1468,8 @@ const translationsEn = <String, String>{
   'backupKindAuto': 'Automatic daily / on-close backup (database)',
   'backupKindManual': 'Manual backup (database + images)',
   'closingBackupTitle': 'Saving a backup...',
-  'closingWindowFailed': 'The window could not close. Your shop is still open; try closing again.',
+  'closingWindowFailed':
+      'The window could not close. Your shop is still open; try closing again.',
   'closingBackupBody': 'Cave POS will close in a moment.',
   'availableBackups': 'Available Backups',
   'restore': 'Restore',
@@ -1318,7 +1535,8 @@ const translationsEn = <String, String>{
   'keyboardShortcuts': 'Keyboard Shortcuts',
   'toggleFullscreen': 'Toggle Full Screen',
   'startFullscreen': 'Open in full screen',
-  'startFullscreenHint': 'Cave POS fills the screen when it starts. Press the full screen button at any time to leave it.',
+  'startFullscreenHint':
+      'Cave POS fills the screen when it starts. Press the full screen button at any time to leave it.',
   'collapseDrawer': 'Collapse Drawer',
   'expandDrawer': 'Expand Drawer',
   'shortcutsHint': 'F12 for shortcuts',
@@ -1343,15 +1561,18 @@ const translationsEn = <String, String>{
   'howToUse': 'How to use',
   'appUpdates': 'App Updates',
   'appUpdatesUnavailable': 'Update checks unavailable',
-  'appUpdatesUnavailableDesc': 'A verified update source is not configured for this build. Its update status has not been checked.',
+  'appUpdatesUnavailableDesc':
+      'A verified update source is not configured for this build. Its update status has not been checked.',
   'updateChannelBeta': 'Beta',
   'updateChannelStable': 'Stable',
   'updateReleaseChannel': 'Release channel',
   'updateVerifyInstaller': 'Verify downloaded installer',
   'updateInstallerMatches': 'Installer checksum verified',
-  'updateInstallerMatchesDesc': 'This file matches the signed release details. Open the installer using your operating system.',
+  'updateInstallerMatchesDesc':
+      'This file matches the signed release details. Open the installer using your operating system.',
   'updateInstallerMismatch': 'Installer could not be verified',
-  'updateInstallerMismatchDesc': 'This file does not match the signed release details or could not be read. Download a fresh copy before installing.',
+  'updateInstallerMismatchDesc':
+      'This file does not match the signed release details or could not be read. Download a fresh copy before installing.',
   'updateDownloadsPage': 'Official downloads page',
   'appUpdatesDesc': 'Check for a newer version from the official update feed.',
   'checkForUpdates': 'Check for Updates',
@@ -1437,7 +1658,8 @@ const translationsEn = <String, String>{
   'discountCodeNotStarted': "This code isn't active yet.",
   'discountCodeUsedUp': 'This code has reached its usage limit.',
   'discountCodeInactive': 'This code has been turned off.',
-  'discountCodeOtherPlan': 'This offer applies to selected subscription plans. Choose another plan or continue at the regular price.',
+  'discountCodeOtherPlan':
+      'This offer applies to selected subscription plans. Choose another plan or continue at the regular price.',
   'discountCodeOtherShop': 'This code belongs to another shop.',
   'discountCodeMinAmount': 'Minimum order amount is {amount}',
   'discountCodeCheckConnection': 'Check your connection and try again.',
@@ -1538,7 +1760,8 @@ const translationsEn = <String, String>{
   'cloudSyncNotLinked': 'Not linked to any account.',
   'cloudSyncLink': 'Link Account',
   'cloudSyncUnlink': 'Turn off sync',
-  'cloudSyncUnlinkConfirm': 'Stop syncing this computer with your shop? A last sync runs first. Nothing is deleted, and your account and shop stay linked.',
+  'cloudSyncUnlinkConfirm':
+      'Stop syncing this computer with your shop? A last sync runs first. Nothing is deleted, and your account and shop stay linked.',
   'cloudSyncLinking': 'Linking...',
   'cloudSyncLinkedSuccess': 'Account linked successfully!',
   'cloudSyncUnlinkedSuccess': 'Sync turned off.',
@@ -1571,13 +1794,15 @@ const translationsEn = <String, String>{
       'Multiple shops found. Select which shop to link to this POS:',
   'cloudSyncSyncProfile': 'Sync Shop Profile',
   'cloudSyncProfileSynced': 'Shop profile synced from cloud.',
-  'cloudSyncUpgradeRequired': 'Your shop\'s plan doesn\'t include desktop sync. Everything keeps working on this computer; choose a plan with sync to keep it in sync with your shop online.',
+  'cloudSyncUpgradeRequired':
+      'Your shop\'s plan doesn\'t include desktop sync. Everything keeps working on this computer; choose a plan with sync to keep it in sync with your shop online.',
   'cloudSyncUpgradeButton': 'See plans',
   'cloudSyncPendingOrders': '{count} order(s) pending upload',
   'cloudSyncPendingItems': '{count} item(s) pending upload',
   'cloudSyncEverythingSynced': 'Everything synced',
   'notificationsSettings': 'Notification settings',
-  'notificationsSettingsHint': "Choose what you want to hear about. Turned-off kinds don't show here or on your phone.",
+  'notificationsSettingsHint':
+      "Choose what you want to hear about. Turned-off kinds don't show here or on your phone.",
   'notificationType_new_order': 'New orders',
   'notificationType_low_stock': 'Low and out of stock',
   'notificationType_new_review': 'New reviews',
@@ -1609,24 +1834,30 @@ const translationsEn = <String, String>{
   'kitchenMinutes': '{count} min',
   'kitchenAllStations': 'All stations',
   'kitchenOtherStation': 'Other',
-  'kitchenNeedsCloud': 'Link this till to your shop (Settings > Cloud Sync) to see orders from tables, waiters and your shop page here.',
+  'kitchenNeedsCloud':
+      'Link this till to your shop (Settings > Cloud Sync) to see orders from tables, waiters and your shop page here.',
   'kitchenOffline': 'Offline: showing the last orders seen.',
   'kitchenMoveFailed': "Couldn't update the order. Check the connection.",
   'shopArea': 'Area',
-  'shopAreaHint': 'Where your shop is (Hamra, Jounieh...): the shops directory finds you by it.',
+  'shopAreaHint':
+      'Where your shop is (Hamra, Jounieh...): the shops directory finds you by it.',
   'shopMapsUrl': 'Google Maps link',
   'navAccounting': 'Tax & exports',
   'accountingCurrencyWarning':
       'A combined total is unavailable: currencies or recorded precision differ, or currency information is missing. Export sales to review the recorded amounts separately. Unavailable calculated VAT is left blank.',
   'accountingTitle': 'Tax & exports',
-  'accountingSubtitle': "This till's VAT month by month, and its sales, items and expenses as files for your accountant.",
+  'accountingSubtitle':
+      "This till's VAT month by month, and its sales, items and expenses as files for your accountant.",
   'accountingVat': 'VAT',
   'accountingVatRegistered': 'My shop is registered for VAT',
   'accountingVatRate': 'VAT rate',
-  'accountingVatHint': 'Current fallback: estimate VAT included in the total at {rate}% only when historical tax is zero or missing. This is not a verified historical tax rate; stored nonzero tax and return credits retain their amounts.',
-  'accountingVatOff': "Turn this on if your shop charges VAT: you'll see how much VAT your sales hold.",
+  'accountingVatHint':
+      'Current fallback: estimate VAT included in the total at {rate}% only when historical tax is zero or missing. This is not a verified historical tax rate; stored nonzero tax and return credits retain their amounts.',
+  'accountingVatOff':
+      "Turn this on if your shop charges VAT: you'll see how much VAT your sales hold.",
   'accountingExports': 'Files for your accountant',
-  'accountingExportsHint': 'For the period below. CSV files open in Excel, Arabic included.',
+  'accountingExportsHint':
+      'For the period below. CSV files open in Excel, Arabic included.',
   'accountingExportSales': 'Sales',
   'accountingExportItems': 'Items sold',
   'accountingExportExpenses': 'Expenses',
@@ -1657,10 +1888,13 @@ const translationsEn = <String, String>{
   'accountingTotal': 'Total',
   'navExpiry': 'Expiry',
   'expiryTitle': 'Expiry',
-  'expirySubtitle': 'Products that have expired or are about to, so nothing sells past its date. For groceries, dairy and pharmacies.',
-  'expiryPendingReview': 'This receipt is saved for retry or review. Check the original receipt before receiving more stock; retries reuse it.',
+  'expirySubtitle':
+      'Products that have expired or are about to, so nothing sells past its date. For groceries, dairy and pharmacies.',
+  'expiryPendingReview':
+      'This receipt is saved for retry or review. Check the original receipt before receiving more stock; retries reuse it.',
   'expiryRetrySaved': 'Check saved receipt',
-  'syncProductReconciliation': 'This product is no longer available online. Keep the saved receipt and review the catalogue before selling it again.',
+  'syncProductReconciliation':
+      'This product is no longer available online. Keep the saved receipt and review the catalogue before selling it again.',
   'expiryReceive': 'Receive a batch',
   'expiryWithin': 'Show what expires within',
   'expiryDays': '{count} days',
@@ -1674,20 +1908,24 @@ const translationsEn = <String, String>{
   'expiryQtyHint': "Added to this product's stock.",
   'expiryExpiresOn': 'Expires on',
   'expiryStatus': 'Status',
-  'expiryNone': 'No batches yet. Receive a batch with its expiry date and Cave warns you before it expires.',
-  'expiryAllGood': 'Nothing near its date. No batch has expired or is about to.',
+  'expiryNone':
+      'No batches yet. Receive a batch with its expiry date and Cave warns you before it expires.',
+  'expiryAllGood':
+      'Nothing near its date. No batch has expired or is about to.',
   'expiryExpiredAgo': 'Expired {count} d ago',
   'expiryToday': 'Expires today',
   'expiryInDays': 'In {count} d',
   'expiryInvalid': 'Choose a product, a quantity and an expiry date.',
   'expirySaveFailed': "Couldn't save the batch. Check the connection.",
-  'expiryNeedsCloud': 'Link this till to your shop (Settings > Cloud Sync): batches live on your shop\'s products online, so the web and phone see them too.',
+  'expiryNeedsCloud':
+      'Link this till to your shop (Settings > Cloud Sync): batches live on your shop\'s products online, so the web and phone see them too.',
   'expiryOffline': 'Offline: connect to see and receive batches.',
   'notificationsTitle': 'Notifications',
   'notificationsMarkAll': 'Mark all as read',
   'notificationsClear': 'Clear all',
   'notificationsEmptyTitle': "You're all caught up",
-  'notificationsEmptyText': 'New orders, low stock, reviews and subscription reminders show up here.',
+  'notificationsEmptyText':
+      'New orders, low stock, reviews and subscription reminders show up here.',
   'syncOffline': 'Offline - changes will sync once reconnected',
   'cloudSyncSyncedFromCloud': 'Synced from cloud',
   'cloudSyncEditOnCloud': 'Edit on shops.cave.technology',
@@ -1784,7 +2022,8 @@ const translationsEn = <String, String>{
   'accountPasswordMismatch': 'New passwords do not match.',
   'accountPasswordChanged': 'Password changed.',
   'accountSignOut': 'Sign Out',
-  'accountSignOutBlockedByShopLink': 'Turn off sync in Cloud Sync first, then you can sign out here.',
+  'accountSignOutBlockedByShopLink':
+      'Turn off sync in Cloud Sync first, then you can sign out here.',
   'accountSignedOut': 'Signed out.',
   'accountUseDeviceCode': 'Sign in with a code instead',
   'accountDeviceCodeInstructions':
@@ -1826,13 +2065,16 @@ const translationsEn = <String, String>{
   // Support contact / payment help
   'supportRecommended': 'Recommended',
   'supportCashFallbackTitle': 'Cash (if Whish isn\'t available)',
-  'supportCashSteps': '1. Send the request. 2. Contact us below to arrange the payment. 3. We activate your plan as soon as we receive it. You can cancel the request anytime to pay with Whish instead.',
+  'supportCashSteps':
+      '1. Send the request. 2. Contact us below to arrange the payment. 3. We activate your plan as soon as we receive it. You can cancel the request anytime to pay with Whish instead.',
   'supportPayHelpTitle': 'Need help paying?',
-  'supportPayHelpBody': 'Whish not working, or you\'d rather pay in cash? Our team will help.',
+  'supportPayHelpBody':
+      'Whish not working, or you\'d rather pay in cash? Our team will help.',
   'supportWhatsappUs': 'WhatsApp us',
   'supportEmailUs': 'Email',
   'supportPayHelpSubject': 'Subscription payment - {shop}',
-  'supportPayHelpMessage': 'Hello Cave team, I\'d like to pay for my subscription.\nShop: {shop}\nPlan: {plan}\nAmount: {amount}',
+  'supportPayHelpMessage':
+      'Hello Cave team, I\'d like to pay for my subscription.\nShop: {shop}\nPlan: {plan}\nAmount: {amount}',
   'supportPayHelpCode': 'Discount code: {code}',
   'supportOpenFailed': 'Couldn\'t open it. Please try another option.',
   'supportContactUs': 'Contact us',
@@ -1840,16 +2082,19 @@ const translationsEn = <String, String>{
 
   // Offers, invites, yearly savings
   'offersDiscountTitle': 'An offer for you: {percent}% off',
-  'offersFreeMonthTitle': 'Your free month for inviting a shop (up to {amount})',
+  'offersFreeMonthTitle':
+      'Your free month for inviting a shop (up to {amount})',
   'offersDetails': 'Code {code}, valid until {date}.',
   'offersUse': 'Use this offer',
   'inviteTitle': 'Invite a shop, get a free month',
-  'inviteBody': 'Share your link with other shop owners. When a shop that joins with it pays for its first plan, you get your next month free.',
+  'inviteBody':
+      'Share your link with other shop owners. When a shop that joins with it pays for its first plan, you get your next month free.',
   'inviteStats': '{invited} joined · {rewarded} free months earned',
   'inviteCopy': 'Copy link',
   'inviteCopied': 'Link copied',
   'inviteShareWhatsapp': 'Share on WhatsApp',
-  'inviteShareMessage': 'I use Cave for my shop {shop}: an online shop with WhatsApp orders, and a POS that works offline. Try it free: {link}',
+  'inviteShareMessage':
+      'I use Cave for my shop {shop}: an online shop with WhatsApp orders, and a POS that works offline. Try it free: {link}',
   'inviteCodeLabel': 'Invite code (optional)',
   'inviteCodeHint': 'Got an invite from another shop? Enter its code.',
   'planSavePercent': 'Save {percent}%',
@@ -1864,7 +2109,8 @@ const translationsEn = <String, String>{
   'setupStep_typeBody': 'Pick your business and we\'ll add starter categories.',
   'setupStep_typeAction': '',
   'setupStep_shop': 'Add your shop name',
-  'setupStep_shopBody': 'Your shop name appears on receipts. Phone is optional in Settings.',
+  'setupStep_shopBody':
+      'Your shop name appears on receipts. Phone is optional in Settings.',
   'setupStep_shopAction': 'Open',
   'setupStep_products': 'Add {count} products',
   'setupStep_productsBody': 'Or scan barcodes to add them as you sell.',
@@ -1876,7 +2122,8 @@ const translationsEn = <String, String>{
   'setupStep_saleBody': 'Open the POS, add products and take payment.',
   'setupStep_saleAction': 'Open POS',
   'setupStep_online': 'Connect your online shop',
-  'setupStep_onlineBody': 'Optional: sell online too, with the same products and stock.',
+  'setupStep_onlineBody':
+      'Optional: sell online too, with the same products and stock.',
   'setupStep_onlineAction': 'Connect',
   'businessType_bakery': 'Bakery',
   'businessType_restaurant': 'Restaurant',
@@ -1894,13 +2141,18 @@ const translationsEn = <String, String>{
   // Quick add
   'quickAddTitle': 'Quick add',
   'back': 'Back',
-  'quickAddPasteHint': 'Paste a list: one product per line with its price, e.g. "Zaatar manoushe - 1.5". A line without a price starts a category. Arabic or English, USD or LBP.',
-  'quickAddPlaceholder': 'Manakish\nZaatar manoushe - 1.5\nCheese manoushe - 2.5\n\nDrinks\nWater 0.5\nTurkish coffee 150,000 LBP',
+  'quickAddPasteHint':
+      'Paste a list: one product per line with its price, e.g. "Zaatar manoushe - 1.5". A line without a price starts a category. Arabic or English, USD or LBP.',
+  'quickAddPlaceholder':
+      'Manakish\nZaatar manoushe - 1.5\nCheese manoushe - 2.5\n\nDrinks\nWater 0.5\nTurkish coffee 150,000 LBP',
   'quickAddFromPhoto': 'Read a menu photo',
   'quickAddReading': 'Reading the photo...',
-  'quickAddPhotoNeedsOnline': 'Reading photos needs the internet and your online shop connected. Pasting works offline.',
-  'quickAddPhotoFailed': 'Couldn\'t read that photo. Try a clearer, straight photo, or paste the list instead.',
-  'quickAddNothingFound': 'No products with prices found. Put each product on its own line with its price.',
+  'quickAddPhotoNeedsOnline':
+      'Reading photos needs the internet and your online shop connected. Pasting works offline.',
+  'quickAddPhotoFailed':
+      'Couldn\'t read that photo. Try a clearer, straight photo, or paste the list instead.',
+  'quickAddNothingFound':
+      'No products with prices found. Put each product on its own line with its price.',
   'quickAddFind': 'Find products',
   'quickAddReviewHint': 'Found {count} products. Check them, then add.',
   'quickAddName': 'Name',
@@ -1909,7 +2161,8 @@ const translationsEn = <String, String>{
   'quickAddAdd': 'Add {count}',
   'quickAddAdded': '{count} products added.',
   'quickAddConfirmed': 'Products confirmed added: {count}.',
-  'productSaveUnconfirmed': 'This save could not be fully confirmed. Products or categories may already have been saved. Nothing is retried automatically. Close and review Products before adding anything else.',
+  'productSaveUnconfirmed':
+      'This save could not be fully confirmed. Products or categories may already have been saved. Nothing is retried automatically. Close and review Products before adding anything else.',
   'quickAddLimit': 'Stopped at your plan\'s product limit.',
 
   // Own domain
@@ -1927,16 +2180,20 @@ const translationsEn = <String, String>{
   'ownDomainStatus_securing': 'Securing',
   'ownDomainStatus_active': 'Live',
   'branchThisComputer': 'This computer\'s branch',
-  'branchThisComputerBody': 'Sales from this till are reported under this branch, and receipts show its name, address and phone.',
+  'branchThisComputerBody':
+      'Sales from this till are reported under this branch, and receipts show its name, address and phone.',
   'branchLabel': 'Branch',
   'branchNoneSet': 'Not set',
-  'branchNone': 'Your shop has no branches yet. Add them on the web (Business plan).',
-  'branchLoadFailed': 'Couldn\'t load branches. Connect to the internet and try again.',
+  'branchNone':
+      'Your shop has no branches yet. Add them on the web (Business plan).',
+  'branchLoadFailed':
+      'Couldn\'t load branches. Connect to the internet and try again.',
   'waReceiptTitle': 'Send the receipt on WhatsApp',
   'waReceiptBody': 'WhatsApp opens with the receipt typed in. Press send.',
   'waReceiptPhone': 'Customer\'s WhatsApp number',
   'waReceiptSend': 'Open WhatsApp',
-  'waReceiptFailed': 'Couldn\'t open WhatsApp. Is it installed, or is there internet for WhatsApp Web?',
+  'waReceiptFailed':
+      'Couldn\'t open WhatsApp. Is it installed, or is there internet for WhatsApp Web?',
   'waReceiptAction': 'WhatsApp receipt',
   'loyaltyRewardReady': 'Reward ready!',
   'loyaltyRewardReadyNamed': 'Reward ready: {reward}',
@@ -1945,7 +2202,8 @@ const translationsEn = <String, String>{
   'navProfit': 'Profit',
   'navRestock': 'Restock',
   'profitTitle': 'Profit',
-  'profitSubtitle': 'What you sold, what it cost you, and what you kept (sales on this computer).',
+  'profitSubtitle':
+      'What you sold, what it cost you, and what you kept (sales on this computer).',
   'profitPeriod_today': 'Today',
   'profitPeriod_7d': '7 days',
   'profitPeriod_30d': '30 days',
@@ -1957,7 +2215,8 @@ const translationsEn = <String, String>{
   'profitProfit': 'Profit',
   'profitMargin': 'Margin',
   'profitQty': 'Sold',
-  'profitUnknownCost': '{amount} of sales are for products without a cost, so their profit isn\'t counted. Products without a cost: {count}.',
+  'profitUnknownCost':
+      '{amount} of sales are for products without a cost, so their profit isn\'t counted. Products without a cost: {count}.',
   'profitSetCosts': 'Set costs',
   'profitByProduct': 'By product',
   'profitByCategory': 'By category',
@@ -1969,12 +2228,15 @@ const translationsEn = <String, String>{
   'profitNoCost': 'No cost',
   'profitNoCategory': 'No category',
   'restockTitle': 'Restock',
-  'restockSubtitle': 'Products that reached their low-stock level, and how many to order.',
+  'restockSubtitle':
+      'Products that reached their low-stock level, and how many to order.',
   'restockSendWhatsApp': 'Send on WhatsApp',
   'restockCopy': 'Copy list',
   'restockCopied': 'Purchase list copied.',
-  'restockTrackingOff': 'Stock tracking is off for this shop. Turn it on from the web or mobile app (Shop settings) to follow stock.',
-  'restockAllGood': 'Nothing to restock. Every product is above its low-stock level.',
+  'restockTrackingOff':
+      'Stock tracking is off for this shop. Turn it on from the web or mobile app (Shop settings) to follow stock.',
+  'restockAllGood':
+      'Nothing to restock. Every product is above its low-stock level.',
   'restockProduct': 'Product',
   'restockInStock': 'In stock',
   'restockAlertAt': 'Alert at',
@@ -1984,15 +2246,19 @@ const translationsEn = <String, String>{
   'navTables': 'Tables',
   'tableLabel': 'Table',
   'tablesTitle': 'Tables',
-  'tablesSubtitle': 'Tap a table to add to its bill. Bills stay on this computer until they\'re paid, even without internet.',
+  'tablesSubtitle':
+      'Tap a table to add to its bill. Bills stay on this computer until they\'re paid, even without internet.',
   'tablesQrOrders': 'Orders from table QR codes',
   'tablesAddToBill': 'Add to bill & print',
-  'tablesNone': 'No tables yet. Set them up on the web (Tables) or type them here for this computer.',
+  'tablesNone':
+      'No tables yet. Set them up on the web (Tables) or type them here for this computer.',
   'tablesLocalLabel': 'Tables (e.g. 1-12)',
   'tablesFree': 'Free',
   'tablesMinutes': '{n} min',
-  'tablesMissingProducts': 'Nothing was added. These products are not on this computer yet. Sync them, then retry the complete order: {names}',
-  'tablesQrFailed': 'Couldn\'t add the order. Check the internet and try again.',
+  'tablesMissingProducts':
+      'Nothing was added. These products are not on this computer yet. Sync them, then retry the complete order: {names}',
+  'tablesQrFailed':
+      'Couldn\'t add the order. Check the internet and try again.',
   'kitchenNothingNew': 'Nothing new to send to the kitchen.',
   'kitchenNote': 'Note for the kitchen (optional)',
   'kitchenNoteHint': 'e.g. no onions, well done',
@@ -2002,49 +2268,71 @@ const translationsEn = <String, String>{
   'kitchenPrinterHint': 'Where table orders print for the kitchen',
   'kitchenPrinterSame': 'Same as the receipt printer',
   'guideQuickAddTitle': 'Add many products at once',
-  'guideQuickAddBenefit': 'Turn a price list or a menu photo into products in a minute.',
+  'guideQuickAddBenefit':
+      'Turn a price list or a menu photo into products in a minute.',
   'guideQuickAddStep1': 'Open Products and click Quick add.',
-  'guideQuickAddStep2': 'Paste your list, one product per line with its price (works offline), or choose a photo of your menu (needs internet).',
-  'guideQuickAddStep3': 'Check the names and prices, untick what you don\'t want, and click Add.',
+  'guideQuickAddStep2':
+      'Paste your list, one product per line with its price (works offline), or choose a photo of your menu (needs internet).',
+  'guideQuickAddStep3':
+      'Check the names and prices, untick what you don\'t want, and click Add.',
   'guideTablesTitle': 'Tables and the kitchen (restaurants)',
-  'guideTablesBenefit': 'An open bill per table, kitchen tickets, and orders from the QR code on each table.',
-  'guideTablesStep1': 'Open Tables and click a table to open its bill at the till.',
-  'guideTablesStep2': 'Add dishes, then click Kitchen to print only the new items with a note. Set the kitchen printer in Settings > Hardware.',
-  'guideTablesStep3': 'Click Tables to go back; the bill stays on the table, even offline. When the table pays, open it and complete the sale.',
-  'guideTablesStep4': 'Orders customers send from the table\'s QR code show at the top of Tables: click "Add to bill & print".',
+  'guideTablesBenefit':
+      'An open bill per table, kitchen tickets, and orders from the QR code on each table.',
+  'guideTablesStep1':
+      'Open Tables and click a table to open its bill at the till.',
+  'guideTablesStep2':
+      'Add dishes, then click Kitchen to print only the new items with a note. Set the kitchen printer in Settings > Hardware.',
+  'guideTablesStep3':
+      'Click Tables to go back; the bill stays on the table, even offline. When the table pays, open it and complete the sale.',
+  'guideTablesStep4':
+      'Orders customers send from the table\'s QR code show at the top of Tables: click "Add to bill & print".',
   'guideLoyaltyTitle': 'Loyalty card and WhatsApp receipts',
-  'guideLoyaltyBenefit': 'Bring customers back with a stamp card, and send receipts on WhatsApp.',
-  'guideLoyaltyStep1': 'Turn on the loyalty card on the web (Loyalty). Then pick a customer with a phone number at the till: each sale adds a stamp.',
-  'guideLoyaltyStep2': 'When the card is full, the till shows "Reward ready". Turn on "Use reward" and complete the sale.',
-  'guideLoyaltyStep3': 'After a sale, click "WhatsApp receipt" to send the receipt, the stamps and the card link.',
+  'guideLoyaltyBenefit':
+      'Bring customers back with a stamp card, and send receipts on WhatsApp.',
+  'guideLoyaltyStep1':
+      'Turn on the loyalty card on the web (Loyalty). Then pick a customer with a phone number at the till: each sale adds a stamp.',
+  'guideLoyaltyStep2':
+      'When the card is full, the till shows "Reward ready". Turn on "Use reward" and complete the sale.',
+  'guideLoyaltyStep3':
+      'After a sale, click "WhatsApp receipt" to send the receipt, the stamps and the card link.',
   'guideProfitTitle': 'Profit and restock',
-  'guideProfitBenefit': 'Know what you earn and what to buy again, even offline.',
+  'guideProfitBenefit':
+      'Know what you earn and what to buy again, even offline.',
   'guideProfitStep1': 'Give your products a cost price (product form).',
-  'guideProfitStep2': 'Open Profit to see sales, cost, profit and margin by product, category and day.',
-  'guideProfitStep3': 'Open Restock to see what is running low, then send the purchase list to your supplier on WhatsApp.',
+  'guideProfitStep2':
+      'Open Profit to see sales, cost, profit and margin by product, category and day.',
+  'guideProfitStep3':
+      'Open Restock to see what is running low, then send the purchase list to your supplier on WhatsApp.',
   'guideBranchesTitle': 'Several branches',
   'guideBranchesBenefit': 'Sales and stock for each branch (Business plan).',
   'guideBranchesStep1': 'Add your branches on the web (Branches).',
-  'guideBranchesStep2': 'On each computer, open Settings > Shop > "This computer\'s branch" and pick its branch. Receipts show the branch.',
-  'guideBranchesStep3': 'With stock per branch on, this till shows and sells its own branch\'s stock.',
+  'guideBranchesStep2':
+      'On each computer, open Settings > Shop > "This computer\'s branch" and pick its branch. Receipts show the branch.',
+  'guideBranchesStep3':
+      'With stock per branch on, this till shows and sells its own branch\'s stock.',
   'roleWaiter': 'Waiter',
   'roleKitchen': 'Kitchen',
-  'roleHelp_waiter': 'Takes orders at the tables and sells, like a cashier. Starts on Tables.',
-  'roleHelp_kitchen': 'Sees the tables and what to prepare. No till, no sales, no reports.',
+  'roleHelp_waiter':
+      'Takes orders at the tables and sells, like a cashier. Starts on Tables.',
+  'roleHelp_kitchen':
+      'Sees the tables and what to prepare. No till, no sales, no reports.',
   'switchUser': 'Switch local employee',
   'pinSignIn': 'Sign in with PIN',
   'pinEnter': 'PIN',
   'pinWrong': 'Wrong PIN. Try again.',
   'pinLocked': 'Too many wrong PINs. Wait 30 seconds.',
-  'pinNoneYet': 'No one has a PIN yet. The owner sets one for each person in Settings > Users.',
+  'pinNoneYet':
+      'No one has a PIN yet. The owner sets one for each person in Settings > Users.',
   'pinOptional': 'PIN for quick switch (optional)',
   'pinChange': 'New PIN (leave empty to keep it)',
-  'pinHelp': '4 to 6 digits. Lets this person switch in at the till without their password.',
+  'pinHelp':
+      '4 to 6 digits. Lets this person switch in at the till without their password.',
   'pinInvalid': 'A PIN is 4 to 6 digits.',
   'pinRemove': 'Remove the PIN',
   'navExpenses': 'Expenses',
   'expensesTitle': 'Expenses',
-  'expensesSubtitle': 'Rent, salaries, bills and everything else the shop pays. Profit shows what\'s left after them.',
+  'expensesSubtitle':
+      'Rent, salaries, bills and everything else the shop pays. Profit shows what\'s left after them.',
   'expensesAdd': 'Add expense',
   'expensesEdit': 'Edit expense',
   'expensesTotal': 'Total expenses',
@@ -2058,7 +2346,8 @@ const translationsEn = <String, String>{
   'expensesWholeShop': 'Whole shop',
   'expensesOtherBranch': 'Another branch',
   'expensesRecurring': 'Repeat every month',
-  'expensesRecurringHelp': 'Added again on the same day each month, until you turn this off.',
+  'expensesRecurringHelp':
+      'Added again on the same day each month, until you turn this off.',
   'expensesRepeats': 'Repeats every month',
   'expensesRepeatCopy': 'Added from a monthly expense',
   'expensesNotSynced': 'Not sent online yet',
@@ -2079,12 +2368,14 @@ const translationsEn = <String, String>{
   'navPurchases': 'Purchases',
   'restockCreateOrder': 'Order from a supplier',
   'purchasesTitle': 'Purchases',
-  'purchasesSubtitle': 'Order from your suppliers and receive what arrives: it\'s added to stock and each product\'s cost is updated.',
+  'purchasesSubtitle':
+      'Order from your suppliers and receive what arrives: it\'s added to stock and each product\'s cost is updated.',
   'purchasesNewOrder': 'New order',
   'purchasesEditOrder': 'Edit order',
   'purchasesReceiveStock': 'Receive stock',
   'purchasesReceiveTitle': 'Receive this order',
-  'purchasesReceiveHelp': 'Change the quantities or costs if what arrived is different. Receiving adds it to stock and makes these the products\' costs.',
+  'purchasesReceiveHelp':
+      'Change the quantities or costs if what arrived is different. Receiving adds it to stock and makes these the products\' costs.',
   'purchasesReceive': 'Receive',
   'purchasesConfirmReceive': 'Receive and add to stock',
   'purchasesReceiveNow': 'Receive now',
@@ -2119,36 +2410,44 @@ const translationsEn = <String, String>{
   'stationPrinter': 'Printer for {name}',
   'stationPrinterSame': 'The kitchen printer',
   'printStation': 'This computer prints new orders in the kitchen',
-  'printStationHint': 'Table, waiter and online orders print here as they arrive, by kitchen station - each order once, even with several computers.',
-  'printStationShopOff': 'Turn on "Print new orders in the kitchen" in Tables (web or phone) first.',
+  'printStationHint':
+      'Table, waiter and online orders print here as they arrive, by kitchen station - each order once, even with several computers.',
+  'printStationShopOff':
+      'Turn on "Print new orders in the kitchen" in Tables (web or phone) first.',
   'printStationDelivery': 'Delivery',
   'printStationPickup': 'Pickup',
   'splitBill': 'Split bill',
   'splitCancel': 'Whole bill',
   'splitByItems': 'By items',
   'splitEqually': 'Equally',
-  'splitByItemsHint': 'Pick what this person pays. The rest stays on the table.',
+  'splitByItemsHint':
+      'Pick what this person pays. The rest stays on the table.',
   'splitAll': 'All',
   'splitThisPart': 'This part',
   'splitPayThisPart': 'Pay this part',
   'splitPeople': 'People',
   'splitPerson': 'Person {n}',
-  'splitEquallyHint': 'Take each share as a payment, then complete the sale for the whole bill.',
+  'splitEquallyHint':
+      'Take each share as a payment, then complete the sale for the whole bill.',
   'navSummary': 'Daily summary',
   'summaryTitle': 'Daily summary',
-  'summarySubtitle': 'The whole shop\'s day - every till, the online store and the phones. Turn on the evening notification on the web or phone.',
+  'summarySubtitle':
+      'The whole shop\'s day - every till, the online store and the phones. Turn on the evening notification on the web or phone.',
   'summaryToday': 'Today so far',
   'summaryHistory': 'Last 30 days',
-  'summaryNoHistory': 'No summaries yet. Turn them on in Daily summary on the web or phone.',
+  'summaryNoHistory':
+      'No summaries yet. Turn them on in Daily summary on the web or phone.',
   'summaryOrders': 'Orders',
   'summaryAverage': 'Average order',
   'summaryTopItems': 'Best sellers',
   'summaryLowStock': '{count} running low',
-  'summaryNotLinked': 'Link this computer to your Cave shop (Settings > Cloud Sync) to see the daily summary.',
+  'summaryNotLinked':
+      'Link this computer to your Cave shop (Settings > Cloud Sync) to see the daily summary.',
   'summaryLoadFailed': 'Couldn\'t load. Check your internet connection.',
   'helpCenterTitle': 'Help center',
   'helpCenterOnline': 'Open online',
-  'helpCenterDescription': 'Step-by-step guides for Cave POS and Cave Shops - the same as on the web and the phone app. They work offline too.',
+  'helpCenterDescription':
+      'Step-by-step guides for Cave POS and Cave Shops - the same as on the web and the phone app. They work offline too.',
   'helpCenterSearch': 'Search the help center',
   'helpCenterNothing': 'Nothing matches your search.',
   'helpCenterOpenOnline': 'Open online',
@@ -2163,9 +2462,11 @@ const translationsEn = <String, String>{
   // Orders: the Online tab
   'onlineTab': 'Online',
   'allOrdersTab': 'All orders',
-  'onlineNeedsInternet': 'Online orders need the internet. Check the connection.',
+  'onlineNeedsInternet':
+      'Online orders need the internet. Check the connection.',
   'onlineEmptyTitle': 'No online orders waiting',
-  'onlineEmptyText': "Orders from your shop page, table QR codes and waiters' phones show up here.",
+  'onlineEmptyText':
+      "Orders from your shop page, table QR codes and waiters' phones show up here.",
   'onlineStatus_pending': 'Received',
   'onlineStatus_confirmed': 'Confirmed',
   'onlineStatus_preparing': 'Preparing',
@@ -2183,8 +2484,10 @@ const translationsEn = <String, String>{
   'onlineAdvance_delivered': 'Mark delivered',
   'onlineWaitingCustomer': 'Waiting for the customer to confirm',
   'onlineTrackingToggle': 'Let customers track their orders',
-  'onlineTrackingToggleHint': 'Delivery orders end when the customer taps "I received my order".',
-  'onlineTrackingSaveFailed': "Couldn't save the setting. Check the internet and try again.",
+  'onlineTrackingToggleHint':
+      'Delivery orders end when the customer taps "I received my order".',
+  'onlineTrackingSaveFailed':
+      "Couldn't save the setting. Check the internet and try again.",
   'onlineType_delivery': 'Delivery',
   'onlineType_takeaway': 'Pickup',
   'onlineType_dineIn': 'Table',
@@ -2193,13 +2496,15 @@ const translationsEn = <String, String>{
   'onlineMoved': 'Order moved to {status}.',
   'onlineCancelOrder': 'Cancel order',
   'onlineCancelTitle': 'Cancel this order?',
-  'onlineCancelBody': 'The customer sees it as cancelled on their tracking page. You can tell them on WhatsApp next.',
+  'onlineCancelBody':
+      'The customer sees it as cancelled on their tracking page. You can tell them on WhatsApp next.',
   'restaurantLocked':
       'Tables, the kitchen and table QR orders come with plans that include Restaurant. Bills already open can still be closed.',
   'onlineDelivery': 'Delivery',
   // Add-ons
   'addonsTitle': 'Add-ons',
-  'addonsBody': 'Add a feature or more room to your plan, only what you need. Each add-on runs for its own period.',
+  'addonsBody':
+      'Add a feature or more room to your plan, only what you need. Each add-on runs for its own period.',
   'addonsNone': 'No add-ons yet.',
   'addonsBuy': 'Add-ons',
   'addonsUnits': '{count} × {unit}',
@@ -2207,7 +2512,8 @@ const translationsEn = <String, String>{
   'addonsExpiresSoon': 'Ends {date}',
   'addonsRenew': 'Renew',
   'addonsNoCatalog': 'No add-ons are on sale right now.',
-  'addonsNeedPlan': 'Choose a plan first. Add-ons extend your plan, so they need an active subscription.',
+  'addonsNeedPlan':
+      'Choose a plan first. Add-ons extend your plan, so they need an active subscription.',
   'addonsMonthly': 'Monthly',
   'addonsYearly': 'Yearly',
   'addonsPerUnitMonthly': 'per {unit} / month',
@@ -2246,19 +2552,25 @@ const translationsEn = <String, String>{
   'addonsRequested': 'Payment request sent. Awaiting approval.',
   'addonsPaid': 'Payment received. Your add-ons are active.',
   'addonsDiscountGone': 'The discount code is no longer valid.',
-  'addonsErrINVALID_ORDER': 'Your order is not valid. Pick at least one add-on.',
+  'addonsErrINVALID_ORDER':
+      'Your order is not valid. Pick at least one add-on.',
   'addonsErrINVALID_CYCLE': 'Choose monthly or yearly.',
   'addonsErrDUPLICATE_ADDON': 'An add-on appears twice in your order.',
-  'addonsErrUNKNOWN_ADDON': 'One of these add-ons is no longer available. Refresh and try again.',
-  'addonsErrADDON_UNAVAILABLE': 'One of these add-ons is not available for your plan.',
+  'addonsErrUNKNOWN_ADDON':
+      'One of these add-ons is no longer available. Refresh and try again.',
+  'addonsErrADDON_UNAVAILABLE':
+      'One of these add-ons is not available for your plan.',
   'addonsErrINVALID_UNITS': 'Check the quantity you picked.',
   'addonsErrMAX_UNITS': 'You already have the most of this add-on.',
-  'addonsErrALREADY_ACTIVE': 'You already have this add-on running. Use Renew to extend it.',
+  'addonsErrALREADY_ACTIVE':
+      'You already have this add-on running. Use Renew to extend it.',
   'addonsErrALREADY_INCLUDED': 'Your plan already includes this.',
   'addonsErrNOTHING_TO_RENEW': 'There is nothing to renew for this add-on.',
-  'addonsErrMIXED_CURRENCY': 'These add-ons are priced in different currencies. Order them separately.',
+  'addonsErrMIXED_CURRENCY':
+      'These add-ons are priced in different currencies. Order them separately.',
   'addonsErrPLAN_REQUIRED': 'Choose a plan before buying add-ons.',
-  'addonsErrPENDING_PAYMENT': 'A payment for this shop is already waiting. Finish or cancel it first.',
+  'addonsErrPENDING_PAYMENT':
+      'A payment for this shop is already waiting. Finish or cancel it first.',
   'addonsErrREQUIRES': 'This add-on needs {feature} on your plan first.',
   'addonsErrDISCOUNT': 'The discount code is no longer valid.',
   'addonsErrGeneric': 'We could not place the order. Please try again.',
@@ -2269,51 +2581,78 @@ const translationsEn = <String, String>{
   'planSeeEverything': 'See everything in {name}',
   'planDetailsIncluded': 'Included add-ons',
   'planDetailsRoom': 'Room and limits',
-  'planDetailsNeedMore': 'Need more? Add any add-on to your plan whenever you like.',
+  'planDetailsNeedMore':
+      'Need more? Add any add-on to your plan whenever you like.',
   'planDetailsGives': '+{count} {what}',
   'planDetailsChoose': 'Choose this plan',
-  'returnPending': "Return saved for verification. Do not hand out a refund or restock again until confirmation. Review Inventory → Sync review and use Safe retry; the same operation will be recovered.",
-  'returnOriginalSync': "Sync the original sale successfully before previewing its return.",
-  'inv_return_confirmed': "Server return confirmed; stock follows canonical sync",
-  'returnResolve': "Recover this return if it was already recorded. Otherwise, cancel this pending request so you can preview again. Do not issue another refund while its outcome is being checked.",
+  'returnPending':
+      "Return saved for verification. Do not hand out a refund or restock again until confirmation. Review Inventory → Sync review and use Safe retry; the same operation will be recovered.",
+  'returnOriginalSync':
+      "Sync the original sale successfully before previewing its return.",
+  'inv_return_confirmed':
+      "Server return confirmed; stock follows canonical sync",
+  'returnResolve':
+      "Recover this return if it was already recorded. Otherwise, cancel this pending request so you can preview again. Do not issue another refund while its outcome is being checked.",
   'returnResolveAction': "Resolve",
 
   'localRoleManager': 'Local manager',
-  'localRoleHelp_owner': 'Full access to local sales, products, reports, backups and staff settings.',
-  'localRoleHelp_manager': 'Manages products, customers, reports, receipt settings and devices. Cannot manage local staff or account connections.',
-  'localRoleHelp_cashier': 'Records sales, takes payments and manages their own shift.',
+  'localRoleHelp_owner':
+      'Full access to local sales, products, reports, backups and staff settings.',
+  'localRoleHelp_manager':
+      'Manages products, customers, reports, receipt settings and devices. Cannot manage local staff or account connections.',
+  'localRoleHelp_cashier':
+      'Records sales, takes payments and manages their own shift.',
   'localRoleHelp_waiter': 'Serves tables and records sales. Starts on Tables.',
-  'localRoleHelp_kitchen': 'Views tables and kitchen orders. Cannot use checkout, sales or reports.',
-  'localEmployeeAllowanceUnlimited': 'Active local employees: {used}. The current local allowance is unlimited. The main owner is separate.',
-  'localEmployeeAllowanceBody': 'Free offline use includes the main owner and one active local employee. Any larger local allowance is shown above. No account is required to work offline.',
+  'localRoleHelp_kitchen':
+      'Views tables and kitchen orders. Cannot use checkout, sales or reports.',
+  'localEmployeeAllowanceUnlimited':
+      'Active local employees: {used}. The current local allowance is unlimited. The main owner is separate.',
+  'localEmployeeAllowanceBody':
+      'Free offline use includes the main owner and one active local employee. Any larger local allowance is shown above. No account is required to work offline.',
   'localEmployeeAllowanceLoading': 'Checking the local employee allowance…',
-  'localEmployeeAllowanceUnavailable': 'The local allowance could not be read. Adding or reactivating an employee still requires the local capacity check.',
-  'localEmployeeLimitReached': 'Your local employee allowance is used. Deactivate an unused employee before adding or reactivating another.',
+  'localEmployeeAllowanceUnavailable':
+      'The local allowance could not be read. Adding or reactivating an employee still requires the local capacity check.',
+  'localEmployeeLimitReached':
+      'Your local employee allowance is used. Deactivate an unused employee before adding or reactivating another.',
   'localEmployeesOnlineTitle': 'Optional online services',
-  'localEmployeesOnlineBody': 'Manage Cave Accounts connections, organizations, plans and payments in Online services. Local employees are managed here.',
+  'localEmployeesOnlineBody':
+      'Manage Cave Accounts connections, organizations, plans and payments in Online services. Local employees are managed here.',
   'localEmployeesOnlineAction': 'Open online services',
   'independentFeatureUnavailableTitle': 'Optional feature unavailable',
-  'independentFeatureUnavailableBody': 'This optional feature is not available in this edition. Local sales and receipts remain available.',
-  'scaleBarcodeLocalConfigDesc': 'Saved scale barcode settings are shown here for reference. Editing is not available in this edition.',
+  'independentFeatureUnavailableBody':
+      'This optional feature is not available in this edition. Local sales and receipts remain available.',
+  'scaleBarcodeLocalConfigDesc':
+      'Saved scale barcode settings are shown here for reference. Editing is not available in this edition.',
   'summaryLocalTitle': 'Daily Summary is not available here',
-  'summaryLocalBody': 'This shared online report is not connected in this product. Use Dashboard or Analytics for sales recorded on this computer.',
-  'summaryLocalRestricted': 'Local reports are available to the owner or manager.',
-  'helpCenterLocalDescription': 'Guides for free offline use of Cave POS on this computer. Optional online services are described separately.',
-  'cashTenderAmountInvalid': 'Enter a valid non-negative {currency} amount. Maximum decimal places: {places}.',
-  'cashTenderCurrencyUnavailable': 'Currency details are unavailable. Review Settings → Currencies before confirming.',
-  'cashTenderChangeMismatch': 'The selected change does not match the amount owed. Choose another change currency or adjust the tender.',
+  'summaryLocalBody':
+      'This shared online report is not connected in this product. Use Dashboard or Analytics for sales recorded on this computer.',
+  'summaryLocalRestricted':
+      'Local reports are available to the owner or manager.',
+  'helpCenterLocalDescription':
+      'Guides for free offline use of Cave POS on this computer. Optional online services are described separately.',
+  'cashTenderAmountInvalid':
+      'Enter a valid non-negative {currency} amount. Maximum decimal places: {places}.',
+  'cashTenderCurrencyUnavailable':
+      'Currency details are unavailable. Review Settings → Currencies before confirming.',
+  'cashTenderChangeMismatch':
+      'The selected change does not match the amount owed. Choose another change currency or adjust the tender.',
   'cardPaymentRecordTitle': 'Record confirmed terminal payment',
-  'cardPaymentRecordBody': 'Check the original terminal transaction before recording it. This app does not charge the card.',
+  'cardPaymentRecordBody':
+      'Check the original terminal transaction before recording it. This app does not charge the card.',
   'historyCustomerReference': 'Customer #{id}',
   'historyCustomerCurrentName': 'Current customer name',
   // Plan product visibility (products over the shop's plan limit)
   'planHiddenBadge': "Hidden: over your plan's limit",
-  'planHiddenBanner': "{hidden} of your {total} products are hidden on your shop's plan. Customers see, and you can sell, only your {limit} oldest products. Upgrade to show them all, or delete products you no longer sell.",
+  'planHiddenBanner':
+      "{hidden} of your {total} products are hidden on your shop's plan. Customers see, and you can sell, only your {limit} oldest products. Upgrade to show them all, or delete products you no longer sell.",
   'planHiddenSeePlans': 'See plans',
-  'planHiddenCannotSell': "This product is hidden because it is over your plan's limit. Upgrade or delete other products to sell it.",
+  'planHiddenCannotSell':
+      "This product is hidden because it is over your plan's limit. Upgrade or delete other products to sell it.",
   // Plan & billing (Cave Cloud plans through the POS backend)
-  "ppOfflineBuild": "Cave POS is free and works fully offline. Online plans are not available in this version yet.",
-  "ppIntro": "Selling, stock, receipts and backups are free and work offline. Sign in with your Cave account to see plans for your store and unlock more tools.",
+  "ppOfflineBuild":
+      "Cave POS is free and works fully offline. Online plans are not available in this version yet.",
+  "ppIntro":
+      "Selling, stock, receipts and backups are free and work offline. Sign in with your Cave account to see plans for your store and unlock more tools.",
   "ppSignIn": "Continue with Cave",
   "ppSigningIn": "Finish signing in in your browser, then come back here.",
   "ppCancel": "Cancel",
@@ -2326,21 +2665,26 @@ const translationsEn = <String, String>{
   "ppUseStore": "Use this store",
   "ppStore": "Store",
   "ppUnlink": "Unlink this till",
-  "ppUnlinkConfirm": "Unlink this till from {name}? It goes back to the Free plan. Sales, stock and every local record stay on this computer.",
+  "ppUnlinkConfirm":
+      "Unlink this till from {name}? It goes back to the Free plan. Sales, stock and every local record stay on this computer.",
   "ppCurrentPlan": "Current plan",
   "ppStatusFree": "Free",
   "ppStatusActive": "Active",
   "ppStatusCheckIn": "Connect to continue",
   "ppStatusEnded": "Ended",
   "ppPaidUntil": "Paid until {date}",
-  "ppOfflineUntil": "Works offline until {date}. Cave POS checks in by itself whenever it is online.",
-  "ppCheckInNeeded": "This computer has not checked in for 14 days. Connect to the internet and choose Check again to keep your plan's tools.",
-  "ppEndedBody": "Your plan ended. Renew it to use its tools again. Nothing was deleted.",
+  "ppOfflineUntil":
+      "Works offline until {date}. Cave POS checks in by itself whenever it is online.",
+  "ppCheckInNeeded":
+      "This computer has not checked in for 14 days. Connect to the internet and choose Check again to keep your plan's tools.",
+  "ppEndedBody":
+      "Your plan ended. Renew it to use its tools again. Nothing was deleted.",
   "ppStaff": "{count} people on the till",
   "ppStaffUnlimited": "Staff as agreed",
   "ppCheckAgain": "Check again",
   "ppLastCheck": "Last check: {date}",
-  "ppStaleNote": "Cave Cloud could not be reached; this is the last plan received.",
+  "ppStaleNote":
+      "Cave Cloud could not be reached; this is the last plan received.",
   "ppPlans": "Plans",
   "ppMonthly": "Monthly",
   "ppYearly": "Yearly: 2 months free",
@@ -2358,8 +2702,10 @@ const translationsEn = <String, String>{
   "ppDiscount": "Discount: {price}",
   "ppPayWhish": "Pay with Whish",
   "ppPayCash": "Pay in cash",
-  "ppCashSent": "Request sent. Cave will contact you to collect the payment; your plan starts once it is approved.",
-  "ppWhishOpened": "The Whish payment page opened in your browser. After paying, come back and choose Check again.",
+  "ppCashSent":
+      "Request sent. Cave will contact you to collect the payment; your plan starts once it is approved.",
+  "ppWhishOpened":
+      "The Whish payment page opened in your browser. After paying, come back and choose Check again.",
   "ppFreeActivated": "Done. Your plan is active.",
   "ppPayments": "Payments",
   "ppPaymentPaid": "Paid",
@@ -2368,13 +2714,16 @@ const translationsEn = <String, String>{
   "ppPaymentReview": "Being checked",
   "ppPaymentRefunded": "Refunded",
   "ppReceipt": "Receipt {number}",
-  "ppErrOffline": "No connection. Everything on the till keeps working; try again when you are online.",
+  "ppErrOffline":
+      "No connection. Everything on the till keeps working; try again when you are online.",
   "ppErrSignIn": "Please sign in with Cave again.",
-  "ppErrCloud": "Cave Cloud is not available right now. Try again in a few minutes.",
+  "ppErrCloud":
+      "Cave Cloud is not available right now. Try again in a few minutes.",
   "ppErrDiscount": "This discount code cannot be used.",
   "ppErrPlanUnavailable": "Plans can't be checked yet. Try again later.",
   "ppErrGeneric": "Something went wrong ({code}). Try again.",
   "ppToolTitle": "Part of Cave POS Pro",
-  "ppToolBody": "This tool comes with the Pro and Business plans. Products, checkout and your records stay available.",
+  "ppToolBody":
+      "This tool comes with the Pro and Business plans. Products, checkout and your records stay available.",
   "ppSeePlans": "See plans",
 };

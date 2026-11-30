@@ -22,7 +22,8 @@ final posPlanServiceProvider = ChangeNotifierProvider<PosPlanService>((ref) {
     storage: PreferencesPlanStorage(PreferencesService()),
     verifier: loadPlanVerifier(),
   );
-  if (PosOnline.enabled) service.load();
+  // A storage error leaves the till on Free; it never stops the app.
+  if (PosOnline.enabled) service.load().catchError((Object _) {});
   return service;
 });
 

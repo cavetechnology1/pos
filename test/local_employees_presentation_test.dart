@@ -11,7 +11,7 @@ import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/models/entities.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
-import 'package:cave_pos/core/services/cloud_native_runtime.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/core/services/license_service.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
@@ -142,11 +142,6 @@ void main() {
         final t = AppLocalizations.of(
           tester.element(find.byType(UserManagementScreen)),
         );
-        if (CloudNativeSetupPolicy.requested &&
-            const String.fromEnvironment('CAVE_NATIVE_CLOUD_MODE') ==
-                'development') {
-          expect(CloudNativeSetupPolicy.enabled, isTrue);
-        }
         expect(
           find.textContaining(
             t
@@ -185,7 +180,7 @@ void main() {
             findsNothing,
           );
           final link = find.byKey(const Key('employees-online-services'));
-          if (CloudNativeSetupPolicy.enabled) {
+          if (PosOnline.enabled) {
             expect(link, findsOneWidget);
             final before = await tester.runAsync(() => auth.listUsers());
             await tester.ensureVisible(link);
@@ -267,6 +262,8 @@ void main() {
       await finish(tester);
     },
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    // The online edition never inherits a retained Shops registration.
+    skip: PosOnline.enabled,
   );
   testWidgets(
     'adding beyond the real free allowance leaves staff unchanged and gives local guidance',

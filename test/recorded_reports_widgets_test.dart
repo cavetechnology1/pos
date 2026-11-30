@@ -266,18 +266,11 @@ void main() {
     Size size = const Size(1280, 900),
     double scale = 1,
     Set<String> writable = const {},
-    bool simulateStaleOfflineToolsView = false,
   }) async {
     baseline = await tester.runAsync(snapshot);
     permittedWrites = writable;
     container = ProviderContainer(
       overrides: [
-        if (simulateStaleOfflineToolsView) ...[
-          cloudCustomerLocalPlansProvider.overrideWithValue(true),
-          cloudOfflineToolsAvailableProvider.overrideWith(
-            (_) => Stream.value(true),
-          ),
-        ],
         if (expenses != null)
           recordedExpensesServiceProvider.overrideWithValue(expenses),
         if (reports != null)
@@ -509,31 +502,6 @@ void main() {
       );
     });
   }
-
-  uiCase(
-    'stale paid presentation cannot commit a new expense after access ends',
-    (tester) async {
-      final service = _Expenses();
-      await open(
-        tester,
-        const ExpensesScreen(),
-        expenses: service,
-        simulateStaleOfflineToolsView: true,
-      );
-      await newDialog(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('expense-amount-input')),
-        '12',
-      );
-      await tester.tap(find.byKey(const ValueKey('expense-save')));
-      await _until(
-        tester,
-        () => _text(tester).contains('Activate an Offline Pro license'),
-      );
-      expect(service.saves, 0);
-      expect(find.byType(AlertDialog), findsOneWidget);
-    },
-  );
 
   uiCase(
     'new form waits for atomic unit and freezes it across settings changes',

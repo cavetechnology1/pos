@@ -1,4 +1,3 @@
-import 'package:cave_pos/core/services/cloud_paid_runtime.dart';
 import 'package:cave_pos/qa/isolation.dart' show qaBuild;
 import 'dart:async';
 import 'core/services/isolated_beta_runtime.dart';
@@ -34,7 +33,6 @@ import 'package:cave_pos/core/services/platform_theme.dart';
 
 Future<void> main() async {
   IdentityBuildPolicy.verifyEntrypoint();
-  CloudPaidBuildPolicy.verifyEntrypoint();
   if (qaBuild) throw StateError('QA builds must use qa_main.dart');
   WidgetsFlutterBinding.ensureInitialized();
   await IsolatedBetaRuntime.prepare();

@@ -1,5 +1,4 @@
-import 'cloud_paid_authority.dart';
-import 'cloud_typed_entitlement.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/core/accounts/identity_build_policy.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -163,12 +162,9 @@ LicenseStatus evaluateLicense(
 /// Offline catalog limits are distinct from cloud plan limits. A shop's
 /// one subscription enables its paid features on web, mobile and desktop.
 class LicenseService {
-  /// The selected Cloud edition never inherits Shops registration/RSA authority,
-  /// including when v3 paid delivery is disabled. Pure token verification and
-  /// retained cached bytes remain available to explicit legacy tooling.
-  static const cloudLane =
-      IdentityBuildPolicy.cloudCustomer ||
-      bool.fromEnvironment('CAVE_NATIVE_CLOUD_SETUP_ENABLED');
+  /// The online edition (Cave Cloud plans) never inherits Shops registration
+  /// or cached RSA licenses: its plan is the store's signed Cave Cloud record.
+  static const cloudLane = PosOnline.enabled;
 
   // Public half of the RSA-2048 key pair generated for POS license
   // signing (private key lives only in Firebase Secret Manager as
@@ -210,16 +206,13 @@ bQIDAQAB
   LicenseService({
     TrustedClock? clock,
     String? verificationKey,
-    CloudTypedEntitlement? cloudEntitlement,
-    CloudEmployeeAllowance? paidAllowance,
+    EmployeeAllowance? paidAllowance,
   }) : _paidAllowance = paidAllowance,
-       _cloudEntitlement = cloudEntitlement,
        _clock = clock ?? TrustedClock.instance,
        _verificationKey = verificationKey ?? _publicKeyPem;
 
   final String _verificationKey;
-  final CloudTypedEntitlement? _cloudEntitlement;
-  final CloudEmployeeAllowance? _paidAllowance;
+  final EmployeeAllowance? _paidAllowance;
 
   final TrustedClock _clock;
   final _prefs = PreferencesService();
@@ -370,7 +363,7 @@ bQIDAQAB
   Future<Map<String, int?>> localLimits() async {
     // Cloud finite limits never become legacy 0/null/-1 sentinels. This legacy
     // display API exposes only free baseline when an explicit Cloud lane is injected.
-    if (cloudLane || _cloudEntitlement != null || _paidAllowance != null) {
+    if (cloudLane || _paidAllowance != null) {
       return Map.unmodifiable(freeTierLimits);
     }
     // Do not read, delete or reinterpret cached Shops licenses/registration.
@@ -408,39 +401,8 @@ bQIDAQAB
             await paid.allowsEmployeeAddition(count);
       };
     }
-    final cloud = _cloudEntitlement;
-    if (cloud == null) {
-      final limit = (await localLimits())[resource];
-      return (count) async => count >= 0 && limitAllowsCreation(limit, count);
-    }
-    return (count) async {
-      if (count < 0 ||
-          count > 9007199254740991 ||
-          !freeTierLimits.containsKey(resource)) {
-        return false;
-      }
-      // Free baseline is independent: no token/state/auth/network read required.
-      if ({
-            'products',
-            'customers',
-            'categories',
-            'brands',
-          }.contains(resource) ||
-          (resource == 'cashiers' && count < 1)) {
-        return true;
-      }
-      return cloud.allowsQuantity(resource, count);
-    };
-  }
-
-  /// One paid Cloud feature decision at the caller's service action boundary.
-  /// The caller must supply an explicitly reviewed Cloud capability mapping.
-  /// This never falls back to legacy tokens, free features or UI availability,
-  /// and the result must not be cached as a long-lived authorization.
-  Future<bool> canUseCloudPaidFeature(String capability) async {
-    final cloud = _cloudEntitlement;
-    if (cloud == null) return false;
-    return cloud.hasFeature(capability);
+    final limit = (await localLimits())[resource];
+    return (count) async => count >= 0 && limitAllowsCreation(limit, count);
   }
 
   Future<bool> canCreateLocally(
@@ -478,4 +440,10 @@ Map<String, int?> effectiveLocalLimits(
         paid == null || paid <= 0 ? 0 : (paid > free ? paid : free);
   }
   return limits;
+}
+
+/// Who may add one more local employee under a paid plan (the online edition:
+/// the store's signed Cave Cloud plan, see PosPlanService).
+abstract interface class EmployeeAllowance {
+  Future<bool> allowsEmployeeAddition(int currentActiveEmployees);
 }

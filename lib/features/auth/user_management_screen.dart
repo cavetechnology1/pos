@@ -1,8 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
-import '../../core/services/cloud_paid_authority.dart';
-import '../settings/widgets/cloud_paid_benefits_card.dart';
-import 'package:cave_pos/core/services/cloud_native_runtime.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -48,9 +45,6 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   List<UserEntity> _users = [];
   int? _mainOwnerId;
   bool _loading = true;
-  CloudPaidStatus? _paidStatus;
-  bool _paidStale = true;
-  Timer? _paidExpiry;
 
   @override
   void initState() {
@@ -61,38 +55,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   Future<void> _load() async {
     final auth = ref.read(authServiceProvider);
     final local = ref.read(currentUserProvider);
-    final authority = ref.read(cloudPaidRuntimeProvider).authority;
     final users = await auth.listUsers();
     final mainOwner = await auth.mainOwner();
-    final paid = authority.enabled ? await authority.inspect() : null;
     if (!mounted || !identical(local, ref.read(currentUserProvider))) return;
-    _paidExpiry?.cancel();
     setState(() {
-      _paidStatus = paid;
-      _paidStale =
-          paid?.state == CloudPaidAccessState.active &&
-          (paid?.validForMs == null || paid!.validForMs! <= 0);
       _users = users;
       _mainOwnerId = mainOwner?.id;
       _loading = false;
     });
-    if (paid?.state == CloudPaidAccessState.active &&
-        (paid?.validForMs ?? 0) > 0) {
-      _paidExpiry = Timer(
-        Duration(milliseconds: math.min(paid!.validForMs!, 300000)),
-        () {
-          if (mounted) {
-            setState(() => _paidStale = true);
-          }
-        },
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _paidExpiry?.cancel();
-    super.dispose();
   }
 
   void _snack(String text, {bool error = false}) {
@@ -190,9 +160,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final email =
         legacy ? ref.watch(cloudSyncLinkedEmailProvider).valueOrNull : null;
     final signedIn = email != null && email.isNotEmpty;
-    final paidEnabled = ref.watch(cloudPaidRuntimeProvider).authority.enabled;
-    final capacityState = paidEnabled ? null : ref.watch(localCapacityProvider);
-    final capacity = capacityState?.valueOrNull;
+    // Online plans: the store's plan sets the number (see localCapacityProvider).
+    final capacityState = ref.watch(localCapacityProvider);
+    final capacity = capacityState.valueOrNull;
     final limit = capacity?['cashiers'];
     final activeEmployees =
         _users.where((user) => user.isActive && user.id != _mainOwnerId).length;
@@ -225,13 +195,13 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     .replaceAll('{limit}', '$limit'),
               if (legacy && limit != null && limit > 0 && limit <= 3)
                 t.tr('employeeFreeAllowanceBody'),
-              if (!legacy && !paidEnabled && capacity == null)
+              if (!legacy && capacity == null)
                 t.tr(
-                  capacityState!.hasError
+                  capacityState.hasError
                       ? 'localEmployeeAllowanceUnavailable'
                       : 'localEmployeeAllowanceLoading',
                 ),
-              if (!legacy && !paidEnabled) t.tr('localEmployeeAllowanceBody'),
+              if (!legacy) t.tr('localEmployeeAllowanceBody'),
             ].join('\n'),
             trailing: FilledButton.icon(
               onPressed: () => _edit(),
@@ -241,27 +211,6 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (paidEnabled) ...[
-                  CloudEmployeeAllowanceSummary(
-                    status:
-                        _paidStatus ??
-                        const CloudPaidStatus(CloudPaidAccessState.unavailable),
-                    used: activeEmployees,
-                    stale: _paidStale,
-                  ),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: _load,
-                      child: Text(
-                        t.isRtl
-                            ? 'التحقق من صلاحية الموظفين'
-                            : 'Check employee allowance',
-                      ),
-                    ),
-                  ),
-                  const Divider(),
-                ],
                 for (final u in _users) ...[
                   _UserTile(
                     user: u,
@@ -339,7 +288,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               ),
             ),
           ],
-          if (!legacy && canOpenAccount && CloudNativeSetupPolicy.enabled) ...[
+          if (!legacy && canOpenAccount && PosOnline.enabled) ...[
             kSettingsSectionGap,
             SettingsSectionCard(
               icon: Icons.cloud_outlined,

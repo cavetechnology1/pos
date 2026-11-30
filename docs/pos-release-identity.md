@@ -72,10 +72,10 @@ Release compilation must now declare `CAVE_POS_BUILD_PURPOSE`:
   Shops, restaurant and QA capabilities disabled and its own reviewed evidence
   digest. It never falls back from `customer` and does not accept this document’s
   canonical acceptance record. See [offline release requirements](pos-offline-release.md).
-- `cloud-customer`: a separate optional native Cloud lane requiring the closed
-  qualified profile, exact backend target and its own Cloud acceptance digest.
-  It forbids legacy/canonical Firebase identity flags, beta and QA. Existing
-  packagers do not activate this lane; see [Cloud release composition](cloud-qualified-release.md).
+- Online plans (2026-11-30) are not a build purpose: `--dart-define=CAVE_POS_ONLINE=true`
+  turns them on in a `validation` or `customer` build. The old `cloud-customer`
+  lane was removed. `offline-customer` and `isolated-beta` refuse
+  `CAVE_POS_ONLINE`. See the README's online plans section.
 - `isolated-beta`: an explicit beta candidate intent with its separate private
   native identity and offline-only constraints. It is not acceptance or a fallback
   from either customer lane. See [isolated beta intent](isolated-beta-build-intent.md)

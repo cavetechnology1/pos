@@ -1,5 +1,4 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
-import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
 import 'package:flutter/material.dart';
 import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,11 +23,7 @@ class PremiumFeature extends ConsumerWidget {
     if (ref.watch(premiumFeatureAvailableProvider(feature))) return child;
     final onlinePlan =
         PosOnline.enabled && PosOnline.planFeatures.contains(feature);
-    final showOfflinePlan =
-        onlinePlan ||
-        ref.watch(cloudCustomerLocalPlansProvider) &&
-            (feature == cloudFullOfflineCapability ||
-                feature == 'CUSTOMER_DISPLAY');
+    final showOfflinePlan = onlinePlan;
     final card = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),

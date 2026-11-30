@@ -1,9 +1,9 @@
-import 'dart:async';
-
 import 'package:cave_pos/app/router.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
-import 'package:cave_pos/core/services/cloud_paid_lease_v3.dart';
+import 'package:cave_pos/core/cloud/plan_record.dart';
+import 'package:cave_pos/core/cloud/pos_cloud_providers.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/features/products/products_screen.dart';
 import 'package:cave_pos/features/sales/order_history_screen.dart';
 import 'package:cave_pos/features/sales/pos_screen.dart';
@@ -59,71 +59,53 @@ void main() {
   );
 
   test(
-    'standalone keeps advanced local tools but default customer lane needs activation',
+    'without online plans every local tool stays free; with them the plan decides',
     () async {
-      final ordinary = ProviderContainer();
-      addTearDown(ordinary.dispose);
-      expect(
-        ordinary.read(
-          premiumFeatureAvailableProvider(cloudFullOfflineCapability),
-        ),
-        isTrue,
+      final c = ProviderContainer(
+        overrides: [
+          // A store on the Free plan (no paid record).
+          posPlanAccessProvider.overrideWithValue(PlanAccess.free),
+        ],
       );
-
-      final cloudCustomer = ProviderContainer(
-        overrides: [cloudCustomerLocalPlansProvider.overrideWithValue(true)],
-      );
-      addTearDown(cloudCustomer.dispose);
-      expect(
-        cloudCustomer.read(
-          premiumFeatureAvailableProvider(cloudFullOfflineCapability),
-        ),
-        isFalse,
-      );
-      expect(
-        await cloudCustomer.read(cloudOfflineToolsAvailableProvider.future),
-        isFalse,
-      );
-      expect(
-        cloudCustomer.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')),
-        isFalse,
-      );
+      addTearDown(c.dispose);
+      for (final feature in PosOnline.planFeatures.difference({
+        'CUSTOMER_DISPLAY',
+      })) {
+        expect(
+          c.read(premiumFeatureAvailableProvider(feature)),
+          !PosOnline.enabled,
+          reason: feature,
+        );
+      }
+      expect(c.read(premiumFeatureAvailableProvider('DESKTOP_SYNC')), isFalse);
     },
   );
 
   testWidgets(
-    'the Offline Pro view closes again when signed local access changes',
+    'a paid tool on the Free plan explains the plan, never the old license',
     (tester) async {
-      final changes = StreamController<bool>();
-      addTearDown(() => unawaited(changes.close()));
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            cloudCustomerLocalPlansProvider.overrideWithValue(true),
-            cloudOfflineToolsAvailableProvider.overrideWith(
-              (ref) => changes.stream,
-            ),
-          ],
+          overrides: [posPlanAccessProvider.overrideWithValue(PlanAccess.free)],
           child: const MaterialApp(
             localizationsDelegates: [AppLocalizations.delegate],
             supportedLocales: [Locale('en'), Locale('ar')],
             home: Scaffold(
               body: PremiumFeature(
-                feature: cloudFullOfflineCapability,
-                child: Text('Fictional local analytics'),
+                feature: 'PROFIT_REPORTS',
+                child: Text('Fictional local profit'),
               ),
             ),
           ),
         ),
       );
-      expect(find.text('Offline Pro feature'), findsOneWidget);
-      changes.add(true);
-      await tester.pumpAndSettle();
-      expect(find.text('Fictional local analytics'), findsOneWidget);
-      changes.add(false);
-      await tester.pumpAndSettle();
-      expect(find.text('Offline Pro feature'), findsOneWidget);
-      expect(find.text('Fictional local analytics'), findsNothing);
+      if (PosOnline.enabled) {
+        expect(find.text('Part of Cave POS Pro'), findsOneWidget);
+        expect(find.text('Fictional local profit'), findsNothing);
+      } else {
+        expect(find.text('Fictional local profit'), findsOneWidget);
+      }
+      expect(find.textContaining('Offline Pro license'), findsNothing);
     },
   );
 }

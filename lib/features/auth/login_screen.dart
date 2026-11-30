@@ -1,5 +1,5 @@
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
-import 'package:cave_pos/core/services/cloud_native_runtime.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,7 +55,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     // Local setup is already complete. Offer online setup only when that
     // product capability is actually composed; free use needs no extra choice.
-    final nativeServices = CloudNativeSetupPolicy.enabled;
+    final nativeServices = PosOnline.enabled;
     if (!nativeServices && !PosProductBoundary.legacyShopsEnabled) {
       Navigator.of(context).pushReplacementNamed(Routes.dashboard);
       return;
@@ -560,7 +560,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 style: caveDisplayStyle(
                                   context,
                                   size: 28,
-                                  color: Theme.of(context).textTheme.titleLarge?.color,
+                                  color:
+                                      Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge?.color,
                                 ),
                               ),
                               const PoweredByCave(),

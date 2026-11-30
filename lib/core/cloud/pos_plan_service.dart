@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:cave_pos/core/cloud/plan_record.dart';
 import 'package:cave_pos/core/cloud/pos_backend_client.dart';
 import 'package:cave_pos/core/cloud/pos_cloud_api.dart';
-import 'package:cave_pos/core/services/cloud_paid_authority.dart'
-    show CloudEmployeeAllowance;
+import 'package:cave_pos/core/services/license_service.dart'
+    show EmployeeAllowance;
 import 'package:cave_pos/core/services/preferences_service.dart';
 
 /// Where the till keeps its store link and signed plan record (the app's
@@ -46,7 +46,7 @@ class MemoryPlanStorage implements PlanStorage {
 /// The store this till is linked to and its plan. Listeners are told when the
 /// link, the record or the access changes (including when an offline window
 /// ends while the app is open).
-class PosPlanService extends ChangeNotifier implements CloudEmployeeAllowance {
+class PosPlanService extends ChangeNotifier implements EmployeeAllowance {
   PosPlanService({
     required this.storage,
     required Future<PlanRecordVerifier> verifier,

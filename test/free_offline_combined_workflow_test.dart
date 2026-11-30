@@ -10,7 +10,8 @@ import 'package:cave_pos/core/services/app_info_service.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
 import 'package:cave_pos/core/services/backup_service.dart';
 import 'package:cave_pos/core/services/cloud_sync_service.dart';
-import 'package:cave_pos/core/services/cloud_typed_entitlement.dart';
+import 'package:cave_pos/core/cloud/plan_record.dart';
+import 'package:cave_pos/core/cloud/pos_plan_service.dart';
 import 'package:cave_pos/core/services/customer_service.dart';
 import 'package:cave_pos/core/services/inventory_service.dart';
 import 'package:cave_pos/core/services/license_service.dart';
@@ -41,22 +42,6 @@ class _NoHttp extends HttpOverrides {
   HttpClient createHttpClient(SecurityContext? context) {
     attempts++;
     throw StateError('The free offline workflow must not construct HttpClient');
-  }
-}
-
-class _LicenseState implements CloudLicenseStateStore {
-  CloudLicenseState? value;
-  @override
-  Future<CloudLicenseState?> load(String scope) async => value;
-  @override
-  Future<bool> compareAndSwap(
-    String scope,
-    CloudLicenseState expected,
-    CloudLicenseState next,
-  ) async {
-    if (!identical(value, expected) || value?.scope != scope) return false;
-    value = next;
-    return true;
   }
 }
 
@@ -129,63 +114,20 @@ void main() {
       ),
   };
 
-  for (final denial in ['unavailable', 'invalid', 'expired']) {
+  // The online edition's Free plan: no linked store, or a store without a
+  // paid Cave Cloud record. Nothing here may need the network.
+  for (final denial in ['no linked store']) {
     test(
-      'free till sells, receipts, returns, reopens and restores with Cloud $denial',
+      'free till sells, receipts, returns, reopens and restores with $denial',
       () async {
         expect(PosProductBoundary.legacyShopsEnabled, false);
-        final fixture =
-            jsonDecode(
-                  await File(
-                    'test/fixtures/cloud-offline-v2-node.json',
-                  ).readAsString(),
-                )
-                as Map<String, dynamic>;
-        expect(fixture['fixtureOnly'], true);
-        expect(fixture['noPaymentEvidence'], true);
-        final decoded = fixture['decoded'] as Map<String, dynamic>;
-        final envelope = Map<String, dynamic>.from(fixture['envelope'] as Map);
-        if (denial == 'invalid') {
-          final signature = envelope['signature'] as String;
-          envelope['signature'] =
-              (signature.startsWith('A') ? 'B' : 'A') + signature.substring(1);
-        }
-        var envelopeReads = 0;
-        final state = _LicenseState();
-        final adapter = CloudTypedEntitlement(
-          publicKey: base64Url.decode(
-            base64Url.normalize(fixture['publicKeyRawBase64Url'] as String),
-          ),
-          keyId: envelope['keyId'] as String,
-          issuer: decoded['issuer'] as String,
-          expected: {
-            for (final k in ['organization', 'product', 'instance', 'device'])
-              k: decoded[k] as String,
-          },
-          maxLeaseMs: 3000,
-          maxGraceMs: 1000,
-          knownFeatures: {'reports'},
-          knownQuantities: {'cashiers', 'products'},
-          state: state,
-          readEnvelope: () async {
-            envelopeReads++;
-            if (denial == 'unavailable') {
-              throw StateError('Synthetic missing Cloud state');
-            }
-            return envelope;
-          },
-          now: () => denial == 'expired' ? 5000 : 2000,
-          isCurrent: () => true,
+        final plan = PosPlanService(
+          storage: MemoryPlanStorage(),
+          verifier: Future.value(PlanRecordVerifier(const {})),
         );
-        state.value = CloudLicenseState(
-          scope: adapter.scope,
-          version: 0,
-          highestRevision: null,
-          payloadDigest: null,
-          lastSeenAt: 1000,
-          revoked: false,
-        );
-        final license = LicenseService(cloudEntitlement: adapter);
+        await plan.load();
+        expect(plan.access.state, PlanAccessState.free);
+        final license = LicenseService(paidAllowance: plan);
         final auth = AuthService(license: license);
         final owner = await auth.completeFirstRunSetup(
           displayName: 'Synthetic owner',
@@ -229,12 +171,7 @@ void main() {
           cloud,
           license,
         ).create(const CustomerEntity(id: 0, name: 'Synthetic customer زبون'));
-        expect(
-          envelopeReads,
-          0,
-          reason: 'The free owner, cashier and catalog need no Cloud evidence',
-        );
-        expect(await license.canUseCloudPaidFeature('reports'), false);
+        expect(plan.hasFeature('PROFIT_REPORTS'), false);
         expect(await license.localLimits(), LicenseService.freeTierLimits);
         await expectLater(
           auth.createUser(

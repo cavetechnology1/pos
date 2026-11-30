@@ -465,7 +465,7 @@ identity or customer data was used.
 
 Native sale/receipt/return, restart, upgrade and backup/restore acceptance remain
 unfinished. Source-level combined workflow, process recovery and commercial
-pairing tests are separate evidence; see [source qualification](commercial-integration-qualification.md).
+pairing tests were separate evidence (that old Cloud contract was removed on 2026-11-30).
 After the fixes, build a clean candidate and bind acceptance to its exact bytes.
 No archive, prerelease publication, deployment or release approval is established.
 

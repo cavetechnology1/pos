@@ -12,7 +12,7 @@ import 'package:cave_pos/core/database/app_database.dart';
 import 'package:cave_pos/core/l10n/app_localizations.dart';
 import 'package:cave_pos/core/providers/providers.dart';
 import 'package:cave_pos/core/services/auth_service.dart';
-import 'package:cave_pos/core/services/cloud_native_runtime.dart';
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/core/services/pos_product_boundary.dart';
 import 'package:cave_pos/core/services/preferences_service.dart';
 import 'package:cave_pos/features/auth/first_run_setup_card.dart';
@@ -134,7 +134,7 @@ void main() {
             ),
           );
           setup.onDone(session!);
-          final native = CloudNativeSetupPolicy.enabled;
+          final native = PosOnline.enabled;
           if (native || PosProductBoundary.legacyShopsEnabled) {
             await _until(
               tester,

@@ -1,3 +1,4 @@
+import 'package:cave_pos/core/cloud/pos_online.dart';
 import 'package:cave_pos/core/services/isolated_beta_runtime.dart';
 import 'dart:async';
 import 'dart:io';
@@ -184,7 +185,7 @@ class _CustomerDisplayLifecycleState
           active: ref.read(customerDisplayAvailableProvider),
           settings: ref.read(customerDisplaySettingsProvider),
           config: ref.read(customerDisplayConfigProvider),
-          closePreviewWhenInactive: ref.read(cloudCustomerLocalPlansProvider),
+          closePreviewWhenInactive: PosOnline.enabled,
         ),
       );
     });
