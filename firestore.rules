@@ -1,0 +1,10 @@
+rules_version = '2';
+// Cave POS backend data (stores, plan records, Cave Accounts sessions) is
+// server-only: the till talks to the `api` function, never to Firestore.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
